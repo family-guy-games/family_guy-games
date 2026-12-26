@@ -27,5 +27,5 @@ export function buildEntry(){
   for(const [name,data] of images){
     offline=offline.replace('./'+name,'data:image/webp;base64,'+data.toString('base64'))
   }
-  return {meta:{id:'upside-down-street',title,order,published,maxKills:13},html,images,offline}
+  return {meta:{id:'upside-down-street',title,order,published,maxKills:15},html,images,offline}
 }
