@@ -1,12 +1,14 @@
 ;(()=>{
-  const {list,preview,single,runtime}=/* config */
-  const pages=new Map()
+  const {list,preview,single,runtime,minis,stickers}=/* config */
+  const pages=new Map(),miniPages=new Map()
   window.registerLevel=(id,page)=>pages.set(id,page)
+  window.registerMiniGame=(id,page)=>miniPages.set(id,page)
   const root=document.querySelector('main')
   const param=new URL(location.href).searchParams.get('practice')
   const practice=!preview&&/^(boss|[1-6])$/.test(param)?param:null
   const key='junman.v1:'+location.pathname
-  let run,active,frame,debug,storage=true,snapshot=null
+  let miniBackground=null
+  let run,active,frame,debug,storage=true,snapshot=null,miniChance=false,mini=false
   function restore(){
     snapshot=localStorage.getItem(key)
     if(snapshot!==null)return JSON.parse(snapshot)
@@ -51,6 +53,7 @@
   }
   function screen(title){
     frame=active=null
+    mini=false
     root.replaceChildren()
     element('h1',title)
     if(!storage)element('p','浏览器未开放存储，进度仅保留到本页关闭')
@@ -125,6 +128,16 @@
       button('返回',home)
     })
   }
+  function pickUpgrade(title,note,done){
+    screen(title)
+    summary()
+    element('p',note)
+    const row=element('section','')
+    for(const [id,label] of Object.entries(Adventure.upgrades)){
+      button(label,()=>done(id),row)
+    }
+    row.firstChild.focus()
+  }
   function reward(){
     if(single){
       screen('单关试玩完成')
@@ -132,24 +145,60 @@
       button('重新选人',home).focus()
       return
     }
-    screen('通关成功 · 选择一项强化')
-    summary()
-    element('p','强化持续本轮冒险，结算后回复 25 点生命')
-    const row=element('section','')
-    for(const [id,label] of Object.entries(Adventure.upgrades)){
-      button(label,()=>{
-        const next=Adventure.choose(run,id,list)
-        save(next,next.done?home:play)
-      },row)
-    }
-    row.firstChild.focus()
+    pickUpgrade('通关成功 · 选择一项强化','强化持续本轮冒险，结算后回复 25 点生命',id=>{
+      const next=Adventure.choose(run,id,list)
+      save(next,next.done?home:play)
+    })
+  }
+  function miniReward(){
+    pickUpgrade('小游戏通关 · 选择一项强化','强化持续本轮冒险，选择后回复 25 点生命',id=>{
+      const next=Adventure.grant(run,id)
+      if(!next)return
+      miniChance=false
+      save(next,()=>failure('挑战失败'))
+    })
   }
   function failure(title){
     screen(title)
     button('重试本关',play).focus()
+    if(miniChance&&minis.length)button('玩小游戏变强',chooseMini)
     button(preview&&!single?'返回调试':'返回菜单',home)
   }
+  function chooseMini(){
+    if(minis.length===1)return playMini(minis[0])
+    screen('选择小游戏')
+    const first=button(minis[0].title,()=>playMini(minis[0]))
+    for(const item of minis.slice(1))button(item.title,()=>playMini(item))
+    button('返回',()=>failure('挑战失败'))
+    first.focus()
+  }
+  function playMini(item){
+    screen(item.title)
+    button('取消加载',()=>failure('挑战失败'))
+    const session=active={}
+    function start(){
+      if(session!==active)return
+      if(!miniPages.has(item.id))return failure('小游戏加载失败')
+      mini=true
+      frame=document.createElement('iframe')
+      frame.title=item.title
+      frame.sandbox='allow-scripts'
+      // Only cosmetic data goes into the sandbox, never the save or roster.
+      const {name}=Adventure.roster[run.hero]
+      const skin=JSON.stringify({name,sticker:stickers[run.hero],stage:run.stage,background:miniBackground}).replaceAll('<','\\u003c')
+      frame.srcdoc=miniPages.get(item.id).replace('/* mini-skin */null',()=>skin)
+      frame.onload=()=>{if(active===session)frame.contentWindow.focus()}
+      root.replaceChildren(frame)
+    }
+    if(miniPages.has(item.id))return start()
+    const script=document.createElement('script')
+    script.src='./'+item.file
+    script.onload=script.onerror=()=>{script.remove();start()}
+    document.head.append(script)
+  }
   function play(){
+    miniChance=false
+    miniBackground=null
     const item=list.find(l=>l.id===run.stage)
     screen(item.title)
     button('取消加载',home)
@@ -160,7 +209,7 @@
       frame=document.createElement('iframe')
       frame.title=item.title
       frame.sandbox='allow-scripts'
-      const init=JSON.stringify({run,debug,practice,preview:preview&&!single}).replaceAll('<','\\u003c')
+      const init=JSON.stringify({run,debug,practice,canPlayMini:!practice&&minis.length>0,preview:preview&&!single}).replaceAll('<','\\u003c')
       frame.srcdoc=pages.get(item.id).replace('/* runtime */',()=>{
         const shared='const Adventure=('+createAdventure.toString()+')('+JSON.stringify(Adventure.roster)+')'
         return shared+';\n'+runtime.replace('/* session */',()=>init)
@@ -178,9 +227,22 @@
   addEventListener('message',e=>{
     if(!frame||e.source!==frame.contentWindow)return
     const msg=e.data
+    if(mini){
+      if(msg?.type==='win')return miniReward()
+      if(msg?.type==='lose'||msg?.type==='exit'||msg?.type==='error')return failure('挑战失败')
+      return
+    }
+    if(msg?.type==='mini'&&!practice&&minis.length){
+      // The street uses a hashed local atlas online. Offline scenes carry inline images.
+      const src=msg.background
+      miniBackground=typeof src==='string'&&(/^\.\/sky\.[a-f0-9]{10}\.webp$/.test(src)||
+        /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/]+=*$/.test(src))?src:null
+      miniChance=true
+      return chooseMini()
+    }
     if(msg?.type==='exit')return home()
     if(msg?.type==='error')return failure('关卡运行出错')
-    if(msg?.type==='lose')return failure('挑战失败')
+    if(msg?.type==='lose'){if(!practice)miniChance=true;return failure('挑战失败')}
     if(msg?.type!=='win'||practice)return
     const next=Adventure.clear(run,msg,list.find(l=>l.id===run.stage).maxKills)
     if(!next)return failure('关卡结算数据无效')

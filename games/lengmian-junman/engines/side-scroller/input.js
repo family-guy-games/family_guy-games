@@ -8,6 +8,9 @@ function clearInput(){
 }
 function activate(k){
   if(!k)return
+  if(k==='mini'&&mode==='lost'&&canPlayMini){
+    clearInput();openMini(art.sky);return
+  }
   if(k==='levels'&&mode!=='play'&&!practice){
     clearInput();send('exit');return
   }
@@ -56,7 +59,8 @@ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
   if(k){pointers.delete(e.pointerId);release(k)}
 }
 onkeydown=e=>{
-  const k=e.code==='KeyL'&&mode!=='play'&&!practice?'levels':keys[e.code]
+  const k=e.code==='KeyG'&&mode==='lost'&&canPlayMini?'mini':
+    e.code==='KeyL'&&mode!=='play'&&!practice?'levels':keys[e.code]
   if(!k||e.metaKey||e.ctrlKey||e.altKey)return
   e.preventDefault()
   if(e.repeat)return

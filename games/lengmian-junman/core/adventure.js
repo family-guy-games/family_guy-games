@@ -35,6 +35,12 @@ function createAdventure(roster){
     out.hp=Math.min(stats(out).maxHp,run.hp+25+(id==='life'?25:0))
     return resume(out,list)
   }
+  function grant(run,id){
+    if(!Object.hasOwn(upgrades,id))return null
+    const out={...run,boons:[...run.boons,id]}
+    out.hp=Math.min(stats(out).maxHp,run.hp+25+(id==='life'?25:0))
+    return out
+  }
   function valid(run,list){
     return run&&Object.hasOwn(roster,run.hero)&&list.some(l=>l.id===run.stage)&&
       Number.isSafeInteger(run.xp)&&run.xp>=0&&Array.isArray(run.boons)&&run.boons.every(b=>Object.hasOwn(upgrades,b))&&
@@ -43,6 +49,6 @@ function createAdventure(roster){
       (run.completed===undefined||Array.isArray(run.completed)&&run.completed.every(id=>typeof id==='string')&&
         new Set(run.completed).size===run.completed.length&&run.completed.includes(run.stage)===run.done)
   }
-  return {roster,upgrades,stats,begin,clear,choose,valid,resume}
+  return {roster,upgrades,stats,begin,clear,choose,grant,valid,resume}
 }
 const Adventure=createAdventure(/* roster */)

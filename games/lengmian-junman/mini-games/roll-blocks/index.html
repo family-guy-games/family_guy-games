@@ -1,0 +1,1155 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>翻滚方阵</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:radial-gradient(ellipse at 50% 0,#3b2a6b,#17112a 70%);color:#fff8e8;font:15px/1.4 system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+button{font:inherit;font-weight:800;color:#19112b;background:#ffe047;border:0;border-radius:12px;cursor:pointer;touch-action:manipulation;min-height:44px;min-width:44px;padding:8px 14px}
+button:focus-visible{outline:3px solid #fff}
+[hidden]{display:none!important}
+#app{position:relative;height:100dvh;width:100%;display:flex;flex-direction:column;padding:8px 12px 10px;overflow:hidden}
+#exit{position:absolute;top:8px;right:10px;z-index:8;background:#ffb3c7;padding:8px 14px}
+#intro{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:46px 0 4px}
+#intro h1{margin:0;font-size:clamp(24px,6vmin,38px);color:#ffe047;transform:skew(-6deg)}
+#intro .lead{margin:0;max-width:32em;font-size:clamp(13px,3vmin,16px);color:#e6dcff}
+#cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:min(100%,540px)}
+.card{background:#2b2150;border:2px solid #4a3a7a;border-radius:14px;padding:6px 4px;display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0}
+.card span{font-size:10px;color:#b8a9e0}
+.card b{font-size:14px;color:#ffe047}
+.card small{font-size:10px;line-height:1.25;color:#d9cfe8}
+.card canvas{display:block}
+#intro .hint{margin:0;font-size:clamp(11px,2.6vmin,14px);color:#d9cfe8;line-height:1.6}
+#start{font-size:clamp(17px,4.5vmin,22px);padding:10px 40px}
+#game{flex:1;min-height:0;display:flex;flex-direction:column;gap:4px}
+#hud{display:flex;align-items:center;gap:10px;min-height:42px;padding-right:70px;font-weight:800}
+#layerTag{color:#ffe047;font-size:17px}
+.shapeTag{display:flex;align-items:center;gap:6px;flex:1;font-size:15px;min-width:0}
+#thumb{width:30px;height:30px;flex:none}
+#timeTag{font-variant-numeric:tabular-nums;color:#72f1c7;font-size:18px}
+#stage{flex:1;min-height:0;min-width:0;position:relative;touch-action:none;overflow:hidden}
+#board{display:block;width:100%;height:100%;touch-action:none}
+#side{display:flex;align-items:center;justify-content:center;gap:14px}
+#pad{display:grid;grid-template-areas:"left up" "down right";gap:7px;justify-content:center}
+#dir-up{grid-area:up}#dir-left{grid-area:left}#dir-down{grid-area:down}#dir-right{grid-area:right}
+.dir{width:clamp(56px,14vmin,70px);height:clamp(56px,14vmin,70px);padding:0;display:grid;place-items:center;font-size:clamp(20px,5vmin,26px);border-radius:14px}
+#actions{display:flex;flex-direction:column;gap:8px}
+#reset{background:#ffb3c7}
+.overlay{position:absolute;inset:0;z-index:20;display:grid;place-items:center;background:rgba(13,9,28,.84);padding:16px}
+.panel{background:#2b2150;border:2px solid #6b58a8;border-radius:16px;padding:18px 22px;text-align:center;max-width:320px}
+.panel h2{margin:0 0 6px;color:#ffe047;font-size:20px}
+.panel p{margin:0 0 12px;color:#e6dcff;font-size:13px}
+@media (orientation:landscape){
+  #intro{padding-top:10px;gap:6px}
+  #cards{width:min(100%,520px)}
+  #intro .hint{line-height:1.35}
+  #game{display:grid;grid-template-columns:minmax(0,1fr) 200px;grid-template-rows:auto 1fr;grid-template-areas:"stage hud" "stage side";gap:4px 10px}
+  #stage{grid-area:stage}
+  #hud{grid-area:hud;flex-direction:column;align-items:flex-start;gap:1px;padding-right:70px;min-height:0;font-size:13px}
+  #hud .shapeTag{flex:none;font-size:14px}
+  #layerTag{font-size:15px}
+  #timeTag{font-size:16px}
+  #thumb{width:26px;height:26px}
+  #side{grid-area:side;flex-direction:column;gap:6px;justify-content:flex-end}
+  #pad{gap:6px}
+  .dir{width:clamp(48px,13vmin,58px);height:clamp(48px,13vmin,58px);font-size:20px}
+  #actions{flex-direction:row}
+  #reset,#exit{padding:8px 12px}
+}
+#pad .dir{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px;line-height:1;background:#413567;color:#fff5db;box-shadow:inset 0 1px #ffffff33,0 3px #100b23}
+.dir b{font-size:26px;color:#ffdf58}
+.dir small{font-size:11px;color:#ddd4ff}
+#pad .dir:active{transform:translateY(2px);background:#665499}
+#side{padding-bottom:4px}
+@media (orientation:landscape) and (min-height:460px){#side{justify-content:center;gap:20px}#hud{padding:10px 0 0 12px;gap:7px}#timeTag{font-size:24px}}
+#objective{font-size:14px;font-weight:600;color:#ded5fa;text-align:center}
+@media (orientation:portrait){#side{display:grid;grid-template-columns:auto auto;gap:10px 20px}#objective{grid-column:1/-1}}
+@media (orientation:landscape) and (max-height:360px){#objective{display:none}}
+#pad .dir:hover{background:#574787}
+#scenery{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+body.themed #app{background:radial-gradient(ellipse at 43% 52%,#1a103362,#120b22ad);text-shadow:0 2px 4px #120b22}
+body.farm #app{background:radial-gradient(ellipse at 45% 48%,#2d191958,#261420aa)}
+body.farm #pad .dir{background:#4e392f}
+body.farm #pad .dir:hover{background:#805032}
+body.farm .dir small{color:#ffe3c7}
+body.themed #intro{background:#120c2677;margin:-8px -12px -10px;padding-inline:12px}
+#player{font-size:13px;font-weight:800;color:#fff8dc}
+#player:empty{display:none}
+@media (orientation:portrait){#player{grid-column:1/-1;text-align:center}}
+@media (max-height:440px) and (orientation:landscape){#player{display:none}}
+</style>
+<body>
+<img id="scenery" hidden alt="">
+<main id="app">
+  <button id="exit" type="button">退出</button>
+  <section id="intro">
+    <h1>翻滚方阵</h1>
+    <p class="lead">滚动方块，让它的落脚形状和目标槽完全重合。90 秒内连过三层！</p>
+    <div id="cards"></div>
+    <p class="hint">键盘：方向键 / WASD 滚动 · R 重来 · Enter 开始 / 继续<br>触屏：棋盘上滑动，或点四向按钮</p>
+    <div><button id="start" type="button">开始</button></div>
+  </section>
+  <section id="game" hidden>
+    <header id="hud">
+      <span id="layerTag">1/3</span>
+      <span class="shapeTag"><canvas id="thumb"></canvas><span id="shapeName"></span></span>
+      <span id="timeTag">90.0s</span>
+    </header>
+    <div id="stage"><canvas id="board"></canvas></div>
+    <aside id="side">
+      <span id="player"></span>
+      <span id="objective"></span>
+      <div id="pad">
+        <button type="button" class="dir" id="dir-up" data-dir="up" aria-label="向上滚"><b>↗︎</b><small>W ↑</small></button>
+        <button type="button" class="dir" id="dir-left" data-dir="left" aria-label="向左滚"><b>↖︎</b><small>A ←</small></button>
+        <button type="button" class="dir" id="dir-down" data-dir="down" aria-label="向下滚"><b>↙︎</b><small>S ↓</small></button>
+        <button type="button" class="dir" id="dir-right" data-dir="right" aria-label="向右滚"><b>↘︎</b><small>D →</small></button>
+      </div>
+      <div id="actions"><button type="button" id="reset">重来</button></div>
+    </aside>
+  </section>
+  <div id="pause" class="overlay" hidden>
+    <div class="panel">
+      <h2>已暂停</h2>
+      <p>计时已暂停，点继续或按 Enter 恢复。</p>
+      <button type="button" id="continue">继续</button>
+    </div>
+  </div>
+  <div id="result" class="overlay" hidden><div class="panel"><h2 id="resultTitle"></h2></div></div>
+</main>
+<script id="core">
+'use strict'
+;(()=>{
+  const DIRS=['up','down','left','right']
+  const OPP=[1,0,3,2]
+  const SHAPES={
+    cube:{name:'单块',tier:0,voxels:[[0,0,0]]},
+    pillar:{name:'双格柱',tier:0,voxels:[[0,0,0],[0,0,1]]},
+    bar:{name:'长条',tier:1,voxels:[[0,0,0],[1,0,0],[2,0,0]]},
+    corner:{name:'拐角',tier:1,voxels:[[0,0,0],[1,0,0],[0,1,0]]},
+    tee:{name:'丁字',tier:2,voxels:[[0,0,0],[1,0,0],[2,0,0],[1,1,0]]},
+    plate:{name:'方板',tier:2,voxels:[[0,0,0],[1,0,0],[0,1,0],[1,1,0]]}
+  }
+  const TIERS=[
+    {shapes:['pillar','cube'],weights:[2,1],board:[5,6],moves:[5,7],extra:[3,5],fragile:false},
+    {shapes:['bar','corner'],weights:[1,1],board:[6,7],moves:[7,10],extra:[4,6],fragile:true},
+    {shapes:['tee','plate'],weights:[1,1],board:[7,8],moves:[9,12],extra:[5,8],fragile:true}
+  ]
+  const cmpV=(a,b)=>a[0]-b[0]||a[1]-b[1]||a[2]-b[2]
+  const cmp2=(a,b)=>a[0]-b[0]||a[1]-b[1]
+
+  function normVoxels(voxels){
+    let x0=Infinity,y0=Infinity,z0=Infinity
+    for(const v of voxels){
+      if(v[0]<x0)x0=v[0]
+      if(v[1]<y0)y0=v[1]
+      if(v[2]<z0)z0=v[2]
+    }
+    return voxels.map(v=>[v[0]-x0,v[1]-y0,v[2]-z0]).sort(cmpV)
+  }
+  function keyV(voxels){return voxels.map(v=>v[0]+','+v[1]+','+v[2]).join(';')}
+  function boundsOf(voxels){
+    let xmax=0,ymax=0,zmax=0
+    for(const v of voxels){
+      if(v[0]>xmax)xmax=v[0]
+      if(v[1]>ymax)ymax=v[1]
+      if(v[2]>zmax)zmax=v[2]
+    }
+    return {xmax,ymax,zmax}
+  }
+  function footprintOf(voxels){
+    const seen=new Set(),out=[]
+    for(const v of voxels){
+      const k=v[0]+','+v[1]
+      if(!seen.has(k)){seen.add(k);out.push([v[0],v[1]])}
+    }
+    return out.sort(cmp2)
+  }
+  function rollVoxels(voxels,dir){
+    let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity
+    for(const v of voxels){
+      if(v[0]<x0)x0=v[0]
+      if(v[0]>x1)x1=v[0]
+      if(v[1]<y0)y0=v[1]
+      if(v[1]>y1)y1=v[1]
+    }
+    let out
+    if(dir==='right')out=voxels.map(v=>[x1+1+v[2],v[1],x1-v[0]])
+    else if(dir==='left')out=voxels.map(v=>[x0-v[2]-1,v[1],v[0]-x0])
+    else if(dir==='down')out=voxels.map(v=>[v[0],y1+1+v[2],y1-v[1]])
+    else if(dir==='up')out=voxels.map(v=>[v[0],y0-v[2]-1,v[1]-y0])
+    else throw new Error('未知方向: '+dir)
+    return normVoxels(out)
+  }
+  function shiftOf(b,dir){
+    if(dir==='right')return [b.xmax+1,0]
+    if(dir==='left')return [-(b.zmax+1),0]
+    if(dir==='down')return [0,b.ymax+1]
+    return [0,-(b.zmax+1)]
+  }
+
+  const graphs={}
+  function getGraph(shapeId){
+    if(graphs[shapeId])return graphs[shapeId]
+    const shape=SHAPES[shapeId]
+    if(!shape)throw new Error('未知形态: '+shapeId)
+    const list=[],byKey=new Map()
+    function add(voxels){
+      const k=keyV(voxels)
+      if(byKey.has(k))return byKey.get(k)
+      const b=boundsOf(voxels)
+      list.push({key:k,voxels,footprint:footprintOf(voxels),xmax:b.xmax,ymax:b.ymax,zmax:b.zmax,fw:b.xmax+1,fh:b.ymax+1,trans:null})
+      byKey.set(k,list.length-1)
+      return list.length-1
+    }
+    add(normVoxels(shape.voxels))
+    for(let i=0;i<list.length;i++){
+      const p=list[i],b={xmax:p.xmax,ymax:p.ymax,zmax:p.zmax}
+      p.trans={}
+      for(const d of DIRS){
+        const j=add(rollVoxels(p.voxels,d))
+        const sh=shiftOf(b,d)
+        p.trans[d]={p:j,dx:sh[0],dy:sh[1]}
+      }
+    }
+    graphs[shapeId]={list,byKey}
+    return graphs[shapeId]
+  }
+  const pubGraphs={}
+  function poseGraph(shapeId){
+    if(pubGraphs[shapeId])return pubGraphs[shapeId]
+    const g=getGraph(shapeId)
+    const poses=g.list.map(p=>({key:p.key,voxels:p.voxels.map(v=>v.slice()),footprint:p.footprint.map(v=>v.slice())}))
+    const transitions={}
+    for(const p of g.list){
+      const t={}
+      for(const d of DIRS){
+        const tr=p.trans[d]
+        t[d]={pose:g.list[tr.p].key,dx:tr.dx,dy:tr.dy}
+      }
+      transitions[p.key]=t
+    }
+    pubGraphs[shapeId]={poses,transitions}
+    return pubGraphs[shapeId]
+  }
+
+  function search(level,g,wantCoverage){
+    const w=level.width|0,h=level.height|0
+    if(w<=0||h<=0)return null
+    const floor=new Set()
+    for(const c of level.floor||[])floor.add(c[0]+','+c[1])
+    const fragile=new Set()
+    for(const c of level.fragile||[])fragile.add(c[0]+','+c[1])
+    const goal=(level.goal||[]).map(c=>[c[0],c[1]]).sort(cmp2)
+    const cells=(level.start&&level.start.cells)||[]
+    if(!cells.length||!goal.length)return null
+    let x0=Infinity,y0=Infinity,z0=Infinity
+    for(const c of cells){
+      if(c[0]<x0)x0=c[0]
+      if(c[1]<y0)y0=c[1]
+      if(c[2]<z0)z0=c[2]
+    }
+    if(x0<0||y0<0||x0>=w||y0>=h)return null
+    const norm=cells.map(c=>[c[0]-x0,c[1]-y0,c[2]-z0]).sort(cmpV)
+    const pi=g.byKey.get(keyV(norm))
+    if(pi===undefined)return null
+    function land(p,ax,ay){
+      const fp=g.list[p].footprint
+      for(let i=0;i<fp.length;i++){
+        const X=ax+fp[i][0],Y=ay+fp[i][1]
+        if(X<0||Y<0||X>=w||Y>=h)return false
+        if(!floor.has(X+','+Y))return false
+      }
+      if(fp.length===1&&fragile.has((ax+fp[0][0])+','+(ay+fp[0][1])))return false
+      return true
+    }
+    function isGoal(p,ax,ay){
+      const fp=g.list[p].footprint
+      if(fp.length!==goal.length)return false
+      for(let i=0;i<fp.length;i++){
+        if(ax+fp[i][0]!==goal[i][0]||ay+fp[i][1]!==goal[i][1])return false
+      }
+      return true
+    }
+    if(!land(pi,x0,y0))return null
+    const total=g.list.length*w*h
+    const prev=new Int32Array(total).fill(-2)
+    const pdir=new Int8Array(total)
+    const queue=new Int32Array(total)
+    let head=0,tail=0
+    const startIdx=(pi*h+y0)*w+x0
+    prev[startIdx]=-1
+    queue[tail++]=startIdx
+    const coverage=wantCoverage?new Set():null
+    let found=-1
+    while(head<tail){
+      const idx=queue[head++]
+      const ax=idx%w,t=(idx-ax)/w,ay=t%h,p=(t-ay)/h
+      if(isGoal(p,ax,ay)){found=idx;break}
+      if(coverage){
+        const fp=g.list[p].footprint
+        for(let i=0;i<fp.length;i++)coverage.add((ax+fp[i][0])+','+(ay+fp[i][1]))
+      }
+      const trans=g.list[p].trans
+      for(let d=0;d<4;d++){
+        const tr=trans[DIRS[d]]
+        const nx=ax+tr.dx,ny=ay+tr.dy
+        if(nx<0||ny<0||nx>=w||ny>=h)continue
+        const ni=(tr.p*h+ny)*w+nx
+        if(prev[ni]!==-2)continue
+        if(!land(tr.p,nx,ny))continue
+        prev[ni]=idx
+        pdir[ni]=d
+        queue[tail++]=ni
+        if(tail>50000)return null
+      }
+    }
+    if(found<0)return null
+    const path=[]
+    let cur=found
+    while(prev[cur]!==-1){path.push(DIRS[pdir[cur]]);cur=prev[cur]}
+    path.reverse()
+    return {path,coverage}
+  }
+  function solve(level){
+    try{
+      const r=search(level,getGraph(level.shapeId),false)
+      return r?r.path.length:null
+    }catch(e){return null}
+  }
+  function solvePath(level){
+    try{
+      const r=search(level,getGraph(level.shapeId),false)
+      return r?r.path:null
+    }catch(e){return null}
+  }
+  function traceCoverage(g,st,path){
+    const set=new Set()
+    function add(fp,ax,ay){
+      for(const c of fp)set.add((ax+c[0])+','+(ay+c[1]))
+    }
+    add(g.list[st.p].footprint,st.x,st.y)
+    let p=st.p,ax=st.x,ay=st.y
+    for(const d of path){
+      const tr=g.list[p].trans[d]
+      p=tr.p;ax+=tr.dx;ay+=tr.dy
+      add(g.list[p].footprint,ax,ay)
+    }
+    return set
+  }
+  function goalPoseIdxs(shapeId,g){
+    const idxs=[]
+    for(let i=0;i<g.list.length;i++){
+      const p=g.list[i]
+      if(shapeId==='pillar'?p.footprint.length===1:p.zmax===0)idxs.push(i)
+    }
+    return idxs
+  }
+  const D4=[[1,0],[-1,0],[0,1],[0,-1]]
+  function growDecoys(rng,W,H,floorSet,budget){
+    const added=[]
+    let remain=budget,guard=0
+    while(remain>0&&guard++<120){
+      const frontier=[]
+      for(const key of floorSet){
+        const c=key.split(','),x=+c[0],y=+c[1]
+        for(const d of D4){
+          const nx=x+d[0],ny=y+d[1]
+          if(nx<0||ny<0||nx>=W||ny>=H)continue
+          const k=nx+','+ny
+          if(!floorSet.has(k))frontier.push(k)
+        }
+      }
+      if(!frontier.length)break
+      let cur=frontier[Math.floor(rng()*frontier.length)]
+      const len=Math.min(remain,1+Math.floor(rng()*3))
+      for(let i=0;i<len;i++){
+        if(floorSet.has(cur))break
+        floorSet.add(cur)
+        added.push(cur)
+        remain--
+        if(i===len-1)break
+        const c=cur.split(','),cx=+c[0],cy=+c[1],opts=[]
+        for(const d of D4){
+          const nx=cx+d[0],ny=cy+d[1]
+          if(nx<0||ny<0||nx>=W||ny>=H)continue
+          const k=nx+','+ny
+          if(!floorSet.has(k))opts.push(k)
+        }
+        if(!opts.length)break
+        cur=opts[Math.floor(rng()*opts.length)]
+      }
+    }
+    return added
+  }
+  function stateFpKey(g,s){
+    const fp=g.list[s.p].footprint,out=[]
+    for(let i=0;i<fp.length;i++)out.push((s.x+fp[i][0])+','+(s.y+fp[i][1]))
+    return out.join(';')
+  }
+  function attemptLevel(rng,tierIndex,shapeId){
+    const tier=TIERS[tierIndex],g=getGraph(shapeId)
+    const goalIdxs=goalPoseIdxs(shapeId,g)
+    if(!goalIdxs.length)return null
+    const W=tier.board[0]+Math.floor(rng()*(tier.board[1]-tier.board[0]+1))
+    const H=tier.board[0]+Math.floor(rng()*(tier.board[1]-tier.board[0]+1))
+    const gi=goalIdxs[Math.floor(rng()*goalIdxs.length)],gp=g.list[gi]
+    if(gp.fw>W||gp.fh>H)return null
+    const gx=Math.floor(rng()*(W-gp.fw+1)),gy=Math.floor(rng()*(H-gp.fh+1))
+    const L=tier.moves[0]+Math.floor(rng()*(tier.moves[1]-tier.moves[0]+1))
+    const states=[{p:gi,x:gx,y:gy}],backDirs=[],seen=new Set([gi+':'+gx+':'+gy])
+    let repeats=0,last=-1
+    for(let i=0;i<L;i++){
+      const cur=states[i],cands=[]
+      for(let di=0;di<4;di++){
+        if(last>=0&&di===OPP[last])continue
+        const tr=g.list[cur.p].trans[DIRS[di]],np=g.list[tr.p]
+        const nx=cur.x+tr.dx,ny=cur.y+tr.dy
+        if(nx<0||ny<0||nx+np.fw>W||ny+np.fh>H)continue
+        cands.push({p:tr.p,x:nx,y:ny,d:di})
+      }
+      if(!cands.length)return null
+      const fresh=cands.filter(c=>!seen.has(c.p+':'+c.x+':'+c.y))
+      let pick
+      if(fresh.length)pick=fresh[Math.floor(rng()*fresh.length)]
+      else{
+        if(repeats>=2)return null
+        repeats++
+        pick=cands[Math.floor(rng()*cands.length)]
+      }
+      seen.add(pick.p+':'+pick.x+':'+pick.y)
+      states.push(pick)
+      backDirs.push(pick.d)
+      last=pick.d
+    }
+    const st=states[L],gl=states[0]
+    if(stateFpKey(g,st)===stateFpKey(g,gl))return null
+    const floorSet=new Set()
+    for(const s of states){
+      const fp=g.list[s.p].footprint
+      for(let i=0;i<fp.length;i++)floorSet.add((s.x+fp[i][0])+','+(s.y+fp[i][1]))
+    }
+    const extra=tier.extra[0]+Math.floor(rng()*(tier.extra[1]-tier.extra[0]+1))
+    const decoys=growDecoys(rng,W,H,floorSet,extra)
+    const floor=[...floorSet].map(k=>k.split(',').map(Number)).sort(cmp2)
+    const goal=gp.footprint.map(c=>[gx+c[0],gy+c[1]])
+    const startCells=g.list[st.p].voxels.map(v=>[st.x+v[0],st.y+v[1],v[2]])
+    const level={seed:0,tier:tierIndex,shapeId,width:W,height:H,floor,goal,start:{cells:startCells},fragile:[],solutionMoves:0,solutionCells:[],attempts:0,fallback:false}
+    const s1=search(level,g,true)
+    if(!s1||!s1.path.length)return null
+    if(s1.path.length<tier.moves[0]||s1.path.length>tier.moves[1])return null
+    let solKeys=traceCoverage(g,st,s1.path)
+    if(tier.fragile){
+      const avail=decoys.filter(k=>!solKeys.has(k))
+      if(!avail.length)return null
+      const reach=avail.filter(k=>s1.coverage.has(k))
+      const pool=reach.length?reach.slice():avail.slice()
+      const count=Math.min(avail.length,1+Math.floor(rng()*(tierIndex+1)))
+      const picked=[pool[Math.floor(rng()*pool.length)]]
+      while(picked.length<count){
+        const rest=avail.filter(k=>!picked.includes(k))
+        if(!rest.length)break
+        picked.push(rest[Math.floor(rng()*rest.length)])
+      }
+      level.fragile=picked.map(k=>k.split(',').map(Number)).sort(cmp2)
+      const s2=search(level,g,false)
+      if(!s2||s2.path.length!==s1.path.length)return null
+      solKeys=traceCoverage(g,st,s2.path)
+      for(const k of picked)if(solKeys.has(k))return null
+      level.solutionMoves=s2.path.length
+    }else{
+      level.solutionMoves=s1.path.length
+    }
+    level.solutionCells=[...solKeys].map(k=>k.split(',').map(Number)).sort(cmp2)
+    return level
+  }
+  function mulberry32(a){
+    a=a>>>0
+    return function(){
+      a=(a+0x6D2B79F5)>>>0
+      let t=a
+      t=Math.imul(t^(t>>>15),t|1)
+      t^=t+Math.imul(t^(t>>>7),t|61)
+      return ((t^(t>>>14))>>>0)/4294967296
+    }
+  }
+  function tryGenerate(seed,tierIndex,shapeId,cap){
+    const rng=mulberry32(seed)
+    for(let k=1;k<=cap;k++){
+      const lv=attemptLevel(rng,tierIndex,shapeId)
+      if(lv){lv.attempts=k;return lv}
+    }
+    return null
+  }
+  function fallbackSeedFor(tierIndex,shapeId){
+    let h=2166136261>>>0
+    const s=shapeId+'|'+tierIndex
+    for(let i=0;i<s.length;i++){
+      h^=s.charCodeAt(i)
+      h=Math.imul(h,16777619)>>>0
+    }
+    return h>>>0
+  }
+  const PRESETS={"cube":{"0":{"width":5,"height":5,"floor":[[0,1],[0,2],[1,1],[1,2],[2,1],[2,2],[2,3],[2,4],[3,0],[3,1],[4,0],[4,1],[4,2]],"goal":[[4,2]],"start":{"cells":[[1,2,0]]},"fragile":[],"solutionMoves":5,"solutionCells":[[1,1],[1,2],[2,1],[3,1],[4,1],[4,2]]}},"pillar":{"0":{"width":5,"height":5,"floor":[[0,0],[1,0],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[3,0],[3,1],[3,2],[3,3]],"goal":[[3,3]],"start":{"cells":[[3,2,0],[3,3,0]]},"fragile":[],"solutionMoves":6,"solutionCells":[[1,0],[1,1],[2,0],[2,1],[3,0],[3,1],[3,2],[3,3]]}},"bar":{"1":{"width":7,"height":7,"floor":[[1,2],[1,3],[1,4],[1,5],[2,1],[2,2],[2,3],[2,4],[2,5],[2,6],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[3,6],[4,0],[4,1],[4,4],[4,5],[4,6],[5,0],[5,1],[5,2],[5,3],[5,4],[5,5],[5,6]],"goal":[[3,0],[4,0],[5,0]],"start":{"cells":[[5,3,0],[5,4,0],[5,5,0]]},"fragile":[[4,4],[5,2]],"solutionMoves":9,"solutionCells":[[1,2],[1,3],[1,4],[1,5],[2,1],[2,2],[2,3],[2,4],[2,5],[2,6],[3,0],[3,1],[3,5],[3,6],[4,0],[4,1],[4,5],[4,6],[5,0],[5,1],[5,3],[5,4],[5,5],[5,6]]}},"corner":{"1":{"width":7,"height":7,"floor":[[0,1],[0,2],[0,3],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[2,4],[3,1],[3,2],[3,3],[3,4],[4,0],[4,1],[4,4],[4,5],[5,0],[5,1],[5,4],[5,5],[5,6],[6,0]],"goal":[[4,5],[5,5],[5,6]],"start":{"cells":[[3,1,0],[4,0,0],[4,1,0]]},"fragile":[[5,1]],"solutionMoves":9,"solutionCells":[[0,1],[0,3],[1,1],[1,2],[1,3],[2,0],[2,1],[2,2],[2,3],[2,4],[3,1],[3,2],[3,3],[3,4],[4,0],[4,1],[4,4],[4,5],[5,4],[5,5],[5,6]]}},"tee":{"2":{"width":7,"height":8,"floor":[[1,2],[1,3],[1,4],[1,5],[1,6],[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[3,6],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,1],[5,2],[5,3],[5,4],[5,5],[5,6],[6,1],[6,2],[6,3],[6,5],[6,6],[6,7]],"goal":[[2,3],[3,3],[3,4],[4,3]],"start":{"cells":[[4,5,1],[5,5,0],[5,5,1],[6,5,1]]},"fragile":[[6,1],[6,3]],"solutionMoves":11,"solutionCells":[[1,2],[1,3],[1,4],[1,5],[1,6],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[3,6],[4,1],[4,2],[4,3],[4,5],[5,0],[5,1],[5,2],[5,3],[5,4],[5,5],[5,6],[6,5]]}},"plate":{"2":{"width":8,"height":8,"floor":[[0,0],[0,1],[1,0],[1,1],[1,2],[1,3],[1,4],[2,1],[2,2],[2,5],[2,6],[2,7],[3,1],[3,2],[3,5],[3,6],[3,7],[4,1],[4,2],[4,3],[4,4],[4,5],[4,6],[4,7],[5,3],[5,4],[5,5],[5,6],[5,7],[6,3],[6,4],[6,5],[6,6],[6,7],[7,4],[7,5],[7,6],[7,7]],"goal":[[4,3],[4,4],[5,3],[5,4]],"start":{"cells":[[1,3,0],[1,3,1],[1,4,0],[1,4,1]]},"fragile":[[0,0],[7,7]],"solutionMoves":12,"solutionCells":[[1,1],[1,2],[1,3],[1,4],[2,1],[2,2],[2,5],[2,6],[2,7],[3,1],[3,2],[3,5],[3,6],[3,7],[4,1],[4,2],[4,3],[4,4],[4,5],[4,6],[4,7],[5,3],[5,4],[5,5],[5,6],[5,7],[6,3],[6,4],[6,5],[6,6]]}}}
+  function generate(seed,tierIndex,shapeId,options){
+    const s=Number(seed)>>>0
+    const ti=Math.max(0,Math.min(TIERS.length-1,tierIndex|0))
+    const opts=options||{}
+    const cap=opts.attempts===undefined||opts.attempts===null?40:Math.max(0,Math.floor(Number(opts.attempts)||0))
+    let lv=tryGenerate(s,ti,shapeId,cap)
+    if(lv){lv.seed=s;lv.fallback=false;return lv}
+    const fb=(fallbackSeedFor(ti,shapeId)^s)>>>0
+    lv=tryGenerate(fb,ti,shapeId,40)
+    if(lv){lv.seed=s;lv.attempts=cap;lv.fallback=true;return lv}
+    const preset=PRESETS[shapeId]
+    if(preset&&preset[ti]){
+      const data=JSON.parse(JSON.stringify(preset[ti]))
+      data.seed=s;data.tier=ti;data.shapeId=shapeId;data.attempts=cap;data.fallback=true
+      return data
+    }
+    throw new Error('无法生成关卡: '+shapeId)
+  }
+  function chooseShapes(seed){
+    const rng=mulberry32(((seed>>>0)^0xC0FFEE11)>>>0),out=[]
+    for(let t=0;t<TIERS.length;t++){
+      const tier=TIERS[t]
+      let total=0
+      for(let i=0;i<tier.shapes.length;i++)total+=tier.weights[i]||1
+      let r=rng()*total,pick=tier.shapes.length-1
+      for(let i=0;i<tier.shapes.length;i++){
+        const w=tier.weights[i]||1
+        if(r<w){pick=i;break}
+        r-=w
+      }
+      out.push(tier.shapes[pick])
+    }
+    return out
+  }
+  function layerSeed(base,i){
+    let h=(((base>>>0)^Math.imul((i|0)+1,0x9E3779B1))>>>0)
+    h^=h>>>16;h=Math.imul(h,0x7FEB352D)>>>0
+    h^=h>>>15;h=Math.imul(h,0x846CA68B)>>>0
+    h^=h>>>16
+    return h>>>0
+  }
+
+  globalThis.RollBlocks={SHAPES,TIERS,rollVoxels,poseGraph,solve,solvePath,generate,chooseShapes,layerSeed}
+})()
+</script>
+<script>
+'use strict'
+;(()=>{
+  const RB=globalThis.RollBlocks
+  // The standalone page has no host and keeps its original palette.
+  const skin=/* mini-skin */null
+  const figure=new Image()
+  const farm=skin?.stage==='carrot-rescue'
+  if(skin){
+    document.getElementById('player').textContent=skin.name
+    figure.onload=()=>{view.stamp=null}
+    if(skin.sticker)figure.src=skin.sticker
+    if(skin.background){
+      const scene=document.getElementById('scenery')
+      scene.onload=()=>{
+        scene.hidden=false
+        document.body.classList.add('themed',farm?'farm':'street')
+      }
+      scene.src=skin.background
+    }
+  }
+  function readHash(){
+    const out={}
+    try{
+      for(const part of location.hash.replace(/^#/,'').split('&')){
+        const eq=part.indexOf('=')
+        if(eq<0)continue
+        const k=part.slice(0,eq),v=part.slice(eq+1)
+        if(k==='seed'&&/^\d+$/.test(v))out.seed=(Number(v)>>>0)
+        if(k==='fixed'){
+          const list=JSON.parse(decodeURIComponent(v))
+          if(Array.isArray(list)&&list.length)out.fixed=list
+        }
+      }
+    }catch(e){}
+    return out
+  }
+  const HASH=readHash()
+  const FIXED=HASH.fixed||null
+  const DURATION=90000,LAYERS=FIXED?FIXED.length:3
+  const HINTS={cube:'滚到目标格',pillar:'立起来落进目标格',bar:'躺满 3 格直线',corner:'躺成 3 格拐角',tee:'躺满 4 格丁字',plate:'躺成 2×2 方板'}
+  const TIER_NAMES=['入门','进阶','高阶']
+  const COLORS={
+    cube:{top:'#72f1c7',front:'#3ba98a',side:'#2c7f68'},
+    pillar:{top:'#ffe047',front:'#c9a21f',side:'#a08216'},
+    bar:{top:'#7faaff',front:'#4f79cc',side:'#3a5b9e'},
+    corner:{top:'#ff9f6e',front:'#cc7444',side:'#a35a31'},
+    tee:{top:'#c58cff',front:'#9160cc',side:'#6f47a3'},
+    plate:{top:'#ff7fb2',front:'#cc5c87',side:'#a3466a'}
+  }
+  const $=id=>document.getElementById(id)
+  const introEl=$('intro'),gameEl=$('game'),cardsEl=$('cards'),startBtn=$('start'),exitBtn=$('exit'),resetBtn=$('reset')
+  const layerEl=$('layerTag'),shapeNameEl=$('shapeName'),timeEl=$('timeTag'),thumbEl=$('thumb')
+  const stageEl=$('stage'),canvas=$('board'),ctx=canvas.getContext('2d')
+  const pauseEl=$('pause'),continueBtn=$('continue'),resultEl=$('result'),resultTitle=$('resultTitle')
+  const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
+
+  function randomSeed(){
+    try{
+      if(globalThis.crypto&&crypto.getRandomValues){
+        const a=new Uint32Array(1)
+        crypto.getRandomValues(a)
+        return a[0]>>>0
+      }
+    }catch(e){}
+    return ((Date.now()^(Math.random()*0x100000000))>>>0)
+  }
+  let seed=HASH.seed===undefined?randomSeed():HASH.seed
+  let chosen=FIXED?FIXED.map(lv=>lv.shapeId):RB.chooseShapes(seed)
+  let started=false,ended=false,paused=false,pauseAt=0
+  let layerIdx=0,level=null,graph=null,poseByKey=null,floorSet=null,fragileSet=null
+  let blk=null,startBlk=null,moves=0,buffer=null,anim=null,timerFrozen=false
+  let timeLeft=DURATION,lastTs=0,layerSeedNow=null,raf=0
+  let view={w:0,h:0,dpr:1}
+  let swipe=null,tiles=[],limits=[],hoverDir=null
+
+  function durFor(kind){
+    const r=reduceMotion.matches
+    if(kind==='roll')return r?20:120
+    if(kind==='fall')return r?90:320
+    if(kind==='clear')return r?160:380
+    return r?220:560
+  }
+  // Orthographic camera. Both board axes and the vertical share a single scale.
+  const yaw=.56,tilt=.80,cs=Math.cos(yaw),sn=Math.sin(yaw),rise=Math.sin(tilt),lift=Math.cos(tilt)
+  function project([x,y,z]){
+    return [cs*x-sn*y,(sn*x+cs*y)*rise-z*lift]
+  }
+  function depth([x,y,z]){return (sn*x+cs*y)*lift+z*rise}
+  function fit(c,w,h,points,pad){
+    const screen=points.map(project),xs=screen.map(p=>p[0]),ys=screen.map(p=>p[1])
+    const l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...ys),b=Math.max(...ys)
+    const scale=Math.min(w/(r-l+pad),h/(b-t+pad))
+    c.translate((w-scale*(l+r))/2,(h-scale*(t+b))/2)
+    c.scale(scale,scale)
+    c.lineJoin='round';c.lineCap='round'
+    return scale
+  }
+  function path(c,pts){
+    c.moveTo(...project(pts[0]))
+    for(let i=1;i<pts.length;i++)c.lineTo(...project(pts[i]))
+    c.closePath()
+  }
+  function face(c,pts,fill,stroke,width=.018){
+    c.beginPath();path(c,pts)
+    if(fill){c.fillStyle=fill;c.fill()}
+    if(stroke){c.strokeStyle=stroke;c.lineWidth=width;c.stroke()}
+  }
+  function square(x,y,z,d=0){
+    return [[x+d,y+d,z],[x+1-d,y+d,z],[x+1-d,y+1-d,z],[x+d,y+1-d,z]]
+  }
+  function corners([x,y,z]){return square(x,y,z).concat(square(x,y,z+1))}
+  // Rotate every vertex about the same ground edge, keeping the solid rigid.
+  function hinge(vox,dir,t){
+    const i=dir==='left'||dir==='right'?0:1
+    const sign=dir==='right'||dir==='down'?1:-1
+    const edge=Math.max(...vox.map(v=>sign*v[i]))*sign+(sign>0?1:0)
+    const angle=t*t*(3-2*t)*Math.PI/2,cos=Math.cos(angle),sin=Math.sin(angle)*sign
+    return point=>{
+      const v=point.slice(),d=v[i]-edge
+      v[i]=edge+d*cos+v[2]*sin
+      v[2]=v[2]*cos-d*sin
+      return v
+    }
+  }
+  const sides=[[0,1,2,3],[4,5,6,7],[0,1,5,4],[3,2,6,7],[0,3,7,4],[1,2,6,5]]
+  function mix(a,b,t){
+    const channels=[1,3,5].map(i=>Math.round((1-t)*parseInt(a.slice(i,i+2),16)+t*parseInt(b.slice(i,i+2),16)))
+    return 'rgb('+channels.join(',')+')'
+  }
+  // Partition each exposed plane into rectangles. Adjacent tiles share texture
+  // coordinates, so a standing pillar gets a single tall, unbroken illustration.
+  function panels(vox){
+    const cells=new Set(vox.map(v=>v.join(',')))
+    const result=vox.map(()=>[])
+    for(let side=0;side<6;side++){
+      const normal=2-(side>>1),sign=side%2?1:-1
+      const u=normal===0?1:0,v=normal===2?1:2
+      const remaining=new Map()
+      for(const [i,cell] of vox.entries()){
+        const neighbor=cell.slice()
+        neighbor[normal]+=sign
+        if(!cells.has(neighbor.join(',')))remaining.set(cell.join(','),i)
+      }
+      while(remaining.size){
+        const first=vox[remaining.values().next().value]
+        const at=(x,y)=>{
+          const cell=first.slice()
+          cell[u]+=x;cell[v]+=y
+          return cell.join(',')
+        }
+        let w=1,h=1
+        while(remaining.has(at(w,0)))w++
+        while(Array.from({length:w},(_,i)=>remaining.has(at(i,h))).every(Boolean))h++
+        for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+          const key=at(x,y)
+          result[remaining.get(key)][side]={x,y,w,h,normal,sign}
+          remaining.delete(key)
+        }
+      }
+    }
+    return result
+  }
+  function wrapFigure(c,quad,{x,y,w,h,normal,sign},shade){
+    const [a,b,,d]=quad.map(project)
+    c.save()
+    c.transform(b[0]-a[0],b[1]-a[1],d[0]-a[0],d[1]-a[1],a[0],a[1])
+    c.beginPath();c.rect(0,0,1,1);c.clip()
+    c.translate(-x,-y)
+    if(normal!==2){c.translate(0,h);c.scale(1,-1)}
+    if((normal===0?1:-1)*sign>0){c.translate(w,0);c.scale(-1,1)}
+    if(w>h){c.translate(0,h);c.rotate(-Math.PI/2);[w,h]=[h,w]}
+    const width=Math.min(w,1.13*h*figure.naturalWidth/figure.naturalHeight)
+    // Fill the margins with overlapping copies behind the complete central figure.
+    const step=width*.85
+    c.globalAlpha*=shade
+    c.save()
+    c.globalAlpha*=.52
+    for(let i=Math.ceil(w/(2*step));i>0;i--){
+      for(const s of [-1,1])c.drawImage(figure,(w-width)/2+s*i*step,0,width,h)
+    }
+    c.restore()
+    c.drawImage(figure,(w-width)/2,0,width,h)
+    c.restore()
+  }
+  function solid(c,vox,col,turn=v=>v,shadow=false){
+    const skins=c===ctx&&figure.naturalWidth?panels(vox):null
+    const cubes=vox.map((v,i)=>{
+      const pts=corners(v).map(turn)
+      const center=turn(v.map(n=>n+.5))
+      return {pts,center,d:depth(center),skin:skins?.[i]}
+    }).sort((a,b)=>a.d-b.d)
+    if(shadow){
+      c.save()
+      c.beginPath()
+      for(const [x,y] of level.floor)path(c,square(x,y,0,.018))
+      c.clip()
+      // One footprint per solid, so stacked blocks don't darken the shadow twice.
+      c.beginPath()
+      for(const {pts} of cubes){
+        const flat=pts.map(([x,y,z])=>[x+.23*z,y+.13*z,0])
+        for(const side of sides){
+          const quad=side.map(i=>flat[i])
+          const [a,b,d]=quad
+          if((b[0]-a[0])*(d[1]-a[1])>(b[1]-a[1])*(d[0]-a[0]))path(c,quad)
+        }
+      }
+      c.fillStyle='#21163d48';c.fill();c.restore()
+    }
+    for(const {pts,center,d,skin} of cubes){
+      for(const [index,side] of sides.entries()){
+        const quad=side.map(i=>pts[i])
+        const mid=[0,1,2].map(i=>quad.reduce((s,v)=>s+v[i],0)/4)
+        if(depth(mid)<=d+.00001)continue
+        const up=Math.max(0,2*(mid[2]-center[2]))
+        const top=up>.5
+        const sideColor=project(mid)[0]>project(center)[0]?col.side:col.front
+        const fill=up===0?sideColor:up===1?col.top:mix(sideColor,col.top,up)
+        face(c,quad,fill,'#261636',.027)
+        if(skin?.[index]){
+          wrapFigure(c,quad,skin[index],top ? 1 : sideColor===col.front ? .94 : .78)
+          face(c,quad,null,'#24183388',.014)
+          continue
+        }
+        const rim=quad.map(v=>v.map((n,i)=>n*.90+mid[i]*.10))
+        face(c,rim,null,top?'#ffffff99':'#ffffff30',.017)
+      }
+    }
+  }
+  function drawThumb(cv,shapeId,size){
+    const dpr=Math.min(window.devicePixelRatio||1,3)
+    cv.width=cv.height=Math.round(size*dpr)
+    cv.style.width=cv.style.height=size+'px'
+    const c=cv.getContext('2d'),vox=RB.SHAPES[shapeId].voxels
+    c.scale(dpr,dpr)
+    fit(c,size,size,vox.flatMap(corners),.14)
+    solid(c,vox,COLORS[shapeId])
+  }
+  function buildIntro(){
+    cardsEl.replaceChildren()
+    chosen.forEach((sid,i)=>{
+      const card=document.createElement('div')
+      card.className='card'
+      const tier=document.createElement('span')
+      tier.textContent='第 '+(i+1)+' 层 · '+TIER_NAMES[FIXED&&Number.isInteger(FIXED[i].tier)?FIXED[i].tier:i]
+      const cv=document.createElement('canvas')
+      const nm=document.createElement('b')
+      nm.textContent=RB.SHAPES[sid].name
+      const hint=document.createElement('small')
+      hint.textContent=HINTS[sid]
+      card.append(tier,cv,nm,hint)
+      cardsEl.append(card)
+      drawThumb(cv,sid,40)
+    })
+  }
+  function updateTime(){timeEl.textContent=(Math.max(0,timeLeft)/1000).toFixed(1)+'s'}
+  function worldOf(pose,ax,ay){return pose.voxels.map(v=>[ax+v[0],ay+v[1],v[2]])}
+  function startStateFromCells(cells){
+    let x0=Infinity,y0=Infinity,z0=Infinity
+    for(const c of cells){
+      if(c[0]<x0)x0=c[0]
+      if(c[1]<y0)y0=c[1]
+      if(c[2]<z0)z0=c[2]
+    }
+    const norm=cells.map(c=>[c[0]-x0,c[1]-y0,c[2]-z0]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]||a[2]-b[2])
+    return {key:norm.map(v=>v[0]+','+v[1]+','+v[2]).join(';'),x:x0,y:y0}
+  }
+  function loadLayer(){
+    const shapeId=chosen[layerIdx]
+    const ls=RB.layerSeed(seed,layerIdx+1)
+    layerSeedNow=ls
+    level=FIXED?JSON.parse(JSON.stringify(FIXED[layerIdx])):RB.generate(ls,layerIdx,shapeId)
+    graph=RB.poseGraph(shapeId)
+    poseByKey=new Map(graph.poses.map(p=>[p.key,p]))
+    floorSet=new Set(level.floor.map(c=>c[0]+','+c[1]))
+    fragileSet=new Set(level.fragile.map(c=>c[0]+','+c[1]))
+    tiles=level.floor.slice().sort(([x,y],[u,v])=>sn*(x-u)+cs*(y-v))
+    const height=1+Math.max(...graph.poses.flatMap(p=>p.voxels.map(v=>v[2])))
+    limits=tiles.flatMap(([x,y])=>[...square(x,y,-.26),...square(x,y,height)])
+    startBlk=startStateFromCells(level.start.cells)
+    blk={key:startBlk.key,x:startBlk.x,y:startBlk.y}
+    moves=0
+    buffer=null
+    anim=null
+    timerFrozen=false
+    layerEl.textContent=(layerIdx+1)+'/'+LAYERS
+    $('objective').textContent=HINTS[shapeId]
+    shapeNameEl.textContent=RB.SHAPES[shapeId].name
+    drawThumb(thumbEl,shapeId,30)
+    updateTime()
+    lastTs=performance.now()
+    resize()
+  }
+  function startGame(){
+    if(started||ended)return
+    started=true
+    introEl.hidden=true
+    gameEl.hidden=false
+    loadLayer()
+    lastTs=performance.now()
+    if(!raf)raf=requestAnimationFrame(loop)
+  }
+  function landing(dir){
+    const tr=graph.transitions[blk.key][dir]
+    if(!tr)return
+    const np=poseByKey.get(tr.pose)
+    const nx=blk.x+tr.dx,ny=blk.y+tr.dy
+    let ok=true
+    for(const c of np.footprint){
+      const X=nx+c[0],Y=ny+c[1]
+      if(X<0||Y<0||X>=level.width||Y>=level.height||!floorSet.has(X+','+Y)){ok=false;break}
+    }
+    if(ok&&np.footprint.length===1){
+      const X=nx+np.footprint[0][0],Y=ny+np.footprint[0][1]
+      if(fragileSet.has(X+','+Y))ok=false
+    }
+    return {tr,np,nx,ny,ok}
+  }
+  function doMove(dir){
+    const {tr,np,nx,ny,ok}=landing(dir)
+    const from=worldOf(poseByKey.get(blk.key),blk.x,blk.y)
+    const to=worldOf(np,nx,ny)
+    const now=performance.now()
+    let goal=false
+    if(ok){
+      blk={key:tr.pose,x:nx,y:ny}
+      moves++
+      if(np.footprint.length===level.goal.length){
+        goal=true
+        for(let i=0;i<np.footprint.length;i++){
+          if(nx+np.footprint[i][0]!==level.goal[i][0]||ny+np.footprint[i][1]!==level.goal[i][1]){goal=false;break}
+        }
+      }
+      if(goal)timerFrozen=true
+    }
+    anim={type:'roll',dir,t0:now,dur:durFor('roll'),from,ok,goal,newWorld:to}
+  }
+  function completeLayer(){
+    const final=layerIdx===LAYERS-1
+    anim={type:'clear',t0:performance.now(),dur:final?durFor('win'):durFor('clear'),final}
+  }
+  function updateAnim(now){
+    if(!anim||now-anim.t0<anim.dur)return
+    const a=anim
+    anim=null
+    if(a.type==='roll'){
+      if(a.ok){
+        if(a.goal)completeLayer()
+        else if(buffer){const d=buffer;buffer=null;doMove(d)}
+      }else{
+        anim={type:'fall',t0:now,dur:durFor('fall'),voxels:a.newWorld}
+      }
+    }else if(a.type==='fall'){
+      blk={key:startBlk.key,x:startBlk.x,y:startBlk.y}
+      moves=0
+      if(buffer){const d=buffer;buffer=null;doMove(d)}
+    }else if(a.type==='clear'){
+      if(a.final)finish('win')
+      else{layerIdx++;loadLayer()}
+    }
+  }
+  function inputDir(dir){
+    if(!started||ended||paused)return
+    if(anim){
+      if(anim.type==='roll'||anim.type==='fall')buffer=dir
+      return
+    }
+    doMove(dir)
+  }
+  function resetLayer(){
+    if(!started||ended||paused)return
+    if(timerFrozen)return // A winning roll already committed the goal.
+    anim=null
+    buffer=null
+    blk={key:startBlk.key,x:startBlk.x,y:startBlk.y}
+    moves=0
+  }
+  function pauseGame(){
+    if(paused||ended)return
+    paused=true
+    pauseAt=performance.now()
+    buffer=null
+    pauseEl.hidden=false
+  }
+  function resumeGame(){
+    if(!paused||ended)return
+    const now=performance.now()
+    if(anim)anim.t0+=now-pauseAt
+    paused=false
+    lastTs=now
+    pauseEl.hidden=true
+  }
+  function onEnter(){
+    if(ended)return
+    if(!started){startGame();return}
+    if(paused)resumeGame()
+  }
+  function finish(type){
+    if(ended)return
+    ended=true
+    paused=false
+    pauseEl.hidden=true
+    if(raf){cancelAnimationFrame(raf);raf=0}
+    if(type==='win'||type==='lose'){
+      resultTitle.textContent=type==='win'?'通关！':'时间到'
+      resultEl.hidden=false
+    }else if(type==='error'){
+      resultTitle.textContent='出错了'
+      resultEl.hidden=false
+    }
+    try{parent.postMessage({type},'*')}catch(e){}
+  }
+  function snapshot(){
+    const lv=level
+    return {
+      started,ended,paused,
+      layer:started?layerIdx+1:0,
+      layers:LAYERS,
+      seed,
+      layerSeed:layerSeedNow,
+      shapeId:lv?lv.shapeId:null,
+      tier:lv?lv.tier:null,
+      width:lv?lv.width:0,
+      height:lv?lv.height:0,
+      solutionMoves:lv?lv.solutionMoves:0,
+      moves,
+      timeLeft:Math.max(0,Math.round(timeLeft)),
+      fallback:lv?!!lv.fallback:false,
+      level:lv?JSON.parse(JSON.stringify(lv)):null
+    }
+  }
+  function resize(){
+    if(!started||gameEl.hidden)return
+    const rect=stageEl.getBoundingClientRect()
+    if(rect.width<20||rect.height<20)return
+    const dpr=Math.min(window.devicePixelRatio||1,3)
+    const cw=Math.round(rect.width),ch=Math.round(rect.height)
+    const pw=Math.round(cw*dpr),ph=Math.round(ch*dpr)
+    if(canvas.width!==pw)canvas.width=pw
+    if(canvas.height!==ph)canvas.height=ph
+    canvas.style.width=cw+'px'
+    canvas.style.height=ch+'px'
+    ctx.setTransform(dpr,0,0,dpr,0,0)
+    view.w=cw;view.h=ch;view.dpr=dpr;view.stamp=null
+  }
+  function drawBoard(col){
+    const tile=farm?'#fff0cb':'#f3edff'
+    const goals=new Set(level.goal.map(v=>v.join(',')))
+    for(const [x,y] of tiles){
+      const key=x+','+y,goal=goals.has(key),cracked=fragileSet.has(key)
+      const top=square(x,y,0,.016),base=square(x,y,-.26,.016)
+      const ink='#231936'
+      face(ctx,[top[3],top[2],base[2],base[3]],farm?'#b77845':'#897cb6',ink)
+      face(ctx,[top[1],top[2],base[2],base[1]],farm?'#804736':'#574978',ink)
+      face(ctx,top,goal?'#302645':cracked?'#ff935e':farm?'#d49c62':'#cbbfe3',ink)
+      if(goal){
+        face(ctx,square(x,y,0,.065),'#201931',col.top,.052)
+        face(ctx,square(x,y,0,.19),col.top+'35',col.top,.022)
+        face(ctx,square(x,y,0,.41),col.top)
+      }else{
+        face(ctx,square(x,y,0,.052),cracked?'#ffad89':tile,'#ffffffbd',.014)
+        if(cracked){
+          ctx.beginPath()
+          for(const line of [[[.22,.1],[.53,.39],[.32,.6],[.68,.91]],[[.53,.39],[.85,.28]],[[.32,.6],[.1,.65]]]){
+            line.forEach(([u,v],i)=>ctx[i?'lineTo':'moveTo'](...project([x+u,y+v,0])))
+          }
+          ctx.strokeStyle='#963d39';ctx.lineWidth=.047;ctx.stroke()
+        }
+      }
+    }
+  }
+  function render(now){
+    if(!level||view.w<=0||view.h<=0)return
+    const W=view.w,H=view.h,col=COLORS[level.shapeId]
+    ctx.clearRect(0,0,W,H)
+    ctx.save()
+    fit(ctx,W,H,limits,.42)
+    drawBoard(col)
+    if(hoverDir&&!anim&&!paused){
+      const {np,nx,ny,ok}=landing(hoverDir)
+      for(const [u,v] of np.footprint){
+        face(ctx,square(nx+u,ny+v,0,.08),ok?'#0ae8bf55':'#ff476755',ok?'#008a7b':'#ff4767',.04)
+      }
+    }
+    const t=anim?Math.max(0,Math.min(1,((paused?pauseAt:now)-anim.t0)/anim.dur)):0
+    if(anim?.type==='roll'){
+      const turn=hinge(anim.from,anim.dir,t)
+      solid(ctx,anim.from,col,turn,true)
+    }else if(anim?.type==='fall'){
+      ctx.globalAlpha=1-t
+      const fall=([x,y,z])=>[x,y,z-t*t*3]
+      solid(ctx,anim.voxels,col,fall)
+    }else{
+      const vox=worldOf(poseByKey.get(blk.key),blk.x,blk.y)
+      solid(ctx,vox,col,undefined,true)
+      if(anim?.type==='clear'){
+        ctx.globalAlpha=Math.sin(t*Math.PI)
+        for(const [x,y] of level.goal)face(ctx,square(x,y,0),null,'#fff',.07)
+      }
+    }
+    ctx.restore()
+  }
+  function loop(now){
+    if(ended)return
+    if(started&&!paused&&!timerFrozen){
+      const dt=Math.min(500,Math.max(0,now-lastTs))
+      timeLeft-=dt
+      if(timeLeft<=0){timeLeft=0;updateTime();finish('lose');return}
+      updateTime()
+    }
+    lastTs=now
+    if(!paused)updateAnim(now)
+    // The timer is DOM text. Skip redrawing a stationary board on every frame.
+    const stamp=[layerIdx,blk.key,blk.x,blk.y,hoverDir,paused,canvas.width,canvas.height,view.dpr].join('|')
+    if(anim||stamp!==view.stamp)render(now)
+    view.stamp=anim?null:stamp
+    raf=requestAnimationFrame(loop)
+  }
+
+  window.miniGame={
+    win(){finish('win')},
+    lose(){finish('lose')},
+    exit(){finish('exit')},
+    debug:{
+      setSeed(n){
+        if(started||ended)return
+        seed=(Number(n)>>>0)
+        chosen=FIXED?FIXED.map(lv=>lv.shapeId):RB.chooseShapes(seed)
+        buildIntro()
+      },
+      snapshot(){return snapshot()},
+      setTimeLeft(ms){
+        if(ended)return
+        timeLeft=Math.max(0,Number(ms)||0)
+        lastTs=performance.now()
+        updateTime()
+      }
+    }
+  }
+
+  if(LAYERS!==3)document.querySelector('#intro .lead').textContent='滚动方块，让它的落脚形状和目标槽完全重合。90 秒内过关！'
+  startBtn.addEventListener('click',startGame)
+  exitBtn.addEventListener('click',()=>finish('exit'))
+  resetBtn.addEventListener('click',resetLayer)
+  continueBtn.addEventListener('click',resumeGame)
+
+  for(const b of document.querySelectorAll('#pad .dir')){
+    b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')hoverDir=b.dataset.dir})
+    b.addEventListener('pointerleave',()=>{hoverDir=null})
+    b.addEventListener('pointerdown',e=>{
+      if(e.pointerType==='mouse'&&e.button!==0)return
+      e.preventDefault()
+      inputDir(b.dataset.dir)
+    })
+    // Pointer presses already moved on down. Keep non-pointer activation accessible.
+    b.addEventListener('click',e=>{
+      if(e.detail===0)inputDir(b.dataset.dir)
+    })
+  }
+  stageEl.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse'&&e.button!==0)return
+    if(swipe){swipe=null;return}
+    swipe={id:e.pointerId,x:e.clientX,y:e.clientY,fired:false}
+    e.preventDefault()
+  })
+  stageEl.addEventListener('pointermove',e=>{
+    if(!swipe||e.pointerId!==swipe.id||swipe.fired)return
+    const dx=e.clientX-swipe.x,dy=e.clientY-swipe.y
+    if(Math.max(Math.abs(dx),Math.abs(dy))<=24)return
+    swipe.fired=true
+    // Resolve a swipe against the projected axes. Cardinal swipes still work.
+    const across=dx*cs+dy*sn*rise,along=-dx*sn+dy*cs*rise
+    inputDir(Math.abs(across)>=Math.abs(along)?(across>0?'right':'left'):(along>0?'down':'up'))
+  })
+  stageEl.addEventListener('pointerup',e=>{if(swipe&&e.pointerId===swipe.id)swipe=null})
+  stageEl.addEventListener('pointercancel',e=>{if(swipe&&e.pointerId===swipe.id)swipe=null})
+  stageEl.addEventListener('pointerleave',e=>{if(swipe&&e.pointerId===swipe.id&&!swipe.fired)swipe=null})
+
+  addEventListener('keydown',e=>{
+    if(e.metaKey||e.ctrlKey||e.altKey)return
+    const k=e.key
+    if(k==='Enter'){e.preventDefault();onEnter();return}
+    if(k===' '||k==='Spacebar'||k==='Space'){e.preventDefault();return}
+    const lk=k.length===1?k.toLowerCase():k
+    if(lk==='r'){e.preventDefault();resetLayer();return}
+    let dir=null
+    if(k==='ArrowUp'||lk==='w')dir='up'
+    else if(k==='ArrowDown'||lk==='s')dir='down'
+    else if(k==='ArrowLeft'||lk==='a')dir='left'
+    else if(k==='ArrowRight'||lk==='d')dir='right'
+    if(dir){e.preventDefault();inputDir(dir)}
+  })
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden&&started&&!ended&&!paused)pauseGame()
+  })
+  addEventListener('error',()=>{if(!ended)finish('error')})
+  addEventListener('unhandledrejection',()=>{if(!ended)finish('error')})
+  if(window.ResizeObserver){
+    new ResizeObserver(()=>{
+      resize()
+      if(started&&ended)render(performance.now())
+    }).observe(stageEl)
+  }
+  addEventListener('resize',()=>{
+    resize()
+    if(started&&ended)render(performance.now())
+  })
+  addEventListener('orientationchange',()=>setTimeout(resize,60))
+
+  buildIntro()
+  updateTime()
+})()
+</script>
+</body>
+</html>

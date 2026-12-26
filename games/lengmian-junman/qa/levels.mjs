@@ -4,7 +4,7 @@ import {createServer} from 'node:http'
 import {chromium} from 'playwright-core'
 import {readFileSync,readdirSync} from 'node:fs'
 import assert from 'node:assert/strict'
-import {pack,launcher,catalog,entryId} from '../platform/levels.mjs'
+import {pack,launcher,catalog,miniCatalog,entryId} from '../platform/levels.mjs'
 
 const template=pack('qa-sample','platform/template')
 const online=readFileSync(webDir+'/index.html','utf8')
@@ -18,14 +18,27 @@ for(const item of levels){
   assert.equal(offline.includes(item.bundle),item.published)
   if(item.published)assert.equal(readFileSync(webDir+'/'+item.file,'utf8'),item.bundle)
 }
+const minis=miniCatalog()
+assert.equal(online,launcher([entry,...levels.filter(l=>l.published)],false,false,false,minis))
+const roll=minis.find(m=>m.id==='roll-blocks')
+assert(roll?.published)
+const testMinis=[roll]
+for(const item of minis){
+  assert.match(item.file,/^mini-[a-z][a-z0-9-]{0,39}\.[0-9a-f]{10}\.js$/)
+  assert(item.bundle.startsWith('window.registerMiniGame('))
+  assert.equal(online.includes(item.file),item.published)
+  assert.equal(offline.includes(item.bundle),item.published)
+  if(item.published)assert.equal(readFileSync(webDir+'/'+item.file,'utf8'),item.bundle)
+}
 
 const server=createServer((req,res)=>{
-  const name=req.url.slice('/toy/sub/'.length)
+  const name=req.url.split('?')[0].slice('/toy/sub/'.length)
   const mime=name.endsWith('.js')?'text/javascript':name.endsWith('.webp')?'image/webp':'text/html'
   res.setHeader('Content-Type',mime)
-  if(name==='test.html')return res.end(launcher([entry,template],false))
+  if(name==='test.html')return res.end(launcher([entry,template],false,false,false,testMinis))
   if(name==='boss.html')return res.end(launcher([{...template,maxKills:1}],true))
-  if(name==='debug.html')return res.end(launcher([template],true,true))
+  if(name==='debug.html')return res.end(launcher([template],true,true,false,testMinis))
+  if(name===roll.file)return res.end(roll.bundle)
   if(name===template.file)return res.end(template.bundle)
   if(readdirSync(webDir).includes(name))return res.end(readFileSync(webDir+'/'+name))
   res.writeHead(404).end()
@@ -135,6 +148,153 @@ try{
       next.stage,end.done,end.completed,end.xp,end.boons.length,migrated.stage]
   })
   assert.deepEqual(progress,[true,['a','b','c'],30,3,'d',true,['a','b','c','d'],40,4,'e'])
+
+  // Mini-game: fail -> play -> pick an upgrade -> retry the boss, with persistence and both layouts.
+  {
+    const miniCtx=await browser.newContext({hasTouch:true,viewport:{width:390,height:844}})
+    miniCtx.setDefaultTimeout(15000)
+    const mp=await miniCtx.newPage()
+    const miniErrors=[]
+    mp.on('pageerror',e=>miniErrors.push(e.message))
+    const saveKey='junman.v1:/toy/sub/test.html'
+    const status=()=>mp.evaluate(key=>{
+      const s=JSON.parse(localStorage.getItem(key))
+      return {hp:s.hp,boons:s.boons,pending:s.pending,done:s.done,completed:s.completed,stage:s.stage}
+    },saveKey)
+    const topFrame=()=>mp.frames().find(f=>f!==mp.mainFrame())
+    async function enterMini(){
+      await mp.locator('iframe').waitFor()
+      const f=topFrame()
+      await f.waitForSelector('#start')
+      return f
+    }
+    const noScroll=f=>f.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.documentElement.scrollHeight<=innerHeight)
+
+    await mp.goto(base+'test.html')
+    await mp.evaluate(key=>localStorage.setItem(key,JSON.stringify(Adventure.begin('qiao-bu-re','qa-sample'))),saveKey)
+    await mp.reload()
+    await mp.getByText('继续 · 回声矿井').tap()
+    await mp.frameLocator('iframe').getByText(/矿虫/).waitFor()
+    const initial=await status()
+    await topFrame().evaluate(()=>level.lose())
+    await mp.getByText('挑战失败').waitFor()
+    assert.deepEqual(await mp.locator('main button').allTextContents(),['重试本关','玩小游戏变强','返回菜单'])
+    assert.equal(await mp.evaluate(()=>document.activeElement.textContent),'重试本关')
+    // Portrait 390x844: start and exit using touch without scrolling.
+    await mp.getByText('玩小游戏变强').tap()
+    let miniFrame=await enterMini()
+    await miniFrame.locator('#start').tap()
+    await miniFrame.waitForSelector('#board')
+    assert(await noScroll(miniFrame))
+    await miniFrame.locator('#exit').tap()
+    await mp.getByText('挑战失败').waitFor()
+    assert.equal(await mp.getByText('玩小游戏变强').count(),1)
+    // Mini lose keeps the chance too.
+    await mp.getByText('玩小游戏变强').tap()
+    miniFrame=await enterMini()
+    await miniFrame.evaluate(()=>window.miniGame.lose())
+    await mp.getByText('挑战失败').waitFor()
+    assert.equal(await mp.getByText('玩小游戏变强').count(),1)
+    // Mini win uses the shared upgrade picker, grants without touching settlement fields.
+    await mp.getByText('玩小游戏变强').tap()
+    miniFrame=await enterMini()
+    await miniFrame.evaluate(()=>window.miniGame.win())
+    await mp.getByText('小游戏通关 · 选择一项强化').waitFor()
+    assert.deepEqual(await mp.locator('main section button').allTextContents(),
+      ['强攻 · 伤害 +15%','体魄 · 生命上限 +25','专注 · 主动技能冷却缩短'])
+    assert((await mp.evaluate(()=>document.activeElement.textContent)).startsWith('强攻'))
+    assert.deepEqual(await status(),initial)
+    await mp.getByText(/强攻/).tap()
+    await mp.getByText('挑战失败').waitFor()
+    assert.deepEqual(await status(),{...initial,boons:['power']})
+    assert.deepEqual(await mp.locator('main button').allTextContents(),['重试本关','返回菜单'])
+    assert.equal(await mp.evaluate(()=>document.activeElement.textContent),'重试本关')
+    // Retry loads the level with the granted 1.15 attack multiplier.
+    await mp.getByText('重试本关').tap()
+    await mp.frameLocator('iframe').getByText(/矿虫/).waitFor()
+    assert(Math.abs(await topFrame().evaluate(()=>level.player.attack)-1.15)<1e-9)
+    // Failing again restores the chance, without limit.
+    await topFrame().evaluate(()=>level.lose())
+    await mp.getByText('挑战失败').waitFor()
+    await mp.getByText('玩小游戏变强').waitFor()
+    // Boons survive a reload; chance is memory-only and resets.
+    await mp.reload()
+    await mp.getByText('继续 · 回声矿井').waitFor()
+    assert.deepEqual((await status()).boons,['power'])
+    assert.equal(await mp.getByText(/强攻/).count(),1)
+    // Landscape 844x390 touch still fits, then exits to the failure screen.
+    await mp.setViewportSize({width:844,height:390})
+    await mp.getByText('继续 · 回声矿井').tap()
+    await mp.frameLocator('iframe').getByText(/矿虫/).waitFor()
+    await topFrame().evaluate(()=>level.lose())
+    await mp.getByText('玩小游戏变强').tap()
+    miniFrame=await enterMini()
+    await miniFrame.locator('#start').tap()
+    await miniFrame.waitForSelector('#board')
+    assert(await noScroll(miniFrame))
+    await miniFrame.locator('#exit').tap()
+    await mp.getByText('挑战失败').waitFor()
+    await mp.getByText('玩小游戏变强').waitFor()
+    // Practice mode never offers the entrance.
+    const pp=await miniCtx.newPage()
+    await pp.goto(base+'test.html?practice=1')
+    await pp.locator('iframe').waitFor()
+    const pf=pp.frames().find(f=>f!==pp.mainFrame())
+    await pf.waitForFunction(()=>typeof send==='function')
+    await pf.evaluate(()=>send('lose'))
+    await pp.getByText('挑战失败').waitFor()
+    assert.equal(await pp.getByText('玩小游戏变强').count(),0)
+    await pp.close()
+    // Adventure.grant is additive and leaves pending/done/completed/stage untouched.
+    const grant=await mp.evaluate(()=>{
+      const list=[{id:'a'}]
+      const begin=()=>Adventure.begin('qiao-bu-re','a')
+      const seed={...begin(),pending:true}
+      const power=Adventure.grant(seed,'power')
+      const life=Adventure.grant({...begin(),hp:90},'life')
+      const doneRun={...begin(),done:true,completed:['a']}
+      const focus=Adventure.grant(doneRun,'focus')
+      return {
+        unknown:Adventure.grant(seed,'nope'),
+        seed:[seed.boons.length,seed.pending],
+        power:[power.boons,power.hp,power.pending,power.done,power.completed,power.stage,Adventure.valid(power,list)],
+        life:[life.boons,life.hp,Adventure.stats(life).maxHp,Adventure.valid(life,list)],
+        focus:[focus.boons,focus.hp,focus.pending,focus.done,focus.completed,focus.stage,Adventure.valid(focus,list)],
+        doneRun:doneRun.boons.length
+      }
+    })
+    assert.equal(grant.unknown,null)
+    assert.deepEqual(grant.seed,[0,true])
+    assert.deepEqual(grant.power,[['power'],100,true,false,[],'a',true])
+    assert.deepEqual(grant.life,[['life'],125,125,true])
+    assert.deepEqual(grant.focus,[['focus'],100,false,true,['a'],'a',true])
+    assert.equal(grant.doneRun,0)
+    assert.deepEqual(miniErrors,[])
+    await miniCtx.close()
+  }
+  {
+    // Debug preview plays the mini game but never writes localStorage.
+    const debugCtx=await browser.newContext({hasTouch:true,viewport:{width:844,height:390}})
+    debugCtx.setDefaultTimeout(15000)
+    const dp=await debugCtx.newPage()
+    const debugErrors=[]
+    dp.on('pageerror',e=>debugErrors.push(e.message))
+    await dp.goto(base+'debug.html')
+    await dp.getByText('翘不惹',{exact:true}).click()
+    await dp.frameLocator('iframe').getByText(/矿虫/).waitFor()
+    await dp.frames()[1].evaluate(()=>level.lose())
+    await dp.getByText('玩小游戏变强').click()
+    await dp.locator('iframe').waitFor()
+    const df=dp.frames().find(f=>f!==dp.mainFrame())
+    await df.waitForSelector('#start')
+    await df.evaluate(()=>window.miniGame.win())
+    await dp.getByText(/强攻/).click()
+    await dp.getByText('挑战失败').waitFor()
+    assert.equal(await dp.evaluate(()=>localStorage.length),0)
+    assert.equal(await dp.getByText('玩小游戏变强').count(),0)
+    assert.deepEqual(debugErrors,[])
+    await debugCtx.close()
+  }
 
   // Exercise the public API, not the first level's custom boss implementation.
   await page.goto(base+'boss.html')

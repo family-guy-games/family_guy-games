@@ -36,7 +36,7 @@ def check(slug, doctor):
         for path in files:
             if path == "index.html":
                 continue
-            if slug == "bite-five" or not re.fullmatch(r"(?:[a-z]+\.[0-9a-f]{10}\.webp|level-[a-z][a-z0-9-]{0,39}\.[0-9a-f]{10}\.js)", path):
+            if slug == "bite-five" or not re.fullmatch(r"(?:[a-z]+\.[0-9a-f]{10}\.webp|level-[a-z][a-z0-9-]{0,39}\.[0-9a-f]{10}\.js|mini-[a-z][a-z0-9-]{0,39}\.[0-9a-f]{10}\.js)", path):
                 raise ValueError(f"{slug}: unexpected file {path}")
 
 
