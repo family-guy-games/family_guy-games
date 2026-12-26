@@ -58,6 +58,63 @@ try{
     await scene.locator('canvas').waitFor()
     await child().evaluate(()=>Promise.all(assets))
   }
+  // Exercise the custom defeat screens with actual release assets, not the template.
+  for(const [heroId,stage,offlineMode,width,height] of [
+    ['lengmian-junman',entryId,false,1060,660],
+    ['qiao-bu-re','carrot-rescue',true,390,844],
+    ['maigei',entryId,true,844,390],
+    ['xiao-cheng-xu','carrot-rescue',false,1060,660]
+  ]){
+    const touch=offlineMode
+    const game=await browser.newPage({hasTouch:touch,viewport:{width,height}})
+    game.setDefaultTimeout(8000)
+    game.on('pageerror',e=>errors.push(e.message))
+    await game.goto(offlineMode?pathToFileURL(offlineFile).href:base+'index.html')
+    const name=await game.evaluate(([id,stage])=>{
+      const state=Adventure.begin(id,stage)
+      if(stage==='carrot-rescue')state.completed=['upside-down-street']
+      localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(state))
+      return Adventure.roster[id].name
+    },[heroId,stage])
+    await game.reload()
+    await game.getByRole('button',{name:/继续 ·/}).click()
+    await game.locator('iframe').waitFor()
+    const scene=game.frames()[1]
+    await scene.waitForFunction(()=>typeof damage==='function')
+    const point=await scene.evaluate(async()=>{
+      await Promise.all(assets)
+      started=true;damage(999,1);frame()
+      const {x,y,w,h}=buttons.find(b=>b.key==='mini')
+      const r=canvas.getBoundingClientRect(),u=(x+w/2)/1280,v=(y+h/2)/720
+      return r.height>r.width?[r.left+(1-v)*r.width,r.top+u*r.height]:[r.left+u*r.width,r.top+v*r.height]
+    })
+    if(touch)await game.touchscreen.tap(...point)
+    else await game.keyboard.press('g')
+    await game.frameLocator('iframe').locator('#start').waitFor()
+    const mini=game.frames()[1]
+    await mini.waitForFunction(()=>document.getElementById('scenery').naturalWidth>0)
+    assert.equal(await mini.locator('#player').textContent(),name)
+    assert(await mini.evaluate(stage=>document.body.classList.contains(stage==='carrot-rescue'?'farm':'street'),stage))
+    const sticker='data:image/webp;base64,'+readFileSync('characters/'+heroId+'/sticker.webp').toString('base64')
+    await mini.evaluate(image=>{
+      const orig=CanvasRenderingContext2D.prototype.drawImage
+      CanvasRenderingContext2D.prototype.drawImage=function(img,...args){
+        if(this.canvas.id==='board'&&img.src===image)window.paintedHero=true
+        return orig.call(this,img,...args)
+      }
+      miniGame.debug.setSeed(303)
+    },sticker)
+    await mini.locator('#start').click()
+    await mini.waitForFunction(()=>window.paintedHero)
+    await game.screenshot({path:screenshotDir+'/roll-'+heroId+'.png'})
+    await mini.evaluate(()=>miniGame.win())
+    await game.getByText(/强攻/).click()
+    await game.getByText('重试本关').waitFor()
+    const saved=await game.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)))
+    assert.deepEqual([saved.hero,saved.stage,saved.boons],[heroId,stage,['power']])
+    assert.equal(await game.getByText('玩小游戏变强').count(),0)
+    await game.close()
+  }
   // Simulate a previous offline installation and verify migration is one-way.
   const url=pathToFileURL(offlineFile).href
   await page.goto(url+'?practice=1')
