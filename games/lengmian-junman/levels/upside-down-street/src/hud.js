@@ -45,49 +45,8 @@ function status(){
     text(msg,1045,111,20,cleared?mint:yellow,6)
   }
 }
-function skill(key,x,y,w,binding,name,col){
-  if(key==='back'&&run.hero!=='lengmian-junman')name=fighter.trait
-  const pressed=held.has(key),cd=hero.cd[key]
-  const off=key==='step'?!hero.steps:cd>0||key==='back'&&!teeth||key==='field'&&(field||hero.energy<100)
-  hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
-  move(x,y+(pressed?4:0),0,1,touch?1.32:1)
-  ribbon(-w/2+3,-29,w-7,70,ink)
-  ribbon(-w/2+3,-36,w-7,70,off?'#5b536c':col)
-  const t=key==='field'?field:cd
-  if(key==='field')name=hero.energy===100?'力场就绪':'力场 '+hero.energy+'%'
-  const desc=off&&t?t.toFixed(1):name
-  text(desc,0,touch?0:8,touch?23:21,off?white:ink,0,w-26)
-  if(!touch){
-    ribbon(-26,-46,52,26,ink)
-    text(key==='back'&&run.hero!=='lengmian-junman'?'被动':binding,0,-33,16,white)
-  }
-  if(key==='step')for(let i=0;i<2;i++)oval(28+i*13,-25,5,5,i<hero.steps?mint:'#5b536c',ink,2)
-  end()
-}
 function controls(){
-  const g=c.createLinearGradient(0,575,0,720)
-  g.addColorStop(0,'#0b092000');g.addColorStop(1,'#100822ef')
-  rect(0,575,1280,145,g)
-  if(touch){
-    for(const [x,key,dir] of [[86,'left',-1],[222,'right',1]]){
-      move(x,626,0,dir,1)
-      oval(0,0,58,58,held.has(key)?mint:'#171329db',white,4)
-      chevron(0,0,white,1.45);end();hit(x-68,538,136,182,key)
-    }
-    skill('jump',1197,638,127,'','跳跃',mint)
-    skill('attack',1059,638,147,'','普攻',yellow)
-    skill('step',920,638,127,'',sword()?'闪避':'顺身','#79e9ff')
-    skill('kick',790,638,127,'',sword()?'重斩':'蓄踢','#ffc06a')
-    skill('punch',660,638,127,'',sword()?'突刺':'冲拳','#ffe191')
-    skill('field',530,638,127,'','力场','#ff86b4')
-    if(teeth||run.hero!=='lengmian-junman')skill('back',400,638,127,'','回牙',mint)
-  }else{
-    const opts=[['left','A','←',white],['right','D','→',white],['jump','空格','跳跃',white],['attack','J','普攻',yellow],['punch','U',sword()?'突刺':'冲拳','#ffdd90'],['kick','I',sword()?'重斩':'蓄踢','#ffbf69'],['step','O',sword()?'闪避':'顺身','#85edff']]
-    if(!sword())opts.push(['back','F','回牙',mint])
-    opts.push(['field','K','力场','#ff89ad'])
-    const gap=sword()?140:124,start=sword()?160:144
-    opts.forEach(([key,binding,name,col],i)=>skill(key,start+i*gap,657,123,binding,name,col))
-  }
+  drawControls()
   if(boss)return
   if(!started){
     move(454,424,-.06)
@@ -110,25 +69,7 @@ function modal(){
   text(pause?'战斗暂停':won?'街区突破！':'这次没笑到最后',0,4,45,ink)
   end()
   if(pause){
-    const lines=[
-      touch?'左侧移动，点两次跳跃可二段跳，按住普攻连击':'A / D 移动　空格二段跳　按住 J 连击　F 回牙',
-      touch?'被击退时点回牙，瞬移回原地打出上勾拳':'U 冲拳　I 蓄踢　O 顺身两段　K 动漫力场',
-      '冲拳起跳 → 接蓄踢，打出凌空飞踢',
-      '按住蓄踢加速 → 按冲拳，打出范围冲击波',
-      '命中攒能，轻击 +5，重击 +10，满 100 可开力场',
-      boss?'躲过俯冲，落地反击。跳过激光或绕到背后。':'优先打倒摇旗手，可以解除敌人的攻击加成'
-    ]
-    if(sword()){
-      lines[0]=touch?'左侧移动，点两次跳跃可二段跳，按住普攻连斩':'A / D 移动　空格二段跳　按住 J 三段剑斩'
-      lines[1]=touch?'闪避后的下一次剑击触发剑心，额外造成 6 点伤害':'U 突刺　I 蓄力重斩　O 持剑闪避　K 动漫力场'
-      lines[2]='突刺向前刺出，重斩按住后可以蓄力'
-      lines[3]='闪避后的下一次剑击触发剑心，额外 +6 伤害'
-    }else if(run.hero!=='lengmian-junman'){
-      lines[0]=lines[0].split('　F')[0]
-      lines[1]=touch?fighter.desc:'U 冲拳　I 蓄踢　O 顺身　K 力场'
-      lines[2]=fighter.trait+' · '+fighter.desc
-    }
-    if(run.hero==='xiao-cheng-xu')lines[4]='命中攒能，轻击 +5，重击 +15，满 100 可开力场'
+    const lines=playerGuide(boss?'躲过俯冲，落地反击。跳过激光或绕到背后。':'优先打倒摇旗手，可以解除敌人的攻击加成')
     lines.forEach((s,i)=>text(s,640,223+i*43,23,ink,0,621))
   }else{
     boy(640,373,won?15:2)
@@ -149,6 +90,7 @@ function frame(){
   c.setTransform(canvas.width/1280,0,0,canvas.height/720,0,0)
   c.lineJoin=c.lineCap='round'
   buttons=[]
+  if(skills.book)return skills.drawBook()
   scene();status()
   if(mode==='play')controls()
   else {buttons=[];modal()}

@@ -253,7 +253,7 @@ try{
     check(run.hero==='maigei'&&sword()&&fighter.name==='麦给','maigei selected')
     started=true
     activate('attack');advance(.05)
-    check(hero.act&&hero.act.damage===swordGain[0]&&hero.combo===1,'sword combo starts')
+    check(hero.act&&hero.act.attack.damage===11&&hero.act.type==='jab','sword combo starts')
     held.clear();release('attack')
     startCarrot();check(quest===1&&enemies.length===3&&enemies[0].type===5&&kills===0,'carrot zone 1')
     enemies.forEach(e=>e.hp=1)
@@ -320,6 +320,7 @@ try{
     check(hero.hp<hpBefore&&carrots===1,'normal basket hit steals a carrot')
     carrots=2;hero.inv=0;hero.stun=0;hero.hp=hero.maxHp;hero.act=null
     activate('step');release('step')
+    check(!hero.inv,'flash wind-up is vulnerable');advance(.18)
     check(hero.inv>0,'dodge grants invulnerability')
     const dodgeHp=hero.hp
     swing()
@@ -501,7 +502,7 @@ try{
   await farm.evaluate(()=>{
     startRabbit();hero.ground=true;hero.act=null
     press('kick');held.add('kick')
-    if(!(hero.charge>0))throw Error('kick charge missing')
+    if(!skills.charge)throw Error('kick charge missing')
     Object.defineProperty(document,'hidden',{configurable:true,get:()=>true})
     document.onvisibilitychange()
     if(mode!=='pause'||hero.charge)throw Error('hidden keeps kick charge')
@@ -538,6 +539,7 @@ try{
     startCarrot();startRabbit()
     if(hero.edge)throw Error('boss entry kept sword heart')
     press('step')
+    for(let i=0;i<24;i++)step(1/120)
     if(hero.edge!==1)throw Error('dodge did not ready sword heart')
     hero.inv=0;hero.hp=1;damage(30,1);frame()
   })
@@ -546,8 +548,8 @@ try{
   assert.deepEqual(await farm.evaluate(()=>{
     hero.act=null;hero.chain=0;hero.combo=0
     attack()
-    return {edge:hero.edge,damage:hero.act&&hero.act.damage,mode}
-  }),{edge:0,damage:14,mode:'play'})
+    return {edge:hero.edge,damage:hero.act?.attack.damage,mode}
+  }),{edge:0,damage:11,mode:'play'})
 
   await farm.evaluate(()=>{
     startCarrot();enter(2);frame()
@@ -833,21 +835,22 @@ try{
     hero.edge=0;hero.energy=0;hero.dir=1;hero.act=null;hero.chain=0;hero.combo=0
     bugs=[{x:hero.x+40,y:hero.y,hp:16,flash:0,dir:-1}]
     attack()
-    const first=hero.act.damage
-    strike(hero.act)
+    const first=hero.act.attack.damage
+    step(1/120)
     const after={hp:bugs[0]?.hp||0,energy:hero.energy,attack:hero.attack,damage:first,left:bugs.length}
-    strike(hero.act)
+    step(1/120)
     const again={hp:bugs[0]?.hp||0,energy:hero.energy,left:bugs.length}
-    field=1;hero.energy=0;hero.act=null;hero.chain=0
+    skills.interrupt();skills.sword.boost=1;hero.energy=0
     bugs=[{x:hero.x+40,y:hero.y,hp:16,flash:0,dir:-1}]
-    attack();strike(hero.act)
+    attack();step(1/120)
     return {after,again,fieldEnergy:hero.energy,fieldLeft:bugs.length}
   })
-  assert.equal(bugHit.after.damage,14)
+  assert.equal(bugHit.after.damage,11)
   assert.equal(bugHit.after.attack,1.15)
-  assert.equal(bugHit.after.left,0)
+  assert.equal(bugHit.after.hp,3)
+  assert.equal(bugHit.after.left,1)
   assert.equal(bugHit.after.energy,5)
-  assert.deepEqual(bugHit.again,{hp:0,energy:5,left:0})
+  assert.deepEqual(bugHit.again,{hp:3,energy:5,left:1})
   assert.equal(bugHit.fieldEnergy,0)
   assert.equal(bugHit.fieldLeft,0)
   assert.deepEqual(errors,[]);console.log('Touch, rotation and direct boss launch OK')

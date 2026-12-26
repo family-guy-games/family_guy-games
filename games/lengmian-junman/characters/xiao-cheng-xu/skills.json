@@ -1,0 +1,9 @@
+{
+  "style": "fists",
+  "passive": "pressure",
+  "heavyEnergy": 15,
+  "killHeal": 0,
+  "fieldSeconds": 6,
+  "arenaSeconds": 6,
+  "labels": {"special": "蓄压", "jab": "连击", "punch": "冲拳", "kick": "蓄踢", "step": "顺身", "field": "力场"}
+}

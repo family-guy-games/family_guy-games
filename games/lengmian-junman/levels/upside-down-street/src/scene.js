@@ -260,9 +260,10 @@ function scene(){
   landscape()
   if(boss)drawBoss()
   else monsters()
-  drawFighter()
+  drawPlayer()
   for(const f of fx){
     const v=f.age/f.end
+    if(f.kind){skills.bladeEffect(f,1-v);continue}
     move(f.x,f.y-(f.text?67*v:0),-.11)
     c.globalAlpha=min(1,(1-v)*3)
     if(f.text)text(f.text,0,0,f.size*(1+.21*sin(v*PI*2)),f.color,6)

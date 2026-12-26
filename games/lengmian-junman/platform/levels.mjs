@@ -9,9 +9,27 @@ import {Script} from 'node:vm'
 const read=path=>readFileSync(path,'utf8')
 const json=value=>JSON.stringify(value).replaceAll('<','\\u003c')
 const roster={}
+const fists=JSON.parse(read('core/fists.json'))
 for(const id of ['lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei']){
   const dir='characters/'+id
-  roster[id]={...JSON.parse(read(dir+'/character.json')),image:'data:image/webp;base64,'+readFileSync(dir+'/portrait.webp').toString('base64')}
+  const skills=JSON.parse(read(dir+'/skills.json'))
+  if(skills.style==='fists')Object.assign(skills,fists)
+  roster[id]={skills,...JSON.parse(read(dir+'/character.json')),image:'data:image/webp;base64,'+readFileSync(dir+'/portrait.webp').toString('base64')}
+}
+// Inline the rule and view fragments in the controller's private scope, once per launcher.
+export const controller=read('core/skills.js')
+  .replace('/* sword rules */',()=>read('characters/maigei/skills.js'))
+  .replace('/* sword view */',()=>read('characters/maigei/view.js'))
+new Script(controller)
+export const skillImages=new Map()
+const art={},embedded={}
+for(const file of readdirSync('characters/maigei/assets').filter(f=>f.endsWith('.webp')).sort()){
+  const data=readFileSync('characters/maigei/assets/'+file)
+  const id=file.slice(0,-5)
+  const name=id.replaceAll('-','')+'.'+createHash('sha256').update(data).digest('hex').slice(0,10)+'.webp'
+  skillImages.set(name,data)
+  art[id]='./'+name
+  embedded[id]='data:image/webp;base64,'+data.toString('base64')
 }
 const adventure=read('core/adventure.js').replace('/* roster */',()=>json(roster))
 function folder(id){
@@ -25,7 +43,8 @@ export function pack(id,dir=folder(id)){
     throw Error(dir+'/level.json 需要标题 title、布尔值 published 和整数 order')
   if(!Number.isSafeInteger(maxKills)||maxKills<0||maxKills>1000||order<=0)throw Error(dir+' 需要正整数 order，maxKills 须在 0 到 1000 之间')
   checkCharacters(dir,characters)
-  const code=read(dir+'/game.js')
+  const code=read(dir+'/game.js').replace('/* side-scroller */',()=>
+    ['player','controls'].map(name=>read('engines/side-scroller/'+name+'.js')).join('\n'))
   new Script("'use strict'\n"+code,{filename:dir+'/game.js'})
   if(/<\/script/i.test(code))throw Error(dir+'/game.js 请转义 script 结束标签')
   const assets={}
@@ -59,7 +78,8 @@ export function catalog(){
 
 export function launcher(levels,offline,preview=false,single=false){
   const list=levels.map(({id,title,file,maxKills})=>({id,title,file,maxKills}))
-  const runtime=read('core/session.js')+'\n'+read('core/combat.js')
+  const runtime=read('core/session.js')+'\n'+read('core/combat.js')+
+    '\nconst skillArt=fighter.skills.style==="sword"?'+json(offline?embedded:art)+':{}\n'+controller
   const host=read('platform/host.js').replace('/* config */',()=>json({list,preview,single,runtime}))
   const source=[adventure,host,...(offline?levels:[]).map(l=>l.bundle)].join(';\n')
   return read('platform/index.html').replace('/* source */',()=>source)

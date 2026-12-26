@@ -4,6 +4,7 @@ const touch=navigator.maxTouchPoints>0
 const pointers=new Map(),down=new Map()
 let buttons=[]
 function clearInput(){
+  if(sword()&&skills){skills.cancel();syncPose()}
   pointers.clear();down.clear();held.clear()
 }
 function activate(k){
@@ -28,7 +29,7 @@ function activate(k){
 function release(k){
   if([...pointers.values(),...down.values()].includes(k))return
   held.delete(k)
-  if(k==='kick'&&hero.charge&&mode==='play')finishCharge(false)
+  if(k==='kick'&&mode==='play'){skills.release(k);syncPose()}
 }
 function target(e){
   const r=canvas.getBoundingClientRect()
@@ -38,6 +39,11 @@ function target(e){
   return buttons.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)?.key
 }
 canvas.onpointerdown=e=>{
+  if(skills.book){
+    const r=canvas.getBoundingClientRect(),u=(e.clientX-r.left)/r.width,v=(e.clientY-r.top)/r.height
+    skills.bookClick(...(r.height>r.width?[v*1280,(1-u)*720]:[u*1280,v*720]))
+    return
+  }
   const k=target(e)
   if(!k||e.button!==0)return
   unlockSound()
@@ -53,9 +59,16 @@ canvas.onpointermove=e=>{
 }
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
   const k=pointers.get(e.pointerId)
-  if(k){pointers.delete(e.pointerId);release(k)}
+  if(!k)return
+  pointers.delete(e.pointerId)
+  if(sword()&&k==='kick'&&e.type!=='pointerup'&&![...pointers.values(),...down.values()].includes(k)){
+    skills.cancel();syncPose()
+  }
+  release(k)
 }
 onkeydown=e=>{
+  if(skills.book){e.preventDefault();if(!e.repeat)skills.bookKey(e.code);return}
+  if(sword()&&e.code==='KeyH'&&!e.repeat){skills.toggleBook();return}
   const k=e.code==='KeyL'&&mode!=='play'&&!practice?'levels':keys[e.code]
   if(!k||e.metaKey||e.ctrlKey||e.altKey)return
   e.preventDefault()
@@ -64,7 +77,7 @@ onkeydown=e=>{
   down.set(e.code,k);activate(k)
 }
 onkeyup=e=>{const k=down.get(e.code);down.delete(e.code);release(k)}
-onblur=()=>{if(started&&mode==='play')activate('pause');clearInput()}
+onblur=()=>{if(started&&!skills.book&&mode==='play')activate('pause');clearInput()}
 document.onvisibilitychange=()=>{if(document.hidden)onblur()}
 function resize(){
   const z=clamp(max(innerWidth,innerHeight)*devicePixelRatio/1280,1,2)

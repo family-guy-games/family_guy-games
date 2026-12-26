@@ -1,4 +1,4 @@
-// Runs inside a level. Geometry and attack timing belong to the local engine.
+// Runs inside a level. Character traits are shared across all engines.
 const fighter=Adventure.roster[run.hero]
 const Combat=(()=>{
   function player(){
@@ -8,13 +8,13 @@ const Combat=(()=>{
     if(target.hp<=0||action.hit.has(target))return false
     action.hit.add(target)
     const hard=action.damage>=22
-    if(!ultimate)p.energy=Math.min(100,p.energy+(hard?(run.hero==='xiao-cheng-xu'?15:10):5))
+    if(!ultimate)p.energy=Math.min(100,p.energy+(hard?(fighter.skills.heavyEnergy):5))
     return true
   }
   function reward(p,kills){
     const before=p.maxHp
     Object.assign(p,Adventure.stats(run,kills))
-    p.hp=Math.min(p.maxHp,p.hp+p.maxHp-before+(run.hero==='qiao-bu-re'?4:0))
+    p.hp=Math.min(p.maxHp,p.hp+p.maxHp-before+(fighter.skills.killHeal))
     return p.maxHp>before
   }
   function ultimate(p){
