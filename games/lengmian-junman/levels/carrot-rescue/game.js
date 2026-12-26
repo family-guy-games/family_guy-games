@@ -1301,12 +1301,14 @@ function modal(){
     text((quest?'胡萝卜营救':'倒悬街区')+'　 /　击败 '+kills+' 个敌人　 /　用时 '+Math.floor(elapsed)+' 秒',640,422,24,ink)
   }
   function choice(x,key,title,color){
-    const y=key==='levels'?640:526
+    const y=key==='levels'||key==='mini'?640:526
     ribbon(x-120,y-33,240,65,color)
     text(title,x,y,26,ink)
     hit(x-120,y-35,240,70,key)
   }
-  if(!practice)choice(640,'levels',preview?'返回调试 [L]':'返回菜单 [L]',yellow)
+  const bonus=mode==='lost'&&canPlayMini
+  if(bonus)choice(496,'mini',touch?'玩小游戏变强':'玩小游戏变强 [G]',mint)
+  if(!practice)choice(bonus?775:640,'levels',preview?'返回调试 [L]':'返回菜单 [L]',yellow)
   const retry=boss&&!won
   if(pause||retry)choice(496,'reset','从头开始','#ddd5f0')
   const next=won&&!quest
@@ -1327,6 +1329,9 @@ function clearInput(){
 }
 function activate(k){
   if(!k)return
+  if(k==='mini'&&mode==='lost'&&canPlayMini){
+    clearInput();openMini(art.farm);return
+  }
   if(k==='mute'){
     muted=!muted
     if(!muted&&mode==='play')unlockSound()
@@ -1415,7 +1420,8 @@ function endPointer(e){
 }
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=endPointer
 onkeydown=e=>{
-  const k=e.code==='KeyL'&&mode!=='play'&&!practice?'levels':keys[e.code]
+  const k=e.code==='KeyG'&&mode==='lost'&&canPlayMini?'mini':
+    e.code==='KeyL'&&mode!=='play'&&!practice?'levels':keys[e.code]
   if(!k||e.metaKey||e.ctrlKey||e.altKey)return
   e.preventDefault()
   if(e.repeat)return
