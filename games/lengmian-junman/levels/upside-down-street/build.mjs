@@ -13,11 +13,11 @@ export function buildEntry(){
   checkCharacters('levels/upside-down-street',characters)
   if(!published||order!==0||!title)throw Error('倒悬街区是固定入口，必须发布且 order 为 0')
   const code=['src/sound','src/enemies','src/battle','../../engines/side-scroller/player',
-    'src/scene','src/boss','../../engines/side-scroller/input','src/hud'].map(n=>read(n+'.js')).join('\n')
+    'src/scene','src/boss','../../engines/side-scroller/input','../../engines/side-scroller/controls','src/hud'].map(n=>read(n+'.js')).join('\n')
   let html=read('src/index.html').replace('/* game */',()=>code)
     .replace('/* sound */',readFileSync(path('art/sound/game.mp3')).toString('base64'))
   const images=new Map()
-  for(const key of ['sky','hero','foes','road','boss','fringe','fury','maigei']){
+  for(const key of ['sky','hero','foes','road','boss','fringe','fury']){
     const data=execFileSync('cwebp',['-quiet','-q','91',path('art/'+key+'.png'),'-o','-'],{maxBuffer:8e6})
     const name=key+'.'+createHash('sha256').update(data).digest('hex').slice(0,10)+'.webp'
     images.set(name,data)

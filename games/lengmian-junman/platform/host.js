@@ -108,7 +108,9 @@
       element('small','专属 · '+f.trait,b)
       element('small',f.desc,b)
     }
+    const sword=Adventure.roster.maigei.skills.labels
     element('p','J 普攻　U 冲拳　I 蓄踢　O 顺身　K 动漫力场')
+    element('p','麦给　U '+sword.punch+'　I '+sword.kick+'　O '+sword.step+'　K '+sword.field+'　F '+sword.special)
     row.firstChild.focus({preventScroll:true})
   }
   function home(){

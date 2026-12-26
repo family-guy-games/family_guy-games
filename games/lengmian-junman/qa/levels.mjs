@@ -69,6 +69,22 @@ try{
   assert.equal(await child().evaluate(()=>mode),'pause')
   await page.keyboard.press('Enter')
   assert.equal(await child().evaluate(()=>mode),'play')
+  // Load a pre-history save and the shared WebP sheets from the Toy subpath.
+  await page.evaluate(()=>{
+    const legacy=Adventure.begin('maigei','carrot-rescue')
+    delete legacy.completed
+    legacy.boons=['focus']
+    legacy.xp=40
+    localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(legacy))
+  })
+  await page.reload()
+  await page.getByText('继续 · 胡萝卜营救').click()
+  await ready()
+  await page.keyboard.press('u')
+  assert.deepEqual(await child().evaluate(()=>[
+    run.hero,run.completed,hero.level,hero.energy,hero.act.type,
+    level.skillArt['azure-dragon'].startsWith('./azuredragon.'),hero.cd.punch>0&&hero.cd.punch<=2.8*.88
+  ]),['maigei',['upside-down-street'],2,0,'thrust',true,true])
   await page.setViewportSize({width:390,height:844})
   await page.goto(base+'test.html')
   await page.getByText('翘不惹',{exact:true}).tap()

@@ -1,0 +1,9 @@
+{
+  "style": "fists",
+  "passive": "heal",
+  "heavyEnergy": 10,
+  "killHeal": 4,
+  "fieldSeconds": 6,
+  "arenaSeconds": 6,
+  "labels": {"special": "花愈", "jab": "连击", "punch": "冲拳", "kick": "蓄踢", "step": "顺身", "field": "力场"}
+}

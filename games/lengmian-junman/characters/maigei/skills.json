@@ -1,0 +1,15 @@
+{
+  "style": "sword",
+  "passive": "lasso",
+  "heavyEnergy": 10,
+  "killHeal": 0,
+  "jab": [11, 12, 22],
+  "punch": {"hits": 4, "spacing": 0.133, "reach": 205, "damage": 7, "finish": 12, "heal": 1},
+  "kick": {"duration": 1.05, "reach": 145, "extraReach": 103, "damage": 22, "chargeBonus": 35},
+  "step": {"wind": 0.16, "travel": 0.16, "range": 256, "reach": 66, "damage": 16, "edge": 6},
+  "fieldSeconds": 0,
+  "arenaSeconds": 0,
+  "labels": {"special": "牛仔捆绑", "jab": "剑斩", "punch": "连刺", "kick": "拔刀斩", "step": "一闪", "field": "侬撒宁啊！"},
+  "ultimate": {"damage": 145, "reach": 400, "stun": 1.5, "boost": 0.3, "duration": 5, "rise": 0.11, "peak": 0.45, "impact": 0.71, "end": 0.93},
+  "lasso": {"damage": 27, "cooldown": 5, "impact": 0.36, "duration": 0.52}
+}

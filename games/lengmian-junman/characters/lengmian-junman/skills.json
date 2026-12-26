@@ -1,0 +1,9 @@
+{
+  "style": "fists",
+  "passive": "tooth",
+  "heavyEnergy": 10,
+  "killHeal": 0,
+  "fieldSeconds": 6,
+  "arenaSeconds": 4,
+  "labels": {"special": "回牙", "jab": "连击", "punch": "冲拳", "kick": "蓄踢", "step": "顺身", "field": "力场"}
+}

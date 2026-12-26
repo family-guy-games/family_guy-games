@@ -1,0 +1,15 @@
+{
+  "jab": [8, 8, 10, 12, 25],
+  "classic": {
+    "special": {"damage": 22, "duration": 0.29, "reach": 135},
+    "punch": {"damage": 29, "duration": 0.47, "reach": 144},
+    "kick": {"damage": 20, "chargeBonus": 50, "air": 34, "blast": 24, "blastBonus": 36},
+    "step": {"damage": 22, "duration": 0.21, "reach": 112}
+  },
+  "arena": {
+    "special": {"damage": 27, "duration": 0.32, "reach": 146},
+    "punch": {"damage": 28, "duration": 0.41, "reach": 148},
+    "kick": {"damage": 24, "chargeBonus": 36, "air": 38, "blast": 33, "blastBonus": 36},
+    "step": {"damage": 16, "duration": 0.185, "reach": 74}
+  }
+}

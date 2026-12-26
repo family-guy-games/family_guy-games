@@ -8,9 +8,10 @@ function startBoss(){
   enemies=[];fruit=[];fx=[];shots=[];ghosts=[];teeth=null
   field=shake=freeze=0
   Object.assign(hero,{x:cam+200,y:arenaY,dir:1,vy:0,move:false,ground:true,jumps:0,
-    act:null,charge:0,stun:0,inv:0,chain:0,steps:2,cd:{punch:0,kick:0,step:0}})
-  boss={x:cam+995,y:arenaY,dir:-1,hp:520,max:520,phase:'intro',t:0,lastSpecial:'',
+    act:null,charge:0,stun:0,inv:0,chain:0,steps:2,cd:sword()?hero.cd:{punch:0,kick:0,step:0}})
+  boss={bar:1,stun:0,x:cam+995,y:arenaY,dir:-1,hp:520,max:520,phase:'intro',t:0,lastSpecial:'',
     rage:false,regen:0,flash:0,bombs:[],speed:1,rate:1,defense:.2}
+  startSkills(true)
 }
 function airborne(){
   return ['intro','fly','aim','dive'].includes(boss.phase)
@@ -19,15 +20,19 @@ function hitBoss(a){
   const b=boss,p=hero
   if(airborne()||b.hp<=0||a.hit.has(b))return
   const d=(b.x-p.x)*p.dir
-  if(d>a.range+70||d<-(a.area?a.range+70:78)||p.y<arenaY-212)return
+  if(a.only?b!==a.only:d>a.range+70||d<-(a.area?a.range+70:78)||p.y<arenaY-212)return
   if(!connect(a,b))return
   sfx(a.damage>=22?'heavy':'hit',1+p.combo*.045)
   const amount=Math.round(a.damage*p.attack*(1-b.defense))
   b.hp=max(0,b.hp-amount);b.flash=.115
-  shake=a.damage>=22?7:3;freeze=a.damage>=22?.048:.02
-  burst(b.x-sign(b.x-p.x)*65,b.y-97,yellow,44)
-  label(b.x,b.y-230,String(amount),b.rage?yellow:white,32)
+  if(!a.only){
+    shake=a.damage>=22?7:3;freeze=a.damage>=22?.048:.02
+    burst(b.x-sign(b.x-p.x)*65,b.y-97,yellow,44)
+    label(b.x,b.y-230,String(amount),b.rage?yellow:white,32)
+  }
   if(b.hp>0)return
+  b.stun=0;b.bar++
+  if(sword())skills.phase()
   if(!b.rage){
     b.hp=b.max;b.rage=true;b.rate=1.4;b.speed=1.35;b.defense=0
     // End a pending attack before the reveal so the cut-in cannot hide a hit.
@@ -49,7 +54,8 @@ function tickBoss(dt){
     if(phase==='dive'||phase==='kick')sfx('swing',.77)
   }
   const target=()=>clamp(p.x,cam+119,cam+1161)
-  b.t+=dt*(airborne()||b.phase==='defeated'||b.phase==='reveal'?1:b.rate)
+  if(b.stun)b.stun=max(0,b.stun-dt)
+  else b.t+=dt*(airborne()||b.phase==='defeated'||b.phase==='reveal'?1:b.rate)
   b.flash=max(0,b.flash-dt)
   if(b.phase==='defeated'){
     if(b.t>.85){mode='won';syncSound();if(!practice)send('win',kills,hero.hp)}
@@ -71,6 +77,7 @@ function tickBoss(dt){
     }
   }
   b.bombs=b.bombs.filter(egg=>egg.age<1)
+  if(b.stun)return
   const distance=abs(p.x-b.x)
   const face=()=>{b.dir=sign(p.x-b.x)}
   const front=()=>(p.x-b.x)*b.dir
