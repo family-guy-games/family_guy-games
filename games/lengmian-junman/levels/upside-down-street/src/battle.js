@@ -207,7 +207,7 @@ function step(dt){
     }
   }
   if(boss){
-    tickBoss(dt*(field&&boss.phase!=='reveal'&&boss.phase!=='defeated'?.2:1))
+    tickBoss(dt*(field&&boss.phase!=='escape'?.2:1),dt)
     return
   }
   enemyTick(dt*(field?.2:1))
