@@ -4,8 +4,8 @@ const sign=x=>x<0?-1:1
 const roads=[
 // left, right, floor, elevated platforms (x,y,width), enemies (type,x,optional floor)
   [0,1180,554,[[894,391,242]],[[0,720],[1,1020,391]]],
-  [1370,2500,530,[[1435,366,260],[2170,359,226]],[[0,1770],[0,2020],[3,2220]]],
-  [2690,3890,555,[[2910,390,235],[3420,368,253]],[[2,3210],[1,3540,368],[3,3680]]],
+  [1370,2500,530,[[1435,366,260],[2170,359,226]],[[0,1770],[0,2020],[3,2220],[berryType,2420]]],
+  [2690,3890,555,[[2910,390,235],[3420,368,253]],[[2,3210],[1,3540,368],[3,3680],[berryType,3800]]],
   [4080,5550,535,[[4120,380,220],[4800,349,232]],[[0,4530],[4,4780],[3,5140],[1,4940,349]]]
 ]
 const floors=roads.flatMap(([a,b,y,ledges],i)=>[[a,y,b-a,i],...ledges.map(l=>[...l,i])])
@@ -28,7 +28,8 @@ function enter(n){
   const [a,b,y,,team]=roads[n]
   enemies=team.map(([type,x,level=y])=>{
     return {type,x,y:level,floor:level,...enemyStats(type,chapter),
-      dir:-1,vy:0,push:0,flash:0,delay:.45+type*.18,prep:0,swing:0,stun:0,buff:false}
+      dir:-1,vy:0,push:0,flash:0,delay:.45+type*.18,prep:0,swing:0,stun:0,buff:false,
+      dying:0,tile:type===berryType?Math.floor(Math.random()*mahjongTiles):-1}
   })
   shots=[]
   teeth=null
@@ -70,7 +71,7 @@ function strike(a){
   const p=hero
   for(const e of enemies){
     const d=(e.x-p.x)*p.dir
-    if(a.hit.has(e)||d>a.range||d<-(a.area?a.range:32)||e.y<p.y-161||e.y-e.h>p.y+8)continue
+    if(a.hit.has(e)||e.dying||d>a.range||d<-(a.area?a.range:32)||e.y<p.y-161||e.y-e.h>p.y+8)continue
     if(!connect(a,e))continue
     const amount=Math.round(a.damage*p.attack)
     e.hp-=amount;e.flash=.12
@@ -86,21 +87,36 @@ function strike(a){
     burst(e.x-dir*18,e.y-e.h*.56,hard?yellow:'#fff',hard?65:38)
     label(e.x+Math.random()*36-18,e.y-e.h-26,String(amount),hard?yellow:'#fff',hard?38:27)
     if(a.type==='hit'&&a.damage===25)label(e.x+dir*60,e.y-87,'砰！','#ffac38',51)
-    if(e.hp<=0){
+    if(e.hp<=0&&e.type===berryType){
+      // The kill only counts when the berry bursts at the end of enemyTick's countdown.
+      Object.assign(e,{hp:0,dying:berryDying,prep:0,swing:0,stun:0,push:0,vy:max(0,e.vy)})
+    }else if(e.hp<=0){
       defeated();burst(e.x,e.y-56,'#ff7359',86)
       if(e.type===2||e.type===4)fruit.push({x:e.x,y:e.floor-49,t:0})
       if(e.type===3)label(e.x,e.y-157,'鼓舞解除！','#81ffd9')
     }
   }
-  enemies=enemies.filter(e=>e.hp>0)
+  sweep()
+}
+function sweep(){
+  enemies=enemies.filter(e=>e.hp>0||e.dying>0)
   if(!enemies.length&&!cleared){
     cleared=true;shots=[]
-    label(p.x,p.y-190,'清场！','#75ffcf',36)
+    label(hero.x,hero.y-190,'清场！','#75ffcf',36)
   }
+}
+function burstBerry(e){
+  e.dying=0;defeated()
+  shake=9;sfx('heavy',.8)
+  burst(e.x,e.y-44,'#4251d6',e.radius);burst(e.x,e.y-44,'#a9b6ff',e.radius*.55)
+  label(e.x,e.y-150,'爆浆！','#8fa2ff',40)
+  const p=hero
+  if(Math.hypot(p.x-e.x,p.y-62-(e.y-44))<e.radius)damage(Math.round(e.blast*(e.buff?1.5:1)),sign(p.x-e.x))
 }
 function enemyTick(dt){
   const p=hero,road=roads[stage]
   const flag=enemies.find(e=>e.type===3)
+  let popped=false
   for(const e of enemies){
     e.buff=!!flag&&e!==flag&&Math.hypot(e.x-flag.x,e.y-flag.y)<480
     e.flash=max(0,e.flash-dt);e.stun=max(0,e.stun-dt)
@@ -109,7 +125,15 @@ function enemyTick(dt){
     e.vy+=1850*dt;e.y=min(e.floor,e.y+e.vy*dt)
     if(e.y===e.floor)e.vy=0
     const dx=p.x-e.x,dist=abs(dx)
-    if(e.prep>0){
+    if(e.dying){
+      // Rush the player, then stand still under the warning ring until the burst.
+      e.dying=max(0,e.dying-dt)
+      if(!e.dying){burstBerry(e);popped=true}
+      else if(e.dying>berryWarn){
+        e.dir=sign(dx)
+        if(dist>36)e.x+=e.speed*berryRush*e.dir*dt
+      }
+    }else if(e.prep>0){
       e.prep=max(0,e.prep-dt)
       if(!e.prep){
         e.swing=.3;e.delay=e.rest
@@ -117,7 +141,8 @@ function enemyTick(dt){
         if(e.type===1){
           const angle=Math.atan2(p.y-61-(e.y-50),dx)
           shots.push({x:e.x,y:e.y-50,vx:cos(angle)*375,vy:sin(angle)*375,d})
-        }else{
+        }else if(e.type===berryType)lob(e,d)
+        else{
           if(e.type===4)e.x=clamp(e.x+e.dir*min(dist,148),road[0]+50,road[1]-50)
           const range=e.type===4?115:e.reach
           if((p.x-e.x)*e.dir>=-32&&abs(p.x-e.x)<range&&p.y>e.y-(e.type===2?64:110)&&p.y<e.y+106)damage(d,e.dir)
@@ -133,11 +158,25 @@ function enemyTick(dt){
     e.x=clamp(e.x,road[0]+pad,road[1]-pad)
     if(e.type===1)e.x=clamp(e.x,road[3].at(-1)[0]+42,road[3].at(-1)[0]+road[3].at(-1)[2]-42)
   }
+  if(popped)sweep()
   for(const s of shots){
+    const top=s.y
     s.x+=s.vx*dt;s.y+=s.vy*dt
     if(abs(s.x-p.x)<36&&abs(s.y-p.y+62)<58){damage(s.d,sign(s.vx));s.used=true}
+    else if(s.g){
+      s.vy+=s.g*dt;s.spin+=dt*11
+      if(s.vy>0&&floors.some(([x,y,w,i])=>i===stage&&s.x>=x&&s.x<=x+w&&top<=y&&s.y>=y)){
+        s.used=true;burst(s.x,s.y-8,'#59e37f',24)
+      }
+    }
   }
   shots=shots.filter(s=>!s.used&&s.y<740&&abs(s.x-p.x)<1050)
+}
+function lob(e,d){
+  // Aim at where the player stands on release. Walking or jumping away makes it miss.
+  const p=hero,x=e.x+e.dir*24,y=e.y-78,tx=p.x,ty=p.y-50
+  const t=clamp(abs(tx-x)/480,.55,1.1),g=1500
+  shots.push({x,y,vx:(tx-x)/t,vy:(ty-y)/t-g*t/2,g,d,spin:0})
 }
 function step(dt){
   if(mode!=='play')return

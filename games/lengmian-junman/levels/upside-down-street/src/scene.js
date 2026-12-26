@@ -156,6 +156,99 @@ function landscape(){
     end()
   }
 }
+// Pip spots for 1 to 9 on the dots and bamboo suits, in tile-relative units.
+const pipSpots=[[[0,0]],[[0,-.5],[0,.5]],[[-.55,-.6],[0,0],[.55,.6]],
+  [[-.45,-.5],[.45,-.5],[-.45,.5],[.45,.5]],[[-.5,-.6],[.5,-.6],[0,0],[-.5,.6],[.5,.6]],
+  [[-.45,-.62],[.45,-.62],[-.45,0],[.45,0],[-.45,.62],[.45,.62]],
+  [[-.55,-.72],[0,-.5],[.55,-.28],[-.45,.22],[.45,.22],[-.45,.72],[.45,.72]],
+  [[-.45,-.75],[.45,-.75],[-.45,-.25],[.45,-.25],[-.45,.25],[.45,.25],[-.45,.75],[.45,.75]],
+  [[-.6,-.65],[0,-.65],[.6,-.65],[-.6,0],[0,0],[.6,0],[-.6,.65],[0,.65],[.6,.65]]]
+const numerals='一二三四五六七八九',honors='东南西北中发白'
+function slab(w,h,r,f,s,lw){
+  const x=-w/2,y=-h/2
+  c.beginPath();c.moveTo(x+r,y);c.lineTo(x+w-r,y);c.quadraticCurveTo(x+w,y,x+w,y+r)
+  c.lineTo(x+w,y+h-r);c.quadraticCurveTo(x+w,y+h,x+w-r,y+h);c.lineTo(x+r,y+h)
+  c.quadraticCurveTo(x,y+h,x,y+h-r);c.lineTo(x,y+r);c.quadraticCurveTo(x,y,x+r,y)
+  paint(f,s,lw)
+}
+// Tiles 0-8 are characters, 9-17 bamboo, 18-26 dots, then winds, red, green and white dragons.
+function mahjong(n,w,h){
+  move(0,5);slab(w,h,6,'#2f9e57',ink,3);end()
+  slab(w,h,6,'#fff6dc',ink,3)
+  const suit=Math.floor(n/9),rank=n%9
+  if(suit===0){
+    text(numerals[rank],0,-h*.2,h*.36,'#1d2a6b')
+    text('万',0,h*.21,h*.36,'#e0263f')
+  }else if(suit<3){
+    const size=w*(rank<3?.13:rank<6?.1:.08)
+    for(const [u,v] of pipSpots[rank]){
+      const px=u*w*.3,py=v*h*.33,hot=!u&&!v
+      if(suit===1){
+        if(!rank){oval(0,2,w*.1,h*.3,'#1f9d55',ink,2);oval(0,-h*.27,w*.1,w*.1,'#e0263f',ink,2)}
+        else oval(px,py,size*.55,h*.085,hot?'#e0263f':'#1f9d55',ink,1.5)
+      }else if(!rank){
+        oval(0,0,w*.32,w*.32,'#2b5fd9',ink,2);oval(0,0,w*.19,w*.19,'#e0263f');oval(0,0,w*.07,w*.07,white)
+      }else{
+        oval(px,py,size,size,hot?'#e0263f':'#2b5fd9',ink,1.5);oval(px,py,size*.4,size*.4,white)
+      }
+    }
+  }else if(n===33)slab(w*.62,h*.68,3,null,'#2b5fd9',2.5)
+  else text(honors[n-27],0,1,h*.5,n===31?'#e0263f':n===32?'#169a4a':'#1d2a6b')
+}
+// Living berries scowl, dying ones look sweet, then turn furious for the last berryWarn seconds.
+function berry(e){
+  const {x,y,dir}=e,warn=e.dying&&e.dying<=berryWarn?1-e.dying/berryWarn:0
+  const cute=e.dying>berryWarn,angry=e.dying>0&&!cute
+  const smash=warn>.72?(warn-.72)/.28:0,lift=angry?min(1,warn/.5):0
+  const stride=angry?0:sin(clock*(field?2:11)+x*.01)
+  oval(x,e.floor,46,7,'#100d316b')
+  move(x,y-abs(stride)*3,0,dir,1)
+  if(e.flash)c.filter='brightness(3)'
+  if(e.buff){c.shadowColor=yellow;c.shadowBlur=15}
+  for(const side of [-1,1])oval(side*16+stride*side*4,-6,13,7,'#1c1f4f',ink,3)
+  const g=c.createRadialGradient(-12,-62,6,0,-46,48)
+  g.addColorStop(0,angry?'#b46cff':'#7189ff');g.addColorStop(1,angry?'#43106e':'#26308e')
+  oval(0,-46+smash*8,42+smash*9,40-smash*11,g,ink,5)
+  oval(-16,-64,12,7,'#ffffff3d')
+  star(0,-84+smash*14,13,5,'#1b1f57',ink,3)
+  if(cute){
+    for(const ex of [-4,20]){oval(ex,-52,9,10,ink);oval(ex-3,-56,3.5,3.5,white);oval(ex+3,-48,1.8,1.8,white)}
+    oval(-16,-36,8,4.5,'#ff8fc4aa');oval(34,-36,8,4.5,'#ff8fc4aa')
+    c.beginPath();c.arc(4,-34,4,0,PI);c.moveTo(16,-34);c.arc(12,-34,4,0,PI);paint(null,ink,3)
+  }else{
+    const lid=angry?6:5
+    for(const ex of [-4,20]){oval(ex,-49,8,7,white,ink,2.5);oval(ex+2,-48,angry?2.2:3.5,angry?2.2:4,ink)}
+    line([-16,-64-lid,4,-55],ink,lid);line([32,-64-lid,12,-55],ink,lid)
+    if(angry){
+      oval(8,-27,11,8,'#5a0b23',ink,3);rect(1,-34,14,4,white)
+      for(const [a,b] of [[-1,-1],[1,-1],[-1,1],[1,1]])line([-26+a*3,-74+b*8,-26+a*3,-74+b*3,-26+a*8,-74+b*3],red,3.5)
+    }else{c.beginPath();c.arc(8,-24,9,PI*1.15,PI*1.85);paint(null,ink,4)}
+  }
+  const tileY=angry?-100-68*lift+118*smash*smash:-100
+  if(angry)for(const side of [-1,1])line([side*34,-58,side*20,tileY+20],ink,7)
+  else if(cute)for(const side of [-1,1])line([side*36,-46,side*54,-62+sin(clock*8+side)*6],ink,7)
+  else{
+    line([36,-44,e.swing?60:50,e.swing?-62:-30],ink,7)
+    line([-36,-46,e.prep?-44:-50,e.prep?-88:-30],ink,7)
+    if(e.prep){move(-46,-96,clock*4);slab(18,24,4,'#2f9e57',ink,3);end()}
+  }
+  move(0,tileY,angry?smash*2.4:-.15,dir,1);mahjong(e.tile,36,46);end()
+  end()
+  if(cute){
+    for(let i=0;i<2;i++){
+      const t=(clock*.8+i*.5)%1,bx=x+(i?36:-34)+sin(clock*3+i*2)*8,by=y-140-t*78
+      c.globalAlpha=min(1,(1-t)*2.5)
+      oval(bx,by,50,17,'#fff3fbee','#ff8cc8',3);oval(bx+(i?-44:44),by+20,6,6,'#fff3fbcc','#ff8cc8',2)
+      text('香香软软',bx,by+1,15,'#ff4fa6')
+      c.globalAlpha=1
+    }
+  }
+  if(e.dying)return
+  const top=y-e.h-21
+  rect(x-43,top-3,86,11,ink);rect(x-41,top,82*e.hp/e.max,5,red)
+  text(e.name+(e.buff?' ↑':''),x,top-19,17,e.buff?yellow:white,5)
+  if(e.prep)text('!',x,top-52,38,yellow,6)
+}
 function monsters(){
   for(const e of enemies){
     if(e.type===3){
@@ -166,11 +259,17 @@ function monsters(){
         line([x,y,m.x,m.y-m.h*.4],yellow,3);c.setLineDash([])
       }
     }
+    if(e.dying&&e.dying<=berryWarn)targetRing(e.x,e.radius,1-e.dying/berryWarn,e.floor)
     if(!e.prep)continue
     const power=1-e.prep/e.wind
     if(e.type===1){
       c.setLineDash([8,8])
       line([e.x,e.y-55,hero.x,hero.y-60],'#ff254f',2+power*3);c.setLineDash([])
+    }else if(e.type===berryType){
+      const sx=e.x+e.dir*24,sy=e.y-78,tx=hero.x,ty=hero.y-50
+      c.setLineDash([8,8]);c.beginPath();c.moveTo(sx,sy)
+      c.quadraticCurveTo((sx+tx)/2,min(sy,ty)-150,tx,ty);paint(null,'#3ee07acc',2+power*3);c.setLineDash([])
+      oval(hero.x,hero.y-1,30,6,null,'#3ee07a',3)
     }else{
       move(e.x,e.y,0,e.dir,1)
       const l=e.reach
@@ -180,6 +279,7 @@ function monsters(){
   }
   for(const e of enemies){
     const {x,y,h,type}=e
+    if(type===berryType){berry(e);continue}
     const attacking=e.swing>0||type===3&&sin(clock*5)>0
     const idx=type+(attacking?5:0),[a,b,w,l]=enemyFrames[idx]
     const s=h/enemyFrames[type][3]
@@ -209,6 +309,10 @@ function monsters(){
     }
   }
   for(const s of shots){
+    if(s.g){
+      move(s.x,s.y,s.spin);slab(20,26,4,'#2f9e57',ink,3);slab(13,18,3,'#5fe08c');end()
+      continue
+    }
     move(s.x,s.y,Math.atan2(s.vy,s.vx))
     poly([-66,0,0,-11,0,11],'#81ffffb0')
     oval(0,0,16,12,'#16d1ef',ink,4);star(0,0,11,5,white);end()
