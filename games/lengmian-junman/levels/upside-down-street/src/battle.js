@@ -195,7 +195,7 @@ function step(dt){
   }
   p.haste=max(0,p.haste-dt)
   for(const f of fruit){
-    if(f.used||abs(f.x-p.x)>=Hex.pickupRadius(56)||abs(f.y-p.y+63)>=85)continue
+    if(f.used||abs(f.x-p.x)>=Hex.pickupRadius(56)||abs(f.y-p.y+63)>=Hex.pickupRadius(85))continue
     if(f.kind==='energy'&&(field>0||p.energy>=100))continue
     f.used=true
     sfx('pop',1.25)

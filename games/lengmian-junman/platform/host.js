@@ -1,6 +1,7 @@
 ;(()=>{
   const {list,preview,single,runtime}=/* config */
   const Hex=Adventure.hex
+  const HEX_BAN={'next-stop':['sugar']}
   const pages=new Map()
   window.registerLevel=(id,page)=>pages.set(id,page)
   const root=document.querySelector('main')
@@ -197,8 +198,8 @@
     title.id='hex-title'
     element('p','三选一，立刻生效；Boss 后本关未保留的能力会清空。',panel).className='hex-copy'
     const chances=Hex.tierChances(run.hex.luck).map(n=>Math.round(n*100))
-    element('p','本次品质概率　普通 '+chances[0]+'% · 黄金 '+chances[1]+'% · 棱彩 '+chances[2]+'%'+
-      (run.hex.luck?'　幸运 '+run.hex.luck:''),panel).className='hex-odds'
+    element('p','本抽品质权重　普通 '+chances[0]+'% · 黄金 '+chances[1]+'% · 棱彩 '+chances[2]+'%'+
+      '（该档可抽卡不足 3 张时向下顺延补位）'+(run.hex.luck?'　幸运 '+run.hex.luck:''),panel).className='hex-odds'
     const grid=element('div','',panel)
     grid.className='hex-grid'
     for(const [index,id] of pending.offer.entries()){
@@ -236,7 +237,7 @@
   async function rerollHex(){
     if(!hexOpen||!run?.hex?.pending||run.hex.dice<=0)return
     const stage=Math.max(1,list.findIndex(item=>item.id===run.stage)+1)
-    const next=Adventure.rerollHex(run,stage)
+    const next=Adventure.rerollHex(run,stage,undefined,HEX_BAN[run.stage])
     if(!next)return
     if(!await persist(next,true)){
       closeHex()
@@ -266,7 +267,7 @@
     if(hexOpen)return
     if(run?.hex?.pending)return showHex()
     const stage=Math.max(1,list.findIndex(item=>item.id===run?.stage)+1)
-    const next=run?Adventure.offerHex(run,stage):null
+    const next=run?Adventure.offerHex(run,stage,undefined,HEX_BAN[run?.stage]):null
     if(!next)return cancelHex()
     if(!await persist(next,true))return closeHex()
     showHex()

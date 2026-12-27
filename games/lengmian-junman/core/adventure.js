@@ -41,9 +41,9 @@ function createAdventure(roster,hex=null){
     out.hp=Math.min(stats(out).maxHp,run.hp+25+(id==='life'?25:0))
     return resume(out,list)
   }
-  function offerHex(run,stage,random){
+  function offerHex(run,stage,random,ban){
     if(!hex||run.pending||run.done||run.completed.includes(run.stage))return null
-    const next=hex.offer(run.hex||hex.begin(),stage,random)
+    const next=hex.offer(run.hex||hex.begin(),stage,random,ban)
     return next?{...run,hex:{...next,pending:{...next.pending,stage:run.stage}}}:null
   }
   function pickHex(run,id){
@@ -51,9 +51,9 @@ function createAdventure(roster,hex=null){
     const picked=hex.pick(run.hex,id)
     return picked?{...run,hex:picked.hex}:null
   }
-  function rerollHex(run,stage,random){
+  function rerollHex(run,stage,random,ban){
     if(!hex||!run?.hex?.pending)return null
-    const next=hex.reroll(run.hex,stage,random)
+    const next=hex.reroll(run.hex,stage,random,ban)
     return next?{...run,hex:{...next,pending:{...next.pending,stage:run.stage}}}:null
   }
   function addHexDice(run,n=1){

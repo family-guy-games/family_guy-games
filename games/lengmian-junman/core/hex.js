@@ -3,7 +3,7 @@
 function createHex(){
   const tiers=Object.freeze(['普通','黄金','棱彩'])
   const MAX_ACTIVE=4
-  const MAX_LUCK=4
+  const MAX_LUCK=3
   const MAX_DICE=9
   const DROP_RATES=Object.freeze({energy:.12,dice:.2})
   // Only cards with real combat effects belong here. The 195-card playground
@@ -87,11 +87,12 @@ function createHex(){
     const points=Number.isInteger(luck)?Math.max(0,Math.min(MAX_LUCK,luck)):0
     return [(60-8*points)/100,(30+5*points)/100,(10+3*points)/100]
   }
-  function draw(state,stage=1,random=Math.random,exclude=[]){
+  function draw(state,stage=1,random=Math.random,exclude=[],ban=[]){
     const owned=normalize(state)
     const used=new Set([...owned.active,...owned.kept])
-    const unlocked=cards.filter(card=>card.unlock<=Math.max(1,Math.min(5,stage))&&!used.has(card.id))
-    if(unlocked.length<3)throw Error('可抽取的海克斯不足三张')
+    const banned=new Set(ban)
+    const unlocked=cards.filter(card=>card.unlock<=Math.max(1,Math.min(5,stage))&&!used.has(card.id)&&!banned.has(card.id))
+    if(unlocked.length<3)return null
     const skip=new Set(exclude)
     const fresh=unlocked.filter(card=>!skip.has(card.id))
     const source=fresh.length>=3?fresh:unlocked
@@ -107,10 +108,11 @@ function createHex(){
     }
     return picked.slice(0,3)
   }
-  function offer(state,stage,random=Math.random){
+  function offer(state,stage,random=Math.random,ban=[]){
     const owned=normalize(state)
     if(owned.active.length>=MAX_ACTIVE||owned.pending)return null
-    const picked=draw(owned,stage,random)
+    const picked=draw(owned,stage,random,[],ban)
+    if(!picked)return null
     return {...owned,pending:{stage:String(stage),offer:picked.map(card=>card.id)}}
   }
   function pick(state,id){
@@ -126,10 +128,11 @@ function createHex(){
     return {active:[],kept:id===null?[...owned.kept]:[...owned.kept,id],pending:null,
       luck:Math.min(MAX_LUCK,owned.luck+1),dice:owned.dice}
   }
-  function reroll(state,stage=1,random=Math.random){
+  function reroll(state,stage=1,random=Math.random,ban=[]){
     const owned=normalize(state)
     if(!owned.pending||owned.dice<=0||owned.active.length>=MAX_ACTIVE)return null
-    const picked=draw(owned,stage,random,owned.pending.offer)
+    const picked=draw(owned,stage,random,owned.pending.offer,ban)
+    if(!picked)return null
     return {...owned,dice:owned.dice-1,pending:{stage:owned.pending.stage,offer:picked.map(card=>card.id)}}
   }
   function addDice(state,n=1){

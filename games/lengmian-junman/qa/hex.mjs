@@ -50,11 +50,16 @@ try{
         pending:{stage:'upside-down-street',offer:['shoes','ranged','skin']}}}
     const retried=Adventure.retryHex(retryRun)
     const fresh=Adventure.begin('qiao-bu-re','upside-down-street')
-    const odds=[0,1,2,3,4].map(n=>H.tierChances(n).map(v=>Math.round(v*100)))
+    const odds=[0,1,2,3].map(n=>H.tierChances(n).map(v=>Math.round(v*100)))
     const tiersOf=list=>list.map(card=>card.tier)
+    const shortPool=H.cards.slice(0,12).map(card=>card.id)
     const diceRun=Adventure.addHexDice(offer)
     const rerolledRun=Adventure.rerollHex(diceRun,1,()=>.1)
     const legacyHexState={active:['meat'],kept:[],pending:null}
+    const bannedDraws=[]
+    for(let i=0;i<60;i++)bannedDraws.push(...H.draw({active:[],kept:[],pending:null,luck:0},3,()=>i/60,[],['sugar']).map(card=>card.id))
+    const banOffer=H.offer({active:[],kept:[],pending:null,luck:0,dice:1},3,()=>.3,['sugar'])
+    const banReroll=H.reroll(banOffer,3,()=>.4,['sugar'])
     return {
       cardCount:H.cards.length,
       first,unique:new Set(first).size===3,unlocked:first.every(id=>H.card(id).unlock<=1),
@@ -73,10 +78,14 @@ try{
       odds,
       luckDraws:{
         common:tiersOf(H.draw({active:[],kept:[],pending:null,luck:0},3,()=>.3)),
-        gold:tiersOf(H.draw({active:[],kept:[],pending:null,luck:4},3,()=>.3)),
-        prism:tiersOf(H.draw({active:[],kept:[],pending:null,luck:4},5,()=>.8)),
+        gold:tiersOf(H.draw({active:[],kept:[],pending:null,luck:3},3,()=>.5)),
+        prism:tiersOf(H.draw({active:[],kept:[],pending:null,luck:3},5,()=>.85)),
         noPrism:tiersOf(H.draw({active:[],kept:[],pending:null,luck:0},5,()=>.8))
       },
+      shortPool:H.draw({active:[],kept:shortPool,pending:null,luck:0},1,()=>.1),
+      shortOffer:Adventure.offerHex({...run,hex:{active:[],kept:shortPool,pending:null,luck:0,dice:0}},1,()=>.1),
+      sugarUnlocked:H.cards.some(card=>card.id==='sugar'&&card.unlock<=3),
+      bannedDraws,banOffer:banOffer.pending.offer,banReroll:banReroll.pending.offer,
       settledLuck:settled.hex.luck,
       reroll:{startedFrom:diceRun.hex.dice,dice:rerolledRun.hex.dice,
         stage:rerolledRun.hex.pending.stage,offer:rerolledRun.hex.pending.offer,
@@ -113,11 +122,15 @@ try{
   assert.equal(rules.modifiers.maxHp,20)
   assert.deepEqual(rules.retried,{hp:100,hex:{active:[],kept:['fruit'],pending:null,luck:0,dice:0}})
   assert(rules.retryNoop)
-  assert.deepEqual(rules.odds,[[60,30,10],[52,35,13],[44,40,16],[36,45,19],[28,50,22]])
+  assert.deepEqual(rules.odds,[[60,30,10],[52,35,13],[44,40,16],[36,45,19]])
   assert.deepEqual(rules.luckDraws.common,[0,0,0])
   assert.deepEqual(rules.luckDraws.gold,[1,1,1])
-  assert.equal(rules.luckDraws.prism[0],2)
+  assert.deepEqual(rules.luckDraws.prism,[2,1,1])
   assert(!rules.luckDraws.noPrism.includes(2))
+  assert.equal(rules.shortPool,null)
+  assert.equal(rules.shortOffer,null)
+  assert(rules.sugarUnlocked&&!rules.bannedDraws.includes('sugar'))
+  assert(!rules.banOffer.includes('sugar')&&!rules.banReroll.includes('sugar'))
   assert.equal(rules.settledLuck,1)
   assert.equal(rules.reroll.startedFrom,1)
   assert.equal(rules.reroll.dice,0)
@@ -125,7 +138,7 @@ try{
   assert(rules.reroll.disjoint&&rules.reroll.valid&&rules.reroll.offer.length===3)
   assert.equal(rules.noDice,null)
   assert.deepEqual(rules.keeps.lucky,{active:[],kept:[],pending:null,luck:1,dice:2})
-  assert.deepEqual(rules.keeps.capped,{active:[],kept:[],pending:null,luck:4,dice:0})
+  assert.deepEqual(rules.keeps.capped,{active:[],kept:[],pending:null,luck:3,dice:0})
   assert(rules.legacyHexOk)
   assert.deepEqual(rules.rolls,[true,false,true,false,true])
   assert.deepEqual(rules.drop,[true,true,false])
@@ -232,7 +245,8 @@ try{
     if(count===2){
       assert.equal(await page.locator('.hex-reroll').count(),1)
       const odds=await page.locator('.hex-odds').textContent()
-      assert(odds.includes('普通 60%')&&odds.includes('黄金 30%')&&odds.includes('棱彩 10%'))
+      assert(odds.includes('本抽品质权重')&&odds.includes('普通 60%')&&odds.includes('黄金 30%')&&
+        odds.includes('棱彩 10%')&&odds.includes('不足 3 张时向下顺延补位'))
       await page.locator('.hex-reroll').click()
       await page.waitForFunction(old=>{
         const names=[...document.querySelectorAll('.hex-choice strong')].map(n=>n.textContent)
@@ -318,7 +332,7 @@ try{
   // next-stop (热量城): drinks drop energy, elites drop a reroll die, the boss drops a big fruit.
   const heat=catalog().find(l=>l.id==='next-stop')
   heat.bundle=heat.bundle.replace('// 热量城 · 夜市码头',
-    'window.arenaQA=()=>({me,p,update,ready,startBoss,onBossHit,maybeDropLoot,begin(){started=true},'+
+    'window.arenaQA=()=>({me,p,hurt,update,ready,startBoss,onBossHit,maybeDropLoot,begin(){started=true},'+
     'get boss(){return boss},get pickups(){return pickups},set pickups(v){pickups=v}});')
   mkdirSync(screenshotDir,{recursive:true})
   const heatFile=screenshotDir+'/hex-next-stop.html'
@@ -378,6 +392,28 @@ try{
     qa.pickups.push({kind:'dice',x:hero.x,z:46,phase:0})
     qa.update(1/120)
     qa.pickups=[]
+    const hit=(cards,kind)=>{
+      Hex.attach({active:cards,kept:[],pending:null,luck:0,dice:0})
+      qa.p.hp=100;qa.me.immune=0
+      qa.hurt(10,1,null,undefined,kind)
+      return 100-qa.p.hp
+    }
+    const base=hit([],'ranged')
+    const rangedVsRanged=hit(['ranged'],'ranged')
+    const rangedVsMelee=hit(['ranged'])
+    const meleeVsMelee=hit(['melee'])
+    const meleeVsRanged=hit(['melee'],'ranged')
+    Hex.attach({active:['delivery'],kept:[],pending:null,luck:0,dice:0})
+    qa.pickups=[];qa.p.energy=40
+    qa.pickups.push({kind:'energy',x:hero.x+80,z:46,phase:0})
+    qa.update(1/120)
+    const deliveryPickup=qa.p.energy===60
+    Hex.attach({active:[],kept:[],pending:null,luck:0,dice:0})
+    qa.pickups=[];qa.p.energy=40
+    qa.pickups.push({kind:'energy',x:hero.x+80,z:46,phase:0})
+    qa.update(1/120)
+    const normalMissed=qa.p.energy===40
+    qa.pickups=[];qa.p.energy=40;qa.me.stun=0
     b.bar=2;b.hp=1420
     qa.onBossHit(1,0)
     const bossDrop=kinds()
@@ -385,10 +421,14 @@ try{
     b.hp=1380
     qa.onBossHit(2,0)
     const sameBar=kinds()
-    return {drinks,plain,elite,missed,firstBar,energyGain,stayedFull,bigHeal,bossDrop,sameBar}
+    return {drinks,plain,elite,missed,firstBar,energyGain,stayedFull,bigHeal,bossDrop,sameBar,
+      damageKinds:{base,rangedVsRanged,rangedVsMelee,meleeVsMelee,meleeVsRanged},
+      deliveryPickup,normalMissed}
   })
   assert.deepEqual(heatDrops,{drinks:['energy','energy'],plain:[],elite:['dice'],missed:[],
-    firstBar:1,energyGain:60,stayedFull:true,bigHeal:40,bossDrop:['big'],sameBar:[]})
+    firstBar:1,energyGain:60,stayedFull:true,bigHeal:40,bossDrop:['big'],sameBar:[],
+    damageKinds:{base:10,rangedVsRanged:8,rangedVsMelee:10,meleeVsMelee:9,meleeVsRanged:10},
+    deliveryPickup:true,normalMissed:true})
   await heatPage.waitForFunction(()=>heatPickups.includes('dice'))
   await heatPage.close()
 

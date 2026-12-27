@@ -154,10 +154,10 @@ function lift(a,dt){
   a.x=clamp(a.x+a.dx*dt,53,W-53)
   a.dx*=Math.exp(-8*dt)
 }
-function hurt(damage,dir,source,pullTo){
+function hurt(damage,dir,source,pullTo,kind='melee'){
   if(me.immune>0||debug?.invincible||p.hp<=0)return false
   skills.remember(dir)
-  damage=Hex.taken(skills.defend(damage),'melee')
+  damage=Hex.taken(skills.defend(damage),kind)
   p.hp=Math.max(0,p.hp-damage)
   if(skills.provoke(source)){
     pop(me.x,floor-me.z-220,'发怒！',red)
@@ -590,10 +590,10 @@ function updateRock(a){
   a.x=a.from+(a.to-a.from)*u
   a.z=279*(1-u)+560*u*(1-u)
   if(!a.hit&&Math.abs(me.x-a.x)<68&&a.z<me.z+173&&a.z+56>me.z){
-    a.hit=hurt(a.damage,sign(a.to-a.from),a.source)
+    a.hit=hurt(a.damage,sign(a.to-a.from),a.source,undefined,'ranged')
   }
   if(u===1){
-    if(!a.hit&&Math.abs(me.x-a.to)<100&&me.z<75)hurt(a.damage,sign(me.x-a.x),a.source)
+    if(!a.hit&&Math.abs(me.x-a.to)<100&&me.z<75)hurt(a.damage,sign(me.x-a.x),a.source,undefined,'ranged')
     a.spent=true
     quake(9)
     burst(a.x,floor-21,'#aebcd1',22)
@@ -784,7 +784,7 @@ function updateShots(dt){
       if(a.z<0||a.z>floor||a.t>2.4){a.spent=true;continue}
       if(Math.abs(a.x-me.x)<46&&a.z>=me.z-12&&a.z<=me.z+140){
         a.spent=true
-        if(hurt(a.damage,a.dir,a.source)&&p.hp>0){
+        if(hurt(a.damage,a.dir,a.source,undefined,'ranged')&&p.hp>0){
           sticky=tea.duration
           pop(me.x,floor-me.z-141,'黏住了！',tea.color)
         }
@@ -793,7 +793,7 @@ function updateShots(dt){
       continue
     }
     if(Math.abs(a.x-me.x)<50&&me.z<a.z+22){
-      hurt(a.damage,a.dir,a.source)
+      hurt(a.damage,a.dir,a.source,undefined,'ranged')
       burst(a.x,floor-a.z,a.kind==='pepper'?red:mint)
       a.spent=true
     }
@@ -815,7 +815,7 @@ function updateHazards(dt){
     h.t-=dt
     if(h.t>0)continue
     const bomb=h.kind==='bomb', color=bomb?pink:'#ff902c'
-    if(Math.abs(me.x-h.x)<h.r&&(bomb?me.z<112:true))hurt(bomb?13:9,sign(me.x-h.x))
+    if(Math.abs(me.x-h.x)<h.r&&(bomb?me.z<112:true))hurt(bomb?13:9,sign(me.x-h.x),null,undefined,'ranged')
     if(!bomb&&boss?.bar===2&&!pool)pool={x:h.x}
     for(const e of foes){
       if(e===boss||e.caught)continue
@@ -858,7 +858,7 @@ function update(dt){
   }
   hexOrbs=hexOrbs.filter(orb=>!orb.used)
   for(const item of pickups){
-    if(item.used||Math.abs(item.x-me.x)>=52||me.z>=125)continue
+    if(item.used||Math.abs(item.x-me.x)>=Hex.pickupRadius(52)||me.z>=Hex.pickupRadius(125))continue
     if(item.kind==='energy'&&(skills.field>0||p.energy>=100))continue
     item.used=true
     if(item.kind==='energy'){
