@@ -147,6 +147,13 @@ function defeated(){
   if(Combat.reward(p,++kills))label(p.x,p.y-198,'升级！Lv.'+p.level,mint)
   Combat.sync(p,kills)
 }
+// Kills caused by hex effects still need the level's drop rolls.
+function dropAfterHexKill(e){
+  if(!e||e.hexRolled)return
+  if(typeof maybeDropLoot==='function')maybeDropLoot(e)
+  if(typeof maybeDropHex==='function')maybeDropHex(e)
+  else e.hexRolled=true
+}
 function hexNearest(){
   const list=(typeof enemies!=='undefined'&&Array.isArray(enemies)?enemies:[]).filter(e=>e.hp>0)
   if(typeof boss!=='undefined'&&boss&&boss.hp>0)list.push(boss)
@@ -159,6 +166,7 @@ function hexDamage(target,amount,text,color='#fff'){
   label(target.x,target.y-(target.h||110)*.6-20,text||String(amount),color,26)
   if(target.hp<=0){
     defeated();burst(target.x,target.y-56,'#ff7359',80)
+    dropAfterHexKill(target)
     if(Array.isArray(enemies))enemies=enemies.filter(e=>e.hp>0)
   }
 }
@@ -182,6 +190,7 @@ function hexAuto(){
   Hex.hit(p,{type:'auto',target,heavy:true,inField:field>0,amount})
   if(target.hp<=0){
     defeated();burst(target.x,target.y-56,'#ff7359',80)
+    dropAfterHexKill(target)
     if(Array.isArray(enemies))enemies=enemies.filter(e=>e.hp>0)
   }else target.stun=max(target.stun||0,.2)
 }
@@ -197,14 +206,18 @@ function hexStep(dt){
   }
   if(hx.auto)hexAuto()
   if(hx.echoes.length){
-    let dead=0
+    const dead=new Set()
     for(const echo of hx.echoes){
       const t=echo.target
-      if(t&&t.hp<=0&&t!==boss){dead++;burst(t.x,t.y-56,'#ff7359',80)}
+      if(t&&t.hp<=0&&t!==boss){
+        if(dead.has(t))continue
+        dead.add(t);burst(t.x,t.y-56,'#ff7359',80)
+        dropAfterHexKill(t)
+      }
       else if(t&&t.hp>0)label(t.x,t.y-(t.h||110)*.6-24,'残影 12',mint,22)
     }
-    if(dead){
-      for(let i=0;i<dead;i++)defeated()
+    if(dead.size){
+      for(let i=0;i<dead.size;i++)defeated()
       if(Array.isArray(enemies))enemies=enemies.filter(e=>e.hp>0)
     }
   }

@@ -410,6 +410,36 @@ try{
   assert.equal(common.brutal,9)
   assert.equal(common.saved,true)
 
+  // ---- hex-effect kills must still roll the dead enemy's drops ----
+  const dropFrame=await launchWith('xiao-cheng-xu',['zidongquantao'])
+  const hexDrops=await dropFrame.evaluate(()=>{
+    reset();started=true;enter(2)
+    let elite=enemies.find(e=>e.type===2)
+    elite.hp=5;hero.x=elite.x-100;hero.y=elite.y;hero.dir=1;hero.ground=true
+    hexOrbs=[]
+    for(let i=0;i<720;i++)step(1/120)
+    const autoGlove={dead:elite.hp<=0,orbs:hexOrbs.length}
+    Hex.attach({active:['huazhong','jingjiwang'],kept:[],pending:null,luck:0,dice:0,stacks:{seed:1}})
+    reset();started=true;enter(2)
+    elite=enemies.find(e=>e.type===2);elite.hp=5;hero.x=elite.x-45;hero.y=elite.y;hero.dir=1;hero.ground=true
+    hexOrbs=[]
+    hexDamage(elite,50,'荆棘')
+    const crown={dead:elite.hp<=0,orbs:hexOrbs.length}
+    Hex.attach({active:['lianshan'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    reset();started=true;enter(2)
+    elite=enemies.find(e=>e.type===2);elite.hp=5;hero.x=elite.x-200;hero.y=elite.y;hero.dir=1;hero.ground=true
+    hexOrbs=[]
+    Hex.hit(hero,{type:'step',target:elite,inField:false})
+    for(let i=0;i<130;i++)step(1/120)
+    const echo={dead:elite.hp<=0,orbs:hexOrbs.length,paused:hexPaused}
+    return {autoGlove,crown,echo}
+  })
+  assert.deepEqual(hexDrops,{
+    autoGlove:{dead:true,orbs:1},
+    crown:{dead:true,orbs:1},
+    echo:{dead:true,orbs:1,paused:false}
+  })
+
   // ---- heat city (next-stop): drops + hex tick still work ----
   const heat=catalog().find(l=>l.id==='next-stop')
   heat.bundle=heat.bundle.replace('// 热量城 · 夜市码头',

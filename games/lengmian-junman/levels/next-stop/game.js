@@ -252,14 +252,16 @@ function hexTick(dt){
   if(hx.openField&&!skills.field&&p.energy>=100)skills.press('field')
   if(hx.auto)hexAuto()
   if(hx.echoes.length){
-    let dead=false
+    const dead=new Set()
     for(const echo of hx.echoes){
       const t=echo.target
       if(!t)continue
-      if(t.hp<=0&&t!==boss){knockOut(t);dead=true}
+      if(t.hp<=0&&t!==boss){
+        if(!dead.has(t)){dead.add(t);knockOut(t)}
+      }
       else if(t.hp>0)pop(t.x,floor-t.z-t.h*.6-20,'残影 12',mint)
     }
-    if(dead)foes=foes.filter(e=>e.hp>0)
+    if(dead.size)foes=foes.filter(e=>e.hp>0)
   }
 }
 function maybeDropHex(e){
