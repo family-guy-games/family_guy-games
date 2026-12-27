@@ -20,17 +20,18 @@ function hitBoss(a){
   const b=boss,p=hero
   if(airborne()||b.hp<=0||a.hit.has(b))return
   const d=(b.x-p.x)*p.dir
-  if(d>a.range+70||d<-(a.area?a.range+70:78)||p.y<arenaY-212)return
+  if(d>a.range+70||d<-(a.area?a.range+70:a.rear||78)||p.y<arenaY-212)return
   if(!connect(a,b))return
   sfx(a.damage>=22?'heavy':'hit',1+p.combo*.045)
-  const amount=Combat.damage(a.damage,p.attack,b.defense)
-  b.hp=max(0,b.hp-amount);b.flash=.115
+  const amount=a.amount??Combat.damage(a.damage,p.attack,b.defense)
+  if(!a.skill)b.hp=max(0,b.hp-amount)
+  b.flash=.115
   shake=a.damage>=22?7:3;freeze=a.damage>=22?.048:.02
   burst(b.x-sign(b.x-p.x)*65,b.y-97,yellow,44)
   label(b.x,b.y-230,String(amount),b.rage?yellow:white,32)
   if(b.hp>0){stunSurvivor(a,b);return}
   if(!b.rage){
-    b.hp=b.max;b.rage=true;b.rate=1.4;b.speed=1.35;b.defense=0
+    b.hp=b.max;b.stun=0;b.rage=true;b.rate=1.4;b.speed=1.35;b.defense=0
     // End a pending attack before the reveal so the cut-in cannot hide a hit.
     b.phase='reveal';b.t=0;shake=9
     sfx('crow')
