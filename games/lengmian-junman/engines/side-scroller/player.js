@@ -227,7 +227,7 @@ function stunSurvivor(a,e){
 function bladeStatus(){
   if(!sword())return
   const s=blade.sword
-  const hint=blade.anger?'F 牛仔捆绑':s.ou?'U 回身追刺':s.ui?'I 借势拔刀':hero.charge?'O 穿身斩':hero.edge?'剑心 +'+(deck.has('edge')?8:kit.edge):''
+  const hint=blade.anger?'F 牛仔捆绑':s.ou?'U 回身追刺':s.ui?'I 借势拔刀':hero.charge?'O 穿身斩':hero.edge?'情感隔离 +'+(deck.has('edge')?8:kit.edge):''
   if(hint)text(hint,190,159,20,yellow,5)
   if(s.boost)text('攻防 +30% '+s.boost.toFixed(1)+'s',190,183,20,mint,5)
 }

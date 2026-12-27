@@ -1641,10 +1641,11 @@ function hud(){
     label('捆绑冷却 '+p.cd.lasso.toFixed(1)+'s',294,y+16,18,cream)
   }
   if(skills.field||skills.chargedSword||skills.tooth||skills.anger){
-    const effect=skills.anger?'发怒！  F 捆绑':skills.field?'动漫力场  '+skills.field.toFixed(1)+' s':skills.chargedSword?'剑心  +'+(has('edge')?8:6):'回牙  '+skills.tooth.life.toFixed(1)+' s'
+    const effect=skills.anger?'发怒！  F 捆绑':skills.field?'动漫力场  '+skills.field.toFixed(1)+' s':skills.chargedSword?'情感隔离  +'+(has('edge')?8:6):'回牙  '+skills.tooth.life.toFixed(1)+' s'
     const top=sword.boost?159:111
-    rect(34,top,173,33,'#161836f0',10)
-    label(effect,121,top+16,18,skills.anger?'#ff856e':skills.field?'#daaaff':gold)
+    const chip=skills.chargedSword&&!skills.anger&&!skills.field?228:173
+    rect(34,top,chip,33,'#161836f0',10)
+    label(effect,34+chip/2,top+16,18,skills.anger?'#ff856e':skills.field?'#daaaff':gold)
   }
 }
 function touchButton([key,x,y,w,,name,color]){
@@ -1756,7 +1757,7 @@ function overlay(){
       ['I → O','蓄力按 O 穿身斩，消耗两招冷却'],
       ['O → U','一闪穿过敌人后，按 U 回身追刺'],
       ['K',slash.name+'眩晕 '+slash.stun+' 秒，攻防 +30% 持续 '+(has('kTime')?'5.4':'5')+' 秒'],
-      ['剑心','一闪后下一剑伤害 +'+(has('edge')?8:6)+'，大招增益期间不攒能']
+      ['情感隔离','一闪后下一剑伤害 +'+(has('edge')?8:6)+'，大招增益期间不攒能']
     ]:[
       ['A / D','左右移动，空格或 W 二段跳'],
       ['J / O','按住连续攻击，顺身可穿过敌人'],

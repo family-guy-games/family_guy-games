@@ -1022,10 +1022,11 @@ function drawHud(){
     label('捆绑冷却 '+p.cd.lasso.toFixed(1)+'s',294,y+16,18,cream)
   }
   if(skills?.field||skills?.chargedSword||skills?.tooth||skills?.anger){
-    const effectText=skills.anger?'发怒！  F 捆绑':skills.field?kit.ultimate.name+'  '+skills.field.toFixed(1)+' s':skills.chargedSword?'剑心  +'+(has('edge')?8:kit.edge||6):'回牙  '+skills.tooth.life.toFixed(1)+' s'
+    const effectText=skills.anger?'发怒！  F 捆绑':skills.field?kit.ultimate.name+'  '+skills.field.toFixed(1)+' s':skills.chargedSword?'情感隔离  +'+(has('edge')?8:kit.edge||6):'回牙  '+skills.tooth.life.toFixed(1)+' s'
     const top=boost?159:111
-    rect(34,top,173,33,'#161836f0',10)
-    label(effectText,121,top+16,18,skills.anger?'#ff856e':skills.field?'#daaaff':gold)
+    const chip=skills.chargedSword&&!skills.anger&&!skills.field?228:173
+    rect(34,top,chip,33,'#161836f0',10)
+    label(effectText,34+chip/2,top+16,18,skills.anger?'#ff856e':skills.field?'#daaaff':gold)
   }
   if(boss){
     const x=411,y=17,w=500
@@ -1147,7 +1148,7 @@ function modal(){
       ['I → O','蓄力按 O 穿身斩，消耗两招冷却'],
       ['O → U',kit.step.name+'穿过敌人后，按 U 回身追刺'],
       ['K',slash.name+'眩晕 '+slash.stun+' 秒，攻防 +30% 持续 '+(has('kTime')?'5.4':'5')+' 秒'],
-      ['剑心','一闪后下一剑伤害 +'+(has('edge')?8:6)+'，大招增益期间不攒能'],
+      ['情感隔离','一闪后下一剑伤害 +'+(has('edge')?8:6)+'，大招增益期间不攒能'],
       ['缺口','红桥和紫桥会裂开，看见断口就跳过去'],
       ['蛋白粉','打碎或抢走蛋白粉，等 yeah 腹肌再打']
     ]:[
