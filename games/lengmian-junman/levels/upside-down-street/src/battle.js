@@ -95,6 +95,7 @@ function strike(a){
   if(boss)return hitBoss(a)
   const p=hero
   for(const e of enemies){
+    if(e.spawn>0)continue
     const d=(e.x-p.x)*p.dir
     if(a.hit.has(e)||d>a.range||d<-(a.area?a.range:a.rear||32)||e.y<p.y-161||e.y-e.h>p.y+8)continue
     if(!connect(a,e))continue
@@ -123,7 +124,7 @@ function strike(a){
     if(e.hp<=0){
       defeated();burst(e.x,e.y-56,'#ff7359',86)
       deaths.push({type:e.type,idx:e.type+(e.swing>0||e.type===3&&sin(clock*5)>0?5:0),x:e.x,y:e.y,floor:e.floor,h:e.h,dir,hard,age:0,end:hard?DEATH_TIME:DEATH_TIME-.08})
-      if(e.type===2||e.type===4)fruit.push({x:e.x-14,y:e.floor-49,kind:'heal'})
+      if(e.type===2||e.type===4)fruit.push({x:e.x,y:e.floor-49,t:0})
       maybeDropLoot(e)
       maybeDropHex(e)
       if(e.type===3)label(e.x,e.y-157,'鼓舞解除！','#81ffd9')
@@ -140,6 +141,7 @@ function enemyTick(dt){
   const flag=enemies.find(e=>e.type===3)
   for(const e of enemies){
     e.buff=!!flag&&e!==flag&&Math.hypot(e.x-flag.x,e.y-flag.y)<480
+    if(e.spawn>0)continue
     e.flash=max(0,e.flash-dt);e.stun=max(0,e.stun-dt)
     e.delay-=dt;e.swing=max(0,e.swing-dt)
     e.x+=e.push*dt;e.push*=Math.exp(-10*dt)

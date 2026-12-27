@@ -93,10 +93,11 @@
     loader.close()
     loader=null
   }
-  function createLoader(title,onCancel){
+  function createLoader(title,onCancel,onArm,onReveal){
     closeLoader()
     const box=document.createElement('div')
     box.className='loading'
+    box.tabIndex=-1
     box.setAttribute('role','dialog')
     box.setAttribute('aria-modal','true')
     box.setAttribute('aria-label','正在加载 '+title)
@@ -130,9 +131,19 @@
     card.append(head,quip,stage,bar,foot)
     box.append(card)
     document.body.append(box)
+    root.inert=true
+    box.focus({preventScroll:true})
     const started=performance.now()
     let value=0,crawl=0,timer=0,closed=false,done=false
     const ui={closed:false}
+    function trap(event){
+      if(closed)return
+      if(event.code==='Tab'||event.target===cancel)return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    document.addEventListener('keydown',trap,true)
+    document.addEventListener('keyup',trap,true)
     function paint(){
       const rounded=Math.round(value)
       fill.style.width=value+'%'
@@ -162,24 +173,35 @@
     ui.settle=settle
     ui.finish=()=>{
       if(closed||done)return
-      done=true;settle()
+      done=true;settle();cancel.disabled=true
       value=100;paint()
       stage.textContent='灯光就位 · 开街！'
       box.classList.add('ready')
       const hold=Math.max(0,320-(performance.now()-started))
       timer=setTimeout(()=>{
         box.classList.add('done')
-        timer=setTimeout(()=>ui.close(),260)
+        root.inert=false
+        onArm?.()
+        timer=setTimeout(()=>{
+          if(closed)return
+          ui.close()
+          onReveal?.()
+        },260)
       },hold)
     }
     ui.close=()=>{
       if(closed)return
       closed=ui.closed=true;settle()
       clearTimeout(timer)
+      document.removeEventListener('keydown',trap,true)
+      document.removeEventListener('keyup',trap,true)
       box.remove()
-      if(loader===ui)loader=null
+      if(loader===ui){
+        loader=null
+        root.inert=false
+      }
     }
-    cancel.onclick=()=>{if(!closed)onCancel()}
+    cancel.onclick=()=>{if(!closed&&!done)onCancel()}
     return ui
   }
   function button(text,fn,parent){
@@ -671,34 +693,42 @@
       if(active===session){active=null;frame=null}
       closeLoader()
       home()
+    },()=>{
+      if(active!==session||!frame)return
+      frame.inert=false
+      if(run.skillPending)showSkill()
+      else if(run.hex?.pending)showHex()
+      else frame.focus({preventScroll:true})
+    },()=>{
+      if(active!==session||!frame)return
+      try{frame.contentWindow?.postMessage({type:'go'},'*')}catch{}
     })
     function start(){
       if(session!==active)return
       if(!pages.has(item.id))return failure('关卡加载失败')
       ui.settle()
       ui.set(62,'灯光音响就位…')
-      frame=document.createElement('iframe')
-      frame.title=item.title
-      frame.sandbox='allow-scripts'
+      const node=frame=document.createElement('iframe')
+      node.title=item.title
+      node.sandbox='allow-scripts'
+      node.inert=true
       const init=JSON.stringify({run,debug,practice,preview:preview&&!single}).replaceAll('<','\\u003c')
-      frame.srcdoc=pages.get(item.id).replace('/* runtime */',()=>{
+      node.srcdoc=pages.get(item.id).replace('/* runtime */',()=>{
         const shared='const Training=('+createSkillTraining.toString()+')();\n'+
           'const Hex=('+createHex.toString()+')();\n'+
           'const Adventure=('+createAdventure.toString()+')('+JSON.stringify(Adventure.roster)+',Hex,Training)'
         return shared+';\n'+runtime.replace('/* session */',()=>init+'\nHex.attach(run.hex)\nTraining.attach(run.skillLevels,!!run.skillPending,run.skillBase)')
       })
-      frame.onload=()=>{
-        if(active!==session)return
+      node.onload=()=>{
+        if(active!==session||frame!==node)return
         if(run.skillPending)showSkill()
         else if(run.hex?.pending)showHex()
-        else frame.contentWindow.focus()
         // Levels without async assets never report progress; finish for them.
         setTimeout(()=>{
-          if(active===session&&loader===ui&&!session.loading&&!session.ready)ui.finish()
+          if(active===session&&frame===node&&loader===ui&&!session.loading&&!session.ready)ui.finish()
         },180)
       }
-      root.replaceChildren(frame)
-      frame.focus()
+      root.replaceChildren(node)
     }
     if(pages.has(item.id))return start()
     const url='./'+item.file

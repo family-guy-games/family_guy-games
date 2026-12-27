@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "build": "node build.mjs",
-    "test": "node qa/scope.mjs && node qa/skill-rules.mjs && node qa/check.mjs && node qa/levels.mjs && node qa/training.mjs && node qa/hex.mjs && node qa/skills.mjs",
+    "test": "node qa/scope.mjs && node qa/skill-rules.mjs && node qa/check.mjs && node qa/loading.mjs && node qa/spawn.mjs && node qa/levels.mjs && node qa/training.mjs && node qa/hex.mjs && node qa/skills.mjs",
     "character": "node platform/characters.mjs",
     "new": "node platform/levels.mjs new",
     "preview": "node platform/levels.mjs preview",

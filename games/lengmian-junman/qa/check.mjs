@@ -6,6 +6,11 @@ import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 const b=await chromium.launch({channel:'chrome'})
+const assetsReady=async frame=>{
+  await frame.waitForFunction(()=>typeof assets!=='undefined',null,{polling:30,timeout:8000})
+  await frame.evaluate(()=>Promise.all(assets))
+}
+const ready=frame=>frame.waitForFunction(()=>{try{return playable}catch{return true}},null,{polling:50,timeout:8000})
 try{
   const p=await b.newPage({viewport:{width:1280,height:720}})
   const errors=[]
@@ -30,10 +35,11 @@ try{
     reset();activate('punch');advance(.2);activate('kick');check(hero.act.type==='air','1+2')
     reset();activate('step');advance(.28);held.clear();activate('step');advance(.25)
     check(hero.steps===0&&hero.x>650,'dash')
-    reset();started=true;hero.x=410;advance(1.65);check(shots.length,'ranged')
-    advance(1.9);check(teeth&&hero.hp<100,'damage');const x=teeth.x;activate('back')
+    reset();started=true;hero.x=410;advance(2.2);check(shots.length,'ranged')
+    advance(2.4);check(teeth&&hero.hp<100,'damage');const x=teeth.x;activate('back')
     check(hero.x===x&&hero.act.type==='upper'&&!teeth,'return')
     reset();enter(2);started=true;enemyTick(0);check(enemies[0].buff&&enemies[1].buff,'buff')
+    enemies.forEach(e=>e.spawn=0)
     const flag=enemies[2];hero.x=flag.x-16;flag.hp=1;attack();advance(.07)
     check(enemies.length===2&&enemies.every(e=>!e.buff),'buff cleared')
     check(deaths.length===1&&deaths[0].type===3,'death anim plays')
@@ -253,11 +259,13 @@ try{
   await p.waitForSelector('iframe')
   let farm=p.frames()[1]
   await farm.waitForFunction(()=>typeof startCarrot==='function')
-  await farm.evaluate(()=>Promise.all(assets))
+  await assetsReady(farm)
+  await ready(farm)
   const extra=await farm.evaluate(()=>{
     Hex.open=()=>false
     function check(test,key){if(!test)throw Error(key)}
     function advance(time){for(let j=0;j<Math.round(time*120);j++)step(1/120)}
+    function land(){for(const e of enemies)e.spawn=0;for(const b of bugs)b.spawn=0}
     // Keep this boss alive on its first bar throughout the stun measurement.
     startRabbit()
     boss.phase='stalk';boss.x=hero.x+150;boss.defense=0
@@ -278,7 +286,7 @@ try{
     check(boss.hp===321&&hero.energy===0,'boosted sword does not gain energy')
     blade.tick(4.75)
     check(blade.sword.boost===0&&blade.defend(20)===20,'boost expires')
-    startCarrot()
+    startCarrot();land()
     const source=enemies[0]
     for(const invalid of [null,{...source},Object.assign(source,{hp:0})]){
       hero.inv=0;damage(1,1,false,invalid)
@@ -295,7 +303,7 @@ try{
     check(source.hp===43,'lash damage')
     hero.inv=0;damage(1,1,false,source)
     check(!blade.anger,'no counter on cooldown')
-    startCarrot()
+    startCarrot();land()
     hero.hp=70;hero.x=enemies[0].x-72
     press('punch')
     for(let i=0;i<59;i++)blade.tick(.008)
@@ -310,7 +318,7 @@ try{
     activate('attack');advance(.05)
     check(hero.act&&hero.act.damage===11&&hero.combo===0,'sword combo starts')
     held.clear();release('attack')
-    startCarrot();check(quest===1&&enemies.length===3&&enemies[0].type===5&&kills===0,'carrot zone 1')
+    startCarrot();land();check(quest===1&&enemies.length===3&&enemies[0].type===5&&kills===0,'carrot zone 1')
     enemies.forEach(e=>e.hp=1)
     hero.x=enemies[0].x-40;attack();advance(.2)
     check(drops.length>=2,'carrots drop')
@@ -320,7 +328,7 @@ try{
     drops.forEach(d=>{hero.x=d.x;hero.y=path[0][2]})
     advance(.05)
     check(carrots>=1,'carrot pickup')
-    enter(1);check(enemies.some(e=>e.type===9)&&enemies.some(e=>e.type===7),'zone 2 cast')
+    enter(1);land();check(enemies.some(e=>e.type===9)&&enemies.some(e=>e.type===7),'zone 2 cast')
     const guard=enemies.find(e=>e.type===9)
     guard.prep=.4;hero.x=guard.x-30
     action('hit',8,.2,0,140,24);strike(hero.act)
@@ -366,7 +374,7 @@ try{
     activate('kick')
     check(hero.act&&hero.act.type!=='air'&&!fx.some(f=>f.text==='凌空飞踢'),'maigei thrust does not chain into flying kick')
     held.clear();release('punch');release('kick')
-    startCarrot();carrots=2;gathered=2
+    startCarrot();land();carrots=2;gathered=2
     const basket=enemies.find(e=>e.type===5)
     const swing=()=>{
       basket.dir=1;basket.prep=.001;basket.stun=0;basket.swing=0
@@ -422,7 +430,8 @@ try{
   await p.getByText('麦给',{exact:true}).click()
   await p.waitForSelector('iframe')
   farm=p.frames()[1]
-  await farm.evaluate(()=>Promise.all(assets))
+  await assetsReady(farm)
+  await ready(farm)
   await farm.evaluate(()=>{startCarrot();startRabbit();hero.inv=0;hero.hp=1;damage(30,1);frame()})
   assert.equal(await farm.evaluate(()=>mode),'lost')
   await p.keyboard.press('Enter')
@@ -456,6 +465,7 @@ try{
   const feedShot=async(page,finish)=>{
     const frame=page.frames()[1]
     await frame.evaluate(()=>{startCarrot();enter(2);frame()})
+    await ready(frame)
     const start=await canvasPoint(page,640,360)
     const end=await canvasPoint(page,760,250)
     const before=await frame.evaluate(()=>({carrots,shots:feed.shots.length}))
@@ -483,7 +493,7 @@ try{
       await phone.goto(carrotPage)
       await phone.getByText('麦给',{exact:true}).click()
       await phone.waitForSelector('iframe')
-      await phone.frames()[1].evaluate(()=>Promise.all(assets))
+      await assetsReady(phone.frames()[1])
     }
     const cancelled=await feedShot(page,'cancel')
     assert.equal(cancelled.after.carrots,cancelled.before.carrots,label+' cancel keeps carrots')
@@ -497,7 +507,7 @@ try{
   await p.getByText('冷面俊男',{exact:true}).click()
   await p.waitForSelector('iframe')
   farm=p.frames()[1]
-  await farm.evaluate(()=>Promise.all(assets))
+  await assetsReady(farm)
   assert.equal(await farm.evaluate(()=>{
     startCarrot();started=true
     activate('punch');for(let j=0;j<6;j++)step(1/120)
@@ -509,7 +519,8 @@ try{
   await p.getByText('麦给',{exact:true}).click()
   await p.waitForSelector('iframe')
   farm=p.frames()[1]
-  await farm.evaluate(()=>Promise.all(assets))
+  await assetsReady(farm)
+  await ready(farm)
   const chapterStats=await farm.evaluate(()=>{
     const snap=()=>enemies.map(e=>({type:e.type,hp:e.hp,power:e.power}))
     startCarrot()
@@ -662,15 +673,16 @@ try{
   await phone.getByText('麦给',{exact:true}).click()
   await phone.waitForSelector('iframe')
   let mobileFarm=phone.frames()[1]
-  await mobileFarm.evaluate(()=>Promise.all(assets))
+  await assetsReady(mobileFarm)
+  await ready(mobileFarm)
   const jumpAndFeed=async()=>{
+    await phone.bringToFront()
     await mobileFarm.evaluate(()=>{startCarrot();frame()})
     const before=await mobileFarm.evaluate(()=>hero.y)
     await mobileFarm.evaluate(()=>frame())
     const jump=await canvasPoint(phone,1197,638)
     await phone.touchscreen.tap(jump.x,jump.y)
-    await phone.waitForTimeout(180)
-    assert(await mobileFarm.evaluate(()=>hero.y)<before-10)
+    await mobileFarm.waitForFunction(y=>hero.y<y-10,before,{polling:30,timeout:2000})
     await mobileFarm.evaluate(()=>{enter(2);frame()})
     const feedBefore=await mobileFarm.evaluate(()=>({carrots,shots:feed.shots.length}))
     const start=await canvasPoint(phone,640,360)
@@ -712,11 +724,13 @@ try{
   await p.getByText('继续 · 胡萝卜营救').click()
   await p.waitForSelector('iframe')
   farm=p.frames()[1]
-  await farm.evaluate(()=>Promise.all(assets))
+  await assetsReady(farm)
   const growth=await farm.evaluate(()=>{
     Hex.open=()=>false
-    startCarrot()
+    function land(){for(const e of enemies)e.spawn=0}
+    startCarrot();land()
     const wipe=()=>{
+      land()
       for(const e of enemies){
         e.hp=1;hero.x=e.x-46;hero.y=e.floor;hero.dir=1;hero.inv=0;hero.act=null
         action('hit',8,.2,0,180,24);strike(hero.act)
@@ -758,7 +772,7 @@ try{
   await p.getByText('继续 · 倒悬街区').click()
   await p.waitForSelector('iframe')
   farm=p.frames()[1]
-  await farm.evaluate(()=>Promise.all(assets))
+  await assetsReady(farm)
   await farm.evaluate(()=>{
     for(let i=0;i<13;i++)defeated()
     hero.hp=80
@@ -774,11 +788,13 @@ try{
   await p.waitForSelector('iframe')
   farm=p.frames()[1]
   await farm.waitForFunction(()=>typeof startCarrot==='function')
-  await farm.evaluate(()=>Promise.all(assets))
+  await assetsReady(farm)
   assert.equal(await farm.evaluate(()=>run.xp),130)
   const carried=await farm.evaluate(()=>{
-    startCarrot()
+    function land(){for(const e of enemies)e.spawn=0}
+    startCarrot();land()
     const wipe=()=>{
+      land()
       for(const e of enemies){
         e.hp=1;hero.x=e.x-46;hero.y=e.floor;hero.dir=1;hero.inv=0;hero.act=null
         action('hit',8,.2,0,180,24);strike(hero.act)
@@ -812,7 +828,7 @@ try{
     await page.getByText('麦给',{exact:true}).click()
     await page.waitForSelector('iframe')
     const guideFrame=page.frames()[1]
-    await guideFrame.evaluate(()=>Promise.all(assets))
+    await assetsReady(guideFrame)
     for(const rage of [false,true]){
       const lines=await guideFrame.evaluate(rage=>{
         startRabbit();boss.rage=rage;boss.phase='stalk';activate('pause');frame()
@@ -821,7 +837,7 @@ try{
       assert.equal(lines.mode,'pause')
       assert.equal(lines.lines.at(-1),guide)
       assert.equal(lines.lines.some(line=>/俯冲|激光/.test(line)),false)
-      assert.equal(lines.touch,page===phone)
+      assert.equal(lines.touch,page===phone,`touch emulation ${page===phone?'phone':'desktop'}: ${await page.evaluate(()=>navigator.maxTouchPoints)}`)
     }
   }
 
@@ -838,7 +854,7 @@ try{
     await page.waitForSelector('iframe')
     const frame=page.frames()[1]
     await frame.waitForFunction(()=>typeof startRabbit==='function')
-    await frame.evaluate(()=>Promise.all(assets))
+    await assetsReady(frame)
     return frame
   }
   const menuClear=async page=>{
@@ -850,6 +866,7 @@ try{
   }
 
   farm=await seedCarrot(p)
+  await ready(farm)
   await farm.evaluate(()=>{startRabbit();frame()})
   await p.keyboard.press('Escape')
   assert.equal(await farm.evaluate(()=>mode+' '+buttons.some(b=>b.key==='levels')),'pause true')
@@ -861,7 +878,8 @@ try{
   await p.getByText('继续 · 胡萝卜营救').click()
   await p.waitForSelector('iframe')
   farm=p.frames()[1]
-  await farm.evaluate(()=>Promise.all(assets))
+  await assetsReady(farm)
+  await ready(farm)
   await farm.evaluate(()=>{startRabbit();hero.inv=0;hero.hp=1;damage(30,1);frame()})
   assert.equal(await farm.evaluate(()=>mode),'lost')
   await p.keyboard.press('l')
@@ -869,6 +887,7 @@ try{
 
   const tapMenu=async(page,label)=>{
     const frame=await seedCarrot(page)
+    await ready(frame)
     await frame.evaluate(()=>{startRabbit();activate('pause');frame()})
     const point=await canvasPoint(page,640,640)
     if(label==='portrait')await page.touchscreen.tap(point.x,point.y)
@@ -877,7 +896,8 @@ try{
     await page.getByText('继续 · 胡萝卜营救').click()
     await page.waitForSelector('iframe')
     const again=page.frames()[1]
-    await again.evaluate(()=>Promise.all(assets))
+    await assetsReady(again)
+    await ready(again)
     await again.evaluate(()=>{startRabbit();activate('pause');frame()})
     const resume=await canvasPoint(page,775,526)
     await page.touchscreen.tap(resume.x,resume.y)

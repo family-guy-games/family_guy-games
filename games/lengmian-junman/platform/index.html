@@ -19,8 +19,9 @@ section{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
 .card span{display:block;width:clamp(76px,24vh,158px);aspect-ratio:1;border-radius:50%;border:3px solid #180f28;background-repeat:no-repeat}
 small{font-size:14px}
 @media(max-width:570px){section{flex-direction:column}.card{width:min(85vw,340px);grid-template-columns:78px 1fr}.card span{grid-row:span 3;width:74px}}
-.loading{position:fixed;inset:0;z-index:9;display:grid;place-items:center;padding:20px;pointer-events:none;opacity:1;transition:opacity .24s ease,visibility .24s;background:radial-gradient(ellipse at 50% 90%,#503766,transparent 80%),repeating-linear-gradient(125deg,#ffffff04 0 2px,transparent 2px 10px),#18132c}
-.loading.done{opacity:0;visibility:hidden}
+.loading{position:fixed;inset:0;z-index:9;display:grid;place-items:center;padding:20px;pointer-events:auto;opacity:1;transition:opacity .24s ease,visibility .24s;background:radial-gradient(ellipse at 50% 90%,#503766,transparent 80%),repeating-linear-gradient(125deg,#ffffff04 0 2px,transparent 2px 10px),#18132c}
+.loading:focus{outline:none}
+.loading.done{opacity:0;visibility:hidden;pointer-events:none}
 .loading section{display:flex;flex-direction:column;align-items:center;gap:clamp(10px,2.2vh,18px);width:min(86vw,540px)}
 .loading h1{font-size:clamp(24px,4.6vmin,42px)}
 .load-quip{position:relative;max-width:100%;min-height:1.6em;padding:7px 22px 6px;border:3px solid #110a22;border-radius:3px;background:#ffe047;color:#19112b;font-family:"Arial Black",Impact,"PingFang SC","Microsoft YaHei",sans-serif;font-size:clamp(13px,2.4vmin,18px);font-weight:900;letter-spacing:.035em;line-height:1.35;transform:rotate(-1.5deg) skew(-4deg);box-shadow:6px 6px 0 #ff5b9d,9px 9px 0 #0e0720}

@@ -182,12 +182,13 @@ try{
     Math.random=()=>0
     const kinds=()=>fruit.filter(f=>!f.used).map(f=>f.kind).sort()
     const kill=enemy=>{
+      enemy.spawn=0
       enemy.hp=1;hero.x=enemy.x-45;hero.y=enemy.y;hero.dir=1;hero.ground=true
       kills=0
       action('hit',8,.2,0,200,50);strike(hero.act)
     }
     const mob=enemies[0]
-    mob.hp=1;hero.x=mob.x-45;hero.y=mob.y;hero.dir=1
+    mob.spawn=0;mob.hp=1;hero.x=mob.x-45;hero.y=mob.y;hero.dir=1
     action('hit',8,.2,0,200,10);strike(hero.act)
     const mobOrbs=hexOrbs.length
     hexOrbs=[];fruit=[]
@@ -511,6 +512,7 @@ try{
     // 渐入佳境：战意层数必须立刻进入下一次实际伤害，且不能重复乘算。
     Hex.attach({active:['jianru'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
     reset();started=true;enter(0)
+    enemies.forEach(e=>e.spawn=0)
     const live=enemies[0];live.hp=99999;live.max=99999
     hero.x=live.x-45;hero.y=live.y;hero.dir=1;hero.ground=true
     const hits=[]

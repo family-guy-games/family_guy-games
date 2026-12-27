@@ -34,10 +34,13 @@ try{
       const frame=page.frames()[1]
       if(level===heat)await frame.waitForFunction(()=>window.arenaQA?.().ready,null,{polling:30})
       else await frame.evaluate(()=>Promise.all(assets))
+      await page.locator('.loading').waitFor({state:'detached',timeout:8000})
+      await frame.waitForFunction(()=>{try{return playable}catch{return true}},null,{polling:30,timeout:6000})
       await frame.evaluate(()=>{
         const city=window.arenaQA?.()
         const s=city?.skills||blade,player=city?.p||hero,body=city?.me||hero
         const target=(city?.foes||enemies)[0]
+        if('spawn' in target)target.spawn=0
         // Keep one high-HP sparring partner within reach. Do not replace collision or hit logic.
         if(city)city.foes.splice(1)
         else enemies.splice(1)
@@ -179,6 +182,8 @@ try{
       const frame=page.frames()[1]
       if(level===heat)await frame.waitForFunction(()=>window.arenaQA?.().ready,null,{polling:30,timeout:6000})
       else await frame.evaluate(()=>Promise.all(assets))
+      await page.locator('.loading').waitFor({state:'detached',timeout:8000})
+      await frame.waitForFunction(()=>{try{return playable}catch{return true}},null,{polling:30,timeout:6000})
       const stats=await frame.evaluate(()=>{
         const city=window.arenaQA?.()
         const s=city?.skills,p=city?.p||hero

@@ -231,6 +231,7 @@ function strike(a){
   if(boss)return quest?hitRabbit(a):hitBoss(a)
   const p=hero
   for(const e of enemies){
+    if(e.spawn>0)continue
     const d=(e.x-p.x)*p.dir
     if(a.hit.has(e)||d>a.range||d<-(a.area?a.range:a.rear||32)||e.y<p.y-161||e.y-e.h>p.y+8)continue
     if(!connect(a,e))continue
@@ -261,7 +262,7 @@ function strike(a){
     if(e.hp<=0){
       defeated();burst(e.x,e.y-56,'#ff7359',86)
       deaths.push({kind:'raider',type:e.type,row:e.swing>0||e.prep>0?1:0,x:e.x,y:e.y,floor:e.floor,h:e.h,dir,hard,age:0,end:hard?DEATH_TIME:DEATH_TIME-.08})
-      if(e.type===2||e.type===4)fruit.push({x:e.x-14,y:e.floor-49,kind:'heal'})
+      if(e.type===2||e.type===4)fruit.push({x:e.x,y:e.floor-49,t:0})
       maybeDropLoot(e)
       maybeDropHex(e)
       if(e.type===3||e.type===7)label(e.x,e.y-157,'鼓舞解除！','#81ffd9')
@@ -286,6 +287,7 @@ function enemyTick(dt){
   const flag=enemies.find(e=>e.type===3||e.type===7)
   for(const e of enemies){
     e.buff=!!flag&&e!==flag&&Math.hypot(e.x-flag.x,e.y-flag.y)<480
+    if(e.spawn>0)continue
     e.flash=max(0,e.flash-dt);e.stun=max(0,e.stun-dt)
     e.delay-=dt;e.swing=max(0,e.swing-dt)
     e.x+=e.push*dt;e.push*=Math.exp(-10*dt)
@@ -647,6 +649,7 @@ function hitBugs(a){
   if(!bugs.length)return
   const p=hero
   for(const bug of bugs){
+    if(bug.spawn>0)continue
     const d=(bug.x-p.x)*p.dir
     if(a.hit.has(bug)||d>a.range+20||d<-(a.area?a.range:a.rear||28)||abs(bug.y-p.y)>90)continue
     if(!connect(a,bug))continue
@@ -753,6 +756,7 @@ function tickRabbit(dt){
   }
   jars=jars.filter(j=>!j.land)
   for(const bug of bugs){
+    if(bug.spawn>0)continue
     if(bug.stun>0){bug.stun=max(0,bug.stun-dt);continue}
     bug.flash=max(0,bug.flash-dt)
     bug.dir=sign(p.x-bug.x)
@@ -1513,6 +1517,7 @@ function target(e){
   return buttons.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)?.key
 }
 canvas.onpointerdown=e=>{
+  if(!playable)return
   if(deck?.book&&e.button===0){deck.bookClick(...point(e));frame();return}
   const k=target(e)
   if(e.button!==0)return
@@ -1561,6 +1566,7 @@ function endPointer(e){
 }
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=endPointer
 onkeydown=e=>{
+  if(!playable)return
   if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&deckKey(e))return
   const k=e.code==='KeyL'&&mode!=='play'&&!practice?'levels':keys[e.code]
   if(!k||e.metaKey||e.ctrlKey||e.altKey)return
@@ -1570,13 +1576,20 @@ onkeydown=e=>{
   down.set(e.code,k);activate(k)
 }
 onkeyup=e=>{const k=down.get(e.code);down.delete(e.code);release(k)}
-onblur=()=>{if(!hexPaused&&!Training.paused()&&!deck?.book&&started&&mode==='play')activate('pause');clearInput()}
+onblur=()=>{if(playable&&!hexPaused&&!Training.paused()&&!deck?.book&&started&&mode==='play')activate('pause');clearInput()}
 document.onvisibilitychange=()=>{if(document.hidden)onblur()}
 function resize(){
   const z=clamp(max(innerWidth,innerHeight)*devicePixelRatio/1280,1,2)
   canvas.width=Math.round(1280*z);canvas.height=Math.round(720*z)
 }
 let previous
+let playable=false,running=false
+function runGame(){
+  if(running)return
+  running=playable=true
+  onresize=resize;resize();frame();requestAnimationFrame(loop)
+}
+addEventListener('message',e=>{if(e.data?.type==='go')runGame()})
 function loop(now){
   const dt=min(.067,(now-(previous||now))/1000);previous=now
   const count=Math.ceil(dt*120)
@@ -1585,13 +1598,14 @@ function loop(now){
   requestAnimationFrame(loop)
 }
 startCarrot()
-for(const name of ['hero','enemies','boss','feed','mode','kills','carrots','quest','stage','path','ally','drops','fruit','bugs','deaths','field','held','pointers','assets','run','fighter','sword','blade','clock','cratesUp','crateBits','floors','fx','canvas','started','shots','soundCtx','ambient','muted','buttons','startCarrot','startRabbit','enter','tickFeed','retryFeed','throwCarrot','enemyTick','damage','strike','action','attack','press','step','frame','activate','release','unlockSound','tickRabbit','soundBank','syncSound','connect','pauseGuide','touch','hexOrbs','hexPaused','applyHex','maybeDropHex']){
+for(const name of ['hero','enemies','boss','feed','mode','kills','carrots','quest','stage','path','ally','drops','fruit','bugs','deaths','field','held','pointers','assets','run','fighter','sword','blade','clock','cratesUp','crateBits','floors','fx','canvas','started','playable','shots','soundCtx','ambient','muted','buttons','startCarrot','startRabbit','enter','tickFeed','retryFeed','throwCarrot','enemyTick','damage','strike','action','attack','press','step','frame','activate','release','unlockSound','tickRabbit','soundBank','syncSound','connect','pauseGuide','touch','hexOrbs','hexPaused','applyHex','maybeDropHex']){
   Object.defineProperty(window,name,{configurable:true,get:()=>eval(name),set:value=>{eval(name+'=value')}})
 }
 Promise.all(assets).then(()=>{
-  onresize=resize;resize();frame();requestAnimationFrame(loop)
+  onresize=resize;resize();frame()
   return prepareSound()
 }).then(()=>{
   reportLoading('预热音效')
   finishLoading()
+  if(parent===window)runGame()
 })
