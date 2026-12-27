@@ -138,12 +138,30 @@ function landscape(){
   for(const f of fruit){
     if(f.used||f.x>cam+1360||f.x<cam-80)continue
     move(f.x,f.y+sin(clock*4)*6)
-    star(0,0,37+3*sin(clock*5),9,'#fff8a7b5')
-    oval(-6,1,14,18,f.t?yellow:red,ink,3);oval(7,1,14,18,f.t?yellow:red,ink,3)
-    rect(-8,-13,16,29,f.t?yellow:red)
-    line([-2,-10,4,-27],ink,4)
-    oval(10,-22,10,5,mint,ink,2);oval(-9,-6,4,5,white)
-    star(21,-16,7,4,white);end()
+    if(f.kind==='energy'){
+      c.shadowColor='#7ad9ff';c.shadowBlur=22
+      star(0,0,32+3*sin(clock*7),8,'#8fe0ff77')
+      c.shadowBlur=0
+      oval(0,0,23,23,'#0d2b4e',ink,3)
+      poly([4,-18,-10,2,-1,2,-5,18,10,-1,1,-1],'#9fe8ff',ink,2)
+    }else if(f.kind==='dice'){
+      c.shadowColor=mint;c.shadowBlur=20
+      star(0,0,36+2*sin(clock*5),4,'#63ffcb66')
+      c.shadowBlur=0
+      rect(-21,-21,42,42,cream)
+      c.strokeStyle=ink;c.lineWidth=4;c.strokeRect(-21,-21,42,42)
+      for(const [px,py] of [[-10,-10],[10,-10],[0,0],[-10,10],[10,10]])oval(px,py,4,4,ink)
+    }else{
+      const big=f.kind==='big',fill=f.kind==='speed'?yellow:red
+      star(0,0,(big?47:37)+3*sin(clock*5),big?12:9,big?'#ffe36ac0':'#fff8a7b5')
+      oval(-6,1,big?17:14,big?21:18,fill,ink,3);oval(7,1,big?17:14,big?21:18,fill,ink,3)
+      rect(big?-10:-8,big?-1:-13,big?20:16,big?37:29,fill)
+      line([-2,-10,4,-27],ink,4)
+      oval(10,-22,big?11:10,big?6:5,mint,ink,2);oval(-9,-6,4,5,white)
+      if(big)text('+',0,6,24,white,4)
+      star(21,-16,7,4,white)
+    }
+    end()
   }
   if(cam>3960&&!boss){
     move(5400,413)
@@ -259,6 +277,16 @@ function scene(){
   city()
   move(-cam+shake*sin(clock*177),shake*cos(clock*212))
   landscape()
+  for(const orb of hexOrbs){
+    move(orb.x,orb.y+sin(clock*5+orb.phase)*7)
+    c.shadowColor=mint;c.shadowBlur=24
+    poly([-29,-15,-8,-31,20,-23,30,5,8,29,-20,20],'#63ffcb55',mint,3)
+    c.shadowBlur=0
+    poly([-20,-10,-5,-22,14,-16,21,3,5,20,-14,14],'#fff6dc',ink,3)
+    star(0,0,13,6,orb.x>hero.x?yellow:mint,ink,2)
+    text('?',0,1,18,ink)
+    end()
+  }
   if(boss)drawBoss()
   else monsters()
   drawFighter()

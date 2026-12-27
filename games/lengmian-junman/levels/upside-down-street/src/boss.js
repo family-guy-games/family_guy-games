@@ -5,7 +5,7 @@ let boss
 function startBoss(){
   checkpoint=kills
   stage=3;cam=arenaLeft;cleared=false
-  enemies=[];fruit=[];fx=[];shots=[];ghosts=[];teeth=null
+  enemies=[];fruit=[];fx=[];shots=[];ghosts=[];teeth=null;hexOrbs=[]
   field=shake=freeze=0
   Object.assign(hero,{x:cam+200,y:arenaY,dir:1,vy:0,move:false,ground:true,jumps:0,
     act:null,charge:0,stun:0,inv:0,chain:0,steps:2,cd:{punch:0,kick:0,step:0}})
@@ -36,6 +36,7 @@ function hitBoss(a){
     b.phase='reveal';b.t=0;shake=9
     sfx('crow')
     burst(b.x,b.y-70,red,88)
+    fruit.push({x:clamp(b.x,cam+150,cam+1130),y:arenaY-49,kind:'big'})
   }else{
     b.phase='defeated';b.t=0;b.bombs=[];defeated();shake=14
     sfx('boom',.8);sfx('crow',.72,.7)
@@ -70,7 +71,7 @@ function tickBoss(dt){
       sfx('boom',1.5,.8)
       burst(egg.x,arenaY-25,'#fe9b35',blastRadius)
       shake=6
-      if(abs(p.x-egg.x)<blastRadius&&p.y>arenaY-90)damage(12,sign(p.x-egg.x),false,b)
+      if(abs(p.x-egg.x)<blastRadius&&p.y>arenaY-90)damage(12,sign(p.x-egg.x),false,b,'ranged')
     }
   }
   b.bombs=b.bombs.filter(egg=>egg.age<1)
@@ -148,7 +149,7 @@ function tickBoss(dt){
     case 'sweep': {
       // Hair blades travel in both directions. The second set has its own tell.
       for(const wave of waves()){
-        if(abs(distance-wave)<46&&p.y>arenaY-78)damage(13,sign(p.x-b.x),false,b)
+        if(abs(distance-wave)<46&&p.y>arenaY-78)damage(13,sign(p.x-b.x),false,b,'ranged')
       }
       if(b.t>(b.rage?3.95:2.55))next('recover')
       break
@@ -162,7 +163,7 @@ function tickBoss(dt){
     case 'needles': {
       const tip=needleTip(b.t)
       for(const x of needles()){
-        if(abs(x-p.x)<52&&tip>=p.y-128&&tip-176<p.y)damage(14,sign(p.x-x),false,b)
+        if(abs(x-p.x)<52&&tip>=p.y-128&&tip-176<p.y)damage(14,sign(p.x-x),false,b,'ranged')
       }
       if(b.t>2.13)next('stalk')
       break
@@ -171,7 +172,7 @@ function tickBoss(dt){
       if(b.t>1.36){next('beam');shake=6}
       break
     case 'beam':
-      if((p.x-b.x)*b.dir>40&&p.y>arenaY-142)damage(21,b.dir,false,b)
+      if((p.x-b.x)*b.dir>40&&p.y>arenaY-142)damage(21,b.dir,false,b,'ranged')
       if(b.t>.48)next('recover')
       break
     case 'recover':

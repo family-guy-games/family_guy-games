@@ -128,6 +128,7 @@ try{
     return 'Mechanics and boss thresholds OK'
   }))
   const run=await levelPage.evaluate(()=>{
+    Hex.open=()=>false
     reset()
     const keysAt=(...ks)=>{
       for(const k of [...held])if(!ks.includes(k)){held.delete(k);release(k)}
@@ -248,6 +249,7 @@ try{
   await farm.waitForFunction(()=>typeof startCarrot==='function')
   await farm.evaluate(()=>Promise.all(assets))
   const extra=await farm.evaluate(()=>{
+    Hex.open=()=>false
     function check(test,key){if(!test)throw Error(key)}
     function advance(time){for(let j=0;j<Math.round(time*120);j++)step(1/120)}
     // Keep this boss alive on its first bar throughout the stun measurement.
@@ -306,6 +308,7 @@ try{
     enemies.forEach(e=>e.hp=1)
     hero.x=enemies[0].x-40;attack();advance(.2)
     check(drops.length>=2,'carrots drop')
+    hexOrbs=[] // isolating the legacy carrot assertions from random orb pickups
     drops.forEach(d=>{hero.x=d.x;hero.y=path[0][2]})
     advance(.05)
     check(carrots>=1,'carrot pickup')
@@ -317,7 +320,7 @@ try{
     guard.prep=.4
     action('kick',12,.3,0,148,40);hero.act.charged=true;strike(hero.act)
     check(guard.prep===0,'charged heavy interrupts guard')
-    carrots=3;enter(2)
+    hexOrbs=[];carrots=3;enter(2)
     check(feed&&carrots===6&&feed.time===45&&feed.need===5,'feed starts with minimum carrots')
     const bank=feed.bank,hpNow=hero.hp
     feed.time=0;tickFeed(1/120)
@@ -702,6 +705,7 @@ try{
   farm=p.frames()[1]
   await farm.evaluate(()=>Promise.all(assets))
   const growth=await farm.evaluate(()=>{
+    Hex.open=()=>false
     startCarrot()
     const wipe=()=>{
       for(const e of enemies){
@@ -736,9 +740,12 @@ try{
   await p.getByText(/生命 59\/125/).waitFor()
 
   await p.goto(adventure)
-  await p.evaluate(()=>localStorage.removeItem('junman.v1:'+location.pathname))
+  await p.evaluate(()=>{
+    const run=Adventure.begin('qiao-bu-re','upside-down-street')
+    localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(run))
+  })
   await p.reload()
-  await p.getByText('翘不惹',{exact:true}).click()
+  await p.getByText('继续 · 倒悬街区').click()
   await p.waitForSelector('iframe')
   farm=p.frames()[1]
   await farm.evaluate(()=>Promise.all(assets))
@@ -748,12 +755,12 @@ try{
     send('win',13,hero.hp)
   })
   await p.getByText(/通关成功/).waitFor()
-  const rewardButton=await p.getByText(/强攻/).boundingBox()
+  const rewardButton=await p.getByText('继续冒险',{exact:true}).boundingBox()
   await p.mouse.move(rewardButton.x+rewardButton.width/2, rewardButton.y+rewardButton.height-1)
-  const rewardBox=await p.getByText(/强攻/).boundingBox()
+  const rewardBox=await p.getByText('继续冒险',{exact:true}).boundingBox()
   await p.waitForTimeout(80)
-  assert.deepEqual(await p.getByText(/强攻/).boundingBox(), rewardBox)
-  await p.getByText(/强攻/).click()
+  assert.deepEqual(await p.getByText('继续冒险',{exact:true}).boundingBox(), rewardBox)
+  await p.getByText('继续冒险',{exact:true}).click()
   await p.waitForSelector('iframe')
   farm=p.frames()[1]
   await farm.waitForFunction(()=>typeof startCarrot==='function')

@@ -31,7 +31,7 @@ function finishCharge(punch){
   }
 }
 function press(k){
-  if(mode!=='play')return
+  if(mode!=='play'||hexPaused)return
   const p=hero
   if(k==='field'&&(field||p.energy<100))return
   started=true
@@ -83,9 +83,10 @@ function press(k){
     action('step',...kit.scroll.step)
   }
 }
-function damage(d,dir,fall=false,source=null){
+function damage(d,dir,fall=false,source=null,kind='melee'){
   const p=hero
   if(debug?.invincible||!fall&&(p.inv>0||mode!=='play'))return false
+  if(!fall)d=Hex.taken(d,kind)
   sfx('hit',.68)
   if(!fall&&kit.counter==='tooth')teeth={x:p.x,y:p.y,dir:-dir,life:2}
   if(sword()&&!fall)d=blade.defend(d)
@@ -161,7 +162,7 @@ function resetSkills(){
     get foes(){return targets()},get boss(){return boss},
     eligible:e=>e!==boss||(!side.air()&&!['reveal','defeated'].includes(e.phase)),
     alive:()=>targets().filter(e=>e.hp>0),floor:0,width:side.width,
-    jumpSpeed:850,walkSpeed:()=>p.haste?460:365,
+    jumpSpeed:850,walkSpeed:()=>Hex.speed(p.haste?460:365),
     lift(){},contact,hit:(e,a)=>contact(a),
     stagger(e,t){e.prep=e.push=e.vy=0;e.stun=t},
     pull(e,u){
@@ -259,7 +260,7 @@ function stepSkills(dt){
         p.x+=p.dir*(80+350*p.charge)*dt*speed;p.move=true
         if(!held.has('kick'))finishCharge(false)
       }else{
-        p.x+=dir*(p.haste?460:365)*dt*speed;p.move=!!dir
+        p.x+=dir*Hex.speed(p.haste?460:365)*dt*speed;p.move=!!dir
       }
     }
   }

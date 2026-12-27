@@ -54,6 +54,8 @@ const totalFoes=waves.reduce((n,w)=>n+w.group.length,0)
 let wave=0, foes=[], shots=[], hazards=[], effects=[], elapsed=0, time=0, scene=0
 let ready=false, started=false, paused=false, ended=false, between=0, oilIn=0
 let shake=0,flash=0,stop=0,muted=false,audio
+let hexOrbs=[],hexPaused=!!Hex.pending()
+let pickups=[]
 const me={x:208,z:0,vz:0,dx:0,dir:1,stun:0,immune:0,jumps:0}
 const bindings={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',Space:'jump',
   KeyJ:'jab',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyF:knight?'lasso':'tooth',KeyK:'field',Escape:'pause',KeyP:'pause',KeyM:'mute',KeyL:'exit'}
@@ -73,7 +75,7 @@ const deck=createBladeDeck(()=>preview&&knight&&!started&&!paused&&!ended&&ready
 const {selectedCards,has,bookKey,bookClick,toggleBook}=deck
 const skills=level.skills.realtime({
   level,me,axis,held,has,lift,hit,stagger,alive,floor,width:W,
-  walkSpeed:()=>walkPenalty?368*(1-walkPenalty):undefined,
+  walkSpeed:()=>Hex.speed(walkPenalty?368*(1-walkPenalty):368),
   get foes(){return foes},get boss(){return boss},get interrupted(){return film||boss?.hp===0},
   maxHealth:e=>e===boss?bossHealth[e.bar-1]:e.max,
   releaseCaught(){releaseFood();state(boss,'recover',.39)},
@@ -155,7 +157,7 @@ function lift(a,dt){
 function hurt(damage,dir,source,pullTo){
   if(me.immune>0||debug?.invincible||p.hp<=0)return false
   skills.remember(dir)
-  damage=skills.defend(damage)
+  damage=Hex.taken(skills.defend(damage),'melee')
   p.hp=Math.max(0,p.hp-damage)
   if(skills.provoke(source)){
     pop(me.x,floor-me.z-220,'发怒！',red)
@@ -187,6 +189,8 @@ function stagger(e,duration){
   e.cd=.32
 }
 function knockOut(e){
+  maybeDropHex(e)
+  maybeDropLoot(e)
   if(e.kind==='pot'){
     const gain=Math.min(36,p.maxHp-p.hp)
     p.hp+=gain
@@ -201,6 +205,31 @@ function knockOut(e){
     ripple(e.x,floor-e.z-e.h*.5,e.color,95)
   }
 }
+function maybeDropHex(e){
+  if(e.hexRolled)return
+  e.hexRolled=true
+  if(Hex.activeCount()>=Hex.MAX_ACTIVE||!Hex.shouldDrop(!!e.elite))return
+  hexOrbs.push({x:clamp(e.x,72,W-72),z:55,phase:e.x*.013})
+}
+function maybeDropLoot(e){
+  const x=clamp(e.x,72,W-72)
+  if((e.kind==='boba'||e.kind==='soda')&&Hex.rollsDrop('energy'))
+    pickups.push({kind:'energy',x,z:46,phase:e.x*.013})
+  if(e.elite&&Hex.rollsDrop('dice'))
+    pickups.push({kind:'dice',x,z:46,phase:e.x*.013+.9})
+}
+function applyHex(event){
+  if(event.cancelled){hexPaused=false;render();return}
+  const before=p.maxHp
+  Object.assign(p,Adventure.stats(run,level.kills))
+  p.hp=Math.min(p.maxHp,p.hp+Math.max(0,p.maxHp-before)+(event.card?.heal||0))
+  if(Hex.activeCount()>=Hex.MAX_ACTIVE)hexOrbs=[]
+  hexPaused=false
+  resetInputs()
+  pop(me.x,floor-me.z-185,event.card?.name||'海克斯生效',mint)
+  render()
+}
+Hex.onChange(applyHex)
 function hit(e,a){
   const before=e.hp, oldBar=e.bar, oldLevel=p.level, hp=p.hp
   if(!skills.connect(a,e))return
@@ -306,6 +335,7 @@ function onBossHit(oldBar,stun){
     skills.move=skills.tooth=skills.anger=null
     shots=[]
     hazards=[]
+    pickups.push({kind:'big',x:clamp(b.x,90,W-90),z:46,phase:b.x*.013})
     return
   }
   if(!b.hp){
@@ -802,7 +832,7 @@ function updateHazards(dt){
   hazards=hazards.filter(h=>h.t>0)
 }
 function update(dt){
-  if(paused||ended)return
+  if(paused||ended||hexPaused)return
   time+=dt
   if(!started)return
   updateEffects(dt)
@@ -818,6 +848,35 @@ function update(dt){
     return
   }
   elapsed+=dt
+  for(const orb of hexOrbs){
+    if(abs(orb.x-me.x)<52&&me.z<125&&Hex.activeCount()<Hex.MAX_ACTIVE){
+      if(Hex.open()){
+        orb.used=true;hexPaused=true;resetInputs()
+        break
+      }
+    }
+  }
+  hexOrbs=hexOrbs.filter(orb=>!orb.used)
+  for(const item of pickups){
+    if(item.used||Math.abs(item.x-me.x)>=52||me.z>=125)continue
+    if(item.kind==='energy'&&(skills.field>0||p.energy>=100))continue
+    item.used=true
+    if(item.kind==='energy'){
+      p.energy=Math.min(100,p.energy+20)
+      pop(me.x,floor-me.z-170,p.energy===100?'力场就绪！':'能量 +20','#9fe8ff')
+      sound(620,1100,.16,'triangle')
+    }else if(item.kind==='dice'){
+      parent.postMessage({type:'hex-pickup',item:'dice'},'*')
+      pop(me.x,floor-me.z-170,'重抽骰 +1',mint)
+      sound(720,1180,.18,'triangle')
+    }else{
+      const big=item.kind==='big',h=(big?40:25)+Hex.fruitHeal()
+      p.hp=Math.min(p.maxHp,p.hp+h)
+      pop(me.x,floor-me.z-170,'生命 +'+h,big?gold:mint)
+      sound(520,900,.15,'triangle')
+    }
+  }
+  pickups=pickups.filter(item=>!item.used)
   skills.field=skills.field>dt+1e-9?skills.field-dt:0
   const slow=skills.field ? .2 : 1
   // Only walking is sticky. Keep skill timing, field speed and knockback intact.
@@ -885,7 +944,7 @@ function pause(on){
   resetInputs()
 }
 function press(id,key){
-  if(!ready||ended||!key||inputs.has(id))return
+  if(!ready||ended||hexPaused||!key||inputs.has(id))return
   if(!audio&&window.AudioContext)audio=new AudioContext()
   if(audio?.state==='suspended')audio.resume().catch(()=>{})
   if(key==='book'){toggleBook();return}
@@ -981,6 +1040,7 @@ addEventListener('keydown',ev=>{
 })
 addEventListener('keyup',ev=>release(ev.code))
 function suspend(){
+  if(hexPaused)return
   if(started&&!ended)pause(true)
   else resetInputs()
 }
@@ -1564,6 +1624,52 @@ function drawFx(){
   ctx.globalAlpha=1
 }
 
+function drawHexOrbs(){
+  for(const orb of hexOrbs){
+    const x=orb.x,y=floor-orb.z-Math.sin(time*4+orb.phase)*7
+    ctx.save()
+    ctx.shadowColor=mint;ctx.shadowBlur=24
+    oval(x,y,43,43,'#63ffcb33',mint,3)
+    ctx.shadowBlur=0
+    path([x,y-29,x+25,y-15,x+25,y+15,x,y+29,x-25,y+15,x-25,y-15],cream,ink,4)
+    path([x,y-19,x+16,y-10,x+16,y+10,x,y+19,x-16,y+10,x-16,y-10],mint,ink,2)
+    label('?',x,y+1,24,ink)
+    ctx.restore()
+  }
+}
+
+function drawPickups(){
+  for(const item of pickups){
+    const x=item.x,y=floor-item.z-Math.sin(time*4+item.phase)*7
+    ctx.save()
+    if(item.kind==='energy'){
+      ctx.shadowColor='#7ad9ff';ctx.shadowBlur=22
+      oval(x,y,41,41,'#8fe0ff22','#8fe0ff',3)
+      ctx.shadowBlur=0
+      oval(x,y,25,25,'#0d2b4e',ink,4)
+      path([x+5,y-20,x-11,y+2,x-1,y+2,x-6,y+20,x+11,y-1,x+1,y-1],'#9fe8ff',ink,2)
+    }else if(item.kind==='dice'){
+      ctx.shadowColor=mint;ctx.shadowBlur=22
+      oval(x,y,41,41,'#63ffcb22',mint,3)
+      ctx.shadowBlur=0
+      rect(x-24,y-24,48,48,cream,10,ink,4)
+      for(const [px,py] of [[-11,-11],[11,-11],[0,0],[-11,11],[11,11]])oval(x+px,y+py,4.5,4.5,ink)
+    }else{
+      const big=item.kind==='big',col=big?gold:red
+      if(big){ctx.shadowColor=gold;ctx.shadowBlur=26}
+      oval(x,y,big?46:38,big?46:38,big?'#ffe36a33':'#ffffff18',big?gold:'',big?3:0)
+      ctx.shadowBlur=0
+      oval(x-8,y+2,big?17:14,big?21:18,col,ink,3)
+      oval(x+8,y+2,big?17:14,big?21:18,col,ink,3)
+      rect(x-11,y-2,22,big?32:26,col,8)
+      path([x-3,y-12,x+5,y-30],'',ink,4)
+      oval(x+12,y-24,11,6,mint,ink,2)
+      if(big)label('+',x,y+8,26,cream,'center',4)
+    }
+    ctx.restore()
+  }
+}
+
 function hud(){
   // Portrait, health and energy share the native character and campaign stats.
   rect(46,17,332,86,'#0c122bee',23,'#3b4160',3)
@@ -1595,6 +1701,10 @@ function hud(){
     for(let i=0;i<waves.length;i++)rect(-90+i*46,56,41,7,i<=wave?i===wave?gold:mint:'#404263',3)
     ctx.restore()
   }
+  label('海克斯 '+Hex.activeCount()+' / '+Hex.MAX_ACTIVE+
+    (Hex.keptCount()?'　永久 '+Hex.keptCount():'')+
+    (Hex.luck()?'　幸运 '+Hex.luck():'')+
+    (Hex.dice()?'　重抽 '+Hex.dice():''),640,103,17,mint)
   rect(938,23,164,56,'#0e142eee',18,'#595070',2)
   label('击倒',978,50,19,cream)
   label(boss?level.kills:level.kills+' / '+totalFoes,1047,50,23,gold)
@@ -1785,6 +1895,8 @@ function render(){
   shadow(me.x,me.z,64)
   for(const e of foes)tell(e)
   for(const e of foes)drawFoe(e)
+  drawHexOrbs()
+  drawPickups()
   if(skills.anger){
     const x=skills.anger.x,y=floor-skills.anger.z-skills.anger.h-56+Math.sin(time*8)*4
     path([x-15,y,x+15,y,x,y+16],red,cream,3)
