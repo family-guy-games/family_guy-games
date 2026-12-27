@@ -403,22 +403,21 @@ try{
       await page.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
       assert.equal(await frameInert(),false)
     })
-  // The compositor hit test can still route a press aimed at a fresh card into
-  // the sandbox. The sandbox reports the point and the host clicks the card
-  // under it, so that press must apply on its own too.
-  const relayPick=async count=>{
-    const box=await page.locator('.hex-choice').first().boundingBox()
-    assert(box)
-    const inset=await page.evaluate(()=>{
-      const rect=document.querySelector('iframe').getBoundingClientRect()
-      return {left:rect.left,top:rect.top}
-    })
-    await level.evaluate(([x,y])=>{
-      window.dispatchEvent(new PointerEvent('pointerdown',{clientX:x,clientY:y,bubbles:true}))
-    },[Math.round(box.x+box.width/2-inset.left),Math.round(box.y+box.height/2-inset.top)])
-    await level.waitForFunction(n=>Hex.activeCount()===n,count,{timeout:8000})
-    await page.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
-    assert.equal(await frameInert(),false)
+  // Only a completed press on a control counts: right clicks and presses that
+  // slide off the card before release leave the offer, dice and slots alone.
+  const noPick=async(label,gesture)=>{
+    await watchHex(page,level)
+    await level.evaluate(()=>{window.__hexStray=0})
+    const before=await savedHex()
+    const offeredBefore=await page.locator('.hex-choice').evaluateAll(els=>els.map(e=>e.dataset.hexId))
+    const activeBefore=await level.evaluate(()=>Hex.activeCount())
+    await gesture()
+    await page.waitForTimeout(120)
+    assert.equal(await page.locator('.hex-layer').count(),1,label+' 不应关闭弹层')
+    assert.deepEqual(await page.locator('.hex-choice').evaluateAll(els=>els.map(e=>e.dataset.hexId)),offeredBefore,label+' 不应改选')
+    assert.deepEqual(await savedHex(),before,label+' 不应改动存档')
+    assert.equal(await level.evaluate(()=>Hex.activeCount()),activeBefore,label+' 不应生效')
+    assert.equal(await level.evaluate(()=>window.__hexStray||0),0,label+' 不应落进沙箱')
   }
 
   for(let count=2;count<=4;count++){
@@ -454,9 +453,18 @@ try{
       assert.equal(await page.locator('.hex-reroll').count(),0)
       assert.equal(await level.evaluate(()=>Hex.dice()),0)
       assert.equal((await savedHex()).dice,0)
+      const card=page.locator('.hex-choice').first()
+      await noPick('右键',()=>card.click({button:'right',timeout:8000}))
+      await noPick('拖走松开',async()=>{
+        const box=await card.boundingBox()
+        assert(box)
+        await page.mouse.move(box.x+box.width/2,box.y+box.height/2)
+        await page.mouse.down()
+        await page.mouse.move(4,4,{steps:6})
+        await page.mouse.up()
+      })
     }
-    if(count===3)await relayPick(count)
-    else await pickFirst(count)
+    await pickFirst(count)
   }
   const beforeIds=await page.evaluate(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage)[0])).hex.active)
   const beforeNames=await page.evaluate(ids=>ids.map(id=>Adventure.hex.card(id).name),beforeIds)
@@ -785,6 +793,15 @@ try{
       await phoneLevel.waitForFunction(n=>Hex.activeCount()===n,count,{timeout:8000})
       await phone.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
     })
+  // A finger that slides off the card before lifting must not pick a card.
+  const touch=await mobile.newCDPSession(phone)
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',
+    touchPoints:[{x:portraitBox.x+portraitBox.width/2,y:portraitBox.y+portraitBox.height/2}]})
+  await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:6,y:6}]})
+  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+  await phone.waitForTimeout(120)
+  assert.equal(await phone.locator('.hex-layer').count(),1)
+  assert.equal(await phoneLevel.evaluate(()=>Hex.activeCount()),0)
   await phonePick(1)
   await phone.setViewportSize({width:844,height:390})
   await phoneLevel.evaluate(()=>{if(Hex.open())hexPaused=true})

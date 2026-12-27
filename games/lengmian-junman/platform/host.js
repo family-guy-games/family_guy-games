@@ -584,18 +584,6 @@
     if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-cancel'},'*')
     frame?.contentWindow?.focus()
   }
-  // The sandbox is inert under the popup, but the compositor's hit test can
-  // still route a press aimed at a fresh card into it for a frame or two. The
-  // sandbox reports that point; click whatever the player aimed at on top.
-  function aimHex(msg){
-    if(!hexOpen||hexBusy||!frame)return
-    const box=frame.getBoundingClientRect()
-    const x=Number(msg?.x),y=Number(msg?.y)
-    if(!Number.isFinite(x)||!Number.isFinite(y))return
-    const hit=document.elementFromPoint(box.left+x,box.top+y)
-    const control=hit?.closest?.('.hex-choice,.hex-reroll,.hex-discard')
-    if(control&&hexOpen.layer.contains(control))control.click()
-  }
   async function requestHex(){
     trace('request open='+hexOpen+' pending='+!!run?.hex?.pending)
     if(hexOpen)return
@@ -750,7 +738,6 @@
     if(msg?.type==='lose')return failRun('挑战失败')
     if(msg?.type==='hex-open')return requestHex()
     if(msg?.type==='hex-pickup')return pickupHex(msg)
-    if(msg?.type==='hex-aim')return aimHex(msg)
     if(msg?.type!=='win'||practice)return
     const next=Adventure.clear(run,msg,list.find(l=>l.id===run.stage).maxKills)
     if(!next)return failRun('关卡结算数据无效')
