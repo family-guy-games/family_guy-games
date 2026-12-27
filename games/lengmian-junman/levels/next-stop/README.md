@@ -1,6 +1,6 @@
 # 热量城
 
-关卡代号为 `next-stop`，草稿尚未发布。进入 `games/lengmian-junman` 后执行 `npm run dev -- next-stop`，再用浏览器打开 `output/preview/next-stop.html`。单关预览沿用平台选人和重试，不写冒险存档。
+关卡代号为 `next-stop`，在完整冒险中排第三。通过「胡萝卜营救」并选择强化后，携带本轮角色、等级、生命和强化进入热量城，能量归零。进入 `games/lengmian-junman` 后执行 `npm run dev -- next-stop`，再用浏览器打开 `output/preview/next-stop.html`。单关预览沿用平台选人和重试，不写冒险存档。
 
 ## 打法
 
