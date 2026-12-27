@@ -218,12 +218,12 @@ try{
     Math.random=()=>0
     const kinds=()=>fruit.filter(f=>!f.used).map(f=>f.kind).sort()
     const kill=enemy=>{
-      enemy.hp=1;hero.x=enemy.x-45;hero.y=enemy.y;hero.dir=1;hero.ground=true
+      enemy.hp=1;enemy.spawn=0;hero.x=enemy.x-45;hero.y=enemy.y;hero.dir=1;hero.ground=true
       kills=0
       action('hit',8,.2,0,200,50);strike(hero.act)
     }
     const mob=enemies[0]
-    mob.hp=1;hero.x=mob.x-45;hero.y=mob.y;hero.dir=1
+    mob.hp=1;mob.spawn=0;hero.x=mob.x-45;hero.y=mob.y;hero.dir=1
     action('hit',8,.2,0,200,10);strike(hero.act)
     const mobOrbs=hexOrbs.length
     const mobKinds=kinds()
@@ -573,7 +573,7 @@ try{
     Math.random=()=>0
     const kinds=()=>fruit.filter(f=>!f.used).map(f=>f.kind).sort()
     const kill=enemy=>{
-      enemy.hp=1;hero.x=enemy.x-40;hero.y=enemy.y;hero.dir=1;hero.ground=true
+      enemy.hp=1;enemy.spawn=0;hero.x=enemy.x-40;hero.y=enemy.y;hero.dir=1;hero.ground=true
       kills=0
       action('hit',8,.2,0,200,50);strike(hero.act)
     }

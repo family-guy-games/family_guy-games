@@ -5,7 +5,7 @@ let boss
 function startBoss(){
   checkpoint=kills
   stage=3;cam=arenaLeft;cleared=false
-  enemies=[];fruit=[];fx=[];shots=[];ghosts=[];teeth=null;hexOrbs=[]
+  enemies=[];fruit=[];fx=[];deaths=[];shots=[];ghosts=[];teeth=null;hexOrbs=[]
   field=shake=freeze=0
   Object.assign(hero,{x:cam+200,y:arenaY,dir:1,vy:0,move:false,ground:true,jumps:0,
     act:null,charge:0,stun:0,inv:0,chain:0,steps:2,cd:{punch:0,kick:0,step:0}})
