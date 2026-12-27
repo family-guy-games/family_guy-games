@@ -16,10 +16,10 @@ const level=(()=>{
   const defeated=new WeakSet()
   const healthBars=new WeakMap()
   let kills=0,ended=false
-  function finish(type){
+  function finish(type,result){
     if(ended)return
     ended=true
-    send(type,kills,player.hp)
+    send(type,kills,player.hp,result?.bossEscaped)
   }
   return Object.freeze({
     root:document.getElementById('game'),assets:Object.freeze(/* assets */),
@@ -49,7 +49,7 @@ const level=(()=>{
       return true
     },
     ultimate:()=>Combat.ultimate(player),
-    win:()=>finish('win'),lose:()=>finish('lose'),exit:()=>finish('exit')
+    win:result=>finish('win',result),lose:()=>finish('lose'),exit:()=>finish('exit')
   })
 })()
 </script>
