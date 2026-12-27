@@ -272,6 +272,8 @@ try{
     flagKinds:['speed'],rangedKinds:['energy'],fullEnergy:true,energyGain:true,paused:true,
     heal:{meatHurt:{hp:70,maxHp:120},meatFull:{hp:155,maxHp:155},clampDrop:{hp:100,maxHp:100}}})
   await page.waitForSelector('.hex-layer')
+  const frameInert=()=>page.evaluate(()=>document.querySelector('iframe')?.inert)
+  assert.equal(await frameInert(),true)
   const offerBefore=await page.locator('.hex-choice strong').allTextContents()
   assert.equal(offerBefore.length,3)
   await page.waitForTimeout(100)
@@ -317,6 +319,32 @@ try{
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage)[0])).hex.dice===1)
   await level.waitForFunction(()=>Hex.dice()===1)
 
+  // Record where pointer and focus events really land on both sides of the
+  // iframe so a swallowed click can be read straight from the failure message.
+  const watchHex=(hostPage,hostLevel)=>Promise.all([
+    hostPage.evaluate(()=>{
+      if(window.__hexTrace)return
+      window.__hexTrace=[]
+      for(const type of ['pointerdown','pointerup','mousedown','mouseup','click','touchstart','touchend','focusin','focusout'])
+        addEventListener(type,event=>{
+          const log=window.__hexTrace
+          if(log.length<400)log.push(type+' '+(event.target?.tagName||'')+'.'+
+            (typeof event.target?.className==='string'?event.target.className.split(' ')[0]:'')+
+            ' @'+Math.round(event.clientX||0)+','+Math.round(event.clientY||0)+
+            ' active='+(document.activeElement?.tagName||''))
+        },true)
+    }),
+    hostLevel.evaluate(()=>{
+      if(window.__hexTrace)return
+      window.__hexTrace=[]
+      for(const type of ['pointerdown','pointerup','mousedown','mouseup','click','touchstart','touchend'])
+        addEventListener(type,event=>{
+          const log=window.__hexTrace
+          if(log.length<400)log.push('game '+type+' '+(event.target?.tagName||'')+
+            ' @'+Math.round(event.clientX||0)+','+Math.round(event.clientY||0))
+        },true)
+    }),
+  ])
   const describeHex=async(hostPage=page,hostLevel=level)=>{
     let host,sandbox
     try{
@@ -325,31 +353,25 @@ try{
           choices:[...layer.querySelectorAll('.hex-choice')].map(choice=>choice.dataset.hexId)})),
         stamps:document.querySelectorAll('.hex-stamp').length,
         focus:document.activeElement?.tagName+'.'+(document.activeElement?.className||''),
+        inert:document.querySelector('iframe')?.inert,
+        trace:(window.__hexTrace||[]).slice(-12),
         saved:JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)).hex}))
     }catch(error){host=String(error)}
-    try{sandbox=await hostLevel.evaluate(()=>({state:Hex.state(),paused:hexPaused}))}
+    try{sandbox=await hostLevel.evaluate(()=>({state:Hex.state(),paused:hexPaused,
+      trace:(window.__hexTrace||[]).slice(-12)}))}
     catch(error){sandbox=String(error)}
     return {host,sandbox}
   }
-  // A popup click can occasionally be swallowed right after its layer mounts:
-  // nothing is stamped and the save is untouched. Retry once, then dump both
-  // sides so a real stall still fails loudly.
+  // The first real click on a popup button must apply on its own. When it does
+  // not, fail at once with both sides and the pointer/focus trace attached.
   const clickHex=async(label,click,ready,{page:hostPage=page,level:hostLevel=level}={})=>{
-    for(let attempt=0;attempt<2;attempt++){
-      let clickError=null
-      try{await click()}catch(error){clickError=error}
-      try{
-        await ready()
-        return
-      }catch(error){
-        if(attempt===1){
-          error.message+='\n'+label+' diagnostic '+JSON.stringify(await describeHex(hostPage,hostLevel))+
-            (clickError?'\n'+label+' click error '+clickError.message:'')
-          throw error
-        }
-        console.warn((clickError?label+' click error '+clickError.message+'; ':'')+
-          label+' click did not register; '+JSON.stringify(await describeHex(hostPage,hostLevel)))
-      }
+    await watchHex(hostPage,hostLevel)
+    await click()
+    try{
+      await ready()
+    }catch(error){
+      error.message+='\n'+label+' diagnostic '+JSON.stringify(await describeHex(hostPage,hostLevel))
+      throw error
     }
   }
   const pickFirst=count=>clickHex('pick',
@@ -357,6 +379,7 @@ try{
     async()=>{
       await level.waitForFunction(n=>Hex.activeCount()===n,count,{timeout:8000})
       await page.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
+      assert.equal(await frameInert(),false)
     })
 
   for(let count=2;count<=4;count++){
@@ -410,6 +433,7 @@ try{
   // Click the chosen card by id so a retry can never land on a replace slot.
   await clickHex('fifth pick',()=>page.locator('.hex-choice[data-hex-id="'+fifthChoice+'"]').click({timeout:8000}),
     ()=>page.waitForSelector('.hex-swap',{timeout:8000}))
+  assert.equal(await frameInert(),true)
   assert.equal(await page.locator('.hex-odds').count(),0)
   const fifthId=(await savedHex()).pending.pick
   assert(fifthId)
@@ -420,6 +444,7 @@ try{
   await page.reload()
   await page.waitForSelector('iframe')
   await page.waitForSelector('.hex-swap')
+  assert.equal(await page.evaluate(()=>document.querySelector('iframe').inert),true)
   level=page.frames()[1]
   await level.waitForFunction(()=>typeof assets!=='undefined')
   await level.evaluate(()=>Promise.all(assets))
@@ -427,6 +452,7 @@ try{
   await page.keyboard.press('Digit2')
   await level.waitForFunction(id=>Hex.state().active.includes(id),fifthId)
   await page.waitForSelector('.hex-layer',{state:'detached'})
+  assert.equal(await page.evaluate(()=>document.querySelector('iframe').inert),false)
   const swapped=await level.evaluate(()=>({active:Hex.state().active,paused:hexPaused}))
   assert.equal(swapped.paused,false)
   assert.deepEqual(swapped.active,[beforeIds[0],fifthId,beforeIds[2],beforeIds[3]])
@@ -443,6 +469,7 @@ try{
     await page.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
     await level.waitForFunction(()=>!hexPaused,null,{timeout:8000})
   })
+  assert.equal(await frameInert(),false)
   const afterDiscard=await savedHex()
   assert.equal(afterDiscard.pending,null)
   assert.deepEqual(afterDiscard.active,keepBefore.active)
@@ -779,6 +806,46 @@ try{
     {page:prismPage,level:prismLevel})
   assert.equal(await prismLevel.evaluate(()=>Hex.state().active.includes('reckless')),true)
   await prismContext.close()
+
+  // With normal motion, and on a slow runner, the popup takes the very first
+  // click: the iframe is sealed while the layer is up, so no click can slip
+  // into the game and no second attempt is allowed to make the step pass.
+  for(const [name,contextOptions,rate] of [
+    ['motion',{viewport:{width:1280,height:720}},0],
+    ['slow',{viewport:{width:1280,height:720},reducedMotion:'reduce'},20],
+  ]){
+    const extra=await browser.newContext(contextOptions)
+    const extraPage=await extra.newPage()
+    extraPage.on('pageerror',error=>errors.push(error.stack))
+    await extraPage.goto(url)
+    await extraPage.locator('button').first().click()
+    await extraPage.waitForSelector('iframe')
+    const extraLevel=extraPage.frames()[1]
+    await extraLevel.waitForFunction(()=>typeof assets!=='undefined')
+    await extraLevel.evaluate(()=>Promise.all(assets))
+    if(rate){
+      const session=await extra.newCDPSession(extraPage)
+      await session.send('Emulation.setCPUThrottlingRate',{rate})
+    }
+    assert.equal(await extraLevel.evaluate(()=>{
+      started=true
+      hexOrbs=[{x:hero.x,y:hero.y-66,vy:0,floor:hero.y-66,phase:0}]
+      step(.01)
+      return hexPaused
+    }),true)
+    await extraPage.waitForSelector('.hex-layer')
+    assert.equal(await extraPage.evaluate(()=>document.querySelector('iframe').inert),true)
+    const firstChoice=await extraPage.locator('.hex-choice').first().getAttribute('data-hex-id')
+    await clickHex(name+' first click',
+      ()=>extraPage.locator('.hex-choice[data-hex-id="'+firstChoice+'"]').click({timeout:15000}),
+      async()=>{
+        await extraLevel.waitForFunction(()=>Hex.activeCount()===1,null,{timeout:15000})
+        await extraPage.waitForSelector('.hex-layer',{state:'detached',timeout:15000})
+      },{page:extraPage,level:extraLevel})
+    assert.equal(await extraPage.evaluate(()=>document.querySelector('iframe').inert),false)
+    assert.equal(await extraLevel.evaluate(()=>hexPaused),false)
+    await extra.close()
+  }
 
   assert.deepEqual(errors,[])
   console.log('Hex drops, pause, replace on fifth, boss keep, resume and touch OK')

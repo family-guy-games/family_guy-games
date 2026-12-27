@@ -182,9 +182,16 @@
     document.removeEventListener('keydown',hexOpen.onKey,true)
     hexOpen.layer.remove()
     hexOpen=null
+    sealGame(false)
   }
   const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
   const beat=ms=>new Promise(done=>setTimeout(done,calm()?0:ms))
+  // The game iframe spans the viewport under the popup: hand focus and pointer
+  // input to the dialog while it is up, and give it back once the layer is gone.
+  function sealGame(sealed){
+    if(frame)frame.inert=sealed
+  }
+  const trace=line=>{if(Array.isArray(window.__hexTrace))window.__hexTrace.push(line)}
   async function dismissHex(){
     if(!hexOpen)return
     const layer=hexOpen.layer
@@ -193,6 +200,7 @@
     layer.classList.add('hex-closing')
     await beat(230)
     layer.remove()
+    sealGame(false)
   }
   function markChoice(id,label){
     if(!hexOpen)return
@@ -241,6 +249,8 @@
     if(hexOpen||!run?.hex?.pending)return
     hexBusy=false
     const pending=run.hex.pending
+    sealGame(true)
+    trace('show '+pending.offer.join('/')+(pending.pick?' pick='+pending.pick:''))
     const layer=element('div','',document.body)
     layer.className='hex-layer'
     layer.setAttribute('role','dialog')
@@ -323,6 +333,7 @@
     focusTarget.focus()
   }
   async function rerollHex(){
+    trace('reroll busy='+hexBusy+' dice='+run?.hex?.dice)
     if(!hexOpen||hexBusy||!run?.hex?.pending||run.hex.dice<=0)return
     const stage=Math.max(1,list.findIndex(item=>item.id===run.stage)+1)
     const next=Adventure.rerollHex(run,stage,undefined,HEX_BAN[run.stage])
@@ -341,6 +352,7 @@
     }finally{hexBusy=false}
   }
   async function takeHex(id){
+    trace('take '+id+' open='+!!hexOpen+' busy='+hexBusy)
     if(!hexOpen||hexBusy||run?.hex?.pending?.pick)return
     const next=Adventure.pickHex(run,id)
     if(!next)return
@@ -364,6 +376,7 @@
     }finally{hexBusy=false}
   }
   async function replaceHex(removeId){
+    trace('replace '+removeId+' busy='+hexBusy)
     if(!hexOpen||hexBusy||!run?.hex?.pending?.pick)return
     const cardId=run.hex.pending.pick
     const next=Adventure.replaceHex(run,removeId)
@@ -383,6 +396,7 @@
     }finally{hexBusy=false}
   }
   async function discardPick(){
+    trace('discard busy='+hexBusy)
     if(!hexOpen||hexBusy||!run?.hex?.pending?.pick)return
     const next=Adventure.discardHex(run)
     if(!next)return
