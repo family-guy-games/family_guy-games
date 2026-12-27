@@ -328,9 +328,11 @@ try{
       for(const type of ['pointerdown','pointerup','mousedown','mouseup','click','touchstart','touchend','focusin','focusout'])
         addEventListener(type,event=>{
           const log=window.__hexTrace
+          const hit=event.clientX!=null?document.elementFromPoint(event.clientX,event.clientY):null
           if(log.length<400)log.push(type+' '+(event.target?.tagName||'')+'.'+
             (typeof event.target?.className==='string'?event.target.className.split(' ')[0]:'')+
             ' @'+Math.round(event.clientX||0)+','+Math.round(event.clientY||0)+
+            ' hit='+(hit?.tagName||'')+'.'+(typeof hit?.className==='string'?hit.className.split(' ')[0]:'')+
             ' active='+(document.activeElement?.tagName||''))
         },true)
     }),
@@ -370,8 +372,9 @@ try{
     try{
       await ready()
     }catch(error){
-      error.message+='\n'+label+' diagnostic '+JSON.stringify(await describeHex(hostPage,hostLevel))
-      throw error
+      const diagnostic=await describeHex(hostPage,hostLevel)
+      console.error(label+' diagnostic '+JSON.stringify(diagnostic))
+      throw new Error(label+' did not register\n'+JSON.stringify(diagnostic)+'\n'+(error.stack||error),{cause:error})
     }
   }
   const pickFirst=count=>clickHex('pick',
