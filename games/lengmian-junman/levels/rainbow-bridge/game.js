@@ -521,15 +521,15 @@ function tickWorld(dt){
   tickBoss(dt)
   for(const s of shots){
     s.life-=dt
-    s.vy=(s.vz||0)-600*dt
+    s.vz-=600*dt
     s.x+=s.vx*dt
-    s.z+=s.vy*dt
-    if(s.z<20&&abs(s.x-me.x)<36&&me.z<50){
+    s.z+=s.vz*dt
+    if(s.life>0&&s.z<36&&abs(s.x-me.x)<36&&me.z<50){
       hurt(SHOT_ATK,sign(s.vx),boss)
       s.life=0
-    }
+    }else if(s.z<=0)s.life=0
   }
-  shots=shots.filter(s=>s.life>0&&s.z>-20)
+  shots=shots.filter(s=>s.life>0)
   for(const w of waves){
     w.life-=dt
     w.x+=w.dir*420*dt
@@ -697,6 +697,18 @@ function drawCan(can){
     ctx.fillRect(can.x-18,y-52,36,52)
   }
   if(can.fall)text('落下的蛋白粉',can.x,y-78,13,'#fff4c8')
+}
+function drawDumbbell(s){
+  const y=FLOOR-s.z
+  ctx.save()
+  ctx.translate(s.x,y-22)
+  ctx.rotate(clock*10*sign(s.vx||1))
+  rect(-28,-6,56,12,'#e7edf7',4,'#18132b',4)
+  oval(-30,0,11,20,'#5d6780','#18132b',4)
+  oval(30,0,11,20,'#5d6780','#18132b',4)
+  oval(-30,0,5,11,'#d5deee')
+  oval(30,0,5,11,'#d5deee')
+  ctx.restore()
 }
 function drawBubbles(){
   if(boss)bubble(boss,boss.x,FLOOR-boss.z-(boss.bar===3?418:372)*boss.scale)
@@ -899,13 +911,7 @@ function frame(){
   if(bride&&bride.hp>0)drawMinion(bride)
   drawHero()
   drawBubbles()
-  for(const s of shots){
-    if(art['protein-can'])drawSprite(art['protein-can'],s.x,FLOOR-s.z+8,42,sign(s.vx)||1)
-    else{
-      ctx.fillStyle='#444'
-      ctx.fillRect(s.x-16,FLOOR-s.z-10,32,16)
-    }
-  }
+  for(const s of shots)drawDumbbell(s)
   for(const w of waves){
     ctx.fillStyle=FORM_COLOR[boss.bar-1]
     ctx.strokeStyle=ink
@@ -933,23 +939,40 @@ function target(e){
   const [x,y]=point(e)
   return buttons.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)?.key
 }
+function cancelCharge(){
+  if(skills?.charge)skills.charge=null
+  heldKeys.delete('kick')
+}
+function retryAttempt(){
+  location.reload()
+}
 function press(key){
-  if(key==='pause'&&mode==='play'){paused=!paused;heldKeys.clear();return}
-  if(mode!=='play'){
-    if(key==='accept'){
-      if(paused)paused=false
-      else level.exit()
-    }
-    if(key==='reset')resetFight()
+  if(key==='pause'&&mode==='play'){
+    paused=!paused
+    heldKeys.clear()
+    pointers.clear()
+    down.clear()
+    if(paused)cancelCharge()
     return
   }
-  if(paused)return
+  if(mode==='play'&&paused){
+    if(key==='accept'||key==='pause')paused=false
+    if(key==='reset')retryAttempt()
+    return
+  }
+  if(mode!=='play'){
+    if(key==='accept')level.exit()
+    if(key==='reset')retryAttempt()
+    return
+  }
   if(key==='kick'){heldKeys.add('kick');skills.press('kick');return}
   if(['jab','punch','step','field','tooth','lasso','jump'].includes(key))skills.press(key)
 }
 function release(key){
   heldKeys.delete(key)
-  if(key==='kick'&&mode==='play'&&!paused)skills.release()
+  if(key!=='kick'||mode!=='play')return
+  if(paused){cancelCharge();return}
+  skills.release()
 }
 canvas.onpointerdown=e=>{
   const k=target(e)
@@ -981,7 +1004,7 @@ onkeyup=e=>{
   if(k==='left'||k==='right'||k==='jab')heldKeys.delete(k)
   release(k)
 }
-onblur=()=>{if(mode==='play')paused=true;heldKeys.clear()}
+onblur=()=>{if(mode==='play'){paused=true;cancelCharge()}heldKeys.clear();pointers.clear();down.clear()}
 document.onvisibilitychange=()=>{if(document.hidden)onblur()}
 function resize(){
   const z=clamp(max(innerWidth,innerHeight)*devicePixelRatio/1280,1,2)
@@ -997,7 +1020,7 @@ function loop(now){
 }
 
 resetFight()
-for(const name of ['me','boss','foes','cans','shots','mode','paused','train','marriage','bride','skills','resetFight','tickWorld','frame','press','living','startMarriage','hitBoss','beginForm','makeMinion','makeCan','endMarriage','clock','MINION_HP','MINION_ATK','BARS','art']){
+for(const name of ['me','boss','foes','cans','shots','mode','paused','train','marriage','bride','skills','resetFight','tickWorld','tickBoss','hurt','frame','press','living','startMarriage','hitBoss','beginForm','makeMinion','makeCan','endMarriage','clock','MINION_HP','MINION_ATK','BARS','art']){
   Object.defineProperty(window,name,{configurable:true,get:()=>eval(name),set:value=>{eval(name+'=value')}})
 }
 Promise.all(assets).then(()=>{
