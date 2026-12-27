@@ -46,7 +46,8 @@ const enemyFrames=[
 ]
 function boy(x,y,n,dir=1){
   const [u,v,w,h]=frames[n],s=.546
-  move(x,y,0,dir*s,s)
+  // 麦给图集默认朝左，左右移动时要按 facing 再翻一次。
+  move(x,y,0,(run.hero==='maigei'?-dir:dir)*s,s)
   if(run.hero==='lengmian-junman')c.drawImage(art.hero,u,v,w,h,-w/2,-h+7,w,h)
   else if(run.hero==='maigei'){
     const pose=Math.max(0,Math.min(15,n|0))
@@ -241,6 +242,7 @@ function drawFighter(){
   if(p.charge){
     rect(p.x-47,p.y-183,94,13,ink);rect(p.x-44,p.y-180,p.charge*88,7,yellow)
   }
+  drawBladeTrail(p,a)
   if(a){
     move(p.x,p.y-70,0,p.dir,1)
     const r=1-a.left/a.time
