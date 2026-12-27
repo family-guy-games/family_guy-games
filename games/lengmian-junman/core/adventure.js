@@ -1,15 +1,20 @@
 // Shared by the host and each sandbox. Only the host writes checkpoints.
-function createAdventure(roster){
+function createAdventure(roster,hex=null,training=null){
   const upgrades={power:'强攻 · 伤害 +15%',life:'体魄 · 生命上限 +25',focus:'专注 · 主动技能冷却缩短'}
   function stats(run,kills=0){
     const level=1+Math.floor((run.xp+kills*10)/40)
     const count=id=>run.boons.filter(x=>x===id).length
-    return {level,maxHp:100+(level-1)*5+25*count('life'),
-      attack:(100+(level-1)*4+count('power')*15)/100,cooldown:.88**count('focus')}
+    const mod=hex?hex.modifiers(run.hex):null
+    return {level,maxHp:100+(level-1)*5+25*count('life')+(mod?.maxHp||0),
+      attack:(100+(level-1)*4+count('power')*15)/100*(mod?.directDamage||1),
+      cooldown:.88**count('focus')*(mod?.cooldown||1),
+      skill:training?training.modifiers(run.skillLevels):null}
   }
   function begin(hero,stage){
     if(!Object.hasOwn(roster,hero))throw Error('未知角色')
-    return {hero,stage,xp:0,hp:100,boons:[],completed:[],pending:false,done:false}
+    return {hero,stage,xp:0,hp:100,boons:[],completed:[],pending:false,done:false,
+      ...(hex?{hex:hex.begin()}:{}),
+      ...(training?{skillLevels:training.begin(),skillPending:null,skillBase:1}:{})}
   }
   function clear(run,report,limit){
     if(run.pending||run.done||run.completed.includes(run.stage)||
@@ -18,16 +23,28 @@ function createAdventure(roster){
     return {...run,hp:report.hp,xp:run.xp+report.kills*10,pending:true}
   }
   function resume(run,list){
+    let out=run
     // Legacy saves recorded one boon per completed stage, but no ID history.
-    if(!run.completed){
+    if(!out.completed){
       const others=list.map(l=>l.id).filter(id=>id!==run.stage)
-      const completed=others.slice(0,Math.max(0,run.boons.length-Number(run.done)))
-      if(run.done)completed.push(run.stage)
-      run={...run,completed}
+      const completed=others.slice(0,Math.max(0,out.boons.length-Number(out.done)))
+      if(out.done)completed.push(out.stage)
+      out={...out,completed}
     }
-    if(!run.done)return run
-    const next=list.find(l=>!run.completed.includes(l.id))
-    return next?{...run,stage:next.id,done:false}:run
+    if(hex&&out.hex)out={...out,hex:hex.normalize(out.hex)}
+    if(hex&&!out.hex&&!out.pending)out={...out,hex:hex.begin()}
+    if(training){
+      if(!out.skillLevels){
+        const level=1+Math.floor((out.xp||0)/40)
+        out={...out,skillLevels:training.begin(),skillPending:null,skillBase:level}
+      }else{
+        if(out.skillPending===undefined)out={...out,skillPending:null}
+        if(out.skillBase===undefined)out={...out,skillBase:1}
+      }
+    }
+    if(!out.done)return out
+    const next=list.find(l=>!out.completed.includes(l.id))
+    return next?{...out,stage:next.id,done:false}:out
   }
   function choose(run,id,list){
     if(!run.pending||run.completed.includes(run.stage)||!Object.hasOwn(upgrades,id))return null
@@ -35,14 +52,92 @@ function createAdventure(roster){
     out.hp=Math.min(stats(out).maxHp,run.hp+25+(id==='life'?25:0))
     return resume(out,list)
   }
+  function offerHex(run,stage,random){
+    if(!hex||run.pending||run.done||run.completed.includes(run.stage))return null
+    const next=hex.offer(run.hex||hex.begin(),stage,random)
+    return next?{...run,hex:{...next,pending:{...next.pending,stage:run.stage}}}:null
+  }
+  function pickHex(run,id){
+    if(!hex||!run.hex)return null
+    const picked=hex.pick(run.hex,id)
+    return picked?{...run,hex:picked.hex}:null
+  }
+  function rerollHex(run,stage,random){
+    if(!hex||!run?.hex?.pending)return null
+    const next=hex.reroll(run.hex,stage,random)
+    return next?{...run,hex:{...next,pending:{...next.pending,stage:run.stage}}}:null
+  }
+  function addHexDice(run,n=1){
+    if(!hex||!run)return null
+    return {...run,hex:hex.addDice(run.hex||hex.begin(),n)}
+  }
+  function keepHex(run,id,list){
+    if(!hex||!run.pending||run.completed.includes(run.stage))return null
+    const kept=hex.keep(run.hex||hex.begin(),id??null)
+    if(!kept)return null
+    const out={...run,done:true,pending:false,hex:kept,
+      completed:[...run.completed,run.stage]}
+    out.hp=Math.min(stats(out).maxHp,run.hp+25)
+    return resume(out,list)
+  }
+  // Retry returns to the stage-entry hex state: temporary cards and an unopened
+  // orb are lost, kept cards survive the whole adventure.
+  function retryHex(run){
+    if(!hex||!run?.hex)return run
+    const owned=hex.normalize(run.hex)
+    if(!owned.active.length&&!owned.pending)return run
+    const out={...run,hex:{...owned,active:[],pending:null}}
+    out.hp=Math.min(out.hp,stats(out).maxHp)
+    return out
+  }
+  function skillOwed(run,level=stats(run).level){
+    if(!training||!Number.isInteger(level))return 0
+    const base=Number.isInteger(run?.skillBase)?run.skillBase:1
+    return Math.max(0,level-base-training.total(run?.skillLevels))
+  }
+  function offerSkill(run,level,random=Math.random){
+    if(!training||!run||run.skillPending||run.done||skillOwed(run,level)<=0)return null
+    const levels=training.normalize(run.skillLevels)
+    const pool=training.slots.filter(id=>levels[id]<training.MAX)
+    if(!pool.length)return null
+    for(let i=pool.length-1;i>0;i--){
+      const j=Math.min(i,Math.floor(random()*(i+1)))
+      ;[pool[i],pool[j]]=[pool[j],pool[i]]
+    }
+    return {...run,skillPending:{level,offer:pool.slice(0,Math.min(3,pool.length))}}
+  }
+  function pickSkill(run,id){
+    if(!training||!run?.skillPending||!run.skillPending.offer.includes(id))return null
+    const levels=training.normalize(run.skillLevels)
+    if(levels[id]>=training.MAX)return null
+    return {...run,skillLevels:{...levels,[id]:levels[id]+1},skillPending:null}
+  }
+  function skillInfo(run,id){
+    if(!training||!training.slots.includes(id))return null
+    const kit=roster[run.hero]?.skills
+    const name=kit?.[id]?.name||id
+    return {id,name,level:(run.skillLevels?.[id]||0),max:training.MAX,
+      effect:training.describe(id,name,kit?.style)}
+  }
   function valid(run,list){
+    const pendingSkill=run?.skillPending
     return run&&Object.hasOwn(roster,run.hero)&&list.some(l=>l.id===run.stage)&&
       Number.isSafeInteger(run.xp)&&run.xp>=0&&Array.isArray(run.boons)&&run.boons.every(b=>Object.hasOwn(upgrades,b))&&
       Number.isInteger(run.hp)&&run.hp>0&&run.hp<=stats(run).maxHp&&
       typeof run.done==='boolean'&&typeof run.pending==='boolean'&&!(run.pending&&run.done)&&
       (run.completed===undefined||Array.isArray(run.completed)&&run.completed.every(id=>typeof id==='string')&&
-        new Set(run.completed).size===run.completed.length&&run.completed.includes(run.stage)===run.done)
+        new Set(run.completed).size===run.completed.length&&run.completed.includes(run.stage)===run.done)&&
+      (!hex||run.hex===undefined||hex.valid(run.hex)&&(!run.hex.pending||run.hex.pending.stage===run.stage))&&
+      (!training||run.skillLevels===undefined||training.valid(run.skillLevels)&&
+        (run.skillBase===undefined||Number.isInteger(run.skillBase)&&run.skillBase>=1)&&
+        (pendingSkill===undefined||pendingSkill===null||
+          Number.isInteger(pendingSkill.level)&&pendingSkill.level>=1&&
+          Array.isArray(pendingSkill.offer)&&pendingSkill.offer.length>0&&pendingSkill.offer.length<=3&&
+          new Set(pendingSkill.offer).size===pendingSkill.offer.length&&
+          pendingSkill.offer.every(id=>training.slots.includes(id)&&run.skillLevels[id]<training.MAX)))
   }
-  return {roster,upgrades,stats,begin,clear,choose,valid,resume}
+  return {roster,upgrades,stats,begin,clear,choose,offerHex,pickHex,rerollHex,addHexDice,keepHex,retryHex,
+    skillOwed,offerSkill,pickSkill,skillInfo,valid,resume,hex,training}
 }
-const Adventure=createAdventure(/* roster */)
+const Adventure=createAdventure(/* roster */,typeof createHex==='function'?createHex():null,
+  typeof createSkillTraining==='function'?createSkillTraining():null)

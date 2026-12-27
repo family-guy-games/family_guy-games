@@ -31,10 +31,10 @@ const level=(()=>{
       healthBars.set(target,bars)
       return target
     },
-    attack(damage){return {damage,hit:new Set()}},
+    attack(damage,skill){return {damage,hit:new Set(),skill}},
     hit(action,target,ultimate=false){
       if(ended||defeated.has(target)||!Combat.hit(player,action,target,ultimate))return false
-      target.hp=Math.max(0,target.hp-Combat.damage(action.damage,player.attack))
+      target.hp=Math.max(0,target.hp-Combat.damage(action.damage,player.attack,0,Combat.skillScale(player,action.skill)))
       if(target.hp===0){
         // Keep the target in this attack's hit set across bar transitions.
         const bars=healthBars.get(target)

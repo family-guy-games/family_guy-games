@@ -12,7 +12,7 @@ function status(){
   ribbon(61,39,267,22,'#4e3253')
   if(p.hp)ribbon(61,39,267*p.hp/p.maxHp,22,p.hp<30?red:mint,null)
   ribbon(62,67,242,12,'#4b3852')
-  if(field||p.energy)ribbon(62,67,242*(field?field/6:p.energy/100),12,field?'#73eaff':yellow,null)
+  if(field||p.energy)ribbon(62,67,242*(field?field/Combat.ultimateDuration(p,kit.ultimate.duration):p.energy/100),12,field?'#73eaff':yellow,null)
   text(fighter.name+' Lv.'+p.level,110,21,20,white,0,121,'left')
   text(p.hp+' / '+p.maxHp,309,21,18,white,0,98,'right')
   star(56,47,66,13,yellow,ink,4)
@@ -45,6 +45,10 @@ function status(){
     const msg=cleared?(stage===3?'挑战首领  ›':'跳过断桥  ›'):enemies.some(e=>e.buff)?'摇旗鼓舞  伤害 +50%':'清除小怪  '+(roads[stage][4].length-enemies.length)+' / '+roads[stage][4].length
     text(msg,1045,111,20,cleared?mint:yellow,6)
   }
+  if(started)text('海克斯 '+Hex.activeCount()+' / '+Hex.MAX_ACTIVE+
+    (Hex.keptCount()?'　永久 '+Hex.keptCount():'')+
+    (Hex.luck()?'　幸运 '+Hex.luck():'')+
+    (Hex.dice()?'　重抽 '+Hex.dice():''),632,91,18,mint,5)
 }
 function skill(key,x,y,w,binding,name,col){
   if(key==='back'&&canEquip()){key='book';binding='H';name='海克斯'}

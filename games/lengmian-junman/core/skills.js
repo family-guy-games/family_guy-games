@@ -28,7 +28,7 @@ function createRealtimeSkills(io){
     io.events.phase?.('hit',a,e)
     return true
   }
-  const sword={boost:0,maxBoost:slash.duration,ui:0,ou:0,ji:0,oj:0,ik:0,double:0,turn:1}
+  const sword={boost:0,maxBoost:Combat.ultimateDuration(p,slash.duration),ui:0,ou:0,ji:0,oj:0,ik:0,double:0,turn:1}
   function clearLinks(){
     anger=null
     for(const key of swordTimers)if(key!=='boost')sword[key]=0
@@ -148,7 +148,7 @@ function createRealtimeSkills(io){
   function blade(a,damage){
     a.swordBonus=chargedSword&&a.type!=='flash'
     a.base=damage+(a.swordBonus?(has('edge')?8:kit.edge):0)
-    a.attack=level.attack(a.base)
+    a.attack=level.attack(a.base,Combat.skillSlot(a.type))
     a.heavy=damage>=22
   }
   function swordMove(type,life,reach,damage,data={}){
@@ -267,7 +267,7 @@ function createRealtimeSkills(io){
     me.z=me.vz=me.jumps=0
     swordContact(a)
     const hits=a.attack.hit.size
-    sword.maxBoost=slash.duration+(has('kTime') ? .4:0)
+    sword.maxBoost=Combat.ultimateDuration(p,slash.duration)+(has('kTime') ? .4:0)
     sword.boost=sword.maxBoost
     if(has('kStep'))reduceCD('step',.75)
     if(has('kHeart'))chargedSword=true
@@ -423,7 +423,7 @@ function createRealtimeSkills(io){
   function strike(type,damage,life,reach,speed,pose,options={}){
     move={type,dir:me.dir,life,t:0,reach,speed,pose,heavy:damage>=22,...options}
     if(knight)blade(move,damage)
-    else move.attack=level.attack(damage)
+    else move.attack=level.attack(damage,Combat.skillSlot(type))
     io.events.phase?.('start',move)
     if(type==='step')me.immune=Math.max(me.immune,.32)
     sound(type==='step'?615:295,79,.12,'triangle')
@@ -461,7 +461,7 @@ function createRealtimeSkills(io){
   function action(key){
     if(knight)return swordAction(key)
     if(key==='field'&&!field&&level.ultimate()){
-      field=slash.arena
+      field=Combat.ultimateDuration(p,slash.arena)
       io.events.field()
       sound(92,812,.48,'triangle',.16)
       ripple(me.x,floor-me.z-84,mint,405)

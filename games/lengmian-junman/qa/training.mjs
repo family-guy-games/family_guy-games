@@ -1,0 +1,149 @@
+import {offlineFile} from '../platform/output.mjs'
+import {pathToFileURL} from 'node:url'
+import {chromium} from 'playwright-core'
+import assert from 'node:assert/strict'
+
+const url=pathToFileURL(offlineFile).href
+const browser=await chromium.launch({channel:'chrome'})
+try{
+  const context=await browser.newContext({viewport:{width:1280,height:720}})
+  const page=await context.newPage()
+  const errors=[]
+  page.on('pageerror',error=>errors.push(error.stack))
+  await page.goto(url)
+
+  const rules=await page.evaluate(()=>{
+    const H=Adventure.training
+    const list=[{id:'upside-down-street'},{id:'carrot-rescue'}]
+    const run=Adventure.begin('maigei','upside-down-street')
+    const offer=Adventure.offerSkill(run,2,()=>.1)
+    const first=offer.skillPending.offer
+    const picked=Adventure.pickSkill(offer,first[0])
+    const blocked=Adventure.offerSkill(offer,3,()=>.2)
+    const more=Adventure.offerSkill(picked,4,()=>.2)
+    const maxed=Object.fromEntries(H.slots.map(id=>[id,H.MAX]))
+    const noPool=Adventure.offerSkill({...run,skillLevels:maxed,skillBase:1},H.MAX*5+2,()=>.2)
+    const learned={...picked,skillLevels:{jab:2,punch:1,kick:1,step:1,ultimate:2}}
+    const stats=Adventure.stats(learned)
+    const legacy=Adventure.begin('qiao-bu-re','upside-down-street')
+    legacy.xp=120
+    delete legacy.skillLevels
+    delete legacy.skillPending
+    delete legacy.skillBase
+    const migrated=Adventure.resume(legacy,list)
+    const quiet=createSkillTraining()
+    quiet.attach(H.begin(),false,99)
+    const quietRequested=quiet.request(5)
+    const ready=createSkillTraining()
+    ready.attach(H.begin(),false,1)
+    const readyRequested=ready.request(2)
+    return {
+      quiet:{requested:quietRequested,paused:quiet.paused()},
+      ready:{requested:readyRequested,paused:ready.paused()},
+      first,unique:new Set(first).size===3,
+      picked:picked.skillLevels,pendingAfterPick:picked.skillPending,
+      blocked,more:more?.skillPending,
+      noPool,
+      modifiers:Adventure.training.rules,
+      stats:stats.skill,
+      maigeiUltimate:Adventure.skillInfo(run,'ultimate').effect,
+      field:Adventure.skillInfo(Adventure.begin('qiao-bu-re','upside-down-street'),'ultimate').effect,
+      legacyValid:Adventure.valid(legacy,list),
+      migrated:{levels:migrated.skillLevels,pending:migrated.skillPending,base:migrated.skillBase},
+      invalid:Adventure.valid({...picked,skillLevels:{...picked.skillLevels,jab:H.MAX+1}},list)
+    }
+  })
+  assert(rules.unique)
+  assert.deepEqual(rules.quiet,{requested:false,paused:false})
+  assert.deepEqual(rules.ready,{requested:true,paused:true})
+  assert.equal(rules.picked[rules.first[0]],1)
+  assert.equal(rules.pendingAfterPick,null)
+  assert.equal(rules.blocked,null)
+  assert.equal(rules.more.level,4)
+  assert.equal(rules.more.offer.length,3)
+  assert.equal(rules.noPool,null)
+  assert.equal(rules.stats.jab.damage,1.2)
+  assert.equal(rules.stats.punch.cooldown,.08)
+  assert.equal(rules.stats.kick.cooldown,.1)
+  assert.equal(rules.stats.step.damage,1.08)
+  assert.equal(rules.stats.ultimate.duration,.8)
+  assert.match(rules.maigeiUltimate,/伤害 \+12%/)
+  assert.match(rules.field,/力场持续 \+0\.4 秒/)
+  assert(rules.legacyValid)
+  assert.deepEqual(rules.migrated.levels,{jab:0,punch:0,kick:0,step:0,ultimate:0})
+  assert.equal(rules.migrated.pending,null)
+  assert.equal(rules.migrated.base,4)
+  assert.equal(rules.invalid,false)
+
+  await page.locator('button').first().click()
+  await page.waitForSelector('iframe')
+  let level=page.frames()[1]
+  await level.waitForFunction(()=>typeof assets!=='undefined')
+  await level.evaluate(()=>Promise.all(assets))
+  await level.evaluate(()=>{for(let i=0;i<4;i++)defeated()})
+  await page.waitForSelector('.skill-layer')
+  const offerBefore=await page.locator('.skill-choice strong').allTextContents()
+  assert.equal(offerBefore.length,3)
+  assert.equal(await level.evaluate(()=>Training.paused()),true)
+  await page.waitForTimeout(100)
+  const pending=await page.evaluate(()=>{
+    const key=Object.keys(localStorage).find(name=>name.startsWith('junman.v1:'))
+    return JSON.parse(localStorage.getItem(key)).skillPending
+  })
+  assert.equal(pending.level,2)
+  assert.equal(pending.offer.length,3)
+
+  await page.reload()
+  await page.waitForSelector('iframe')
+  await page.waitForSelector('.skill-layer')
+  level=page.frames()[1]
+  await level.waitForFunction(()=>typeof assets!=='undefined')
+  await level.evaluate(()=>Promise.all(assets))
+  assert.deepEqual(await page.locator('.skill-choice strong').allTextContents(),offerBefore)
+  assert.equal(await level.evaluate(()=>Training.paused()),true)
+  const chosen=pending.offer[0]
+  await page.keyboard.press('Digit1')
+  await page.waitForSelector('.skill-layer',{state:'detached'})
+  await level.waitForFunction(id=>hero.skill[id].level===1,chosen)
+  const applied=await level.evaluate(id=>{
+    const rule=Adventure.training.rules[id]
+    return {paused:Training.paused(),scale:Combat.skillScale(hero,id),rule,
+      skill:hero.skill[id],cd:Combat.cooldown(hero),
+      duration:Combat.ultimateDuration(hero,6),
+      slots:{hit:Combat.skillSlot('hit'),blast:Combat.skillSlot('blast'),
+        air:Combat.skillSlot('air'),flash:Combat.skillSlot('flash'),
+        dragon:Combat.skillSlot('dragon')}}
+  },chosen)
+  assert.equal(applied.paused,false)
+  assert.equal(applied.skill.level,1)
+  assert.equal(applied.scale,1+(rules.modifiers[chosen].damage||0))
+  if(chosen==='punch')assert.equal(applied.cd.punch,2.8-rules.modifiers.punch.cooldown)
+  if(chosen==='kick')assert.equal(applied.cd.kick,3.8-rules.modifiers.kick.cooldown)
+  if(chosen==='step')assert.equal(applied.cd.step,3.2-rules.modifiers.step.cooldown)
+  if(chosen==='ultimate')assert.equal(applied.duration,6+rules.modifiers.ultimate.duration)
+  assert.deepEqual(applied.slots,{hit:'jab',blast:'punch',air:'kick',flash:'step',dragon:'ultimate'})
+
+  // Replaying the already-paid level three times must not grant another choice.
+  await level.evaluate(()=>{for(let i=0;i<4;i++)defeated()})
+  await level.waitForFunction(()=>!Training.paused())
+  await page.waitForTimeout(100)
+  assert.equal(await page.locator('.skill-layer').count(),0)
+  assert.equal(await page.evaluate(()=>{
+    const key=Object.keys(localStorage).find(name=>name.startsWith('junman.v1:'))
+    return JSON.parse(localStorage.getItem(key)).skillPending
+  }),null)
+
+  // The next real level-up resumes offering choices after the retry.
+  await level.evaluate(()=>{for(let i=0;i<4;i++)defeated()})
+  await page.waitForSelector('.skill-layer')
+  assert.equal(await page.locator('.skill-choice').count(),3)
+  await page.keyboard.press('Digit1')
+  await page.waitForSelector('.skill-layer',{state:'detached'})
+  const total=await level.evaluate(()=>Object.values(hero.skill).reduce((sum,item)=>sum+item.level,0))
+  assert.equal(total,2)
+
+  assert.deepEqual(errors,[])
+  console.log('Skill training choices, pause, reload, numeric modifiers and retry OK')
+}finally{
+  await browser.close()
+}

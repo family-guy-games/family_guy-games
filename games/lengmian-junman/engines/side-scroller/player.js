@@ -1,7 +1,7 @@
 function walk(){return +held.has('right')-held.has('left')}
 function action(type,pose,time,travel,range,damage,lift=0,area=false){
   const p=hero
-  p.act={type,pose,time,left:time,travel,range,damage,lift,area,hit:new Set()}
+  p.act={type,pose,time,left:time,travel,range,damage,lift,area,slot:Combat.skillSlot(type),hit:new Set()}
   if(type==='hit')sfx('swing',damage>=22?1.15:1.65,.55)
   else if(type==='upper'||type==='step')sfx('dash',1.4)
   else sfx('swing',type==='kick'?.78:1.03)
@@ -31,7 +31,7 @@ function finishCharge(punch){
   }
 }
 function press(k){
-  if(mode!=='play')return
+  if(mode!=='play'||hexPaused||Training.paused())return
   const p=hero
   if(k==='field'&&(field||p.energy<100))return
   started=true
@@ -52,7 +52,7 @@ function press(k){
   if(k==='field'){
     sfx('boom',.72);sfx('spark',.78)
     if(!Combat.ultimate(p))return
-    field=kit.ultimate.duration;shake=8;label(p.x,p.y-235,'动漫力场！',yellow,37)
+    field=Combat.ultimateDuration(p,kit.ultimate.duration);shake=8;label(p.x,p.y-235,'动漫力场！',yellow,37)
     return
   }
   if(k==='kick'&&p.act?.type==='punch'&&!p.cd.kick){
@@ -83,9 +83,10 @@ function press(k){
     action('step',...kit.scroll.step)
   }
 }
-function damage(d,dir,fall=false,source=null){
+function damage(d,dir,fall=false,source=null,kind='melee'){
   const p=hero
   if(debug?.invincible||!fall&&(p.inv>0||mode!=='play'))return false
+  if(!fall)d=Hex.taken(d,kind)
   sfx('hit',.68)
   if(!fall&&kit.counter==='tooth')teeth={x:p.x,y:p.y,dir:-dir,life:2}
   if(sword()&&!fall)d=blade.defend(d)
@@ -147,11 +148,11 @@ function resetSkills(){
   }
   for(const k of ['x','dir','stun','jumps'])Object.defineProperty(me,k,{get:()=>p[k],set:v=>p[k]=v})
   const targets=()=>boss?[boss,...(side.adds?.()||[])]:enemies
-  const level={player:p,attack:damage=>({damage,hit:new Set()}),ultimate:()=>Combat.ultimate(p),
+  const level={player:p,attack:(damage,skill)=>({damage,hit:new Set(),skill}),ultimate:()=>Combat.ultimate(p),
     hit(a,e,blocked){
       if(!Combat.hit(p,a,e,field||blocked))return false
       // Resolve damage before the shared on-kill effects, just like level.hit.
-      a.amount=Combat.damage(a.damage,p.attack,e===boss?e.defense:0)
+      a.amount=Combat.damage(a.damage,p.attack,e===boss?e.defense:0,Combat.skillScale(p,a.skill))
       e.hp=max(0,e.hp-a.amount)
       return true
     }}
@@ -161,7 +162,7 @@ function resetSkills(){
     get foes(){return targets()},get boss(){return boss},
     eligible:e=>e!==boss||(!side.air()&&!['reveal','defeated'].includes(e.phase)),
     alive:()=>targets().filter(e=>e.hp>0),floor:0,width:side.width,
-    jumpSpeed:850,walkSpeed:()=>p.haste?460:365,
+    jumpSpeed:850,walkSpeed:()=>Hex.speed(p.haste?460:365),
     lift(){},contact,hit:(e,a)=>contact(a),
     stagger(e,t){e.prep=e.push=e.vy=0;e.stun=t},
     pull(e,u){
@@ -259,7 +260,7 @@ function stepSkills(dt){
         p.x+=p.dir*(80+350*p.charge)*dt*speed;p.move=true
         if(!held.has('kick'))finishCharge(false)
       }else{
-        p.x+=dir*(p.haste?460:365)*dt*speed;p.move=!!dir
+        p.x+=dir*Hex.speed(p.haste?460:365)*dt*speed;p.move=!!dir
       }
     }
   }
