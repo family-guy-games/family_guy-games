@@ -281,6 +281,10 @@ try{
   })
   assert.equal(pending.hex.pending.stage,'upside-down-street')
   assert.equal(pending.hex.pending.offer.length,3)
+  assert.deepEqual(pending.hex.active,[])
+  const firstOdds=await page.locator('.hex-odds').textContent()
+  assert(firstOdds.includes('本抽品质权重')&&firstOdds.includes('普通 60% · 黄金 30% · 棱彩 10%')&&
+    firstOdds.includes('不足 3 张时向下顺延补位')&&!firstOdds.includes('暂无可抽卡'))
 
   await page.reload()
   await page.waitForSelector('iframe')
@@ -291,7 +295,10 @@ try{
   assert.deepEqual(await page.locator('.hex-choice strong').allTextContents(),offerBefore)
   assert.equal(await level.evaluate(()=>hexPaused),true)
 
-  await page.keyboard.press('Digit1')
+  // Pick a non-prism card first so all three tiers stay drawable for the odds check below.
+  const firstIndex=pending.hex.pending.offer.findIndex(id=>id!=='reckless')
+  assert(firstIndex>=0)
+  await page.keyboard.press('Digit'+(firstIndex+1))
   await level.waitForFunction(()=>Hex.activeCount()===1)
   await page.waitForSelector('.hex-layer',{state:'detached'})
   const applied=await level.evaluate(()=>({paused:hexPaused,state:Hex.state(),
@@ -299,6 +306,7 @@ try{
   assert.equal(applied.paused,false)
   assert.equal(applied.state.active.length,1)
   const firstId=applied.state.active[0]
+  assert.notEqual(firstId,'reckless')
   if(firstId==='meat'){
     assert.equal(applied.maxHp,120)
     assert.equal(applied.hp,120)
@@ -320,9 +328,20 @@ try{
     assert.equal(offered.length,3)
     if(count===2){
       assert.equal(await page.locator('.hex-reroll').count(),1)
+      // If the first pick happened to be the only prism card, its tier is
+      // correctly dropped and the remaining weights are renormalized.
+      const oddsState=await savedHex()
+      const expectedOdds=await page.evaluate(state=>{
+        const H=Adventure.hex
+        const available=H.availableTiers(state,1)
+        return {chances:H.tierChances(state.luck,available).map(n=>Math.round(n*100)),
+          locked:H.tiers.filter((name,tier)=>!available[tier])}
+      },oddsState)
       const odds=await page.locator('.hex-odds').textContent()
-      assert(odds.includes('本抽品质权重')&&odds.includes('普通 60%')&&odds.includes('黄金 30%')&&
-        odds.includes('棱彩 10%')&&odds.includes('不足 3 张时向下顺延补位'))
+      assert(odds.includes('本抽品质权重')&&
+        odds.includes('普通 '+expectedOdds.chances[0]+'% · 黄金 '+expectedOdds.chances[1]+'% · 棱彩 '+expectedOdds.chances[2]+'%')&&
+        odds.includes('不足 3 张时向下顺延补位')&&
+        expectedOdds.locked.every(name=>odds.includes(name+'暂无可抽卡')))
       await page.locator('.hex-reroll').click()
       await page.waitForFunction(old=>{
         const names=[...document.querySelectorAll('.hex-choice strong')].map(n=>n.textContent)
@@ -676,6 +695,32 @@ try{
   await phoneLevel.waitForFunction(()=>Hex.activeCount()===4&&!hexPaused)
   await phone.waitForSelector('.hex-layer',{state:'detached'})
   await mobile.close()
+
+  // Holding the only prism card empties that tier; the odds realign to what can still drop.
+  const prismContext=await browser.newContext({viewport:{width:1280,height:720},reducedMotion:'reduce'})
+  const prismPage=await prismContext.newPage()
+  prismPage.on('pageerror',error=>errors.push(error.stack))
+  await prismPage.goto(url)
+  await prismPage.evaluate(saved=>{
+    localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify({...saved,done:false,pending:false,
+      hp:100,completed:[],hex:{active:['reckless'],kept:[],pending:null,luck:0,dice:0}}))
+  },pending)
+  await prismPage.reload()
+  await prismPage.getByText(/继续 · /).click()
+  await prismPage.waitForSelector('iframe')
+  const prismLevel=prismPage.frames()[1]
+  await prismLevel.waitForFunction(()=>typeof assets!=='undefined')
+  await prismLevel.evaluate(()=>Promise.all(assets))
+  assert.equal(await prismLevel.evaluate(()=>{const opened=Hex.open();if(opened)hexPaused=true;return opened}),true)
+  await prismPage.waitForSelector('.hex-layer')
+  const prismOdds=await prismPage.locator('.hex-odds').textContent()
+  assert(prismOdds.includes('普通 67%')&&prismOdds.includes('黄金 33%')&&prismOdds.includes('棱彩 0%')&&
+    prismOdds.includes('棱彩暂无可抽卡'))
+  assert.equal(await prismPage.locator('.hex-choice.t2').count(),0)
+  await prismPage.locator('.hex-choice').first().click()
+  await prismLevel.waitForFunction(()=>Hex.activeCount()===2)
+  assert.equal(await prismLevel.evaluate(()=>Hex.state().active.includes('reckless')),true)
+  await prismContext.close()
 
   assert.deepEqual(errors,[])
   console.log('Hex drops, pause, replace on fifth, boss keep, resume and touch OK')
