@@ -109,6 +109,7 @@ function enter(n){
   const [a,,y,,team]=roads[n]
   enemies=team.map(([type,x,floor=y],i)=>({
     ...stats[type],type,x,y:floor,floor,max:stats[type].hp,dir:-1,vy:0,push:0,flash:0,
+    elite:type===2||n===2&&type===0, // 金条飞人和云端擂台的金币拳手
     delay:.55,prep:0,swing:0,stun:0,spawn:SPAWN_TIME+i*.09
   }))
   deaths=[];shots=[];teeth=null
@@ -217,9 +218,15 @@ function contact(a,e){
   }
   defeated()
   deaths.push({type:e.type,idx:e.type+(e.swing>0?3:0),x:e.x,y:e.y,floor:e.floor,h:e.h,dir,hard,age:0,end:DEATH_TIME})
-  if(e.type===2)fruit.push({x:e.x,y:e.floor-49,kind:'heal'})
-  if(stage===2&&e.type===0&&!Hex.activeCount())
-    hexOrbs.push({x:e.x,y:e.y-55,vy:-250,floor:e.floor-43,phase:e.x*.013})
+  // contact 在死亡后拒绝后续命中。满四张时也能拾取第五个发球进行替换。
+  if(Hex.shouldDrop(e.elite))
+    hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013})
+  if(e.elite){
+    fruit.push({x:e.x,y:e.floor-49,kind:'heal'})
+    if(Hex.rollsDrop('dice'))fruit.push({x:e.x+22,y:e.floor-49,kind:'dice'})
+  }else if(e.type===1&&Hex.rollsDrop('energy')){
+    fruit.push({x:e.x,y:e.floor-49,kind:'energy'})
+  }
 }
 function clearWave(){
   if(boss||cleared)return
@@ -415,6 +422,7 @@ function changeSuit(){
   const b=boss
   // 同一个首领对象、同一个命中集合。第一条血的溢出伤害不进入第二条。
   b.bar=2;b.hp=b.max=poolHP;b.stun=0;b.from=b.x;b.index=0;b.rain=null
+  fruit.push({x:clamp(b.x,cam+100,lip-98),y:arenaY-49,kind:'big'})
   shots=[];freeze=0;phase('reveal')
   sfx('spark');shake=8
   burst(b.x,b.y-94,yellow,112)
@@ -434,7 +442,7 @@ function settle(escaped){
   if(bossEscaped!==undefined)return
   bossEscaped=escaped
   if(!escaped)defeated()
-  shots=[];freeze=0;shake=escaped?0:11;field=0
+  shots=[];fruit=[];freeze=0;shake=escaped?0:11;field=0
   clearInput()
   if(sword())blade.interrupt()
   hero.act=null;hero.move=false;teeth=null
@@ -622,11 +630,19 @@ function step(dt){
   p.haste=max(0,p.haste-dt)
   for(const f of fruit){
     if(f.used||abs(f.x-p.x)>=Hex.pickupRadius(56)||abs(f.y-p.y+63)>=Hex.pickupRadius(85))continue
+    if(f.kind==='energy'&&(field>0||p.energy>=100))continue
+    if(f.kind==='dice'&&Hex.dice()>=Hex.MAX_DICE)continue
     f.used=true
     sfx('pop',1.25)
     if(f.kind==='speed'){
       p.haste=6+Hex.speedFruit()
       label(p.x,p.y-146,'加速！','#87ffb0')
+    }else if(f.kind==='energy'){
+      p.energy=min(100,p.energy+20)
+      label(p.x,p.y-146,p.energy===100?'力场就绪！':'能量 +20','#9fe8ff')
+    }else if(f.kind==='dice'){
+      parent.postMessage({type:'hex-pickup',item:'dice'},'*')
+      label(p.x,p.y-146,'重抽骰 +1',mint)
     }else{
       const big=f.kind==='big',h=(big?40:25)+Hex.fruitHeal()
       p.hp=min(p.maxHp,p.hp+h)
@@ -636,7 +652,7 @@ function step(dt){
   for(const orb of hexOrbs){
     if(orb.used)continue
     orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
-    if(abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92&&!hexPaused){
+    if(abs(orb.x-p.x)<Hex.pickupRadius(56)&&abs(orb.y-p.y+66)<Hex.pickupRadius(92)&&!hexPaused){
       if(Hex.open()){
         orb.used=true;hexPaused=true;clearInput();syncSound()
       }
@@ -811,20 +827,6 @@ function landscape(){
       c.drawImage(art.deck,0,650,1774,232,x,y-9,w,51)
     }
   }
-  for(const f of fruit){
-    if(f.used||f.x>cam+1360||f.x<cam-80)continue
-    move(f.x,f.y+sin(clock*4)*6)
-    {
-      const fill=f.kind==='speed'?yellow:red
-      star(0,0,37+3*sin(clock*5),9,'#fff8a7b5')
-      oval(-6,1,14,18,fill,ink,3);oval(7,1,14,18,fill,ink,3)
-      rect(-8,-13,16,29,fill)
-      line([-2,-10,4,-27],ink,4)
-      oval(10,-22,10,5,mint,ink,2);oval(-9,-6,4,5,white)
-      star(21,-16,7,4,white)
-    }
-    end()
-  }
   if(cam>3960&&!boss){
     move(5400,413)
     for(let i=0;i<5;i++){
@@ -833,6 +835,38 @@ function landscape(){
     }
     c.shadowBlur=0
     text(cleared?'首领':'封印',0,0,25,white,4)
+    end()
+  }
+}
+
+// 和倒悬街区使用同一套道具标识。泳池边换装时也要画出大生命果。
+function drawFruit(){
+  for(const f of fruit){
+    if(f.used||f.x>cam+1360||f.x<cam-80)continue
+    move(f.x,f.y+sin(clock*4)*6)
+    if(f.kind==='energy'){
+      c.shadowColor='#7ad9ff';c.shadowBlur=22
+      star(0,0,32+3*sin(clock*7),8,'#8fe0ff77')
+      c.shadowBlur=0
+      oval(0,0,23,23,'#0d2b4e',ink,3)
+      poly([4,-18,-10,2,-1,2,-5,18,10,-1,1,-1],'#9fe8ff',ink,2)
+    }else if(f.kind==='dice'){
+      c.shadowColor=mint;c.shadowBlur=20
+      star(0,0,36+2*sin(clock*5),4,'#63ffcb66')
+      c.shadowBlur=0
+      rect(-21,-21,42,42,white)
+      c.strokeStyle=ink;c.lineWidth=4;c.strokeRect(-21,-21,42,42)
+      for(const [px,py] of [[-10,-10],[10,-10],[0,0],[-10,10],[10,10]])oval(px,py,4,4,ink)
+    }else{
+      const big=f.kind==='big',fill=f.kind==='speed'?yellow:red
+      star(0,0,(big?47:37)+3*sin(clock*5),big?12:9,big?'#ffe36ac0':'#fff8a7b5')
+      oval(-6,1,big?17:14,big?21:18,fill,ink,3);oval(7,1,big?17:14,big?21:18,fill,ink,3)
+      rect(big?-10:-8,big?-15:-13,big?20:16,big?33:29,fill)
+      line([-2,-10,4,-27],ink,4)
+      oval(10,-22,big?11:10,big?6:5,mint,ink,2);oval(-9,-6,4,5,white)
+      if(big)text('+',0,6,24,white,4)
+      star(21,-16,7,4,white)
+    }
     end()
   }
 }
@@ -868,7 +902,7 @@ function monsters(){
     if(e.prep&&e.type!==1)warnRun(e.x,e.y,e.dir,e.reach,1-e.prep/e.wind)
     const sp=spawnPose(e.spawn),dropped=sp.t>=.9
     oval(e.x,e.floor,48*sp.sh,7*sp.sh,'#100d316b')
-    spawnBurst(e.x,e.floor,sp,e.type===2?yellow:mint)
+    spawnBurst(e.x,e.floor,sp,e.elite?yellow:mint)
     const bob=sin(clock*(field?1:6)+e.type)
     move(e.x-e.dir*90*(1-sp.drop),e.y-(1-sp.drop)*(e.y+e.h+30)-abs(bob)*3,
       e.dir*(.16*sp.st+(e.prep?-.08:0)),sp.sx,sp.sy)
@@ -876,11 +910,11 @@ function monsters(){
     crewPose(e.type+(e.swing>0?3:0),e.dir,e.h)
     end()
     if(!dropped)continue
-    const bar=e.type===2?110:82,top=e.y-e.h-21
+    const bar=e.elite?110:82,top=e.y-e.h-21
     rect(e.x-bar/2-2,top-3,bar+4,11,ink)
     rect(e.x-bar/2,top,bar*e.hp/e.max,5,red)
-    if(e.type===2)text(e.name,e.x,top-19,17,white,5)
-    if(e.prep)text('!',e.x,top-(e.type===2?52:27),38,yellow,6)
+    if(e.elite)text(e.name,e.x,top-19,17,white,5)
+    if(e.prep)text('!',e.x,top-(e.elite?52:27),38,yellow,6)
   }
 }
 // 彩色的攻击道具与背景中飘过的普通金币分开绘制。火焰不计入碰撞体。
@@ -1150,6 +1184,7 @@ function scene(){
   city()
   move(-cam+shake*sin(clock*177),shake*cos(clock*212))
   landscape()
+  drawFruit()
   for(const orb of hexOrbs){
     move(orb.x,orb.y+sin(clock*5+orb.phase)*7)
     c.shadowColor=mint;c.shadowBlur=24
@@ -1252,7 +1287,15 @@ function activate(k){
     muted=!muted
     if(!muted&&mode==='play')unlockSound()
   }else if(k==='reset'||k==='accept'&&(mode==='won'||mode==='lost')){
-    clearInput();reset(k==='accept'&&mode==='lost'&&!!boss)
+    clearInput()
+    const duel=k==='accept'&&mode==='lost'&&!!boss
+    if(!duel&&Hex.activeCount()){
+      // 公开开发预览在合入前使用 main 的旧宿主，由其“重试本关”入口清理存档。
+      if(level.restart)level.restart()
+      else level.lose()
+      return
+    }
+    reset(duel)
   }else if(mode==='pause'&&(k==='pause'||k==='accept')){
     mode='play';clearInput()
   }else if(k==='pause'&&mode==='play'){

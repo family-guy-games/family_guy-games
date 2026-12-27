@@ -1,11 +1,16 @@
 // Run from games/lengmian-junman with node levels/gold-coast/check.mjs.
 import {launcher,pack,skillImages} from '../../platform/levels.mjs'
 import {chromium} from 'playwright-core'
+import {execFileSync} from 'node:child_process'
 import {createServer} from 'node:http'
 import {mkdirSync,readFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 
+// 可独立执行，不依赖已有 output 目录或上次试玩留下的页面。
+const compareFirst=process.argv.includes('--compare-ui')
+for(const id of compareFirst?['gold-coast','upside-down-street']:['gold-coast'])
+  execFileSync(process.execPath,['platform/levels.mjs','preview',id],{stdio:'inherit'})
 const level=pack('gold-coast'),next=pack('after-coast','platform/template')
 const dir='output/screenshots/gold-coast'
 mkdirSync(dir,{recursive:true})
@@ -74,6 +79,37 @@ window.test={
       }
       return [rests,counts]
     }finally{Math.random=rng}
+  },
+  drops(roll){
+    const rng=Math.random
+    try{
+      reset();fruit=[];Math.random=()=>roll
+      for(let i=0;i<roads.length;i++){
+        enter(i)
+        for(const e of enemies){
+          e.spawn=0
+          const a=level.attack(200)
+          contact(a,e);contact(a,e);contact(level.attack(200),e)
+        }
+      }
+      return [kills,hexOrbs.length,...['heal','dice','energy'].map(k=>fruit.filter(f=>f.kind===k).length)]
+    }finally{Math.random=rng}
+  },
+  pickAtDistance(){
+    // 隔 90 像素击倒一个精英，只有带“外卖送到”才会自动拾取。
+    started=true
+    enter(1)
+    hero.x=roads[1][0]+180;hero.y=roads[1][2]
+    const e=enemies[0]
+    Object.assign(e,{x:hero.x+90,spawn:0})
+    const rng=Math.random
+    try{
+      Math.random=()=>.95
+      contact(level.attack(200),e)
+    }finally{Math.random=rng}
+    clearWave()
+    this.advance(.18)
+    return [hexOrbs.length,hexPaused]
   },
   labels(){
     const original=c.fillText, out=[]
@@ -250,7 +286,7 @@ try{
   page.setDefaultTimeout(12000)
   const errors=[]
   await offlineSmoke(browser,errors)
-  if(process.argv.includes('--compare-ui'))for(const touch of [false,true])await compareUI(browser,touch)
+  if(compareFirst)for(const touch of [false,true])await compareUI(browser,touch)
   page.on('pageerror',e=>{console.error(e);errors.push(e.message)})
   await page.addInitScript(()=>{
     if(window!==top){
@@ -269,12 +305,21 @@ try{
   const screen=name=>page.screenshot({path:dir+'/'+name+'.png'})
   const run=(fn,arg)=>child().evaluate(fn,arg)
   const tick=t=>run(t=>test.advance(t),t)
-  async function start(url,index=0){
-    await page.goto(url)
-    await page.locator('.card').nth(index).click()
+  async function waitForGame(){
     await page.frameLocator('iframe').locator('canvas').waitFor()
     await page.locator('.loading').waitFor({state:'detached'})
     await child().waitForFunction(()=>!!window.test&&document.querySelector('canvas')?.width>=1280,null,{polling:30})
+  }
+  async function start(url,index=0){
+    await page.goto(url)
+    await page.locator('.card').nth(index).click()
+    await waitForGame()
+  }
+  async function takeCard(){
+    const full=await run(()=>Hex.activeCount()===Hex.MAX_ACTIVE)
+    await page.locator('.hex-choice').first().click()
+    if(full)await page.locator('.hex-swap .hex-choice').first().click()
+    await child().waitForFunction(()=>!test.state.choosing,null,{polling:25})
   }
   await start(base+'debug.html')
   await tick(1.12);await screen('touch')
@@ -517,6 +562,85 @@ try{
   assert.deepEqual(await run(()=>level.run.bossEscaped),{'gold-coast':false})
   assert.equal(await page.evaluate(()=>wins.length),1)
   const save=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)))
+  // 用真实的宿主和选卡界面重开，保留入口值，连同之前关卡的结局一起校验。
+  async function enterSaved(){
+    await page.reload()
+    await page.getByText('继续 · 黄金海岸俱乐部',{exact:true}).click()
+    await waitForGame()
+  }
+  async function fixture(name,active=[]){
+    await page.goto(base+name+'.html')
+    await page.evaluate(cards=>{
+      const s=Adventure.begin('lengmian-junman','gold-coast')
+      Object.assign(s,{xp:80,hp:67,completed:['before-coast'],bossEscaped:{'before-coast':true}})
+      Object.assign(s.hex,{active:cards,kept:['meat'],luck:2,dice:2})
+      localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(s))
+    },active)
+    await enterSaved()
+    await tick(.85)
+  }
+  async function checkEntry(dice){
+    const expected={active:[],kept:['meat'],pending:null,luck:2,dice}
+    const saved=await save()
+    assert.deepEqual(saved.hex,expected)
+    assert.deepEqual(saved.bossEscaped,{'before-coast':true})
+    assert.deepEqual([saved.hp,saved.xp,saved.pending],[67,80,false])
+    const state=await run(()=>[level.run.hex,Hex.state(),level.run.bossEscaped,level.run.xp,level.player.hp,
+      level.player.maxHp,level.player.energy,test.state.stage,test.state.kills,test.state.choosing])
+    assert.deepEqual(state,[expected,expected,saved.bossEscaped,80,67,130,0,0,0,false])
+  }
+  async function restart(click){
+    const old=child()
+    await Promise.all([page.waitForEvent('framedetached',frame=>frame===old),click()])
+    await waitForGame()
+  }
+  await fixture('restart')
+  assert.equal((await run(()=>test.go(true))).choosing,true)
+  await page.locator('.hex-reroll').click()
+  await page.locator('.hex-reroll').filter({hasText:'剩 1）'}).waitFor()
+  await takeCard()
+  assert.equal((await save()).hex.active.length,1)
+  await page.keyboard.press('Escape')
+  assert.equal((await tick(0)).mode,'pause')
+  await restart(()=>page.mouse.click(496,526))
+  await checkEntry(1)
+  await enterSaved()
+  await checkEntry(1)
+  await tick(.85)
+  // 同一个接口也能清掉已经写入存档、还没选定的三张候选。
+  assert.equal((await run(()=>test.go(true))).choosing,true)
+  await page.locator('.hex-choice').first().waitFor()
+  assert.equal((await save()).hex.pending.offer.length,3)
+  await restart(()=>run(()=>level.restart()))
+  await checkEntry(1)
+  assert.equal(await page.locator('.hex-layer').count(),0)
+  await fixture('loss',['fist'])
+  await run(()=>test.killPlayer())
+  assert.equal((await tick(0)).mode,'lost')
+  await restart(()=>page.keyboard.press('Enter'))
+  await checkEntry(2)
+  await enterSaved()
+  await checkEntry(2)
+  // 不带“外卖送到”时差 90 像素够不到发球。有拾取增益且已满四张时仍应弹出替换。
+  assert.deepEqual(await run(()=>test.pickAtDistance()),[1,false])
+  const four=['delivery','skin','saver','battery']
+  await fixture('replace',four)
+  assert.deepEqual(await run(()=>test.pickAtDistance()),[0,true])
+  const fresh=await page.locator('.hex-choice').first().getAttribute('data-hex-id')
+  await page.locator('.hex-choice').first().click()
+  await page.locator('.hex-swap').waitFor()
+  assert.equal((await save()).hex.pending.pick,fresh)
+  await page.reload()
+  await page.locator('.hex-swap .hex-choice').nth(2).click()
+  await child().waitForFunction(()=>!test.state.choosing,null,{polling:25})
+  const replaced={active:[four[0],four[1],fresh,four[3]],kept:['meat'],pending:null,luck:2,dice:2}
+  assert.deepEqual(await run(()=>Hex.state()),replaced)
+  assert.deepEqual((await save()).hex,replaced)
+  // 临时卡满格后，仍然要对每个敌人分别判定一次。检查公共概率在边界的两侧。
+  for(const [roll,counts] of [[.119,[8,8,3,3,3]],[.12,[8,8,3,3,0]],[.159,[8,8,3,3,0]],
+      [.16,[8,3,3,3,0]],[.2,[8,3,3,0,0]]])
+    assert.deepEqual(await run(p=>test.drops(p),roll),counts)
+  console.log('整关重开、临时卡清理、入口存档、掉落边界、拾取增益和满格换卡通过')
   const nextState=()=>run(()=>[level.run.bossEscaped['gold-coast'],level.run.xp,
     Object.isFrozen(level.run.bossEscaped),level.player.energy,level.run.completed,level.run.hero])
   // 真正的宿主与下一关页面。两条路径走同一个结算入口，离线内嵌和 Toy 子目录都验证。
@@ -529,13 +653,17 @@ try{
     const retry=!attack&&index===0
     const play=()=>run(([k,stop])=>test.go(k,stop),[attack,retry])
     let result=await play()
-    if(result.choosing){
-      await page.locator('.hex-choice').first().click()
-      await child().waitForFunction(()=>!test.state.choosing,null,{polling:25})
+    let picked=0
+    while(result.choosing){
+      assert(++picked<=8,'每个小怪最多掉落一个发球')
+      await takeCard()
       result=await play()
     }
+    assert(picked>0)
     if(retry){
       assert.equal(result.kills,8)
+      const before=await run(()=>Hex.state())
+      assert(before.active.length>0)
       await run(()=>test.killPlayer())
       await page.keyboard.press('Enter')
       const checkpoint=await tick(0)
@@ -544,6 +672,8 @@ try{
       assert.equal(checkpoint.level,3)
       assert.equal(checkpoint.hp,await run(()=>level.player.maxHp))
       assert.equal(checkpoint.energy,0)
+      assert.deepEqual(await run(()=>Hex.state()),before)
+      assert.deepEqual((await save()).hex,before)
       result=await run(()=>test.go(false))
     }
     if(!attack&&result.phase==='dive')result=await tick(3.82)
@@ -565,6 +695,11 @@ try{
     assert.equal(pending.xp,attack?90:80)
     assert.equal(await page.evaluate(()=>wins.length),1)
     await page.reload()
+    await page.locator('.hex-skip').waitFor()
+    const restored=await save()
+    assert.equal(restored.pending,true)
+    assert.deepEqual(restored.bossEscaped,pending.bossEscaped)
+    assert.equal(restored.xp,pending.xp)
     await page.locator('.hex-skip').click()
     await page.frameLocator('iframe').getByText(/矿虫/).waitFor()
     const expected=[!attack,attack?90:80,true,0,['gold-coast'],pending.hero]
@@ -575,6 +710,13 @@ try{
     assert.deepEqual(await nextState(),expected)
     assert.equal((await save()).stage,'after-coast')
   }
+  await page.reload()
+  await page.getByText('新冒险',{exact:true}).click()
+  await page.getByText('重新选人',{exact:true}).click()
+  await page.locator('.card').first().click()
+  await waitForGame()
+  assert.equal((await save()).bossEscaped,undefined)
+  assert.equal(await run(()=>level.run.bossEscaped),undefined)
   assert.deepEqual(errors,[])
   console.log('gold-coast OK')
 }finally{await browser.close();server.close()}
