@@ -263,8 +263,11 @@ try{
   await page.getByText(/通关成功/).waitFor()
   assert.equal(await page.locator('.hex-reward button').count(),5)
   const keepId=beforeBoss.active[1]
-  const keepName=await page.evaluate(id=>Adventure.hex.card(id).name,keepId)
-  await page.locator('.hex-reward button',{hasText:keepName}).click()
+  const keepLabel=await page.evaluate(id=>{
+    const H=Adventure.hex,card=H.card(id)
+    return (H.tiers[card.tier]||'')+'｜'+card.name+'｜'
+  },keepId)
+  await page.locator('.hex-reward button',{hasText:keepLabel}).click()
   await page.waitForSelector('iframe')
   level=page.frames()[1]
   await level.waitForFunction(()=>typeof assets!=='undefined')
@@ -410,8 +413,9 @@ try{
   // ---- heat city (next-stop): drops + hex tick still work ----
   const heat=catalog().find(l=>l.id==='next-stop')
   heat.bundle=heat.bundle.replace('// 热量城 · 夜市码头',
-    'window.arenaQA=()=>({me,p,update,ready,startBoss,onBossHit,maybeDropLoot,begin(){started=true},'+
-    'get boss(){return boss},get pickups(){return pickups},set pickups(v){pickups=v},get skills(){return skills}});')
+    'window.arenaQA=()=>({me,p,update,ready,startBoss,onBossHit,maybeDropLoot,spawn,knockOut,begin(){started=true},'+
+    'get boss(){return boss},get pickups(){return pickups},set pickups(v){pickups=v},get skills(){return skills},'+
+    'get foes(){return foes},get hexOrbs(){return hexOrbs},get hexPaused(){return hexPaused}});')
   mkdirSync(screenshotDir,{recursive:true})
   const heatFile=screenshotDir+'/hex-next-stop.html'
   writeFileSync(heatFile,launcher([heat],true,true))
@@ -441,9 +445,17 @@ try{
     api.begin()
     api.update(1/120)
     const tickOk=typeof api.skills.field==='number'
-    return {drinks,elite,tickOk}
+    // 精英螺蛳粉必掉海克斯发球，下一帧读取发球坐标不能再抛 ReferenceError。
+    api.spawn(2)
+    const snail=api.foes.find(e=>e.kind==='snail')
+    snail.hp=0
+    api.knockOut(snail)
+    const orbsAfterElite=api.hexOrbs.length
+    api.update(1/120)
+    return {drinks,elite,tickOk,orbsAfterElite,hexPausedAfterOrb:api.hexPaused}
   })
-  assert.deepEqual(heatDrops,{drinks:['energy','energy'],elite:['dice'],tickOk:true})
+  assert.deepEqual(heatDrops,{drinks:['energy','energy'],elite:['dice'],tickOk:true,
+    orbsAfterElite:1,hexPausedAfterOrb:false})
   await heatPage.close()
 
   const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true})

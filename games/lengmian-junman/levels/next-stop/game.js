@@ -918,7 +918,7 @@ function update(dt){
   }
   elapsed+=dt
   for(const orb of hexOrbs){
-    if(abs(orb.x-me.x)<52&&me.z<125&&Hex.activeCount()<Hex.MAX_ACTIVE){
+    if(Math.abs(orb.x-me.x)<52&&me.z<125&&Hex.activeCount()<Hex.MAX_ACTIVE){
       if(Hex.open()){
         orb.used=true;hexPaused=true;resetInputs()
         break
