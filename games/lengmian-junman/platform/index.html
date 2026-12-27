@@ -76,6 +76,23 @@ small{font-size:14px}
   .hex-choice{min-height:135px;padding:10px 11px;gap:4px}.hex-choice strong{font-size:21px}.hex-choice small{font-size:13px}
   .hex-hint{margin-top:8px!important}
 }
+@media(orientation:portrait){
+  .hex-layer{inset:auto;left:50%;top:50%;width:100dvh;height:100vw;max-width:none;transform:translate(-50%,-50%) rotate(90deg)}
+}
+@media(orientation:portrait) and (max-width:680px){
+  .hex-layer{padding:8px}
+  .hex-panel{padding:14px 16px 10px;box-shadow:6px 6px 0 #19132d,10px 10px 0 #ff4265}
+  .hex-panel::before{right:10px;top:-14px;font-size:13px}
+  .hex-eyebrow{margin-bottom:2px!important;font-size:13px}
+  .hex-panel h1{font-size:26px;margin:1px 0 3px}
+  .hex-copy{margin-bottom:8px!important;font-size:13px}
+  .hex-odds{margin:0 0 8px!important;padding:4px 8px;font-size:12px}
+  .hex-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .hex-choice{min-height:118px;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:10px 11px}
+  .hex-choice strong{font-size:19px}.hex-choice small{font-size:12px;line-height:1.35}
+  .hex-reroll{margin-top:8px;padding:7px 14px;font-size:14px}
+  .hex-hint{margin-top:6px!important;font-size:12px;text-align:left!important}
+}
 </style>
 <body><main></main>
 <script>

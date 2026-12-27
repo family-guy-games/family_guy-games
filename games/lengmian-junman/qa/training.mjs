@@ -142,6 +142,35 @@ try{
   const total=await level.evaluate(()=>Object.values(hero.skill).reduce((sum,item)=>sum+item.level,0))
   assert.equal(total,2)
 
+  // 竖屏手机：技能三选一弹层与关卡画布同向旋转 90°，并按旋转后的横屏宽度排成三列。
+  const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
+  const phone=await mobile.newPage()
+  phone.on('pageerror',error=>errors.push(error.stack))
+  await phone.goto(url)
+  await phone.locator('button').first().tap()
+  await phone.waitForSelector('iframe')
+  const phoneLevel=phone.frames()[1]
+  await phoneLevel.waitForFunction(()=>typeof assets!=='undefined')
+  await phoneLevel.evaluate(()=>Promise.all(assets))
+  await phoneLevel.evaluate(()=>{for(let i=0;i<4;i++)defeated()})
+  await phone.waitForSelector('.skill-layer')
+  const portraitSkill=await phone.evaluate(()=>{
+    const layer=document.querySelector('.skill-layer')
+    const matrix=new DOMMatrixReadOnly(getComputedStyle(layer).transform)
+    const box=layer.getBoundingClientRect()
+    const cards=[...layer.querySelectorAll('.hex-choice')]
+    return {a:matrix.a,b:matrix.b,c:matrix.c,d:matrix.d,
+      box:{x:box.x,y:box.y,width:box.width,height:box.height},
+      columns:cards.length===3&&new Set(cards.map(card=>card.offsetTop)).size===1&&
+        cards.every((card,index)=>index===0||card.offsetLeft>cards[index-1].offsetLeft)}
+  })
+  assert(Math.abs(portraitSkill.a)<1e-5&&Math.abs(portraitSkill.b-1)<1e-5&&Math.abs(portraitSkill.c+1)<1e-5&&Math.abs(portraitSkill.d)<1e-5)
+  assert(portraitSkill.box.x>=-1&&portraitSkill.box.y>=-1&&portraitSkill.box.x+portraitSkill.box.width<=391&&portraitSkill.box.y+portraitSkill.box.height<=845)
+  assert.equal(portraitSkill.columns,true)
+  await phone.locator('.skill-choice').first().tap()
+  await phone.waitForSelector('.skill-layer',{state:'detached'})
+  await mobile.close()
+
   assert.deepEqual(errors,[])
   console.log('Skill training choices, pause, reload, numeric modifiers and retry OK')
 }finally{

@@ -475,6 +475,20 @@ try{
   await phone.waitForSelector('.hex-layer')
   const portraitBox=await phone.locator('.hex-choice').first().boundingBox()
   assert(portraitBox.x>=0&&portraitBox.y>=0&&portraitBox.x+portraitBox.width<=390)
+  // 竖屏设备上关卡画布旋转 90°，宿主弹层必须跟着转回横屏方向，否则会以竖屏排版盖在横屏画面上。
+  const portraitLayer=await phone.evaluate(()=>{
+    const layer=document.querySelector('.hex-layer')
+    const matrix=new DOMMatrixReadOnly(getComputedStyle(layer).transform)
+    const box=layer.getBoundingClientRect()
+    const cards=[...layer.querySelectorAll('.hex-choice')]
+    return {a:matrix.a,b:matrix.b,c:matrix.c,d:matrix.d,
+      box:{x:box.x,y:box.y,width:box.width,height:box.height},
+      columns:cards.length===3&&new Set(cards.map(card=>card.offsetTop)).size===1&&
+        cards.every((card,index)=>index===0||card.offsetLeft>cards[index-1].offsetLeft)}
+  })
+  assert(Math.abs(portraitLayer.a)<1e-5&&Math.abs(portraitLayer.b-1)<1e-5&&Math.abs(portraitLayer.c+1)<1e-5&&Math.abs(portraitLayer.d)<1e-5)
+  assert(portraitLayer.box.x>=-1&&portraitLayer.box.y>=-1&&portraitLayer.box.x+portraitLayer.box.width<=391&&portraitLayer.box.y+portraitLayer.box.height<=845)
+  assert.equal(portraitLayer.columns,true)
   await phone.locator('.hex-choice').first().dispatchEvent('click')
   await phoneLevel.waitForFunction(()=>Hex.activeCount()===1)
   await phone.setViewportSize({width:844,height:390})
@@ -482,6 +496,7 @@ try{
   await phone.waitForSelector('.hex-layer')
   const landscapeBox=await phone.locator('.hex-choice').first().boundingBox()
   assert(landscapeBox.x>=0&&landscapeBox.y>=0&&landscapeBox.x+landscapeBox.width<=844)
+  assert.equal(await phone.evaluate(()=>getComputedStyle(document.querySelector('.hex-layer')).transform),'none')
   await phone.locator('.hex-choice').last().dispatchEvent('click')
   await phoneLevel.waitForFunction(()=>Hex.activeCount()===2)
   await phone.waitForSelector('.hex-layer',{state:'detached'})
