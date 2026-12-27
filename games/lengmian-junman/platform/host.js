@@ -427,7 +427,9 @@
     if(msg?.type!=='win'||practice)return
     const next=Adventure.clear(run,msg,list.find(l=>l.id===run.stage).maxKills)
     if(!next)return failRun('关卡结算数据无效')
-    save(next,reward)
+    // A killing blow can also level the hero up. Reward screens detach the
+    // frame, so reopen any skill choice owed from this level above the reward.
+    save(next,()=>{reward();if(run.skillPending)showSkill()})
   })
   addEventListener('DOMContentLoaded',()=>{
     if(practice){run=Adventure.begin(Object.keys(Adventure.roster)[0],list[0].id);play();return}
