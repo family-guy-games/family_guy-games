@@ -388,11 +388,35 @@
     sparkle(card,choice)
     return choice
   }
-  function showHex(){
-    if(hexOpen||!run?.hex?.pending)return
+  // Hit testing follows the last frame the compositor committed: a dialog built
+  // in the same frame as the seal can still lose its first press to the iframe
+  // underneath. Seal first, let that frame land, then build the dialog.
+  const sealedPaint=()=>new Promise(done=>{
+    const from=performance.now()
+    let finished=false
+    const end=()=>{if(finished)return;finished=true;clearTimeout(cap);done()}
+    const cap=setTimeout(end,160)
+    requestAnimationFrame(function tick(){
+      if(performance.now()-from>=34)return end()
+      requestAnimationFrame(tick)
+    })
+  })
+  let hexOpening=false
+  async function showHex(){
+    if(hexOpen||hexOpening||!run?.hex?.pending)return
+    hexOpening=true
+    const owner=frame,state=run
+    try{
+      sealGame(true)
+      await sealedPaint()
+      if(hexOpen||frame!==owner||run!==state)return
+      if(!run?.hex?.pending){sealGame(false);return}
+      mountHex()
+    }finally{hexOpening=false}
+  }
+  function mountHex(){
     hexBusy=false
     const pending=run.hex.pending
-    sealGame(true)
     trace('show '+pending.offer.join('/')+(pending.pick?' pick='+pending.pick:''))
     const layer=element('div','',document.body)
     layer.className='hex-layer'
@@ -612,7 +636,7 @@
       closeLoader()
       home()
     },()=>{
-      if(active!==session||!frame||hexOpen)return
+      if(active!==session||!frame||hexOpen||hexOpening)return
       frame.inert=false
       frame.focus({preventScroll:true})
     },()=>{

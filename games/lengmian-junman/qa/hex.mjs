@@ -329,7 +329,7 @@ try{
         addEventListener(type,event=>{
           const log=window.__hexTrace
           const hit=event.clientX!=null?document.elementFromPoint(event.clientX,event.clientY):null
-          if(log.length<400)log.push(Math.round(performance.now())+' '+type+' '+(event.target?.tagName||'')+'.'+
+          if(log.length<4000)log.push(Math.round(performance.now())+' '+type+' '+(event.target?.tagName||'')+'.'+
             (typeof event.target?.className==='string'?event.target.className.split(' ')[0]:'')+
             ' @'+Math.round(event.clientX||0)+','+Math.round(event.clientY||0)+
             ' hit='+(hit?.tagName||'')+'.'+(typeof hit?.className==='string'?hit.className.split(' ')[0]:'')+
@@ -339,10 +339,12 @@ try{
     hostLevel.evaluate(()=>{
       if(window.__hexTrace)return
       const log=window.__hexTrace=[]
-      const stamp=text=>{if(log.length<400)log.push(Math.round(performance.now())+' '+text)}
+      const stamp=text=>{if(log.length<4000)log.push(Math.round(performance.now())+' '+text)}
       for(const type of ['pointerdown','pointerup','mousedown','mouseup','click','touchstart','touchend'])
         addEventListener(type,event=>stamp('game '+type+' '+(event.target?.tagName||'')+
           ' @'+Math.round(event.clientX||0)+','+Math.round(event.clientY||0)),true)
+      window.__hexStray=0
+      addEventListener('pointerdown',()=>{window.__hexStray++},true)
       addEventListener('message',event=>{
         const data=event.data
         if(!data||typeof data!=='object'||!['hex-apply','hex-sync','hex-cancel'].includes(data.type))return
@@ -379,9 +381,15 @@ try{
   // not, fail at once with both sides and the pointer/focus trace attached.
   const clickHex=async(label,click,ready,{page:hostPage=page,level:hostLevel=level}={})=>{
     await watchHex(hostPage,hostLevel)
+    const from=await hostPage.evaluate(()=>window.__hexTrace.length)
+    await hostLevel.evaluate(()=>{window.__hexStray=0})
     await click()
     try{
       await ready()
+      const heard=await hostPage.evaluate(from=>window.__hexTrace.slice(from),from)
+      assert(heard.some(line=>/ (pointerdown|touchstart) /.test(line)),label+' 宿主未收到这次按压\n'+heard.join('\n'))
+      assert(heard.some(line=>/ (take|reroll|replace|discard) /.test(line)),label+' 宿主没有处理这次选择\n'+heard.join('\n'))
+      assert.equal(await hostLevel.evaluate(()=>window.__hexStray||0),0,label+' 的点击不应落进弹层下方的沙箱')
     }catch(error){
       const diagnostic=await describeHex(hostPage,hostLevel)
       console.error(label+' diagnostic '+JSON.stringify(diagnostic))
