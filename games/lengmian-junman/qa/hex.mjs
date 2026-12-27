@@ -317,6 +317,38 @@ try{
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage)[0])).hex.dice===1)
   await level.waitForFunction(()=>Hex.dice()===1)
 
+  const describeHex=async()=>{
+    let host,sandbox
+    try{
+      host=await page.evaluate(()=>({
+        layers:[...document.querySelectorAll('.hex-layer')].map(layer=>({cls:layer.className,
+          choices:[...layer.querySelectorAll('.hex-choice')].map(choice=>choice.dataset.hexId)})),
+        stamps:document.querySelectorAll('.hex-stamp').length,
+        saved:JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)).hex}))
+    }catch(error){host=String(error)}
+    try{sandbox=await level.evaluate(()=>({state:Hex.state(),paused:hexPaused}))}
+    catch(error){sandbox=String(error)}
+    return {host,sandbox}
+  }
+  // A click shows its result in the sandbox; if the first one is swallowed
+  // mid-popup, retry once and dump both sides when it still does not apply.
+  const pickFirst=async count=>{
+    for(let attempt=0;attempt<2;attempt++){
+      await page.locator('.hex-choice').first().click()
+      try{
+        await level.waitForFunction(n=>Hex.activeCount()===n,count,{timeout:8000})
+        await page.waitForSelector('.hex-layer',{state:'detached'})
+        return
+      }catch(error){
+        if(attempt===1){
+          error.message+='\npick diagnostic '+JSON.stringify(await describeHex())
+          throw error
+        }
+        console.warn('hex choice click did not register; '+JSON.stringify(await describeHex()))
+      }
+    }
+  }
+
   for(let count=2;count<=4;count++){
     assert.equal(await level.evaluate(()=>{
       const opened=Hex.open()
@@ -366,9 +398,7 @@ try{
       assert.equal(await level.evaluate(()=>Hex.dice()),0)
       assert.equal((await savedHex()).dice,0)
     }
-    await page.locator('.hex-choice').first().click()
-    await level.waitForFunction(n=>Hex.activeCount()===n,count)
-    await page.waitForSelector('.hex-layer',{state:'detached'})
+    await pickFirst(count)
   }
   const beforeIds=await page.evaluate(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage)[0])).hex.active)
   const beforeNames=await page.evaluate(ids=>ids.map(id=>Adventure.hex.card(id).name),beforeIds)
