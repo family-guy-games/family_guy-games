@@ -30,6 +30,7 @@ for(const file of readdirSync('characters/maigei/assets').filter(f=>f.endsWith('
   embedded[id]='data:image/webp;base64,'+data.toString('base64')
 }
 const adventure=read('core/adventure.js').replace('/* roster */',()=>json(roster))
+const hexCode=read('core/hex.js')
 function folder(id){
   if(!/^[a-z][a-z0-9-]{0,39}$/.test(id??''))throw Error('关卡 ID 请用小写字母开头，最多 40 位，可带数字和短横线')
   return 'levels/'+id
@@ -80,7 +81,7 @@ export function launcher(levels,offline,preview=false,single=false){
     read('characters/maigei/cards.js')+'\n'+read('characters/maigei/view.js')
   new Script(runtime.replace('/* session */','{}'),{filename:'shared-runtime.js'})
   const host=read('platform/host.js').replace('/* config */',()=>json({list,preview,single,runtime}))
-  const source=[adventure,host,...(offline?levels:[]).map(l=>l.bundle)].join(';\n')
+  const source=[hexCode,adventure,host,...(offline?levels:[]).map(l=>l.bundle)].join(';\n')
   return read('platform/index.html').replace('/* source */',()=>source)
 }
 

@@ -16,7 +16,8 @@ const Combat=(()=>{
     if(target.hp<=0||action.hit.has(target))return false
     action.hit.add(target)
     const hard=action.damage>=22
-    if(!ultimate)p.energy=Math.min(100,p.energy+(hard?kit.heavyEnergy:5))
+    const bonus=typeof Hex!=='undefined'?Hex.modifiers().energyOnHit:0
+    if(!ultimate)p.energy=Math.min(100,p.energy+(hard?kit.heavyEnergy:5)+bonus)
     return true
   }
   function reward(p,kills){

@@ -184,6 +184,7 @@ let cooldown
 let boss
 let hero,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
 let drops=[],carrots=0,gathered=0,feed=null,ally=null,bugs=[],jars=[],bossTally=0
+let hexOrbs=[],hexPaused=!!Hex.pending()
 const held=new Set()
 const side={
   floor:()=>path[stage][2],width:6200,air:rabbitAir,adds:()=>bugs,
@@ -255,7 +256,9 @@ function strike(a){
     if(e.hp<=0){
       defeated();burst(e.x,e.y-56,'#ff7359',86)
       deaths.push({kind:'raider',type:e.type,row:e.swing>0||e.prep>0?1:0,x:e.x,y:e.y,floor:e.floor,h:e.h,dir,hard,age:0,end:hard?DEATH_TIME:DEATH_TIME-.08})
-      if(e.type===2||e.type===4)fruit.push({x:e.x,y:e.floor-49,t:0})
+      if(e.type===2||e.type===4)fruit.push({x:e.x,y:e.floor-49,kind:'heal'})
+      maybeDropLoot(e)
+      maybeDropHex(e)
       if(e.type===3||e.type===7)label(e.x,e.y-157,'鼓舞解除！','#81ffd9')
       if(quest&&(e.type===5||e.type===6||e.type===8)){
         const n=e.type===8?2:2
@@ -318,12 +321,12 @@ function enemyTick(dt){
   }
   for(const s of shots){
     s.x+=s.vx*dt;s.y+=s.vy*dt
-    if(abs(s.x-p.x)<36&&abs(s.y-p.y+62)<58){damage(s.d,sign(s.vx),false,s.source);s.used=true}
+    if(abs(s.x-p.x)<36&&abs(s.y-p.y+62)<58){damage(s.d,sign(s.vx),false,s.source,'ranged');s.used=true}
   }
   shots=shots.filter(s=>!s.used&&s.y<740&&abs(s.x-p.x)<1050)
 }
 function step(dt){
-  if(mode!=='play'||deck?.book)return
+  if(mode!=='play'||deck?.book||hexPaused)return
   clock+=dt
   for(const e of enemies)if(e.spawn>0&&e.x<cam+1360)e.spawn=max(0,e.spawn-dt)
   for(const bug of bugs)if(bug.spawn>0)bug.spawn=max(0,bug.spawn-dt)
@@ -375,14 +378,35 @@ function step(dt){
   }
   p.haste=max(0,p.haste-dt)
   for(const f of fruit){
-    if(!f.used&&abs(f.x-p.x)<56&&abs(f.y-p.y+63)<85){
-      f.used=true
-      sfx('pop',1.25)
-      if(f.t)p.haste=6
-      else p.hp=min(p.maxHp,p.hp+25)
-      label(p.x,p.y-146,f.t?'加速！':'生命 +25','#87ffb0')
+    if(f.used||abs(f.x-p.x)>=Hex.pickupRadius(56)||abs(f.y-p.y+63)>=Hex.pickupRadius(85))continue
+    if(f.kind==='energy'&&(field>0||p.energy>=100))continue
+    f.used=true
+    sfx('pop',1.25)
+    if(f.kind==='speed'){
+      p.haste=6+Hex.speedFruit()
+      label(p.x,p.y-146,'加速！','#87ffb0')
+    }else if(f.kind==='energy'){
+      p.energy=min(100,p.energy+20)
+      label(p.x,p.y-146,p.energy===100?'力场就绪！':'能量 +20','#9fe8ff')
+    }else if(f.kind==='dice'){
+      parent.postMessage({type:'hex-pickup',item:'dice'},'*')
+      label(p.x,p.y-146,'重抽骰 +1',mint)
+    }else{
+      const big=f.kind==='big',h=(big?40:25)+Hex.fruitHeal()
+      p.hp=min(p.maxHp,p.hp+h)
+      label(p.x,p.y-146,'生命 +'+h,big?yellow:'#87ffb0')
     }
   }
+  for(const orb of hexOrbs){
+    if(orb.used)continue
+    orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
+    if(abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92&&!hexPaused){
+      if(Hex.open()){
+        orb.used=true;hexPaused=true;clearInput();syncSound()
+      }
+    }
+  }
+  hexOrbs=hexOrbs.filter(orb=>!orb.used)
   if(boss){
     const slow=field&&boss.phase!=='reveal'&&boss.phase!=='defeated'?.2:1
     if(quest)tickRabbit(dt*slow)
@@ -428,7 +452,7 @@ function startCarrot(){
   boss=null
   quest=1;path=farm;span=rabbitYard()[1];cratesUp=true;crateBits=[];rebuildFloors()
   mode='play';clock=elapsed=cam=freeze=shake=field=0;started=true
-  held.clear();fx=[];ghosts=[];drops=[];carrots=gathered=kills=bossTally=0;feed=null;ally=null;bugs=[];jars=[]
+  held.clear();fx=[];ghosts=[];drops=[];hexOrbs=[];hexPaused=!!Hex.pending();carrots=gathered=kills=bossTally=0;feed=null;ally=null;bugs=[];jars=[]
   deaths=[]
   fruit=[]
   hero={...Combat.player(),edge:0};cooldown=Combat.cooldown(hero)
@@ -438,6 +462,28 @@ function startCarrot(){
   enter(0)
   label(360,340,'胡萝卜营救',yellow,36)
 }
+function maybeDropHex(e){
+  if(e.hexRolled)return
+  e.hexRolled=true
+  if(!Hex.shouldDrop([2,4,8,9].includes(e.type)))return
+  hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013})
+}
+function maybeDropLoot(e){
+  if(e.type===3||e.type===7)fruit.push({x:e.x,y:e.floor-49,kind:'speed'})
+  else if((e.type===1||e.type===6)&&Hex.rollsDrop('energy'))fruit.push({x:e.x,y:e.floor-49,kind:'energy'})
+  else if([2,4,8,9].includes(e.type)&&Hex.rollsDrop('dice'))fruit.push({x:e.x+22,y:e.floor-49,kind:'dice'})
+}
+function applyHex(event){
+  if(event.cancelled){hexPaused=false;frame();return}
+  Object.assign(hero,Adventure.stats(run,kills))
+  cooldown=Combat.cooldown(hero)
+  hero.hp=min(hero.maxHp,hero.hp+(event.card?.heal||0))
+  hexPaused=false
+  clearInput()
+  label(hero.x,hero.y-176,event.card?.name||'海克斯生效',mint,32)
+  frame()
+}
+Hex.onChange(applyHex)
 function tickFarm(dt){
   if(boss)return
   if(feed&&!feed.done)return
@@ -570,7 +616,7 @@ function startRabbit(again=false){
   const bossX=!again&&ally?clamp(ally.x,yard[0]+720,yard[0]+1100):yard[0]+980
   stage=2;cam=yard[0];cleared=false;feed=null
   cratesUp=false;rebuildFloors()
-  enemies=[];shots=[];fruit=[];ghosts=[];teeth=null;bugs=[];jars=[]
+  enemies=[];shots=[];fruit=[];ghosts=[];teeth=null;bugs=[];jars=[];hexOrbs=[]
   deaths=[]
   if(again){fx=[];crateBits=[]}
   field=freeze=0
@@ -622,6 +668,7 @@ function hitRabbit(a){
     b.phase='reveal';b.t=0;shake=9
     sfx('crow')
     burst(b.x,b.y-80,red,88)
+    fruit.push({x:clamp(b.x,rabbitYard()[0]+120,rabbitYard()[1]-120),y:b.y-49,kind:'big'})
   }else{
     b.phase='defeated';b.t=0;defeated()
     for(const bug of bugs){
@@ -697,7 +744,7 @@ function tickRabbit(dt){
   }
   for(const s of shots){
     s.x+=s.vx*dt;s.y+=s.vy*dt
-    if(abs(s.x-p.x)<34&&abs(s.y-p.y+60)<54){damage(s.d,sign(s.vx),false,s.source);s.used=true}
+    if(abs(s.x-p.x)<34&&abs(s.y-p.y+60)<54){damage(s.d,sign(s.vx),false,s.source,'ranged');s.used=true}
   }
   const left=rabbitYard()[0]-80,right=rabbitYard()[1]+80
   shots=shots.filter(s=>!s.used&&s.y<760&&s.x>left&&s.x<right)
@@ -893,12 +940,30 @@ function landscape(){
   for(const f of fruit){
     if(f.used||f.x>cam+1360||f.x<cam-80)continue
     move(f.x,f.y+sin(clock*4)*6)
-    star(0,0,37+3*sin(clock*5),9,'#fff8a7b5')
-    oval(-6,1,14,18,f.t?yellow:red,ink,3);oval(7,1,14,18,f.t?yellow:red,ink,3)
-    rect(-8,-13,16,29,f.t?yellow:red)
-    line([-2,-10,4,-27],ink,4)
-    oval(10,-22,10,5,mint,ink,2);oval(-9,-6,4,5,white)
-    star(21,-16,7,4,white);end()
+    if(f.kind==='energy'){
+      c.shadowColor='#7ad9ff';c.shadowBlur=22
+      star(0,0,32+3*sin(clock*7),8,'#8fe0ff77')
+      c.shadowBlur=0
+      oval(0,0,23,23,'#0d2b4e',ink,3)
+      poly([4,-18,-10,2,-1,2,-5,18,10,-1,1,-1],'#9fe8ff',ink,2)
+    }else if(f.kind==='dice'){
+      c.shadowColor=mint;c.shadowBlur=20
+      star(0,0,36+2*sin(clock*5),4,'#63ffcb66')
+      c.shadowBlur=0
+      rect(-21,-21,42,42,cream)
+      c.strokeStyle=ink;c.lineWidth=4;c.strokeRect(-21,-21,42,42)
+      for(const [px,py] of [[-10,-10],[10,-10],[0,0],[-10,10],[10,10]])oval(px,py,4,4,ink)
+    }else{
+      const big=f.kind==='big',fill=f.kind==='speed'?yellow:red
+      star(0,0,(big?47:37)+3*sin(clock*5),big?12:9,big?'#ffe36ac0':'#fff8a7b5')
+      oval(-6,1,big?17:14,big?21:18,fill,ink,3);oval(7,1,big?17:14,big?21:18,fill,ink,3)
+      rect(big?-10:-8,big?-1:-13,big?20:16,big?37:29,fill)
+      line([-2,-10,4,-27],ink,4)
+      oval(10,-22,big?11:10,big?6:5,mint,ink,2);oval(-9,-6,4,5,white)
+      if(big)text('+',0,6,24,white,4)
+      star(21,-16,7,4,white)
+    }
+    end()
   }
   if(quest){
     for(const d of drops){
@@ -1174,6 +1239,16 @@ function scene(){
   city()
   move(-cam+shake*sin(clock*177),shake*cos(clock*212))
   landscape()
+  for(const orb of hexOrbs){
+    move(orb.x,orb.y+sin(clock*5+orb.phase)*7)
+    c.shadowColor=mint;c.shadowBlur=24
+    poly([-29,-15,-8,-31,20,-23,30,5,8,29,-20,20],'#63ffcb55',mint,3)
+    c.shadowBlur=0
+    poly([-20,-10,-5,-22,14,-16,21,3,5,20,-14,14],'#fff6dc',ink,3)
+    star(0,0,13,6,orb.x>hero.x?yellow:mint,ink,2)
+    text('?',0,1,18,ink)
+    end()
+  }
   if(boss)quest?drawRabbit():drawBoss()
   else monsters()
   drawDeaths()
@@ -1262,6 +1337,10 @@ function status(){
     const msg=cleared?(stage===3?'挑战首领  ›':'继续前进  ›'):enemies.some(e=>e.buff)?'摇旗鼓舞  伤害 +50%':'清除小怪  '+(team-enemies.length)+' / '+team
     text(msg,1045,111,20,cleared?mint:yellow,6)
   }
+  if(started)text('海克斯 '+Hex.activeCount()+
+    (Hex.keptCount()?'　永久 '+Hex.keptCount():'')+
+    (Hex.luck()?'　幸运 '+Hex.luck():'')+
+    (Hex.dice()?'　重抽 '+Hex.dice():''),632,91,18,mint,5)
 }
 function skill(key,x,y,w,binding,name,col){
   if(key==='back'&&canEquip()){key='book';binding='H';name='海克斯'}
@@ -1372,6 +1451,7 @@ function clearInput(){
   cancelCharge()
 }
 function activate(k){
+  if(hexPaused)return
   if(k==='book'){deck.toggleBook();frame();return}
   if(!k)return
   if(k==='mute'){
@@ -1474,7 +1554,7 @@ onkeydown=e=>{
   down.set(e.code,k);activate(k)
 }
 onkeyup=e=>{const k=down.get(e.code);down.delete(e.code);release(k)}
-onblur=()=>{if(playable&&!deck?.book&&started&&mode==='play')activate('pause');clearInput()}
+onblur=()=>{if(playable&&!hexPaused&&!deck?.book&&started&&mode==='play')activate('pause');clearInput()}
 document.onvisibilitychange=()=>{if(document.hidden)onblur()}
 function resize(){
   const z=clamp(max(innerWidth,innerHeight)*devicePixelRatio/1280,1,2)
@@ -1496,7 +1576,7 @@ function loop(now){
   requestAnimationFrame(loop)
 }
 startCarrot()
-for(const name of ['hero','enemies','boss','feed','mode','kills','carrots','quest','stage','path','ally','drops','bugs','deaths','field','held','pointers','assets','run','fighter','sword','blade','clock','cratesUp','crateBits','floors','fx','canvas','started','playable','shots','soundCtx','ambient','muted','buttons','startCarrot','startRabbit','enter','tickFeed','retryFeed','throwCarrot','enemyTick','damage','strike','action','attack','press','step','frame','activate','release','unlockSound','tickRabbit','soundBank','syncSound','connect','pauseGuide','touch']){
+for(const name of ['hero','enemies','boss','feed','mode','kills','carrots','quest','stage','path','ally','drops','fruit','bugs','deaths','field','held','pointers','assets','run','fighter','sword','blade','clock','cratesUp','crateBits','floors','fx','canvas','started','playable','shots','soundCtx','ambient','muted','buttons','startCarrot','startRabbit','enter','tickFeed','retryFeed','throwCarrot','enemyTick','damage','strike','action','attack','press','step','frame','activate','release','unlockSound','tickRabbit','soundBank','syncSound','connect','pauseGuide','touch','hexOrbs','hexPaused','applyHex','maybeDropHex']){
   Object.defineProperty(window,name,{configurable:true,get:()=>eval(name),set:value=>{eval(name+'=value')}})
 }
 Promise.all(assets).then(()=>{
