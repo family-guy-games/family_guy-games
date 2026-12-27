@@ -208,7 +208,7 @@ function knockOut(e){
 function maybeDropHex(e){
   if(e.hexRolled)return
   e.hexRolled=true
-  if(Hex.activeCount()>=Hex.MAX_ACTIVE||!Hex.shouldDrop(!!e.elite))return
+  if(!Hex.shouldDrop(!!e.elite))return
   hexOrbs.push({x:clamp(e.x,72,W-72),z:55,phase:e.x*.013})
 }
 function maybeDropLoot(e){
@@ -223,7 +223,6 @@ function applyHex(event){
   const before=p.maxHp
   Object.assign(p,Adventure.stats(run,level.kills))
   p.hp=Math.min(p.maxHp,p.hp+Math.max(0,p.maxHp-before)+(event.card?.heal||0))
-  if(Hex.activeCount()>=Hex.MAX_ACTIVE)hexOrbs=[]
   hexPaused=false
   resetInputs()
   pop(me.x,floor-me.z-185,event.card?.name||'海克斯生效',mint)
@@ -849,7 +848,7 @@ function update(dt){
   }
   elapsed+=dt
   for(const orb of hexOrbs){
-    if(abs(orb.x-me.x)<52&&me.z<125&&Hex.activeCount()<Hex.MAX_ACTIVE){
+    if(abs(orb.x-me.x)<52&&me.z<125){
       if(Hex.open()){
         orb.used=true;hexPaused=true;resetInputs()
         break
@@ -1701,7 +1700,7 @@ function hud(){
     for(let i=0;i<waves.length;i++)rect(-90+i*46,56,41,7,i<=wave?i===wave?gold:mint:'#404263',3)
     ctx.restore()
   }
-  label('海克斯 '+Hex.activeCount()+' / '+Hex.MAX_ACTIVE+
+  label('海克斯 '+Hex.activeCount()+
     (Hex.keptCount()?'　永久 '+Hex.keptCount():'')+
     (Hex.luck()?'　幸运 '+Hex.luck():'')+
     (Hex.dice()?'　重抽 '+Hex.dice():''),640,103,17,mint)

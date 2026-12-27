@@ -345,7 +345,7 @@ function step(dt){
   for(const orb of hexOrbs){
     if(orb.used)continue
     orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
-    if(abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92&&Hex.activeCount()<Hex.MAX_ACTIVE&&!hexPaused){
+    if(abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92&&!hexPaused){
       if(Hex.open()){
         orb.used=true;hexPaused=true;clearInput();syncSound()
       }
@@ -409,7 +409,7 @@ function startCarrot(){
 function maybeDropHex(e){
   if(e.hexRolled)return
   e.hexRolled=true
-  if(Hex.activeCount()>=Hex.MAX_ACTIVE||!Hex.shouldDrop([2,4,8,9].includes(e.type)))return
+  if(!Hex.shouldDrop([2,4,8,9].includes(e.type)))return
   hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013})
 }
 function maybeDropLoot(e){
@@ -423,7 +423,6 @@ function applyHex(event){
   Object.assign(hero,Adventure.stats(run,kills))
   cooldown=Combat.cooldown(hero)
   hero.hp=min(hero.maxHp,hero.hp+max(0,hero.maxHp-before)+(event.card?.heal||0))
-  if(Hex.activeCount()>=Hex.MAX_ACTIVE)hexOrbs=[]
   hexPaused=false
   clearInput()
   label(hero.x,hero.y-176,event.card?.name||'海克斯生效',mint,32)
@@ -1212,7 +1211,7 @@ function status(){
     const msg=cleared?(stage===3?'挑战首领  ›':'继续前进  ›'):enemies.some(e=>e.buff)?'摇旗鼓舞  伤害 +50%':'清除小怪  '+(team-enemies.length)+' / '+team
     text(msg,1045,111,20,cleared?mint:yellow,6)
   }
-  if(started)text('海克斯 '+Hex.activeCount()+' / '+Hex.MAX_ACTIVE+
+  if(started)text('海克斯 '+Hex.activeCount()+
     (Hex.keptCount()?'　永久 '+Hex.keptCount():'')+
     (Hex.luck()?'　幸运 '+Hex.luck():'')+
     (Hex.dice()?'　重抽 '+Hex.dice():''),632,91,18,mint,5)

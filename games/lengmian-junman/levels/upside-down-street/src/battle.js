@@ -20,7 +20,6 @@ function applyHex(event){
   Object.assign(hero,Adventure.stats(run,kills))
   cooldown=Combat.cooldown(hero)
   hero.hp=min(hero.maxHp,hero.hp+max(0,hero.maxHp-before)+(event.card?.heal||0))
-  if(Hex.activeCount()>=Hex.MAX_ACTIVE)hexOrbs=[]
   hexPaused=false
   clearInput()
   label(hero.x,hero.y-176,event.card?.name||'海克斯生效',mint,32)
@@ -30,7 +29,7 @@ Hex.onChange(applyHex)
 function maybeDropHex(e){
   if(e.hexRolled)return
   e.hexRolled=true
-  if(Hex.activeCount()>=Hex.MAX_ACTIVE||!Hex.shouldDrop(e.type===2||e.type===4))return
+  if(!Hex.shouldDrop(e.type===2||e.type===4))return
   hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013})
 }
 function maybeDropLoot(e){
@@ -217,7 +216,7 @@ function step(dt){
   for(const orb of hexOrbs){
     if(orb.used)continue
     orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
-    if(abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92&&Hex.activeCount()<Hex.MAX_ACTIVE&&!hexPaused){
+    if(abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92&&!hexPaused){
       if(Hex.open()){
         orb.used=true;hexPaused=true;clearInput();syncSound()
       }

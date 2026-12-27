@@ -51,6 +51,16 @@ function createAdventure(roster,hex=null){
     const picked=hex.pick(run.hex,id)
     return picked?{...run,hex:picked.hex}:null
   }
+  function replaceHex(run,removeId){
+    if(!hex||!run?.hex?.pending?.pick)return null
+    const next=hex.replace(run.hex,removeId)
+    return next?{...run,hex:next}:null
+  }
+  function discardHex(run){
+    if(!hex||!run?.hex?.pending)return null
+    const next=hex.discard(run.hex)
+    return next?{...run,hex:next}:null
+  }
   function rerollHex(run,stage,random,ban){
     if(!hex||!run?.hex?.pending)return null
     const next=hex.reroll(run.hex,stage,random,ban)
@@ -88,6 +98,6 @@ function createAdventure(roster,hex=null){
         new Set(run.completed).size===run.completed.length&&run.completed.includes(run.stage)===run.done)&&
       (!hex||run.hex===undefined||hex.valid(run.hex)&&(!run.hex.pending||run.hex.pending.stage===run.stage))
   }
-  return {roster,upgrades,stats,begin,clear,choose,offerHex,pickHex,rerollHex,addHexDice,keepHex,retryHex,valid,resume,hex}
+  return {roster,upgrades,stats,begin,clear,choose,offerHex,pickHex,replaceHex,discardHex,rerollHex,addHexDice,keepHex,retryHex,valid,resume,hex}
 }
 const Adventure=createAdventure(/* roster */,typeof createHex==='function'?createHex():null)
