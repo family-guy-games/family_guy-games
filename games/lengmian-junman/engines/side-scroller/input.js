@@ -8,6 +8,7 @@ function clearInput(){
   pointers.clear();down.clear();held.clear()
 }
 function activate(k){
+  if(k==='book'){deck.toggleBook();frame();return}
   if(!k)return
   if(k==='levels'&&mode!=='play'&&!practice){
     clearInput();send('exit');return
@@ -31,14 +32,19 @@ function release(k){
   held.delete(k)
   if(k==='kick'&&hero.charge&&mode==='play')finishCharge(false)
 }
-function target(e){
+function point(e){
   const r=canvas.getBoundingClientRect()
   const u=(e.clientX-r.left)/r.width,v=(e.clientY-r.top)/r.height
   const rotated=r.height>r.width
   const x=1280*(rotated?v:u),y=720*(rotated?1-u:v)
+  return [x,y]
+}
+function target(e){
+  const [x,y]=point(e)
   return buttons.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)?.key
 }
 canvas.onpointerdown=e=>{
+  if(deck?.book&&e.button===0){deck.bookClick(...point(e));frame();return}
   const k=target(e)
   if(!k||e.button!==0)return
   unlockSound()
@@ -58,6 +64,7 @@ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
   if(k){pointers.delete(e.pointerId);release(k)}
 }
 onkeydown=e=>{
+  if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&deckKey(e))return
   const k=e.code==='KeyL'&&mode!=='play'&&!practice?'levels':keys[e.code]
   if(!k||e.metaKey||e.ctrlKey||e.altKey)return
   e.preventDefault()
@@ -66,7 +73,7 @@ onkeydown=e=>{
   down.set(e.code,k);activate(k)
 }
 onkeyup=e=>{const k=down.get(e.code);down.delete(e.code);release(k)}
-onblur=()=>{if(started&&mode==='play')activate('pause');clearInput()}
+onblur=()=>{if(!deck?.book&&started&&mode==='play')activate('pause');clearInput()}
 document.onvisibilitychange=()=>{if(document.hidden)onblur()}
 function resize(){
   const z=clamp(max(innerWidth,innerHeight)*devicePixelRatio/1280,1,2)

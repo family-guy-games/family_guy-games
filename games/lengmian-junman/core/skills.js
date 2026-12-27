@@ -234,6 +234,19 @@ function createRealtimeSkills(io){
     burst(me.x,floor-me.z-40,mint,14)
     sound(151,1190,slash.peak,'triangle',.12)
   }
+  function rearReach(a,normal){
+    if(a.type==='thrust'&&a.index===a.count&&has('uFan'))return 150
+    if(a.type==='dragon')return has('kBack')?126:0
+    if(a.type==='jab'&&a.rear===128)return a.rear
+    return normal
+  }
+  function interrupt(){
+    chain=0
+    if(has('iBrace')&&charge&&!charge.braced){
+      charge.braced=true
+      pop(me.x,floor-me.z-224,'定海针',mint)
+    }else move=charge=null
+  }
   function swordContact(a){
     if(io.contact)return io.contact(a)
     for(const e of io.foes){
@@ -242,8 +255,7 @@ function createRealtimeSkills(io){
       if(a.type==='draw'){
         if(Math.hypot(d,e.z+e.h/2-me.z-82)>a.reach+extra)continue
       }else{
-        const rear=a.type==='thrust'&&a.index===a.count&&has('uFan')?150:
-          a.type==='dragon'?(has('kBack')?126:0):24
+        const rear=rearReach(a,24)
         if(d< -rear||d>a.reach+extra||me.z>e.z+e.h+12||e.z>me.z+(a.type==='dragon'?300:148))continue
       }
       hit(e,a)
@@ -583,7 +595,7 @@ function createRealtimeSkills(io){
   return {
     turn,press:action,tick:updateHero,release(){if(charge)knight?releaseDraw():finishCharge(false)},
     defend:damage=>knight?defendSword(damage):damage,connect,provoke,remember,
-    sword,clearLinks,drawRadius,flashCooldown,
+    sword,clearLinks,drawRadius,flashCooldown,rearReach,interrupt,
     get move(){return move},set move(value){move=value},
     get charge(){return charge},set charge(value){charge=value},
     get chain(){return chain},set chain(value){chain=value},

@@ -10,7 +10,7 @@ document.body.append(canvas)
 const ctx=canvas.getContext('2d')
 const art={}
 const assets=Object.entries({
-  portrait:fighter.image,hero:level.assets['hero.png'],maigei:level.assets['maigei.png'],
+  portrait:fighter.image,hero:level.assets['hero.png'],...skillArt,
   faces:level.assets['faces.png'],farm:level.assets['farm.png'],cart:level.assets['cart.png'],
   raiders:level.assets['raiders.png'],bunnies:level.assets['bunnies.png']
 }).map(async ([k,src])=>{
@@ -183,10 +183,11 @@ function strike(a){
   const p=hero
   for(const e of enemies){
     const d=(e.x-p.x)*p.dir
-    if(a.hit.has(e)||d>a.range||d<-(a.area?a.range:32)||e.y<p.y-161||e.y-e.h>p.y+8)continue
+    if(a.hit.has(e)||d>a.range||d<-(a.area?a.range:a.rear||32)||e.y<p.y-161||e.y-e.h>p.y+8)continue
     if(!connect(a,e))continue
-    const amount=Combat.damage(a.damage,p.attack)
-    e.hp-=amount;e.flash=.12
+    const amount=a.amount??Combat.damage(a.damage,p.attack)
+    if(!a.skill)e.hp-=amount
+    e.flash=.12
     const hard=a.damage>=22
     if(a.hit.size===1)sfx(hard?'heavy':'hit',1+p.combo*.045)
     const dir=sign(e.x-p.x)
@@ -271,7 +272,7 @@ function enemyTick(dt){
   shots=shots.filter(s=>!s.used&&s.y<740&&abs(s.x-p.x)<1050)
 }
 function step(dt){
-  if(mode!=='play')return
+  if(mode!=='play'||deck?.book)return
   clock+=dt
   if(!started)return
   if(freeze>0){freeze-=dt;return}
@@ -376,6 +377,7 @@ function startCarrot(){
   fruit=[]
   hero={...Combat.player(),edge:0};cooldown=Combat.cooldown(hero)
   Object.assign(hero,{x:180,y:554,dir:1,vy:0,ground:true,jumps:0,move:false,act:null,inv:0,stun:0,combo:0,chain:0,steps:2,charge:0,edge:0,cd:{punch:0,kick:0,step:0}})
+  deck=null
   resetSkills()
   enter(0)
   label(360,340,'胡萝卜营救',yellow,36)
@@ -531,9 +533,9 @@ function hitBugs(a){
   const p=hero
   for(const bug of bugs){
     const d=(bug.x-p.x)*p.dir
-    if(a.hit.has(bug)||d>a.range+20||d<-(a.area?a.range:28)||abs(bug.y-p.y)>90)continue
+    if(a.hit.has(bug)||d>a.range+20||d<-(a.area?a.range:a.rear||28)||abs(bug.y-p.y)>90)continue
     if(!connect(a,bug))continue
-    bug.hp-=Combat.damage(a.damage,p.attack)
+    if(!a.skill)bug.hp-=Combat.damage(a.damage,p.attack)
     stunSurvivor(a,bug)
     bug.flash=.1
     if(bug.hp<=0)burst(bug.x,bug.y-16,'#c47a32',28)
@@ -544,17 +546,18 @@ function hitRabbit(a){
   const b=boss,p=hero
   if(!b||rabbitAir()||b.hp<=0||a.hit.has(b))return
   const d=(b.x-p.x)*p.dir
-  if(d>a.range+80||d<-(a.area?a.range+80:70)||p.y<b.y-220)return
+  if(d>a.range+80||d<-(a.area?a.range+80:a.rear||70)||p.y<b.y-220)return
   if(!connect(a,b))return
   sfx(a.damage>=22?'heavy':'hit',1+p.combo*.045)
-  const amount=Combat.damage(a.damage,p.attack,b.defense)
-  b.hp=max(0,b.hp-amount);b.flash=.12
+  const amount=a.amount??Combat.damage(a.damage,p.attack,b.defense)
+  if(!a.skill)b.hp=max(0,b.hp-amount)
+  b.flash=.12
   shake=a.damage>=22?7:3;freeze=a.damage>=22?.048:.02
   burst(b.x,b.y-90,yellow,44)
   label(b.x,b.y-210,String(amount),b.rage?yellow:white,32)
   if(b.hp>0){stunSurvivor(a,b);return}
   if(!b.rage){
-    b.hp=b.max;b.rage=true;b.rate=1.35;b.speed=1.3;b.defense=0
+    b.hp=b.max;b.stun=0;b.rage=true;b.rate=1.35;b.speed=1.3;b.defense=0
     b.phase='reveal';b.t=0;shake=9
     sfx('crow')
     burst(b.x,b.y-80,red,88)
@@ -1015,6 +1018,7 @@ function drawFighter(){
   }
   const pose=p.stun?14:a?a.pose:!p.ground?3:p.move?4+Math.floor(clock*(field?28:14))%4:!started?0:1
   if(p.ground)oval(p.x,p.y,57,8,'#190d2685')
+  if(sword())return bladeView.drawHero()
   c.save()
   if(p.charge===1||field){c.shadowColor=field?mint:yellow;c.shadowBlur=22}
   if(p.charge===1)c.filter='sepia(1) saturate(4) brightness(1.4)'
@@ -1028,7 +1032,6 @@ function drawFighter(){
   if(p.charge){
     rect(p.x-47,p.y-183,94,13,ink);rect(p.x-44,p.y-180,p.charge*88,7,yellow)
   }
-  drawBladeTrail(p,a)
   if(a){
     move(p.x,p.y-70,0,p.dir,1)
     const r=1-a.left/a.time
@@ -1050,6 +1053,7 @@ function scene(){
   drawFighter()
   for(const f of fx){
     const v=f.age/f.end
+    if(f.kind){bladeView.bladeEffect(f,1-v);continue}
     move(f.x,f.y-(f.text?67*v:0),-.11)
     c.globalAlpha=min(1,(1-v)*3)
     if(f.text)text(f.text,0,0,f.size*(1+.21*sin(v*PI*2)),f.color,6)
@@ -1133,7 +1137,8 @@ function status(){
   }
 }
 function skill(key,x,y,w,binding,name,col){
-  const pressed=held.has(key),cd=hero.cd[key]
+  if(key==='back'&&canEquip()){key='book';binding='H';name='海克斯'}
+  const pressed=held.has(key),cd=hero.cd[key==='back'&&sword()?'lasso':key]
   const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:teeth)||key==='field'&&(field||hero.energy<100||sword()&&blade.sword.boost)
   hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
   move(x,y+(pressed?4:0),0,1,touch?1.32:1)
@@ -1166,7 +1171,7 @@ function controls(){
     skill('kick',790,638,127,'',kit.kick.name,'#ffc06a')
     skill('punch',660,638,127,'',kit.punch.name,'#ffe191')
     skill('field',530,638,127,'','力场','#ff86b4')
-    if(sword()?blade.anger:teeth)skill('back',400,638,127,'',sword()?'捆绑':'回牙',mint)
+    if(sword()?canEquip()||blade.anger:teeth)skill('back',400,638,127,'',sword()?'捆绑':'回牙',mint)
   }else{
     const opts=[['left','A','←',white],['right','D','→',white],['jump','空格','跳跃',white],['attack','J','普攻',yellow],['punch','U',kit.punch.name,'#ffdd90'],['kick','I',kit.kick.name,'#ffbf69'],['step','O',kit.step.name,'#85edff']]
     if(kit.counter)opts.push(['back','F',sword()?'捆绑':'回牙',mint])
@@ -1229,6 +1234,7 @@ function frame(){
   c.setTransform(canvas.width/1280,0,0,canvas.height/720,0,0)
   c.lineJoin=c.lineCap='round'
   buttons=[]
+  if(deck?.book)return bladeView.drawBook()
   scene();status()
   if(mode==='play')controls()
   else {buttons=[];modal()}
@@ -1239,6 +1245,7 @@ function clearInput(){
   cancelCharge()
 }
 function activate(k){
+  if(k==='book'){deck.toggleBook();frame();return}
   if(!k)return
   if(k==='mute'){
     muted=!muted
@@ -1281,6 +1288,7 @@ function target(e){
   return buttons.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)?.key
 }
 canvas.onpointerdown=e=>{
+  if(deck?.book&&e.button===0){deck.bookClick(...point(e));frame();return}
   const k=target(e)
   if(e.button!==0)return
   if(!k&&feed&&feed.phase==='play'&&mode==='play'){
@@ -1328,6 +1336,7 @@ function endPointer(e){
 }
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=endPointer
 onkeydown=e=>{
+  if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&deckKey(e))return
   const k=e.code==='KeyL'&&mode!=='play'&&!practice?'levels':keys[e.code]
   if(!k||e.metaKey||e.ctrlKey||e.altKey)return
   e.preventDefault()
@@ -1336,7 +1345,7 @@ onkeydown=e=>{
   down.set(e.code,k);activate(k)
 }
 onkeyup=e=>{const k=down.get(e.code);down.delete(e.code);release(k)}
-onblur=()=>{if(started&&mode==='play')activate('pause');clearInput()}
+onblur=()=>{if(!deck?.book&&started&&mode==='play')activate('pause');clearInput()}
 document.onvisibilitychange=()=>{if(document.hidden)onblur()}
 function resize(){
   const z=clamp(max(innerWidth,innerHeight)*devicePixelRatio/1280,1,2)
