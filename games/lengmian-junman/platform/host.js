@@ -736,6 +736,8 @@
     if(msg?.type==='exit')return home()
     if(msg?.type==='error')return failRun('关卡运行出错')
     if(msg?.type==='lose')return failRun('挑战失败')
+    // 整关重开沿用入关存档，丢弃本关临时卡。重新创建沙盒后 run 和 Hex 状态一致。
+    if(msg?.type==='restart'&&!run.pending&&!run.done)return save(Adventure.retryHex(run),play)
     if(msg?.type==='hex-open')return requestHex()
     if(msg?.type==='hex-pickup')return pickupHex(msg)
     if(msg?.type!=='win'||practice)return

@@ -36,6 +36,8 @@ output/        自动生成的试玩文件、发布包和测试截图
 
 通关时可用 `level.win({bossEscaped: true})` 记录首领逃脱，击杀时传 `false`。后续关卡按关卡 ID 读取 `level.run.bossEscaped?.['gold-coast']`。旧档或未上报时为 `undefined`。
 
+整关重开使用 `level.restart()`。宿主调用 `Adventure.retryHex()` 后重建关卡，保持存档与游戏中的临时卡一致。局部首领重战可保留本关进度。
+
 ## 开发与提交
 
 关卡开发分支固定为 `level/<关卡代号>`，例如 `level/gravity-factory` 对应 `levels/gravity-factory/`。推送该分支会公开调试页面。其他任务的分支命名不受此规则约束。

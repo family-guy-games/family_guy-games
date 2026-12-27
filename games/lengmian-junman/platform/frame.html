@@ -49,7 +49,8 @@ const level=(()=>{
       return true
     },
     ultimate:()=>Combat.ultimate(player),
-    win:result=>finish('win',result),lose:()=>finish('lose'),exit:()=>finish('exit')
+    win:result=>finish('win',result),lose:()=>finish('lose'),exit:()=>finish('exit'),
+    restart:()=>finish('restart')
   })
 })()
 </script>
