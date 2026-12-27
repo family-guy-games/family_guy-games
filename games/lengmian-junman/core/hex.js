@@ -603,8 +603,11 @@ function createHex(){
       echo.left-=dt
       if(echo.left<=0){
         echo.done=true
-        if(echo.target&&echo.target.hp>0)echo.target.hp=Math.max(0,echo.target.hp-echo.amount)
-        ev.echoes.push(echo)
+        // A stale echo fizzles when its target already died before it landed.
+        if(echo.target&&echo.target.hp>0){
+          echo.target.hp=Math.max(0,echo.target.hp-echo.amount)
+          ev.echoes.push(echo)
+        }
       }
     }
     echoes=echoes.filter(echo=>!echo.done)

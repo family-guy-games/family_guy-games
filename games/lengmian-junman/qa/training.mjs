@@ -180,6 +180,77 @@ try{
   await phone.waitForSelector('.skill-layer',{state:'detached'})
   await mobile.close()
 
+  // ---- 最后一击升级 + 通关：技能弹层与结算互不吞掉，刷新不回已结算关卡 ----
+  const settleContext=await browser.newContext({viewport:{width:1280,height:720}})
+  const settlePage=await settleContext.newPage()
+  settlePage.on('pageerror',error=>errors.push(error.stack))
+  await settlePage.goto(url)
+  await settlePage.locator('button').first().click()
+  await settlePage.waitForSelector('iframe')
+  let settleLevel=settlePage.frames()[1]
+  await settleLevel.waitForFunction(()=>typeof assets!=='undefined')
+  await settleLevel.evaluate(()=>Promise.all(assets))
+  const savedRun=()=>settlePage.evaluate(()=>{
+    const key=Object.keys(localStorage).find(name=>name.startsWith('junman.v1:'))
+    return JSON.parse(localStorage.getItem(key))
+  })
+  await settleLevel.evaluate(()=>{for(let i=0;i<3;i++)defeated()})
+  await settleLevel.evaluate(()=>defeated())
+  await settlePage.waitForSelector('.skill-layer')
+  assert.equal((await savedRun()).skillPending.level,2)
+  // 升级动画尚未结束就通关：结算画面要保留，同时把欠下的技能选择重新弹出来。
+  await settleLevel.evaluate(()=>send('win',4,hero.hp))
+  await settlePage.waitForSelector('.hex-reward')
+  await settlePage.waitForSelector('.skill-layer')
+  const afterWin=await savedRun()
+  assert.equal(afterWin.pending,true)
+  assert.equal(afterWin.skillPending.level,2)
+  assert.equal(await settlePage.locator('iframe').count(),0)
+  // 刷新后仍停在结算 + 技能选择，不应重新载入已通关的第一关。
+  await settlePage.reload()
+  await settlePage.waitForSelector('.hex-reward')
+  await settlePage.waitForSelector('.skill-layer')
+  assert.equal(await settlePage.locator('iframe').count(),0)
+  await settlePage.keyboard.press('Digit1')
+  await settlePage.waitForSelector('.skill-layer',{state:'detached'})
+  await settlePage.waitForTimeout(100)
+  const afterSkill=await savedRun()
+  assert.equal(afterSkill.skillPending,null)
+  assert.equal(Object.values(afterSkill.skillLevels).reduce((sum,n)=>sum+n,0),1)
+  assert.equal(await settlePage.locator('.hex-reward').count(),1)
+  assert.equal(await settlePage.locator('iframe').count(),0)
+  await settlePage.locator('.hex-reward button').first().click()
+  await settlePage.waitForSelector('iframe')
+  settleLevel=settlePage.frames()[1]
+  await settleLevel.waitForFunction(()=>typeof assets!=='undefined')
+  await settleLevel.evaluate(()=>Promise.all(assets))
+  const nextStage=await settleLevel.evaluate(()=>({stage:run.stage,skill:run.skillPending}))
+  assert.deepEqual(nextStage,{stage:'carrot-rescue',skill:null})
+  assert.equal(await settlePage.locator('.skill-layer').count(),0)
+  // 整轮已完成但还欠着技能选择（旧存档/异常时序）：停在冒险完成，不能再进已结算关卡。
+  await settlePage.evaluate(()=>{
+    const key=Object.keys(localStorage).find(name=>name.startsWith('junman.v1:'))
+    const run=JSON.parse(localStorage.getItem(key))
+    localStorage.setItem(key,JSON.stringify({...run,done:true,pending:false,stage:'next-stop',
+      completed:['upside-down-street','carrot-rescue','next-stop'],hp:100,
+      skillLevels:{jab:0,punch:0,kick:0,step:0,ultimate:0},skillBase:1,
+      skillPending:{level:2,offer:['jab','punch','kick']},
+      hex:{...run.hex,active:[],kept:[],pending:null}}))
+  })
+  await settlePage.reload()
+  await settlePage.getByText('冒险完成').waitFor()
+  await settlePage.waitForSelector('.skill-layer')
+  assert.equal(await settlePage.locator('iframe').count(),0)
+  await settlePage.keyboard.press('Digit1')
+  await settlePage.waitForSelector('.skill-layer',{state:'detached'})
+  await settlePage.waitForTimeout(100)
+  const doneSkill=await savedRun()
+  assert.equal(doneSkill.skillPending,null)
+  assert.equal(doneSkill.skillLevels.jab,1)
+  assert.equal(await settlePage.locator('iframe').count(),0)
+  assert.equal(await settlePage.getByText('冒险完成').count(),1)
+  await settleContext.close()
+
   assert.deepEqual(errors,[])
   console.log('Skill training choices, pause, reload, numeric modifiers and retry OK')
 }finally{

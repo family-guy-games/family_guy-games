@@ -29,6 +29,9 @@ try{
       }
     }
     const maigei=H.draw({active:[],kept:[],pending:null,luck:0,stacks:{}},'maigei',1,()=>.1)
+    // 麦给只有 4 张普通卡：持有 2 张后普通池只剩 2 张，第三张应由黄金档补位。
+    const fallbackDraw=H.draw({active:['gongji','tipo'],kept:[],pending:null,luck:0,stacks:{}},
+      'maigei',1,()=>.1)
     const tiersOf=ids=>ids.map(c=>c.tier)
     let run=Adventure.begin('qiao-bu-re','upside-down-street')
     const offer=Adventure.offerHex(run,1,()=>.1)
@@ -73,6 +76,8 @@ try{
     const legacyHexState={active:['huaban'],kept:[],pending:null}
     return {cardCount:H.cards.length,pools,isolated,crossTier,
       maigeiOnly:maigei.every(c=>c.owner==='common'),
+      fallback:fallbackDraw.map(c=>c.id),
+      fallbackTiers:fallbackDraw.map(c=>c.tier),
       first,unique:new Set(first).size===3,unlocked:first.every(id=>H.card(id).unlock<=1),
       qiaoDraw:first.every(id=>{const o=H.card(id).owner;return o==='common'||o==='qiao-bu-re'}),
       picked:picked.hex.active,pendingAfterPick:picked.hex.pending,
@@ -124,6 +129,10 @@ try{
   for(const hero of ['lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei'])
     for(const count of rules.pools[hero])assert(count>=3,hero+' pool too small')
   assert(rules.isolated&&rules.crossTier&&rules.maigeiOnly&&rules.qiaoDraw)
+  assert.equal(rules.fallback.length,3)
+  assert.equal(new Set(rules.fallback).size,3)
+  assert.deepEqual(rules.fallbackTiers,[0,0,1])
+  assert(rules.fallback.slice(0,2).every(id=>['zhuanzhu','jianru'].includes(id)))
   assert(rules.unique&&rules.unlocked)
   assert.deepEqual(rules.picked,[rules.first[0]])
   assert.equal(rules.pendingAfterPick,null)
@@ -493,20 +502,53 @@ try{
     Hex.hit(hero,{type:'step',target:elite,inField:false})
     for(let i=0;i<130;i++)step(1/120)
     const echo={dead:elite.hp<=0,orbs:hexOrbs.length,paused:hexPaused}
-    return {autoGlove,crown,echo}
+    // 体魄：上限 +25 并立刻回复 25，受伤状态下只应回复一次 25。
+    Hex.attach({active:['tipo'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    reset();started=true
+    hero.hp=50;hero.maxHp=100
+    applyHex({card:{id:'tipo',heal:25}})
+    const heal={hp:hero.hp,max:hero.maxHp}
+    // 渐入佳境：战意层数必须立刻进入下一次实际伤害，且不能重复乘算。
+    Hex.attach({active:['jianru'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    reset();started=true;enter(0)
+    const live=enemies[0];live.hp=99999;live.max=99999
+    hero.x=live.x-45;hero.y=live.y;hero.dir=1;hero.ground=true
+    const hits=[]
+    for(let i=0;i<21;i++){
+      hero.x=live.x-45
+      action('hit',8,.2,0,200,50)
+      const before=live.hp
+      strike(hero.act)
+      hits.push(before-live.hp)
+    }
+    return {autoGlove,crown,echo,heal,will:Hex.stack('will'),hits}
   })
-  assert.deepEqual(hexDrops,{
+  const {hits,...hexDropFacts}=hexDrops
+  assert.deepEqual(hexDropFacts,{
     autoGlove:{dead:true,orbs:1},
     crown:{dead:true,orbs:1},
-    echo:{dead:true,orbs:1,paused:false}
+    echo:{dead:true,orbs:1,paused:false},
+    heal:{hp:75,max:125},
+    will:20
   })
+  assert.equal(hits.length,21)
+  assert.equal(hits[0],50)
+  assert.equal(hits[2],51)
+  assert.equal(hits[20],55)
+  assert(hits.every((value,index)=>index===0||value>=hits[index-1]))
 
   // ---- heat city (next-stop): drops + hex tick still work ----
   const heat=catalog().find(l=>l.id==='next-stop')
   heat.bundle=heat.bundle.replace('// 热量城 · 夜市码头',
     'window.arenaQA=()=>({me,p,update,ready,startBoss,onBossHit,maybeDropLoot,spawn,knockOut,begin(){started=true},'+
     'get boss(){return boss},get pickups(){return pickups},set pickups(v){pickups=v},get skills(){return skills},'+
-    'get foes(){return foes},get hexOrbs(){return hexOrbs},get hexPaused(){return hexPaused}});')
+    'get foes(){return foes},get hexOrbs(){return hexOrbs},get hexPaused(){return hexPaused},'+
+    'get kills(){return level.kills},get hp(){return p.hp},get maxHp(){return p.maxHp},'+
+    'get pLevel(){return p.level},xpTotal(){return run.xp+level.kills*10},'+
+    'stack(id){return Hex.stack(id)},attach(value){Hex.attach(value)},'+
+    'hitEnemy(e,a){return level.hit(a,e,false)},hurtMe(n){me.immune=0;return hurt(n,1,null)},'+
+    'hexHit(ctx){return Hex.hit(p,ctx)},pickCard(event){applyHex(event)},'+
+    'clearDrops(){hexOrbs=[];pickups=[]}});')
   mkdirSync(screenshotDir,{recursive:true})
   const heatFile=screenshotDir+'/hex-next-stop.html'
   writeFileSync(heatFile,launcher([heat],true,true))
@@ -547,6 +589,73 @@ try{
   })
   assert.deepEqual(heatDrops,{drinks:['energy','energy'],elite:['dice'],tickOk:true,
     orbsAfterElite:1,hexPausedAfterOrb:false})
+
+  // ---- heat city: hex-effect kills settle kills/XP/drops exactly once ----
+  const heatReview=await heatLevel.evaluate(()=>{
+    const api=window.arenaQA()
+    const random=Math.random
+    Math.random=()=>0
+    const state=()=>({kills:api.kills,xp:api.xpTotal(),hp:api.hp,orbs:api.hexOrbs.length,
+      will:api.stack('will'),seed:api.stack('seed')})
+
+    // 单独由残影击杀的普通敌人：计入 1 次击杀、10 经验、1 次击杀叠层与掉落。
+    api.attach({active:['lianshan','yuezhan'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    api.begin();api.spawn(0);api.clearDrops()
+    let e=api.foes[0];e.hp=10;e.max=10
+    const echoBefore=state()
+    api.hexHit({type:'step',target:e,inField:false})
+    for(let i=0;i<140;i++)api.update(1/120)
+    const echoAfter=state()
+    const echoKill={dead:e.hp<=0,kills:echoAfter.kills-echoBefore.kills,
+      xp:echoAfter.xp-echoBefore.xp,will:echoAfter.will-echoBefore.will,
+      orbs:echoAfter.orbs-echoBefore.orbs}
+
+    // 残影到期前已被普通攻击击杀：延迟残影不得再次结算击杀、经验、道具或回血。
+    api.attach({active:['lianshan','yizhan','yuezhan'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    api.begin();api.spawn(0);api.clearDrops()
+    api.p.hp=50;api.p.maxHp=100
+    e=api.foes[0];e.kind='pot';e.hp=5;e.max=5
+    api.hexHit({type:'step',target:e,inField:false})
+    const normalHit=api.hitEnemy(e,{type:'hit',damage:999,hit:new Set()})
+    if(!e.hp)api.knockOut(e)
+    const afterNormal=state()
+    for(let i=0;i<140;i++)api.update(1/120)
+    const afterStale=state()
+    const stale={normalHit,dead:e.hp<=0,
+      killsStable:afterStale.kills===afterNormal.kills,
+      xpStable:afterStale.xp===afterNormal.xp,
+      hpStable:afterStale.hp===afterNormal.hp,
+      orbsStable:afterStale.orbs===afterNormal.orbs,
+      willStable:afterStale.will===afterNormal.will}
+
+    // 荆棘反伤击杀：同样只结算一次击杀/经验/掉落，花种只增 1 层。
+    api.attach({active:['huazhong','jingjiwang'],kept:[],pending:null,luck:0,dice:0,stacks:{seed:2}})
+    api.begin();api.spawn(0);api.clearDrops()
+    api.p.hp=api.p.maxHp=100;api.p.shield=0
+    e=api.foes[0];e.x=300;e.hp=5;e.max=5
+    const thornBefore=state()
+    api.hurtMe(5)
+    const thornAfter=state()
+    const thorn={dead:e.hp<=0,kills:thornAfter.kills-thornBefore.kills,
+      xp:thornAfter.xp-thornBefore.xp,orbs:thornAfter.orbs-thornBefore.orbs,
+      seed:thornAfter.seed}
+
+    // 体魄：上限 +25 并立刻回复 25，受伤状态下只应回复一次 25。
+    api.attach({active:['tipo'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    api.begin()
+    api.p.hp=50;api.p.maxHp=100
+    api.pickCard({card:{id:'tipo',heal:25}})
+    const heal={hp:api.hp,max:api.maxHp,level:api.pLevel}
+
+    Math.random=random
+    return {echoKill,stale,thorn,heal}
+  })
+  assert.deepEqual(heatReview.echoKill,{dead:true,kills:1,xp:10,will:1,orbs:1})
+  assert.deepEqual(heatReview.stale,{normalHit:true,dead:true,killsStable:true,xpStable:true,
+    hpStable:true,orbsStable:true,willStable:true})
+  assert.deepEqual(heatReview.thorn,{dead:true,kills:1,xp:10,orbs:1,seed:2})
+  assert.equal(heatReview.heal.hp,75)
+  assert.equal(heatReview.heal.max,125+5*(heatReview.heal.level-1))
   await heatPage.close()
 
   const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true})

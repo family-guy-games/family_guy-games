@@ -188,6 +188,7 @@ function hexAuto(){
   target.flash=.12
   label(target.x,target.y-(target.h||110)*.6-26,'自动 '+amount,mint,24)
   Hex.hit(p,{type:'auto',target,heavy:true,inField:field>0,amount})
+  Combat.sync(p,kills)
   if(target.hp<=0){
     defeated();burst(target.x,target.y-56,'#ff7359',80)
     dropAfterHexKill(target)
@@ -207,9 +208,11 @@ function hexStep(dt){
   if(hx.auto)hexAuto()
   if(hx.echoes.length){
     const dead=new Set()
+    const live=typeof enemies!=='undefined'&&Array.isArray(enemies)?enemies:null
     for(const echo of hx.echoes){
       const t=echo.target
-      if(t&&t.hp<=0&&t!==boss){
+      if(!t||(live&&!live.includes(t)))continue
+      if(t.hp<=0&&t!==boss){
         if(dead.has(t))continue
         dead.add(t);burst(t.x,t.y-56,'#ff7359',80)
         dropAfterHexKill(t)
@@ -258,6 +261,7 @@ function resetSkills(){
       a.amount=Hex.damage(p,a.amount,{type,target:e,inField:!!field||!!blocked,heavy:a.damage>=22})
       e.hp=max(0,e.hp-a.amount)
       const ev=Hex.hit(p,{type,target:e,inField:!!field||!!blocked,heavy:a.damage>=22,amount:a.amount})
+      Combat.sync(p,kills)
       if(ev.detonate)label(e.x,e.y-180,'万牙归宗 '+ev.detonate,yellow,30)
       return true
     }}

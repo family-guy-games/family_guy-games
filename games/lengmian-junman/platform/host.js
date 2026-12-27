@@ -245,8 +245,13 @@
   }
   function home(){
     if(!run||preview)return select()
-    if(run.skillPending||run.hex?.pending)return play()
-    if(run.pending)return reward()
+    if(run.pending){
+      reward()
+      if(run.skillPending)showSkill()
+      else if(run.hex?.pending)showHex()
+      return
+    }
+    if(!run.done&&(run.skillPending||run.hex?.pending))return play()
     screen(run.done?'冒险完成':'继续冒险')
     summary()
     if(run.boons.length)element('p',run.boons.map(id=>Adventure.upgrades[id].split(' · ')[0]).join(' / '))
@@ -259,6 +264,7 @@
       button('重新选人',select)
       button('返回',home)
     })
+    if(run.done&&run.skillPending)showSkill()
   }
   function reward(){
     if(single){
@@ -514,7 +520,7 @@
       }
       focusTarget=grid.firstChild
     }else{
-      element('p','三选一，立刻生效；Boss 后本关未保留的能力会清空。',panel).className='hex-copy'
+      element('p','三选一，立刻生效；该品质不足三张时由相邻品质补位。Boss 后本关未保留的能力会清空。',panel).className='hex-copy'
       const grid=element('div','',panel)
       grid.className='hex-grid'
       for(const id of pending.offer)hexChoice(id,()=>takeHex(id),grid)
@@ -788,7 +794,9 @@
     if(msg?.type!=='win'||practice)return
     const next=Adventure.clear(run,msg,list.find(l=>l.id===run.stage).maxKills)
     if(!next)return failRun('关卡结算数据无效')
-    save(next,reward)
+    // A killing blow can also level the hero up. Reward screens detach the
+    // frame, so reopen any skill choice owed from this level above the reward.
+    save(next,()=>{reward();if(run.skillPending)showSkill()})
   })
   addEventListener('DOMContentLoaded',()=>{
     if(practice){run=Adventure.begin(Object.keys(Adventure.roster)[0],list[0].id);play();return}

@@ -34,6 +34,7 @@ function hitBoss(a){
   burst(b.x-sign(b.x-p.x)*65,b.y-97,yellow,44)
   label(b.x,b.y-230,String(amount),b.rage?yellow:white,32)
   const hx=Hex.hit(p,{type:a.type,target:b,inField:field>0,heavy,amount,last:!!a.last,full:!!a.full,bossEcho:true})
+  Combat.sync(p,kills)
   if(hx.detonate)label(b.x,b.y-270,'万牙归宗 '+hx.detonate,yellow,32)
   if(b.hp>0){stunSurvivor(a,b);return}
   if(!b.rage){

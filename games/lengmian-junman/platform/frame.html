@@ -21,6 +21,20 @@ const level=(()=>{
     ended=true
     send(type,kills,player.hp)
   }
+  // Single kill settlement for every damage source. Effects that change hp
+  // outside level.hit call level.defeat so kills, XP and level stay in sync.
+  function defeat(target,ultimate=false){
+    if(ended||!target||defeated.has(target)||target.hp>0)return false
+    defeated.add(target)
+    if(target.bar){
+      const ev=Hex.kill(player,{inField:ultimate})
+      if(ev.fieldPlus)player.hexFieldPlus=(player.hexFieldPlus||0)+ev.fieldPlus
+      if(ev.bloom)player.hexBloom=true
+    }
+    Combat.reward(player,++kills)
+    Combat.sync(player,kills)
+    return true
+  }
   return Object.freeze({
     root:document.getElementById('game'),assets:Object.freeze(/* assets */),
     player,character:fighter,run,skills:Skills,
@@ -41,6 +55,7 @@ const level=(()=>{
       action.amount=amount
       target.hp=Math.max(0,target.hp-amount)
       Hex.hit(player,{type,target,inField:ultimate,heavy,amount,last:!!action.last,full:!!action.full,bossEcho:!!target.bar})
+      Combat.sync(player,kills)
       if(target.hp===0){
         // Keep the target in this attack's hit set across bar transitions.
         const bars=healthBars.get(target)
@@ -49,19 +64,11 @@ const level=(()=>{
           target.bar++
           return true
         }
-        defeated.add(target)
-        // Regular foes run their level's death handler (which owns drops and
-        // labels); bosses only have this shared path.
-        if(target.bar){
-          const ev=Hex.kill(player,{inField:ultimate})
-          if(ev.fieldPlus)player.hexFieldPlus=(player.hexFieldPlus||0)+ev.fieldPlus
-          if(ev.bloom)player.hexBloom=true
-        }
-        Combat.reward(player,++kills)
-        Combat.sync(player,kills)
+        defeat(target,ultimate)
       }
       return true
     },
+    defeat,
     ultimate:()=>Combat.ultimate(player),
     win:()=>finish('win'),lose:()=>finish('lose'),exit:()=>finish('exit')
   })

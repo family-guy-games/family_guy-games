@@ -16,10 +16,9 @@ let hexOrbs=[],hexPaused=!!Hex.pending()
 const held=new Set()
 function applyHex(event){
   if(event.cancelled){hexPaused=false;frame();return}
-  const before=hero.maxHp
   Object.assign(hero,Adventure.stats(run,kills))
   cooldown=Combat.cooldown(hero)
-  hero.hp=min(hero.maxHp,hero.hp+max(0,hero.maxHp-before)+(event.card?.heal||0))
+  hero.hp=min(hero.maxHp,hero.hp+(event.card?.heal||0))
   hexPaused=false
   clearInput()
   label(hero.x,hero.y-176,event.card?.name||'海克斯生效',mint,32)
@@ -118,6 +117,7 @@ function strike(a){
     burst(e.x-dir*18,e.y-e.h*.56,hard?yellow:'#fff',hard?65:38)
     label(e.x+Math.random()*36-18,e.y-e.h-26,String(amount),hard?yellow:'#fff',hard?38:27)
     const hx=Hex.hit(p,{type:a.type,target:e,inField:field>0,heavy:hard,amount,last:!!a.last,full:!!a.full})
+    Combat.sync(p,kills)
     if(hx.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
     if(a.type==='hit'&&a.damage===25)label(e.x+dir*60,e.y-87,'砰！','#ffac38',51)
     if(e.hp<=0){

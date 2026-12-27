@@ -61,6 +61,7 @@ let ready=false, started=false, paused=false, ended=false, between=0, oilIn=0
 let shake=0,flash=0,stop=0,muted=false,audio
 let hexOrbs=[],hexPaused=!!Hex.pending()
 let pickups=[]
+const fallen=new WeakSet()
 const me={x:208,z:0,vz:0,dx:0,dir:1,stun:0,immune:0,jumps:0}
 const bindings={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',Space:'jump',
   KeyJ:'jab',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyF:knight?'lasso':'tooth',KeyK:'field',Escape:'pause',KeyP:'pause',KeyM:'mute',KeyL:'exit'}
@@ -210,6 +211,9 @@ function stagger(e,duration){
   e.cd=.32
 }
 function knockOut(e){
+  if(!e||fallen.has(e))return
+  fallen.add(e)
+  level.defeat(e,skills.field>0)
   maybeDropHex(e)
   maybeDropLoot(e)
   const beforeMax=p.maxHp
@@ -218,10 +222,8 @@ function knockOut(e){
   if(ev.heal)pop(me.x,floor-me.z-160,'+'+ev.heal,mint)
   if(ev.bloom)pop(me.x,floor-me.z-200,'百花齐放 · 盛放！',yellow)
   if(ev.fieldPlus)pop(me.x,floor-me.z-215,'时之刃 · 力场延长',mint)
-  if(ev.heal||ev.bloom||ev.fieldPlus||Hex.has('yuezhan')||Hex.has('baihua')){
-    Object.assign(p,Adventure.stats(run,level.kills))
-    if(p.maxHp>beforeMax)p.hp=Math.min(p.maxHp,p.hp+(p.maxHp-beforeMax))
-  }
+  Object.assign(p,Adventure.stats(run,level.kills))
+  if(p.maxHp>beforeMax)p.hp=Math.min(p.maxHp,p.hp+(p.maxHp-beforeMax))
   if(e.kind==='pot'){
     const gain=Math.min(36,p.maxHp-p.hp)
     p.hp+=gain
@@ -255,7 +257,7 @@ function hexTick(dt){
     const dead=new Set()
     for(const echo of hx.echoes){
       const t=echo.target
-      if(!t)continue
+      if(!t||!foes.includes(t)||t.eaten)continue
       if(t.hp<=0&&t!==boss){
         if(!dead.has(t)){dead.add(t);knockOut(t)}
       }
@@ -279,9 +281,8 @@ function maybeDropLoot(e){
 }
 function applyHex(event){
   if(event.cancelled){hexPaused=false;render();return}
-  const before=p.maxHp
   Object.assign(p,Adventure.stats(run,level.kills))
-  p.hp=Math.min(p.maxHp,p.hp+Math.max(0,p.maxHp-before)+(event.card?.heal||0))
+  p.hp=Math.min(p.maxHp,p.hp+(event.card?.heal||0))
   hexPaused=false
   resetInputs()
   pop(me.x,floor-me.z-185,event.card?.name||'海克斯生效',mint)
