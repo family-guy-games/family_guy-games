@@ -329,7 +329,7 @@ try{
         addEventListener(type,event=>{
           const log=window.__hexTrace
           const hit=event.clientX!=null?document.elementFromPoint(event.clientX,event.clientY):null
-          if(log.length<400)log.push(type+' '+(event.target?.tagName||'')+'.'+
+          if(log.length<400)log.push(Math.round(performance.now())+' '+type+' '+(event.target?.tagName||'')+'.'+
             (typeof event.target?.className==='string'?event.target.className.split(' ')[0]:'')+
             ' @'+Math.round(event.clientX||0)+','+Math.round(event.clientY||0)+
             ' hit='+(hit?.tagName||'')+'.'+(typeof hit?.className==='string'?hit.className.split(' ')[0]:'')+
@@ -338,13 +338,24 @@ try{
     }),
     hostLevel.evaluate(()=>{
       if(window.__hexTrace)return
-      window.__hexTrace=[]
+      const log=window.__hexTrace=[]
+      const stamp=text=>{if(log.length<400)log.push(Math.round(performance.now())+' '+text)}
       for(const type of ['pointerdown','pointerup','mousedown','mouseup','click','touchstart','touchend'])
-        addEventListener(type,event=>{
-          const log=window.__hexTrace
-          if(log.length<400)log.push('game '+type+' '+(event.target?.tagName||'')+
-            ' @'+Math.round(event.clientX||0)+','+Math.round(event.clientY||0))
-        },true)
+        addEventListener(type,event=>stamp('game '+type+' '+(event.target?.tagName||'')+
+          ' @'+Math.round(event.clientX||0)+','+Math.round(event.clientY||0)),true)
+      addEventListener('message',event=>{
+        const data=event.data
+        if(!data||typeof data!=='object'||!['hex-apply','hex-sync','hex-cancel'].includes(data.type))return
+        stamp('msg '+data.type+' active='+data.hex?.active?.length+' pending='+!!data.hex?.pending)
+      },true)
+      let last=''
+      setInterval(()=>{
+        const sig='active='+Hex.activeCount()+' pending='+!!Hex.pending()+' paused='+hexPaused+
+          ' orbs='+hexOrbs.length+' mode='+mode+' started='+started
+        if(sig===last)return
+        last=sig
+        stamp('state '+sig)
+      },100)
     }),
   ])
   const describeHex=async(hostPage=page,hostLevel=level)=>{

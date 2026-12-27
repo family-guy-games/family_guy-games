@@ -332,9 +332,10 @@
   function sealGame(sealed){
     if(frame)frame.inert=sealed
   }
-  const trace=line=>{if(Array.isArray(window.__hexTrace))window.__hexTrace.push(line)}
+  const trace=line=>{if(Array.isArray(window.__hexTrace))window.__hexTrace.push(Math.round(performance.now())+' '+line)}
   async function dismissHex(){
     if(!hexOpen)return
+    trace('dismiss start')
     const layer=hexOpen.layer
     document.removeEventListener('keydown',hexOpen.onKey,true)
     hexOpen=null
@@ -342,6 +343,7 @@
     await beat(230)
     layer.remove()
     sealGame(false)
+    trace('dismiss gone')
   }
   function markChoice(id,label){
     if(!hexOpen)return
@@ -496,11 +498,13 @@
     trace('take '+id+' open='+!!hexOpen+' busy='+hexBusy)
     if(!hexOpen||hexBusy||run?.hex?.pending?.pick)return
     const next=Adventure.pickHex(run,id)
+    trace('take next='+!!next+' active='+(next?.hex.active.length))
     if(!next)return
     hexBusy=true
     try{
       markChoice(id,next.hex.pending?.pick?'到手！':'拿下！')
       const [saved]=await Promise.all([persist(next,true),beat(430)])
+      trace('take saved='+saved)
       if(!saved){
         closeHex()
         return
@@ -513,6 +517,7 @@
       await dismissHex()
       announceHex(id,'海克斯生效')
       if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-apply',hex:next.hex,cardId:id},'*')
+      trace('apply posted '+id)
       frame?.contentWindow?.focus()
     }finally{hexBusy=false}
   }
@@ -556,12 +561,15 @@
     frame?.contentWindow?.focus()
   }
   async function requestHex(){
+    trace('request open='+hexOpen+' pending='+!!run?.hex?.pending)
     if(hexOpen)return
     if(run?.hex?.pending)return showHex()
     const stage=Math.max(1,list.findIndex(item=>item.id===run?.stage)+1)
     const next=run?Adventure.offerHex(run,stage,undefined,HEX_BAN[run?.stage]):null
+    trace('request offer='+(next?next.hex.pending?.offer.join('/'):'none'))
     if(!next)return cancelHex()
     if(!await persist(next,true))return closeHex()
+    trace('request saved')
     showHex()
   }
   async function pickupHex(msg){
