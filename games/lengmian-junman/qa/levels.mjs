@@ -44,6 +44,8 @@ try{
   async function ready(){
     await scene.locator('canvas').waitFor()
     await child().evaluate(()=>Promise.all(assets))
+    await page.locator('.loading').waitFor({state:'detached',timeout:8000})
+    await child().waitForFunction(()=>{try{return playable}catch{return true}},null,{polling:50,timeout:4000})
   }
   // Simulate a previous offline installation and verify migration is one-way.
   const url=pathToFileURL(offlineFile).href
@@ -63,8 +65,16 @@ try{
   await page.getByText(/翘不惹 · Lv/).waitFor()
   await page.goto(base+'index.html')
   await page.screenshot({path:screenshotDir+'/selection.png'})
+  await page.evaluate(()=>{
+    window.__steps=[]
+    addEventListener('message',event=>{if(event.data?.type==='progress')window.__steps.push(event.data.value)})
+  })
   await page.keyboard.press('Enter')
+  await page.locator('.loading [role=progressbar]').waitFor()
   await ready()
+  await page.locator('.loading').waitFor({state:'detached'})
+  const steps=await page.evaluate(()=>window.__steps)
+  assert(steps.length>=3&&steps.at(-1)===1&&steps.every((value,index)=>index===0||value>=steps[index-1]),'关卡加载进度')
   await page.keyboard.press('Escape')
   assert.equal(await child().evaluate(()=>mode),'pause')
   await page.keyboard.press('Enter')
@@ -110,6 +120,7 @@ try{
   await page.locator('select').last().selectOption({label:'100'})
   await page.getByText('萧承煦',{exact:true}).tap()
   await scene.getByText(/矿虫/).waitFor()
+  await page.locator('.loading').waitFor({state:'detached',timeout:8000})
   await scene.getByText('K 力场').tap()
   assert.equal(await child().evaluate(()=>level.player.energy),0)
   await child().evaluate(()=>{for(let i=0;i<4;i++)document.querySelector('button').click()})
@@ -118,6 +129,7 @@ try{
   await page.reload()
   await page.locator('select').last().selectOption({label:'100'})
   await page.getByText('麦给',{exact:true}).tap()
+  await page.locator('.loading').waitFor({state:'detached',timeout:8000})
   await scene.getByText('K 侬撒宁啊！').tap()
   await scene.getByText(/攻防 .*5 回合/).waitFor()
   await child().evaluate(()=>{level.player.hp=50})
