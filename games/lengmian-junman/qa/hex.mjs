@@ -317,37 +317,47 @@ try{
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage)[0])).hex.dice===1)
   await level.waitForFunction(()=>Hex.dice()===1)
 
-  const describeHex=async()=>{
+  const describeHex=async(hostPage=page,hostLevel=level)=>{
     let host,sandbox
     try{
-      host=await page.evaluate(()=>({
+      host=await hostPage.evaluate(()=>({
         layers:[...document.querySelectorAll('.hex-layer')].map(layer=>({cls:layer.className,
           choices:[...layer.querySelectorAll('.hex-choice')].map(choice=>choice.dataset.hexId)})),
         stamps:document.querySelectorAll('.hex-stamp').length,
+        focus:document.activeElement?.tagName+'.'+(document.activeElement?.className||''),
         saved:JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)).hex}))
     }catch(error){host=String(error)}
-    try{sandbox=await level.evaluate(()=>({state:Hex.state(),paused:hexPaused}))}
+    try{sandbox=await hostLevel.evaluate(()=>({state:Hex.state(),paused:hexPaused}))}
     catch(error){sandbox=String(error)}
     return {host,sandbox}
   }
-  // A click shows its result in the sandbox; if the first one is swallowed
-  // mid-popup, retry once and dump both sides when it still does not apply.
-  const pickFirst=async count=>{
+  // A popup click can occasionally be swallowed right after its layer mounts:
+  // nothing is stamped and the save is untouched. Retry once, then dump both
+  // sides so a real stall still fails loudly.
+  const clickHex=async(label,click,ready,{page:hostPage=page,level:hostLevel=level}={})=>{
     for(let attempt=0;attempt<2;attempt++){
-      await page.locator('.hex-choice').first().click()
+      let clickError=null
+      try{await click()}catch(error){clickError=error}
       try{
-        await level.waitForFunction(n=>Hex.activeCount()===n,count,{timeout:8000})
-        await page.waitForSelector('.hex-layer',{state:'detached'})
+        await ready()
         return
       }catch(error){
         if(attempt===1){
-          error.message+='\npick diagnostic '+JSON.stringify(await describeHex())
+          error.message+='\n'+label+' diagnostic '+JSON.stringify(await describeHex(hostPage,hostLevel))+
+            (clickError?'\n'+label+' click error '+clickError.message:'')
           throw error
         }
-        console.warn('hex choice click did not register; '+JSON.stringify(await describeHex()))
+        console.warn((clickError?label+' click error '+clickError.message+'; ':'')+
+          label+' click did not register; '+JSON.stringify(await describeHex(hostPage,hostLevel)))
       }
     }
   }
+  const pickFirst=count=>clickHex('pick',
+    ()=>page.locator('.hex-choice').first().click({timeout:8000}),
+    async()=>{
+      await level.waitForFunction(n=>Hex.activeCount()===n,count,{timeout:8000})
+      await page.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
+    })
 
   for(let count=2;count<=4;count++){
     assert.equal(await level.evaluate(()=>{
@@ -374,26 +384,11 @@ try{
         odds.includes('普通 '+expectedOdds.chances[0]+'% · 黄金 '+expectedOdds.chances[1]+'% · 棱彩 '+expectedOdds.chances[2]+'%')&&
         odds.includes('不足 3 张时向下顺延补位')&&
         expectedOdds.locked.every(name=>odds.includes(name+'暂无可抽卡')))
-      for(let attempt=0;attempt<2;attempt++){
-        await page.locator('.hex-reroll').click()
-        try{
-          await page.waitForFunction(old=>{
-            const names=[...document.querySelectorAll('.hex-choice strong')].map(n=>n.textContent)
-            return names.length===3&&names.every(n=>!old.includes(n))
-          },offered,{timeout:8000})
-          break
-        }catch(error){
-          if(attempt===1||await page.locator('.hex-reroll').count()===0){
-            const host=await page.evaluate(()=>({layer:document.querySelector('.hex-layer')?.className||null,
-              names:[...document.querySelectorAll('.hex-choice strong')].map(n=>n.textContent),
-              reroll:document.querySelectorAll('.hex-reroll').length,
-              saved:JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)).hex}))
-            const sandbox=await level.evaluate(()=>({dice:Hex.dice(),pending:Hex.pending()}))
-            error.message+='\nreroll diagnostic '+JSON.stringify({host,sandbox,offered})
-            throw error
-          }
-        }
-      }
+      await clickHex('reroll',()=>page.locator('.hex-reroll').click({timeout:8000}),
+        ()=>page.waitForFunction(old=>{
+          const names=[...document.querySelectorAll('.hex-choice strong')].map(n=>n.textContent)
+          return names.length===3&&names.every(n=>!old.includes(n))
+        },offered,{timeout:8000}))
       assert.equal(await page.locator('.hex-reroll').count(),0)
       assert.equal(await level.evaluate(()=>Hex.dice()),0)
       assert.equal((await savedHex()).dice,0)
@@ -411,8 +406,10 @@ try{
   const offeredTiers=await page.locator('.hex-choice').evaluateAll(els=>els.map(e=>[...e.classList].find(c=>/^t\d$/.test(c))))
   assert(offeredTiers.every(Boolean))
   const fifthName=(await page.locator('.hex-choice strong').allTextContents())[0]
-  await page.locator('.hex-choice').first().click()
-  await page.waitForSelector('.hex-swap')
+  const fifthChoice=await page.locator('.hex-choice').first().getAttribute('data-hex-id')
+  // Click the chosen card by id so a retry can never land on a replace slot.
+  await clickHex('fifth pick',()=>page.locator('.hex-choice[data-hex-id="'+fifthChoice+'"]').click({timeout:8000}),
+    ()=>page.waitForSelector('.hex-swap',{timeout:8000}))
   assert.equal(await page.locator('.hex-odds').count(),0)
   const fifthId=(await savedHex()).pending.pick
   assert(fifthId)
@@ -442,9 +439,10 @@ try{
   const keepBefore=await savedHex()
   await page.keyboard.press('Digit1')
   await page.waitForSelector('.hex-swap')
-  await page.locator('.hex-discard').click()
-  await page.waitForSelector('.hex-layer',{state:'detached'})
-  await level.waitForFunction(()=>!hexPaused)
+  await clickHex('discard',()=>page.locator('.hex-discard').click({timeout:8000}),async()=>{
+    await page.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
+    await level.waitForFunction(()=>!hexPaused,null,{timeout:8000})
+  })
   const afterDiscard=await savedHex()
   assert.equal(afterDiscard.pending,null)
   assert.deepEqual(afterDiscard.active,keepBefore.active)
@@ -454,8 +452,9 @@ try{
   // Reloading on the replace panel and then discarding must also unlock the sandbox.
   assert.equal(await level.evaluate(()=>{const opened=Hex.open();if(opened)hexPaused=true;return opened}),true)
   await page.waitForSelector('.hex-layer')
-  await page.locator('.hex-choice').first().click()
-  await page.waitForSelector('.hex-swap')
+  const reloadChoice=await page.locator('.hex-choice').first().getAttribute('data-hex-id')
+  await clickHex('full pick',()=>page.locator('.hex-choice[data-hex-id="'+reloadChoice+'"]').click({timeout:8000}),
+    ()=>page.waitForSelector('.hex-swap',{timeout:8000}))
   await page.reload()
   await page.waitForSelector('iframe')
   await page.waitForSelector('.hex-swap')
@@ -477,19 +476,22 @@ try{
   assert.equal(await level.evaluate(()=>{const opened=Hex.open();if(opened)hexPaused=true;return opened}),true)
   await page.waitForSelector('.hex-layer')
   assert.equal(await page.locator('.hex-reroll').count(),1)
-  await page.locator('.hex-reroll').click()
-  await page.waitForFunction(()=>{
-    const saved=JSON.parse(localStorage.getItem(Object.keys(localStorage)[0]))
-    return saved.hex.dice===0&&!document.querySelector('.hex-reroll')&&
-      document.querySelectorAll('.hex-choice').length===3
+  await clickHex('reroll',()=>page.locator('.hex-reroll').click({timeout:8000}),async()=>{
+    await page.waitForFunction(()=>{
+      const saved=JSON.parse(localStorage.getItem(Object.keys(localStorage)[0]))
+      return saved.hex.dice===0&&!document.querySelector('.hex-reroll')&&
+        document.querySelectorAll('.hex-choice').length===3
+    },null,{timeout:8000})
+    await level.waitForFunction(()=>Hex.pending()?.offer.length===3,null,{timeout:8000})
   })
-  await level.waitForFunction(()=>Hex.pending()?.offer.length===3)
   assert.equal((await savedHex()).dice,0)
-  await page.locator('.hex-choice').first().click()
-  await page.waitForSelector('.hex-swap')
-  await page.locator('.hex-discard').click()
-  await page.waitForSelector('.hex-layer',{state:'detached'})
-  await level.waitForFunction(()=>!hexPaused)
+  const rerollChoice=await page.locator('.hex-choice').first().getAttribute('data-hex-id')
+  await clickHex('rerolled pick',()=>page.locator('.hex-choice[data-hex-id="'+rerollChoice+'"]').click({timeout:8000}),
+    ()=>page.waitForSelector('.hex-swap',{timeout:8000}))
+  await clickHex('discard',()=>page.locator('.hex-discard').click({timeout:8000}),async()=>{
+    await page.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
+    await level.waitForFunction(()=>!hexPaused,null,{timeout:8000})
+  })
   assert.equal(await level.evaluate(()=>Hex.pending()),null)
   assert.deepEqual((await savedHex()).active,keepBefore.active)
   const beforeBoss={active:keepBefore.active,kept:keepBefore.kept}
@@ -708,37 +710,47 @@ try{
   await phone.waitForSelector('.hex-layer')
   const portraitBox=await phone.locator('.hex-choice').first().boundingBox()
   assert(portraitBox.x>=0&&portraitBox.y>=0&&portraitBox.x+portraitBox.width<=390)
-  await phone.locator('.hex-choice').first().tap()
-  await phoneLevel.waitForFunction(()=>Hex.activeCount()===1)
+  const phoneTap=(label,locator,ready)=>clickHex(label,()=>locator.tap({timeout:8000}),ready,
+    {page:phone,level:phoneLevel})
+  const phonePick=count=>phoneTap('tap',
+    phone.locator('.hex-choice').first(),
+    async()=>{
+      await phoneLevel.waitForFunction(n=>Hex.activeCount()===n,count,{timeout:8000})
+      await phone.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
+    })
+  await phonePick(1)
   await phone.setViewportSize({width:844,height:390})
   await phoneLevel.evaluate(()=>{if(Hex.open())hexPaused=true})
   await phone.waitForSelector('.hex-layer')
   const landscapeBox=await phone.locator('.hex-choice').first().boundingBox()
   assert(landscapeBox.x>=0&&landscapeBox.y>=0&&landscapeBox.x+landscapeBox.width<=844)
-  await phone.locator('.hex-choice').last().tap()
-  await phoneLevel.waitForFunction(()=>Hex.activeCount()===2)
-  await phone.waitForSelector('.hex-layer',{state:'detached'})
+  await phoneTap('tap',
+    phone.locator('.hex-choice').last(),
+    async()=>{
+      await phoneLevel.waitForFunction(()=>Hex.activeCount()===2,null,{timeout:8000})
+      await phone.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
+    })
   for(let count=3;count<=4;count++){
     await phoneLevel.evaluate(()=>{if(Hex.open())hexPaused=true})
     await phone.waitForSelector('.hex-layer')
-    await phone.locator('.hex-choice').first().tap()
-    await phoneLevel.waitForFunction(c=>Hex.activeCount()===c,count)
-    await phone.waitForSelector('.hex-layer',{state:'detached'})
+    await phonePick(count)
   }
   await phone.setViewportSize({width:390,height:844})
   await phoneLevel.evaluate(()=>{if(Hex.open())hexPaused=true})
   await phone.waitForSelector('.hex-layer')
-  await phone.locator('.hex-choice').first().tap()
-  await phone.waitForSelector('.hex-swap')
+  const phoneChoice=await phone.locator('.hex-choice').first().getAttribute('data-hex-id')
+  await phoneTap('fifth tap',phone.locator('.hex-choice[data-hex-id="'+phoneChoice+'"]'),
+    ()=>phone.waitForSelector('.hex-swap',{timeout:8000}))
   const swapBoxes=await phone.locator('.hex-swap .hex-choice').evaluateAll(els=>els.map(e=>{
     const r=e.getBoundingClientRect()
     return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth
   }))
   assert.equal(swapBoxes.length,4)
   assert(swapBoxes.every(Boolean))
-  await phone.locator('.hex-swap .hex-choice').first().tap()
-  await phoneLevel.waitForFunction(()=>Hex.activeCount()===4&&!hexPaused)
-  await phone.waitForSelector('.hex-layer',{state:'detached'})
+  await phoneTap('swap tap',phone.locator('.hex-swap .hex-choice').first(),async()=>{
+    await phoneLevel.waitForFunction(()=>Hex.activeCount()===4&&!hexPaused,null,{timeout:8000})
+    await phone.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
+  })
   await mobile.close()
 
   // Holding the only prism card empties that tier; the odds realign to what can still drop.
@@ -762,8 +774,9 @@ try{
   assert(prismOdds.includes('普通 67%')&&prismOdds.includes('黄金 33%')&&prismOdds.includes('棱彩 0%')&&
     prismOdds.includes('棱彩暂无可抽卡'))
   assert.equal(await prismPage.locator('.hex-choice.t2').count(),0)
-  await prismPage.locator('.hex-choice').first().click()
-  await prismLevel.waitForFunction(()=>Hex.activeCount()===2)
+  await clickHex('prism pick',()=>prismPage.locator('.hex-choice').first().click({timeout:8000}),
+    ()=>prismLevel.waitForFunction(()=>Hex.activeCount()===2,null,{timeout:8000}),
+    {page:prismPage,level:prismLevel})
   assert.equal(await prismLevel.evaluate(()=>Hex.state().active.includes('reckless')),true)
   await prismContext.close()
 
