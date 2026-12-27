@@ -196,7 +196,8 @@
   }
   function select(){
     screen(preview?(single?'单关试玩 · ':'单关调试 · ')+list[0].title:'冷面俊男历险记')
-    element('p',single?'1 级满血开局 · 无前关强化 · 不影响冒险存档':'选择冒险者 · 本轮途中不能更换')
+    if(!preview)element('p','选一位冒险者，连闯 '+list.length+' 关 · 每关通关后强化一次 · 途中不能换人')
+    else element('p',single?'1 级满血开局 · 无前关强化 · 不影响冒险存档':'选择冒险者 · 本轮途中不能更换')
     let lv,energy,invincible,infinite
     if(preview&&!single){
       const tools=element('section','')
