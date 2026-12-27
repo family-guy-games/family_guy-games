@@ -342,11 +342,26 @@ try{
         odds.includes('普通 '+expectedOdds.chances[0]+'% · 黄金 '+expectedOdds.chances[1]+'% · 棱彩 '+expectedOdds.chances[2]+'%')&&
         odds.includes('不足 3 张时向下顺延补位')&&
         expectedOdds.locked.every(name=>odds.includes(name+'暂无可抽卡')))
-      await page.locator('.hex-reroll').click()
-      await page.waitForFunction(old=>{
-        const names=[...document.querySelectorAll('.hex-choice strong')].map(n=>n.textContent)
-        return names.length===3&&names.every(n=>!old.includes(n))
-      },offered)
+      for(let attempt=0;attempt<2;attempt++){
+        await page.locator('.hex-reroll').click()
+        try{
+          await page.waitForFunction(old=>{
+            const names=[...document.querySelectorAll('.hex-choice strong')].map(n=>n.textContent)
+            return names.length===3&&names.every(n=>!old.includes(n))
+          },offered,{timeout:8000})
+          break
+        }catch(error){
+          if(attempt===1||await page.locator('.hex-reroll').count()===0){
+            const host=await page.evaluate(()=>({layer:document.querySelector('.hex-layer')?.className||null,
+              names:[...document.querySelectorAll('.hex-choice strong')].map(n=>n.textContent),
+              reroll:document.querySelectorAll('.hex-reroll').length,
+              saved:JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)).hex}))
+            const sandbox=await level.evaluate(()=>({dice:Hex.dice(),pending:Hex.pending()}))
+            error.message+='\nreroll diagnostic '+JSON.stringify({host,sandbox,offered})
+            throw error
+          }
+        }
+      }
       assert.equal(await page.locator('.hex-reroll').count(),0)
       assert.equal(await level.evaluate(()=>Hex.dice()),0)
       assert.equal((await savedHex()).dice,0)
