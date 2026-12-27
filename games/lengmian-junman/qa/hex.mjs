@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 const url=pathToFileURL(offlineFile).href
 const browser=await chromium.launch({channel:'chrome'})
 try{
-  const context=await browser.newContext({viewport:{width:1280,height:720}})
+  const context=await browser.newContext({viewport:{width:1280,height:720},reducedMotion:'reduce'})
   const page=await context.newPage()
   const errors=[]
   page.on('pageerror',error=>errors.push(error.stack))
@@ -64,6 +64,14 @@ try{
     for(let i=0;i<60;i++)bannedDraws.push(...H.draw({active:[],kept:[],pending:null,luck:0},3,()=>i/60,[],['sugar']).map(card=>card.id))
     const banOffer=H.offer({active:[],kept:[],pending:null,luck:0,dice:1},3,()=>.3,['sugar'])
     const banReroll=H.reroll(banOffer,3,()=>.4,['sugar'])
+    const reviewerState={active:['meat','fist','skin','shoes'],kept:[],pending:null,luck:0,dice:1}
+    const reviewerOffer=H.offer(reviewerState,1,()=>.5)
+    const reviewerReroll=H.reroll(reviewerOffer,1,()=>.5)
+    const thinState={active:['meat','fist','skin','shoes'],kept:['fruit','battery','delivery','sugar','ranged'],
+      pending:null,luck:0,dice:1}
+    const thinOffer=H.offer(thinState,1,()=>.5)
+    const thinReroll=H.reroll(thinOffer,1,()=>.5)
+    const rerollCase=(offer,next)=>({before:offer.pending.offer,after:next.pending.offer,dice:next.dice})
     const stageOpen=[1,2,3].map(stage=>H.availableTiers({active:[],kept:[],pending:null,luck:0},stage))
     const prismEarly=tiersOf(H.draw({active:[],kept:[],pending:null,luck:0},1,()=>.99))
     let seed=20261227
@@ -119,6 +127,8 @@ try{
       shortOffer:Adventure.offerHex({...run,hex:{active:[],kept:shortPool,pending:null,luck:0,dice:0}},1,()=>.1),
       sugarUnlocked:H.cards.some(card=>card.id==='sugar'&&card.unlock<=3),
       bannedDraws,banOffer:banOffer.pending.offer,banReroll:banReroll.pending.offer,
+      reviewerReroll:rerollCase(reviewerOffer,reviewerReroll),
+      thinReroll:thinOffer?rerollCase(thinOffer,thinReroll):null,
       stageOpen,prismEarly,seededDraws,
       keptMath:{stage:keptMeat.stage,hp:keptMeat.hp,maxHp:Adventure.stats(keptMeat).maxHp,
         kept:keptMeat.hex.kept,capHp:keptMeatCap.hp,capMaxHp:Adventure.stats(keptMeatCap).maxHp},
@@ -170,6 +180,16 @@ try{
   assert.equal(rules.shortOffer,null)
   assert(rules.sugarUnlocked&&!rules.bannedDraws.includes('sugar'))
   assert(!rules.banOffer.includes('sugar')&&!rules.banReroll.includes('sugar'))
+  const rerollFresh=test=>test.after.filter(id=>!test.before.includes(id))
+  assert.equal(rerollFresh(rules.reviewerReroll).length,3)
+  assert.equal(rules.reviewerReroll.dice,0)
+  assert(new Set(rules.reviewerReroll.after).size===3&&rules.reviewerReroll.after.length===3)
+  assert(rules.thinReroll)
+  assert.equal(rerollFresh(rules.thinReroll).length,2)
+  assert.equal(rules.thinReroll.dice,0)
+  assert(new Set(rules.thinReroll.after).size===3&&rules.thinReroll.after.length===3)
+  const thinPool=['melee','buffet','saver','heavy-fist','reckless']
+  assert([...rules.thinReroll.before,...rules.thinReroll.after].every(id=>thinPool.includes(id)))
   assert.deepEqual(rules.stageOpen,[[true,true,true],[true,true,true],[true,true,true]])
   assert.deepEqual(rules.prismEarly,[2,1,1])
   assert(rules.seededDraws.every(draw=>draw.valid&&draw.prism>0&&draw.tiers.join()==='0,1,2'))
@@ -607,7 +627,7 @@ try{
   await heatPage.waitForFunction(()=>heatPickups.includes('dice'),null,{polling:50})
   await heatPage.close()
 
-  const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
+  const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'})
   const phone=await mobile.newPage()
   phone.on('pageerror',error=>errors.push(error.stack))
   await phone.goto(url)

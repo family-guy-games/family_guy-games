@@ -111,7 +111,6 @@ function createHex(){
     if(unlocked.length<3)return null
     const skip=new Set(exclude)
     const fresh=unlocked.filter(card=>!skip.has(card.id))
-    const source=fresh.length>=3?fresh:unlocked
     const available=[0,1,2].map(tier=>unlocked.some(card=>card.tier===tier))
     const chances=tierChances(owned.luck,available)
     const roll=random()
@@ -125,10 +124,16 @@ function createHex(){
     // reads as the rolled quality instead of dissolving into a random mix.
     const order=tier===0?[0,1,2]:tier===1?[1,0,2]:[2,1,0]
     const picked=[]
-    for(const quality of order){
-      picked.push(...shuffle(source.filter(card=>card.tier===quality),random))
-      if(picked.length>=3)break
+    const take=list=>{
+      for(const quality of order){
+        picked.push(...shuffle(list.filter(card=>card.tier===quality),random))
+        if(picked.length>=3)return true
+      }
+      return false
     }
+    // A reroll prefers cards outside the previous offer; only a pool too small
+    // to fill three slots falls back to repeating the excluded ones.
+    if(!take(fresh))take(unlocked.filter(card=>skip.has(card.id)))
     return picked.slice(0,3)
   }
   function offer(state,stage,random=Math.random,ban=[]){

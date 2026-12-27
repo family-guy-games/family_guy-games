@@ -653,6 +653,7 @@ try{
   await phone.getByText('麦给',{exact:true}).click()
   await phone.waitForSelector('iframe')
   let mobileFarm=phone.frames()[1]
+  await mobileFarm.waitForFunction(()=>typeof assets!=='undefined')
   await mobileFarm.evaluate(()=>Promise.all(assets))
   const jumpAndFeed=async()=>{
     await mobileFarm.evaluate(()=>{startCarrot();frame()})
@@ -802,6 +803,7 @@ try{
     await page.getByText('麦给',{exact:true}).click()
     await page.waitForSelector('iframe')
     const guideFrame=page.frames()[1]
+    await guideFrame.waitForFunction(()=>typeof assets!=='undefined')
     await guideFrame.evaluate(()=>Promise.all(assets))
     for(const rage of [false,true]){
       const lines=await guideFrame.evaluate(rage=>{
