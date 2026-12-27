@@ -11,16 +11,18 @@ const roads=[
 const floors=roads.flatMap(([a,b,y,ledges],i)=>[[a,y,b-a,i],...ledges.map(l=>[...l,i])])
 let cooldown,checkpoint=0
 const side={floor:()=>roads[stage][2],width:5550,air:airborne}
-let hero,enemies,shots,fruit,fx,ghosts,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
+let hero,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
 const held=new Set()
 function enter(n){
   stage=n
   cleared=false
   const [a,b,y,,team]=roads[n]
-  enemies=team.map(([type,x,level=y])=>{
+  enemies=team.map(([type,x,level=y],i)=>{
     return {type,x,y:level,floor:level,...enemyStats(type,chapter),
-      dir:-1,vy:0,push:0,flash:0,delay:.45+type*.18,prep:0,swing:0,stun:0,buff:false}
+      dir:-1,vy:0,push:0,flash:0,delay:.45+type*.18,prep:0,swing:0,stun:0,buff:false,
+      spawn:SPAWN_TIME+i*.09}
   })
+  deaths=[]
   shots=[]
   teeth=null
   if(n)label(a+190,y-200,'第 '+(n+1)+' 区',yellow)
@@ -28,7 +30,7 @@ function enter(n){
 function reset(duel=false){
   boss=null
   mode='play';clock=elapsed=cam=freeze=shake=field=kills=0;started=false
-  held.clear();fx=[];ghosts=[]
+  held.clear();fx=[];ghosts=[];deaths=[]
   if(!duel)checkpoint=0
   kills=checkpoint
   hero={...Combat.player(),x:210,y:554,dir:1,vy:0,ground:true,jumps:0,move:false,
@@ -83,6 +85,7 @@ function strike(a){
     if(a.type==='hit'&&a.damage===25)label(e.x+dir*60,e.y-87,'砰！','#ffac38',51)
     if(e.hp<=0){
       defeated();burst(e.x,e.y-56,'#ff7359',86)
+      deaths.push({type:e.type,idx:e.type+(e.swing>0||e.type===3&&sin(clock*5)>0?5:0),x:e.x,y:e.y,floor:e.floor,h:e.h,dir,hard,age:0,end:hard?DEATH_TIME:DEATH_TIME-.08})
       if(e.type===2||e.type===4)fruit.push({x:e.x,y:e.floor-49,t:0})
       if(e.type===3)label(e.x,e.y-157,'鼓舞解除！','#81ffd9')
     }
@@ -137,6 +140,7 @@ function enemyTick(dt){
 function step(dt){
   if(mode!=='play')return
   clock+=dt
+  for(const e of enemies)if(e.spawn>0&&e.x<cam+1360)e.spawn=max(0,e.spawn-dt)
   if(!started)return
   if(freeze>0){freeze-=dt;return}
   elapsed+=dt
@@ -144,6 +148,8 @@ function step(dt){
   field=max(0,field-dt);shake=max(0,shake-42*dt)
   for(const f of fx)f.age+=dt
   fx=fx.filter(f=>f.age<f.end)
+  for(const d of deaths)d.age+=dt
+  deaths=deaths.filter(d=>d.age<d.end)
   ghosts=ghosts.filter(g=>clock-g.t<.17)
   const prevY=p.y
   stepSkills(dt)

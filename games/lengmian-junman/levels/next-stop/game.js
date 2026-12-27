@@ -20,10 +20,15 @@ const knight=kit.style==='blade', counter=kit.counter==='tooth'
 const fieldDuration=kit.ultimate.arena
 const face=({maigei:'maigei','lengmian-junman':'hero','qiao-bu-re':'qiao','xiao-cheng-xu':'xiao'})[hero]
 const art={}
+let stepsDone=0,loadTotal=0
+function reportLoading(label){
+  stepsDone++
+  if(parent!==window)parent.postMessage({type:'progress',value:stepsDone/loadTotal,label},'*')
+}
 function loadArt(id){
   const img=art[id]=new Image()
   img.src=skillArt[id]??level.assets[id+'.webp']
-  return img.decode()
+  return img.decode().then(()=>reportLoading('加载美术资源 '+(stepsDone+1)+' / '+loadTotal))
 }
 
 const ink='#0c1025', cream='#fff6df', gold='#ffdb58', mint='#63f7cc', red='#ff5758', pink='#ff87bb'
@@ -1829,7 +1834,11 @@ function frame(now){
 }
 rect(0,0,W,H,ink)
 label('热量城  ·  夜市开张中',640,360,30,gold)
-Promise.all(['city','mobs','bowls','bean','globe','gulp','hotpot',face,...(knight?['maigei-skills','maigei-slash','azure-dragon']:[])].map(loadArt)).then(()=>{
+const loadList=['city','mobs','bowls','bean','globe','gulp','hotpot',face,...(knight?['maigei-skills','maigei-slash','azure-dragon']:[])]
+loadTotal=loadList.length
+if(parent!==window)parent.postMessage({type:'progress',value:0,label:'加载美术资源'},'*')
+Promise.all(loadList.map(loadArt)).then(()=>{
+  if(parent!==window)parent.postMessage({type:'ready'},'*')
   spawn(0)
   ready=true
   requestAnimationFrame(frame)

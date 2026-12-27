@@ -63,8 +63,16 @@ try{
   await page.getByText(/翘不惹 · Lv/).waitFor()
   await page.goto(base+'index.html')
   await page.screenshot({path:screenshotDir+'/selection.png'})
+  await page.evaluate(()=>{
+    window.__steps=[]
+    addEventListener('message',event=>{if(event.data?.type==='progress')window.__steps.push(event.data.value)})
+  })
   await page.keyboard.press('Enter')
+  await page.locator('.loading [role=progressbar]').waitFor()
   await ready()
+  await page.locator('.loading').waitFor({state:'detached'})
+  const steps=await page.evaluate(()=>window.__steps)
+  assert(steps.length>=3&&steps.at(-1)===1&&steps.every((value,index)=>index===0||value>=steps[index-1]),'关卡加载进度')
   await page.keyboard.press('Escape')
   assert.equal(await child().evaluate(()=>mode),'pause')
   await page.keyboard.press('Enter')

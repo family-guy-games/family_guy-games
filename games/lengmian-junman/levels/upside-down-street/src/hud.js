@@ -160,4 +160,8 @@ const chapter=Number.isInteger(+practice)&&+practice>=1&&+practice<=healthPercen
 reset(practice==='boss')
 Promise.all(assets).then(()=>{
   onresize=resize;resize();frame();requestAnimationFrame(loop)
+  return prepareSound()
+}).then(()=>{
+  reportLoading('预热音效')
+  finishLoading()
 })
