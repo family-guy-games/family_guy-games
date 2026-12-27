@@ -22,7 +22,7 @@ const face=({maigei:'maigei','lengmian-junman':'hero','qiao-bu-re':'qiao','xiao-
 const art={}
 function loadArt(id){
   const img=art[id]=new Image()
-  img.src=level.assets[id+'.webp']
+  img.src=skillArt[id]??level.assets[id+'.webp']
   return img.decode()
 }
 
@@ -69,133 +69,8 @@ function createFoe(kind,x,i){
   }
 }
 const slash=kit.ultimate
-// 麦给专属卡池。每组按普通、黄金、棱彩各五张排列，数字为通关解锁关数。
-const swordCards={
-  '普攻':[
-    ['open',3,'先声夺人','普攻第一剑伤害提高 12%。'],
-    ['longJ',1,'一寸长','三段普攻的攻击距离增加 18。'],
-    ['chain',1,'慢慢来','衔接下一剑的时间延长 0.35 秒。'],
-    ['second',1,'双保险','普攻第二剑伤害提高 12%。'],
-    ['hop',1,'踏前一步','普攻前两剑各多向前踏 12 距离。'],
-    ['closeJ',2,'贴身护卫','距离不超过 95 时，普攻伤害提高 10%。'],
-    ['finish',1,'收剑入鞘','第三剑伤害提高 15%。'],
-    ['highJ',2,'登高一剑','空中普攻距离增加 30，伤害提高 12%。'],
-    ['jReach',1,'长袖善舞','第三剑攻击距离增加 44。'],
-    ['jStep',1,'剑尖点地','第三剑命中返还一闪 0.22 秒冷却。'],
-    ['swiftJ',5,'急板三拍','普攻前两剑的动作时间缩短 12%。'],
-    ['backJ',4,'背后有眼','第三剑同时斩中身后 128 范围内的敌人。'],
-    ['lastJ',4,'最后通牒','对生命低于 30% 的目标，普攻伤害提高 18%。'],
-    ['jKill',4,'见好就收','第三剑击败敌人回复 4 点生命，每剑限一次。'],
-    ['jElite',2,'以小博大','第三剑对精英和首领的伤害提高 22%。']
-  ],
-  '剑心':[
-    ['edge',1,'开刃','剑心额外伤害从 6 提至 8。'],
-    ['edgeJ',1,'剑气外放','带剑心的普攻距离增加 32。'],
-    ['edgeU',1,'针尖麦芒','带剑心的第一刺伤害提高 16%。'],
-    ['edgeI',2,'月晕','带剑心的拔刀斩半径增加 28。'],
-    ['edgeFoot',1,'轻装','持有剑心时地面移动速度提高 8%。'],
-    ['edgeBack',3,'以战养战','消耗剑心返还一闪 0.32 秒冷却。'],
-    ['edgeCast',1,'心无旁骛','持有剑心时，拔刀斩蓄满时间缩短 16%。'],
-    ['edgeCut',1,'心斩','带剑心的拔刀斩伤害提高 12%。'],
-    ['edgeSpear',1,'心无杂念','带剑心起手的连刺全程距离增加 42。'],
-    ['edgeBoss',1,'直面强敌','带剑心的一击对精英和首领多造成 4 点伤害。'],
-    ['edgeStart',3,'枕戈待旦','每波开始时自动获得剑心。'],
-    ['edgeHeal',1,'护心镜','消耗剑心回复 3 点生命，每次消耗限一次。'],
-    ['edgeTide',1,'心如止水','持有剑心时，受到的伤害降低 15%。'],
-    ['edgeCdr',1,'双向磨刀','消耗剑心时，连刺和拔刀斩各返还 0.35 秒冷却。'],
-    ['edgeDragon',2,'龙眼','带剑心的大招伤害提高 12%。']
-  ],
-  '连刺':[
-    ['uReach',1,'探路','连刺攻击距离增加 24。'],
-    ['uOpener',1,'先手针','第一刺多造成 2 点伤害。'],
-    ['uFast',1,'快递加急','连刺每两刺之间的间隔缩短 0.012 秒。'],
-    ['uCdr',1,'紧凑阵形','连刺冷却缩短 0.2 秒。'],
-    ['uFoot',2,'进击步法','连刺全程额外前进 36 距离。'],
-    ['uEnd',1,'一锤定音','末刺伤害提高 25%。'],
-    ['uClose',1,'短兵相接','距离不超过 100 时，连刺伤害提高 12%。'],
-    ['uGuard',2,'迎刃而上','连刺动作期间受到的伤害降低 25%。'],
-    ['uI',2,'针线活','末刺命中返还拔刀斩 0.42 秒冷却。'],
-    ['uElite',2,'专破硬壳','连刺对精英和首领的伤害提高 12%。'],
-    ['uFan',2,'回马枪','末刺也会刺中身后 150 范围的敌人。'],
-    ['uFar',4,'隔桌取菜','距离超过 138 时，连刺伤害提高 22%。'],
-    ['uCount',2,'第五封信','末刺前多刺一次，额外一刺伤害为 6。'],
-    ['uMark',4,'只此一家','前三刺全中同一个敌人时，末刺对它多造成 8 点伤害。'],
-    ['uHeal',2,'针灸','末刺击败敌人回复 5 点生命，每轮限一次。']
-  ],
-  '拔刀斩':[
-    ['iReach',1,'月满西楼','拔刀斩半径增加 22。'],
-    ['iQuick',1,'当机立断','蓄力不足一半时，拔刀斩伤害提高 12%。'],
-    ['iCast',1,'削短刀鞘','拔刀斩蓄满时间缩短 10%。'],
-    ['iCdr',1,'收刀有方','拔刀斩冷却缩短 0.25 秒。'],
-    ['iStart',1,'起手生风','拔刀斩起手自带 8% 蓄力。'],
-    ['iGuard',3,'沉肩','蓄力期间受到的伤害降低 25%。'],
-    ['iFull',2,'月盈','满蓄力拔刀斩伤害提高 12%。'],
-    ['iWalk',1,'步月','蓄力时可用方向键以 90 的速度移动。'],
-    ['iRing',2,'外环锋刃','距离超过 160 时，拔刀斩伤害提高 18%。'],
-    ['iMiss',1,'空山回响','拔刀斩落空返还 1.2 秒冷却。'],
-    ['iBrace',4,'定海针','蓄力时第一次普通受击保留蓄力，仍会损失生命。'],
-    ['iBack',5,'回身月','拔刀斩对背后的敌人伤害提高 24%。'],
-    ['iGroup',4,'团圆饭','拔刀斩同时命中至少两人时返还 1 秒冷却。'],
-    ['iWide',3,'大圆满','满蓄力时，拔刀斩半径额外增加 62。'],
-    ['iFinish',4,'残月','拔刀斩对生命低于 35% 的目标伤害提高 22%。']
-  ],
-  '一闪':[
-    ['oReach',2,'远行','一闪突进距离增加 38。'],
-    ['oWind',1,'先拔为快','一闪起势缩短 0.045 秒。'],
-    ['oCdr',1,'脚步轻快','一闪每段恢复时间缩短 0.2 秒。'],
-    ['oEdge',1,'刃尖','一闪的剑尖判定向前延长 24。'],
-    ['oDmg',1,'破风','一闪伤害提高 10%。'],
-    ['oArmor',3,'架刀格挡','一闪拔刀架势期间受到的伤害降低 35%。'],
-    ['oSafe',2,'过隙','一闪突进后的闪避保护延长 0.09 秒。'],
-    ['oLast',3,'孤注一掷','用掉最后一段一闪时，该段伤害提高 20%。'],
-    ['oElite',1,'越过高墙','一闪对精英和首领的伤害提高 18%。'],
-    ['oU',1,'递剑','一闪命中返还连刺 0.4 秒冷却。'],
-    ['oGroup',4,'一线穿珠','一闪命中至少两人时返还 0.85 秒恢复时间。'],
-    ['oKill',2,'脱身','一闪击败敌人返还 1 秒恢复时间，每闪限一次。'],
-    ['oDouble',5,'二度闪光','两秒内第二次一闪伤害提高 25%。'],
-    ['oFast',3,'瞬步','一闪突进耗时缩短 28%，距离不变。'],
-    ['oHeal',1,'穿针引线','一闪命中两个不同目标时，回复 4 点生命。']
-  ],
-  [slash.name]:[
-    ['kReach',3,'龙须','大招向前延长 38 距离。'],
-    ['kNear',1,'龙爪','落点前方 135 范围内，大招伤害提高 8%。'],
-    ['kFar',1,'龙尾','距离超过 215 时，大招伤害提高 10%。'],
-    ['kJump',1,'跃龙门','起跳时向前最多多跃进 45 距离。'],
-    ['kTime',1,'余辉','大招的攻防增益延长 0.4 秒。'],
-    ['kDrill',3,'青鳞连刺','大招增益期间，连刺的攻击距离增加 56。'],
-    ['kDraw',1,'月下拔刀','大招增益期间，拔刀斩的蓄满时间缩短 25%。'],
-    ['kJab',3,'斩浪','大招增益期间，普攻距离增加 42。'],
-    ['kStep',1,'腾云','大招落地后返还一闪 0.75 秒恢复时间。'],
-    ['kElite',2,'逆鳞','大招对精英和首领伤害提高 12%。'],
-    ['kHeart',4,'点睛','大招落地后获得剑心。'],
-    ['kBack',5,'神龙摆尾','大招也会扫中身后 126 范围内的敌人，后方只受四成伤害。'],
-    ['kArmor',1,'龙鳞甲','大招增益期间，受到的伤害再降低 18%。'],
-    ['kCycle',5,'风云再起','大招命中后，连刺和拔刀斩各返还 1 秒冷却。'],
-    ['kHeal',4,'甘霖','大招命中后每名敌人回复 3 点生命，最多回复 9 点。']
-  ],
-  '连招':[
-    ['uiTime',1,'从容收刀','末刺接拔刀斩的衔接窗口延长 0.5 秒。'],
-    ['ioTime',2,'转腕','蓄力转穿身斩时，一闪起势缩短 0.05 秒。'],
-    ['ouTime',1,'回眸','一闪接回身追刺的窗口延长 0.5 秒。'],
-    ['uiReach',1,'圆桌','末刺接拔刀斩时，拔刀半径增加 26。'],
-    ['ouReach',2,'回首望月','一闪接回身追刺时，连刺距离增加 34。'],
-    ['uiPower',1,'借势','末刺接拔刀斩时，起手蓄力从 35% 提到 55%。'],
-    ['ioReach',2,'一线天','穿身斩突进距离增加 58。'],
-    ['ouFast',1,'身后留锋','回身追刺的刺击间隔缩短 18%。'],
-    ['jiCast',1,'三合一','普攻第三剑命中后 1.5 秒内拔刀，起手自带 25% 蓄力。'],
-    ['ioPower',2,'穿心','满蓄力穿身斩伤害提高 16%。'],
-    ['uiCdr',5,'首尾相连','末刺接拔刀斩并命中时，连刺冷却缩短 0.8 秒。'],
-    ['ioHeart',3,'穿云','穿身斩命中时返还拔刀斩 0.9 秒冷却。'],
-    ['ouEnd',4,'雁回','回身追刺末刺多造成 7 点伤害。'],
-    ['ojEnd',3,'闪后收尾','一闪命中后 1.2 秒内接普攻，直接打出第三剑。'],
-    ['ikPower',3,'满月升龙','满蓄拔刀斩命中后 2 秒内开大，大招伤害提高 16%。']
-  ]
-}
-const rarities=['普通','黄金','棱彩']
-
-// 试装只保留在本关的实例中，正式冒险不写入额外强化。
-const selectedCards=new Set()
-const has=id=>knight&&selectedCards.has(id)
+const deck=createBladeDeck(()=>preview&&knight&&!started&&!paused&&!ended&&ready,resetInputs,()=>skills)
+const {selectedCards,has,bookKey,bookClick,toggleBook}=deck
 const skills=level.skills.realtime({
   level,me,axis,held,has,lift,hit,stagger,alive,floor,width:W,
   walkSpeed:()=>walkPenalty?368*(1-walkPenalty):undefined,
@@ -205,85 +80,11 @@ const skills=level.skills.realtime({
   events:{pop,burst,effect,sound,ripple,quake,field:()=>flash=.38},
   colors:{mint,gold,cream}
 })
-const {sword,clearLinks,drawRadius,flashCooldown}=skills
-const cardGroups=Object.keys(swordCards)
-let book=false,groupIndex=0,gradeIndex=0
-function bookCards(){
-  return swordCards[cardGroups[groupIndex]].slice(gradeIndex*5,gradeIndex*5+5)
-}
-function toggleBook(){
-  if(!knight||started||paused||ended||!ready)return
-  resetInputs()
-  book=!book
-  if(!book)skills.chargedSword=has('edgeStart')
-}
-function equip(index){
-  const id=bookCards()[index][0]
-  if(has(id))selectedCards.delete(id)
-  else if(selectedCards.size<2)selectedCards.add(id)
-}
-function bookKey(code){
-  if(['KeyH','Escape','Enter'].includes(code))toggleBook()
-  if(code==='Backspace')selectedCards.clear()
-  if(code==='ArrowLeft')groupIndex=(groupIndex+6)%7
-  if(code==='ArrowRight')groupIndex=(groupIndex+1)%7
-  if(code==='ArrowUp')gradeIndex=(gradeIndex+2)%3
-  if(code==='ArrowDown')gradeIndex=(gradeIndex+1)%3
-  if(/^Digit[1-5]$/.test(code))equip(Number(code.at(-1))-1)
-}
-function bookClick(x,y){
-  if(y>586&&y<675){
-    if(x>960)toggleBook()
-    else if(x>752)selectedCards.clear()
-  }else if(y>108&&y<177&&x>=49&&x<1232){
-    groupIndex=Math.min(6,Math.floor((x-49)/169))
-  }else if(y>183&&y<244&&x>49&&x<590){
-    gradeIndex=Math.min(2,Math.floor((x-49)/180))
-  }else if(y>254&&y<565&&x>=49&&x<1234)equip(Math.floor((x-49)/237))
-}
-function drawBook(){
-  const colors=['#bbd8ff',gold,'#efbaff']
-  const groups=cardGroups
-  rect(0,0,W,H,'#090c21')
-  label('麦给  /  海克斯试装',50,61,34,cream,'left')
-  label('105 张专属技能卡   ·   最多带两张   ·   仅本次试玩',1222,63,20,mint,'right')
-  groups.forEach((name,i)=>{
-    rect(49+i*169,112,156,57,i===groupIndex?mint:'#222e49',13)
-    label(name,127+i*169,141,23,i===groupIndex?ink:cream)
-  })
-  rarities.forEach((name,i)=>{
-    rect(49+i*180,188,166,50,i===gradeIndex?colors[i]:ink,12,colors[i])
-    label(name,132+i*180,214,21,i===gradeIndex?ink:colors[i])
-  })
-  label('← → 切技能    ↑ ↓ 切品质    1–5 选卡或撤下',1220,214,18,'#bac9e5','right')
-  const artFrames=[1,0,1,2,0,3,2]
-  bookCards().forEach(([id,unlock,name,desc],i)=>{
-    const x=49+i*237,cx=x+111,active=has(id),col=active?mint:colors[gradeIndex]
-    rect(x,262,222,297,active?'#153e42':'#1b233e',18,col,active?5:2)
-    rect(x+9,272,204,102,col,12)
-    const pose=(artFrames[groupIndex]+i)%4
-    if(groupIndex===5&&i===4){
-      const dragon=art['azure-dragon']
-      sprite('azure-dragon',[0,0,dragon.width,dragon.height],cx,371,94,1)
-    }else if(groupIndex===5||i===4){
-      sprite('maigei-slash',moonFrames[pose],cx,371,94,1)
-    }else sprite('maigei-skills',swordFrames[pose],cx,371,94,1)
-    rect(x+15,280,33,32,ink,8)
-    label(i+1,x+31,297,18,col)
-    label(name,cx,401,23,col)
-    const lines=desc.match(/.{1,10}/gu)
-    lines.forEach((line,n)=>label(line,cx,438+n*24,18,cream))
-    label(active?'已装备  ✓':'第 '+unlock+' 关后可抽',cx,536,16,active?mint:'#a8b6d6')
-  })
-  const picked=Object.values(swordCards).flat().filter(([key])=>has(key)).map(c=>c[2])
-  label('已选 '+picked.length+' / 2',52,617,23,mint,'left')
-  label(picked.join('  ＋  ')||'空位可保留',189,617,23,cream,'left')
-  label('可跨进度试装，不写入冒险存档。选满后可点原卡撤下。',52,661,17,'#adbfdb','left')
-  rect(756,595,175,69,'#273252',16)
-  label('清空',843,631,23)
-  rect(960,595,262,69,mint,16)
-  label('确定  ·  返回战场',1091,631,23,ink)
-}
+const {sword,clearLinks,flashCooldown}=skills
+const {drawBook,drawHero,bladeEffect}=createBladeView({
+  ctx,art,me,skills,deck,floor,fighterFrame,
+  get time(){return time},get started(){return started},get boss(){return boss}
+})
 
 function spawn(index){
   sticky=0
@@ -363,11 +164,7 @@ function hurt(damage,dir,source,pullTo){
   if(pullTo!==undefined)me.dx=clamp((pullTo-me.x)*8,-2900,2900)
   me.immune=.78
   me.stun=.24
-  if(has('iBrace')&&skills.charge&&!skills.charge.braced){
-    skills.charge.braced=true
-    pop(me.x,floor-me.z-224,'定海针',mint)
-  }else skills.move=skills.charge=null
-  skills.chain=0
+  skills.interrupt()
   flash=.29
   quake(6)
   burst(me.x,floor-me.z-93,red)
@@ -1150,16 +947,16 @@ function padAt(ev){
       if(dx< -size/2||dx>=size/2)continue
       if(key==='left'||key==='right'){if(y<538||y>=720)continue}
       else if(dy< -64||dy>=64)continue
-    }else if(key==='book'&&started){
+    }else if(key==='book'&&(started||!preview)){
       if(Math.abs(dx)>=83||Math.abs(dy)>=39)continue
     }else if(Math.hypot(dx,dy)>=size+8)continue
-    return key==='book'&&started?comboPrompt()?.[0]:key
+    return key==='book'&&(started||!preview)?comboPrompt()?.[0]:key
   }
 }
 canvas.addEventListener('pointerdown',ev=>{
   ev.preventDefault()
   canvas.setPointerCapture(ev.pointerId)
-  if(book){bookClick(...point(ev));return}
+  if(deck.book){bookClick(...point(ev));return}
   press(ev.pointerId,padAt(ev))
 })
 canvas.addEventListener('pointermove',ev=>{
@@ -1173,9 +970,9 @@ for(const type of ['pointercancel','lostpointercapture'])canvas.addEventListener
 canvas.addEventListener('contextmenu',ev=>ev.preventDefault())
 addEventListener('keydown',ev=>{
   if(ev.ctrlKey||ev.metaKey||ev.altKey)return
-  if(book||ev.code==='KeyH'&&knight){
+  if(deck.book||ev.code==='KeyH'&&knight){
     ev.preventDefault()
-    if(!ev.repeat)book?bookKey(ev.code):toggleBook()
+    if(!ev.repeat)deck.book?bookKey(ev.code):toggleBook()
     return
   }
   if(!bindings[ev.code])return
@@ -1287,290 +1084,13 @@ const guestFrames={
         [36,469,373,409],[497,466,350,411],[897,469,429,410],[1386,468,359,409]]
 }
 function fighterFrame(pose,x,y,dir,bob){
-  if(knight){
-    sprite(face,[pose%4*256,Math.floor(pose/4)*256,256,256],x,y,185+bob,-dir)
-  }else if(face==='hero'){
+  if(face==='hero'){
     const frame=greenFrames[pose]
     sprite(face,frame,x,y,frame[3]*.566+bob,dir,pose===8 ? .34 : pose===10 ? .4 : .5)
   }else{
     const i=[0,0,0,3,1,2,1,2,4,6,5,3,5,6,7,3][pose]
     const frame=guestFrames[face][i]
     sprite(face,frame,x,y,frame[3]*.399+bob,dir,i===4 ? .36 : .5)
-  }
-}
-
-const swordFrames=[
-  [25,128,483,407,145,.46],[517,118,722,417,151,.57],
-  [20,710,626,487,157,.57],[737,602,484,611,202,.29]
-]
-const moonFrames=[
-  [10,203,593,366,132,.55],[746,25,508,506,200,.25],
-  [3,637,537,557,198,.56],[584,798,654,440,147,.56]
-]
-function weapon(sheet,frame,x,y,d){
-  const [sx,sy,w,h,height,anchor]=frame
-  sprite(sheet,[sx,sy,w,h],x,y,height,-d,anchor)
-}
-function dragonArt(a,x,y){
-  const t=a.t,d=a.dir
-  const u=clamp((t-.235)/.168,0,1)
-  const down=clamp((t-slash.peak)/(slash.impact-slash.peak),0,1)
-  if(t>.369){
-    const amount=clamp((t-.369)/.16,0,1)
-    const opacity=amount*clamp((a.life-t)/.165,0,1)
-    const width=(366+down*96)*(.68+amount*.32)
-    const cx=clamp(x+d*(161+(a.reach*.55-161)*down),width*.5,W-width*.5)
-    const cy=138+down*61
-    ctx.save()
-    ctx.globalAlpha=opacity
-    ctx.translate(cx,cy)
-    ctx.scale(d,1)
-    ctx.shadowBlur=18
-    ctx.shadowColor='#0fc7cb'
-    ctx.drawImage(art['azure-dragon'],-width/2,0,width,width*2/3)
-    ctx.restore()
-    if(down>0){
-      ctx.save()
-      ctx.translate(x,floor-27)
-      ctx.scale(d,1)
-      ctx.globalAlpha=opacity
-      for(const [i,color] of [mint,cream,gold].entries()){
-        ctx.beginPath()
-        ctx.moveTo(-72,-333)
-        ctx.quadraticCurveTo(173,-375,a.reach-i*14,-355+369*down)
-        ctx.quadraticCurveTo(167,-328+i*13,-72,-333)
-        paint(color,'',1)
-      }
-      ctx.restore()
-    }
-  }
-  if(t<slash.rise)weapon('maigei-skills',swordFrames[0],x,y,d)
-  else if(t<.357)weapon('maigei-skills',swordFrames[3],x,y,d)
-  else weapon('maigei-slash',moonFrames[t<.491?1:a.landed?3:2],x,y,d)
-  if(t>=slash.rise&&t<.462){
-    // Light streams from the rim into the raised sword, then the blade changes.
-    const f=clamp((t-slash.rise)/.245,0,1)
-    const hx=x-d*95,hy=y-177
-    ctx.save()
-    ctx.shadowColor=mint
-    ctx.shadowBlur=20
-    path([x-d*25,y-145,x-d*126,y-193],'',mint,5+u*6)
-    for(let i=0;i<22;i++){
-      const a=i*2.4+t*2,dist=(1-f)*(55+(i%6)*20)
-      const vx=Math.cos(a),vy=Math.sin(a)
-      path([hx+dist*vx,hy+dist*vy,hx+(dist+19)*vx,hy+(dist+19)*vy],'',i%3?mint:gold,3)
-    }
-    const r=(5+u*24)*(t>.37?Math.max(0,(.462-t)/.092):1)
-    oval(hx,hy,r,r,cream)
-    ctx.restore()
-  }
-  if(boss?.stun&&boss.bar===2)return
-  const tx=clamp(x+((d>0?W-x:x)>294?205:-290)*d,boss?.memory?918:482,W-153)
-  rect(tx-136,110,272,48,'#092535ed',14,gold,2)
-  label(slash.name,tx,135,26,mint,'center',3)
-}
-// Glasses anchors in each 256px atlas cell (run, sword strikes, shout).
-const angryEyes={run:[66,66,-.19],8:[108,81,-.16],9:[113,78,-.15],10:[109,70,-.13],14:[98,51,-.24]}
-function angryPose(x,y,dir,pose,whip=false){
-  ctx.save()
-  ctx.translate(x,y)
-  ctx.scale(-dir*185/256,185/256)
-  ctx.translate(-128,-256)
-  ctx.save()
-  if(whip){
-    // Keep the gauntlet, leaving the sword outside the whip pose.
-    path([0,0,256,0,256,256,0,256,0,186,82,148,71,108,0,108],'')
-    ctx.clip()
-  }
-  ctx.shadowColor='#ff3318'
-  ctx.shadowBlur=10
-  ctx.drawImage(art.maigei,pose%4*256,Math.floor(pose/4)*256,256,256,0,0,256,256)
-  ctx.restore()
-  // Expression follows the tilt of the glasses in each pose.
-  const [ex,ey,tilt]=angryEyes[pose]||angryEyes.run
-  ctx.translate(ex,ey)
-  ctx.rotate(tilt)
-  oval(2,-3,31,19,'#eb311957')
-  for(const side of [-1,1]){
-    ctx.save()
-    ctx.scale(side,1)
-    path([2,-6,28,-11,25,5,6,7],'#9d151f',ink,2)
-    path([4,-3,24,-8,20,2,9,3],'#fff6a0')
-    path([2,-5,14,-16,34,-18,19,-12,6,-2],'#321423')
-    ctx.restore()
-  }
-  if(pose!==14)path([-7,18,8,15,17,19,1,25],cream,'#4a151d',2)
-  ctx.translate(39,-29+Math.sin(time*16)*2)
-  for(let i=0;i<4;i++){
-    ctx.rotate(Math.PI/2)
-    const vein=[2,-14,4,-5,14,-3]
-    path(vein,'',cream,8)
-    path(vein,'','#ed1927',4)
-  }
-  ctx.restore()
-}
-function drawLasso(a,x,y){
-  const e=a.target,dir=sign(e.x-x)
-  const cast=clamp(a.t/.1,0,1),pull=clamp((a.t-.1)/.23,0,1)
-  const recoil=clamp((a.t-.39)/.13,0,1)
-  const drive=cast*12-10*pull+10*Math.sin(recoil*Math.PI)
-  const body=x+dir*drive
-  const extended=a.t>.035&&recoil<.8
-  angryPose(body,y,dir,extended?10:14,extended)
-  const hand=body+dir*(extended?34:44),hy=y-(extended?96:95)
-  const dx=e.x-hand,dy=floor-e.z-e.h*.54-hy
-  const length=Math.hypot(dx,dy)*(1-(1-cast)**2)*(1-recoil)
-  if(length<1)return
-  ctx.save()
-  ctx.translate(hand,hy)
-  ctx.rotate(Math.atan2(dy,dx))
-  // A taut leather lash with a bright cutting edge, running from the fist to the attacker.
-  const grip=Math.min(22,length*.3)
-  const width=a.cracked?7:4
-  path([0,-width,grip,-width,length,-1,length,1,grip,width,0,width],'#bc3020',ink,4)
-  path([grip,-2,length,0,grip,1],'#ffd267')
-  rect(-4,-5,grip+4,10,'#442135',3,ink,2)
-  for(const at of [0,grip-3])rect(at,-5,3,10,gold)
-  for(let i=grip+6;i<length-6;i+=13){
-    const h=width*(1-i/length)
-    path([i-2,-h,i+2,h],'','#662330',2)
-  }
-  const snap=a.cracked?1-recoil:1-pull
-  if(snap>0)for(const side of [-1,1]){
-    const offset=side*(8+9*(1-snap))
-    const start=length*(side>0 ? .31:.05)
-    path([start,offset,length,offset,start+length*.14,offset+side*4*snap],cream)
-  }
-  if(a.cracked||cast>.96&&pull<.28){
-    const size=a.cracked?47*(1-recoil):24
-    for(let i=0;i<8;i++){
-      const angle=i*Math.PI/4+.24
-      ctx.save()
-      ctx.translate(length,0)
-      ctx.rotate(angle)
-      path([0,-6,size*(i%2 ? .6:1),0,0,6],i%2?cream:gold)
-      ctx.restore()
-    }
-    oval(length,0,8,8,cream)
-  }
-  ctx.restore()
-}
-function swordArt(){
-  const x=me.x,y=floor-me.z,a=skills.move
-  if(a?.type==='lasso')return drawLasso(a,x,y)
-  if(a?.type==='dragon'){dragonArt(a,x,y);return}
-  const pose=skills.charge?0:a.type==='draw'?(a.cut?2:0):a.type==='flash'?(a.released?1:0):
-    (a.index&&a.t-.056-(a.index-1)*a.spacing<.094?1:0)
-  if(a?.type==='flash'&&a.released){
-    for(let i=0;i<5;i++){
-      const h=y-64-i*9
-      path([a.from,h,x+me.dir*(73+i*5),h-8],'',i===2?cream:'#6eeaffb9',i===2?6:2)
-    }
-    ctx.save()
-    ctx.globalAlpha=.24
-    weapon('maigei-skills',swordFrames[0],a.from,y,me.dir)
-    ctx.restore()
-  }
-  if(skills.charge){
-    const u=Math.min(1,skills.charge.time/skills.charge.duration)
-    const radius=drawRadius(u,skills.charge.follow),color=u===1?gold:mint
-    oval(x,y-82,radius,radius,color+'15',color,3)
-    oval(x,y-4,radius,14,color+'33',color,2)
-    rect(x-56,y-172,112,13,ink,6)
-    rect(x-53,y-169,106*u,7,u===1?gold:mint,4)
-    ctx.shadowColor=gold
-    ctx.shadowBlur=22*u
-  }
-  weapon('maigei-skills',swordFrames[pose],x,y,me.dir)
-  if(!pose)label('✦',x-14*me.dir,y-63,skills.charge?24+14*Math.sin(time*16):26,gold)
-}
-function bladeEffect(f,ratio){
-  if(f.kind==='stab'){
-    const tip=f.x+f.dir*f.reach
-    path([f.x,f.y-6*ratio,tip,f.y,f.x,f.y+6*ratio],f.color,cream,1)
-  }
-  if(f.kind==='circle'){
-    ctx.save()
-    ctx.translate(f.x,f.y)
-    ctx.shadowBlur=18
-    ctx.shadowColor=f.color
-    const r=f.radius*(1-.4*ratio**4)
-    oval(0,0,r,r,f.color+'17',f.color,3)
-    for(let i=0;i<3;i++){
-      const a=i*TAU/3+ratio*4
-      ctx.beginPath()
-      ctx.arc(0,0,r,a,a+1.83)
-      ctx.arc(0,0,r*(1-.13*ratio),a+1.83,a,true)
-      paint(i===0?cream:f.color,'',0)
-    }
-    oval(0,15,r,47,'',cream,5*ratio)
-    ctx.restore()
-  }
-}
-
-function drawHero(){
-  const {x,z,dir}=me,y=floor-z
-  if(skills.anger){
-    const d=sign(skills.anger.x-x)
-    for(let i=-2;i<=2;i++){
-      const u=(time*1.9+i*.23+1)%1
-      const sx=x+i*22,sy=y-14-150*u
-      path([sx-5,sy,sx+4,sy,sx-d*12,sy-32*(1-u)],i%2?red:gold)
-    }
-    if(!skills.charge&&!skills.move&&!skills.running&&!z){
-      angryPose(x+Math.sin(time*59)*1.6,y,d,14)
-      return
-    }
-  }
-  if(knight&&(skills.charge||skills.move&&skills.move.type!=='jab')){
-    ctx.save()
-    swordArt()
-    ctx.restore()
-    return
-  }
-  const pose=me.stun?14:skills.move?skills.move.pose:z>0?(knight?5:3):skills.running?4+Math.floor(time*12)%4:1
-  const power=skills.charge?Math.min(skills.charge.time/1.05,1):0
-  if(skills.tooth){
-    const tx=skills.tooth.x, ty=floor-skills.tooth.z-125+Math.sin(time*7)*5
-    oval(tx,ty,28,28,'#ffcb413a',gold,3)
-    rect(tx-18,ty-9,36,20,cream,[4,4,12,12],ink,3)
-    path([tx,ty-8,tx,ty+8],'',ink,2)
-  }
-  ctx.save()
-  if(skills.move?.type==='step'||skills.field&&skills.running){
-    for(let i=3;i>0;i--){
-      ctx.globalAlpha=.1*(4-i)
-      fighterFrame(pose,x-i*28*dir,y,dir,0)
-    }
-  }
-  ctx.globalAlpha=me.immune>0&&Math.sin(time*36)>0 ? .62 : 1
-  ctx.shadowBlur=power===1||skills.field||sword.boost?23:5
-  ctx.shadowColor=power===1?gold:skills.field||sword.boost?mint:'#ffdbae'
-  if(skills.anger)angryPose(x,y,dir,pose)
-  else fighterFrame(pose,x,y,dir,pose===1?Math.sin(time*4)*2:0)
-  ctx.restore()
-  if(power){
-    rect(x-48,y-193,96,12,ink,5)
-    rect(x-45,y-190,90*power,6,gold,3)
-  }
-  if(skills.move&&skills.move.type!=='step'){
-    const progress=skills.move.t/skills.move.life
-    ctx.save()
-    ctx.translate(x,y-85)
-    ctx.scale(skills.move.dir,1)
-    ctx.globalAlpha=1-progress
-    for(let n=0;n<2;n++){
-      ctx.beginPath()
-      const start=-1+progress*1.1+n*.25
-      ctx.arc(34,0,skills.move.reach*.65-n*12,start,start+1.16)
-      paint('',n?cream:knight?'#9beaff':gold,n?3:7)
-    }
-    ctx.restore()
-  }
-  if(!started){
-    const ty=y-204+Math.sin(time*4)*4
-    label('1P',x,ty-13,20,mint,'center',6)
-    path([x-10,ty,x+10,ty,x,ty+10],mint,ink,2)
   }
 }
 
@@ -2132,8 +1652,8 @@ function touchButton([key,x,y,w,,name,color]){
     return
   }
   if(key==='tooth'&&!skills.tooth)return
-  const prompt=key==='book'&&started?comboPrompt():null
-  if(key==='book'&&started&&!prompt)return
+  const prompt=key==='book'&&(started||!preview)?comboPrompt():null
+  if(key==='book'&&(started||!preview)&&!prompt)return
   const wait=key==='field'?skills.field||sword.boost:key==='step'&&skills.steps?0:p.cd[key]
   const off=wait>0||key==='field'&&(p.energy<100||skills.move?.type==='dragon')
   const text=off?cream:ink
@@ -2167,7 +1687,7 @@ function controls(){
     hazards.some(h=>h.kind==='oil')?'注意落油！离开橙圈，热油也能烫晕敌人':
     hazards.some(h=>h.kind==='bomb')?'甜甜圈要炸了！跳起或冲出粉圈':boss?bossHint():waves[wave].tip
   ctx.font='900 19px "Microsoft YaHei", system-ui'
-  const hint=knight&&!started?(touch?'点海克斯试装  ':'H 海克斯试装  ')+selectedCards.size+
+  const hint=knight&&preview&&!started?(touch?'点海克斯试装  ':'H 海克斯试装  ')+selectedCards.size+
     (touch?'/2　·　方向键开战　·　暂停查看连招':'/2　·　方向键开战　·　P 查看连招'):tip
   const width=ctx.measureText(hint).width+62
   rect(631-width/2,536,width,38,'#0c1025ee',18,'#52435d',2)
@@ -2177,7 +1697,7 @@ function desktopButtons(){
   const cds=Combat.cooldown(p)
   cds.step=flashCooldown()
   for(const [key,x,cy,r,letter,name,color] of pads){
-    if(key==='book'&&started){
+    if(key==='book'&&(started||!preview)){
       const prompt=comboPrompt()
       if(prompt){
         const [,title,progress]=prompt
@@ -2256,7 +1776,7 @@ function overlay(){
 }
 function render(){
   ctx.lineJoin=ctx.lineCap='round'
-  if(book){drawBook();return}
+  if(deck.book){drawBook();return}
   ctx.save()
   if(!paused&&shake>0)ctx.translate(rand(-shake,shake),rand(-shake,shake))
   back()
