@@ -17,7 +17,7 @@ function createHex(){
       effect:'受到的敌人伤害降低 10%。',mods:{taken:-.10}},
     {id:'shoes',tier:0,unlock:1,kind:'属性',name:'鞋底抹油',
       effect:'地面跑速 +15%，不改变技能位移。',mods:{move:.15}},
-    {id:'battery',tier:0,unlock:2,kind:'属性',name:'充电宝',
+    {id:'battery',tier:0,unlock:1,kind:'属性',name:'充电宝',
       effect:'每次有效命中额外获得 1 点力场能量。',mods:{energy:1}},
     {id:'fruit',tier:0,unlock:1,kind:'属性',name:'水果加量',
       effect:'生命果额外回复 10 点生命。',mods:{fruitHeal:10}},
@@ -29,13 +29,13 @@ function createHex(){
       effect:'受到远程弹丸的伤害降低 25%。',mods:{ranged:-.25}},
     {id:'melee',tier:0,unlock:1,kind:'属性',name:'头铁协会',
       effect:'受到近身攻击的伤害降低 15%。',mods:{melee:-.15}},
-    {id:'buffet',tier:1,unlock:2,kind:'属性',name:'有备而胖',
+    {id:'buffet',tier:1,unlock:1,kind:'属性',name:'有备而胖',
       effect:'生命上限 +35，立刻回复 35 点生命。',heal:35,mods:{maxHp:35}},
-    {id:'saver',tier:1,unlock:2,kind:'属性',name:'省电模式',
+    {id:'saver',tier:1,unlock:1,kind:'属性',name:'省电模式',
       effect:'三个主动技能的冷却时间缩短 18%。',mods:{cooldown:-.18}},
-    {id:'heavy-fist',tier:1,unlock:3,kind:'属性',name:'重拳出击',
+    {id:'heavy-fist',tier:1,unlock:1,kind:'属性',name:'重拳出击',
       effect:'所有直接攻击伤害 +18%。',mods:{direct:.18}},
-    {id:'reckless',tier:2,unlock:5,kind:'属性',name:'破釜沉舟',
+    {id:'reckless',tier:2,unlock:1,kind:'属性',name:'破釜沉舟',
       effect:'所有直接攻击伤害 +50%，受到的敌人伤害也提高 20%。',mods:{direct:.50,taken:.20}}
   ].map(card=>Object.freeze({...card,mods:Object.freeze({...card.mods})})))
   const byId=new Map(cards.map(card=>[card.id,card]))
@@ -85,21 +85,42 @@ function createHex(){
     return out
   }
   // Each luck point moves 8 points of weight from common to gold and prism.
-  function tierChances(luck){
+  // Tiers without any drawable card are dropped and the rest are renormalized.
+  function tierChances(luck,available){
     const points=Number.isInteger(luck)?Math.max(0,Math.min(MAX_LUCK,luck)):0
-    return [(60-8*points)/100,(30+5*points)/100,(10+3*points)/100]
+    const base=[(60-8*points)/100,(30+5*points)/100,(10+3*points)/100]
+    if(!Array.isArray(available))return base
+    const open=base.map((weight,tier)=>available[tier]?weight:0)
+    const sum=open.reduce((total,weight)=>total+weight,0)
+    return sum>0?open.map(weight=>weight/sum):base
   }
-  function draw(state,stage=1,random=Math.random,exclude=[],ban=[]){
+  const unlockLimit=stage=>Math.max(1,Math.min(5,stage))
+  function pool(state,stage,ban){
     const owned=normalize(state)
     const used=new Set([...owned.active,...owned.kept])
     const banned=new Set(ban)
-    const unlocked=cards.filter(card=>card.unlock<=Math.max(1,Math.min(5,stage))&&!used.has(card.id)&&!banned.has(card.id))
+    return cards.filter(card=>card.unlock<=unlockLimit(stage)&&!used.has(card.id)&&!banned.has(card.id))
+  }
+  function availableTiers(state,stage=1,ban=[]){
+    const unlocked=pool(state,stage,ban)
+    return [0,1,2].map(tier=>unlocked.some(card=>card.tier===tier))
+  }
+  function draw(state,stage=1,random=Math.random,exclude=[],ban=[]){
+    const owned=normalize(state)
+    const unlocked=pool(owned,stage,ban)
     if(unlocked.length<3)return null
     const skip=new Set(exclude)
     const fresh=unlocked.filter(card=>!skip.has(card.id))
     const source=fresh.length>=3?fresh:unlocked
-    const chances=tierChances(owned.luck)
-    const roll=random(),tier=roll<chances[0]?0:roll<chances[0]+chances[1]?1:2
+    const available=[0,1,2].map(tier=>unlocked.some(card=>card.tier===tier))
+    const chances=tierChances(owned.luck,available)
+    const roll=random()
+    let tier=available.lastIndexOf(true),acc=0
+    for(let i=0;i<3;i++){
+      acc+=chances[i]
+      if(roll<acc){tier=i;break}
+    }
+    if(!available[tier])tier=available.lastIndexOf(true)
     // Fill from the rolled tier first, then step down so a short tier still
     // reads as the rolled quality instead of dissolving into a random mix.
     const order=tier===0?[0,1,2]:tier===1?[1,0,2]:[2,1,0]
@@ -229,7 +250,7 @@ function createHex(){
     return ()=>listeners.delete(listener)
   }
   return {MAX_ACTIVE,MAX_LUCK,MAX_DICE,tiers,cards,card:id=>byId.get(id),valid,begin,normalize,draw,offer,pick,replace,discard,keep,reroll,addDice,
-    tierChances,rollsDrop,modifiers,taken,speed,pickupRadius,fruitHeal,speedFruit,shouldDrop,
+    tierChances,availableTiers,rollsDrop,modifiers,taken,speed,pickupRadius,fruitHeal,speedFruit,shouldDrop,
     attach,open,onChange,pending:()=>current.pending,activeCount:()=>current.active.length,
     keptCount:()=>current.kept.length,luck:()=>current.luck,dice:()=>current.dice,state:()=>current}
 }

@@ -220,9 +220,8 @@ function maybeDropLoot(e){
 }
 function applyHex(event){
   if(event.cancelled){hexPaused=false;render();return}
-  const before=p.maxHp
   Object.assign(p,Adventure.stats(run,level.kills))
-  p.hp=Math.min(p.maxHp,p.hp+Math.max(0,p.maxHp-before)+(event.card?.heal||0))
+  p.hp=Math.min(p.maxHp,p.hp+(event.card?.heal||0))
   hexPaused=false
   resetInputs()
   pop(me.x,floor-me.z-185,event.card?.name||'海克斯生效',mint)

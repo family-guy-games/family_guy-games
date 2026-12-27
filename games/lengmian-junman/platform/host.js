@@ -73,7 +73,7 @@
   }
   function select(){
     screen(preview?(single?'单关试玩 · ':'单关调试 · ')+list[0].title:'冷面俊男历险记')
-    if(!preview)element('p','选一位冒险者，连闯 '+list.length+' 关 · 每关通关后强化一次 · 途中不能换人')
+    if(!preview)element('p','选一位冒险者，连闯 '+list.length+' 关 · 拾取海克斯发球三选一 · 每关首领后永久保留 1 张 · 途中不能换人')
     else element('p',single?'1 级满血开局 · 无前关强化 · 不影响冒险存档':'选择冒险者 · 本轮途中不能更换')
     let lv,energy,invincible,infinite
     if(preview&&!single){
@@ -287,9 +287,13 @@
       focusTarget=grid.firstChild
     }else{
       element('p','三选一，立刻生效；Boss 后本关未保留的能力会清空。',panel).className='hex-copy'
-      const chances=Hex.tierChances(run.hex.luck).map(n=>Math.round(n*100))
+      const stage=Math.max(1,list.findIndex(item=>item.id===run.stage)+1)
+      const available=Hex.availableTiers(run.hex,stage,HEX_BAN[run.stage])
+      const chances=Hex.tierChances(run.hex.luck,available).map(n=>Math.round(n*100))
+      const locked=Hex.tiers.filter((name,tier)=>!available[tier])
       element('p','本抽品质权重　普通 '+chances[0]+'% · 黄金 '+chances[1]+'% · 棱彩 '+chances[2]+'%'+
-        '（该档可抽卡不足 3 张时向下顺延补位）'+(run.hex.luck?'　幸运 '+run.hex.luck:''),panel).className='hex-odds'
+        (locked.length?'（'+locked.join('、')+'暂无可抽卡；':'（')+'该档可抽卡不足 3 张时向下顺延补位）'+
+        (run.hex.luck?'　幸运 '+run.hex.luck:''),panel).className='hex-odds'
       const grid=element('div','',panel)
       grid.className='hex-grid'
       for(const id of pending.offer)hexChoice(id,()=>takeHex(id),grid)

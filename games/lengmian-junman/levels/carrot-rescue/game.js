@@ -419,10 +419,9 @@ function maybeDropLoot(e){
 }
 function applyHex(event){
   if(event.cancelled){hexPaused=false;frame();return}
-  const before=hero.maxHp
   Object.assign(hero,Adventure.stats(run,kills))
   cooldown=Combat.cooldown(hero)
-  hero.hp=min(hero.maxHp,hero.hp+max(0,hero.maxHp-before)+(event.card?.heal||0))
+  hero.hp=min(hero.maxHp,hero.hp+(event.card?.heal||0))
   hexPaused=false
   clearInput()
   label(hero.x,hero.y-176,event.card?.name||'海克斯生效',mint,32)
