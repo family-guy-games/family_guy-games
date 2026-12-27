@@ -775,12 +775,13 @@ function drawHud(){
   }
   for(const item of labels)text(item.text,item.x,item.y,18,item.color)
 }
-function circleButton(key,x,cy,r,letter,name,color){
+function circleButton(key,x,cy,r,letter,name,color,box){
   const p=level.player
   const on=heldKeys.has(key)
   const y=cy+(on?5:0)
   const wait=p.cd[key]||0
-  const disabled=wait>0||key==='field'&&(skills.field||p.energy<100)
+  const counterOff=(key==='tooth'||key==='lasso')&&!(key==='lasso'?skills.anger:skills.tooth)
+  const disabled=wait>0||key==='field'&&(skills.field||p.energy<100)||counterOff
   const fill=disabled?'#33364d':color
   if(!on)oval(x,y+5,r+2,r+2,ink,ink,4)
   oval(x,y,r,r,fill,ink,4)
@@ -788,7 +789,8 @@ function circleButton(key,x,cy,r,letter,name,color){
   const tone=disabled?'#9c9dbc':ink
   if(key==='left'||key==='right'){
     const d=key==='left'?-1:1
-    poly([x+17*d,y-9,x-9*d,y-27,x-9*d,y+9],tone)
+    const s=r>54?1.16:1
+    poly([x+17*d*s,y-9*s,x-9*d*s,y-27*s,x-9*d*s,y+9*s],tone)
     if(letter)label(letter,x,y+23,18,tone)
   }else{
     const show=key==='field'&&skills.field?Math.ceil(skills.field)+'s':wait?wait.toFixed(1):name
@@ -800,38 +802,60 @@ function circleButton(key,x,cy,r,letter,name,color){
     }
     if(key==='field'&&p.energy>0&&!skills.field)arc(x,y,r-4,p.energy/100,gold)
   }
-  hit(x-r-10,y-r-10,(r+10)*2,(r+10)*2,key)
+  if(box)hit(box[0],box[1],box[2],box[3],key)
+  else hit(x-r-10,y-r-10,(r+10)*2,(r+10)*2,key)
+}
+function counterSlot(){
+  if(kit.counter==='lasso')return 'lasso'
+  if(kit.counter==='tooth')return 'tooth'
+  return null
+}
+function counterReady(){
+  return kit.counter==='lasso'?!!skills.anger:kit.counter==='tooth'?!!skills.tooth:false
 }
 function controls(){
-  const counter=kit.counter==='lasso'?'lasso':'tooth'
-  const counterName=kit.counter==='lasso'?'捆绑':'回牙'
-  const pads=touch?[
-    ['left',70,641,50,'','左','#8caaff'],
-    ['right',178,641,50,'','右','#8caaff'],
-    [counter,300,643,40,'',counterName,cream],
-    ['field',396,642,46,'','力场','#c49bff'],
-    ['punch',500,641,46,'',kit.punch.name,'#83d9ff'],
-    ['kick',604,641,46,'',kit.kick.name,'#ffa061'],
-    ['step',708,641,46,'',kit.step.name,mint],
-    ['jab',900,628,62,'','普攻',gold],
-    ['jump',1168,641,50,'','跳跃','#7bddd9']
-  ]:[
-    ['left',78,641,53,'A','左','#8caaff'],
-    ['right',202,641,53,'D','右','#8caaff'],
-    ['jump',335,641,53,'空格','跳跃','#7bddd9'],
-    [counter,501,643,45,'F',counterName,cream],
-    ['field',651,642,53,'K','力场','#c49bff'],
-    ['punch',783,641,53,'U',kit.punch.name,'#83d9ff'],
-    ['kick',912,641,53,'I',kit.kick.name,'#ffa061'],
-    ['step',1040,641,53,'O',kit.step.name,mint],
-    ['jab',1190,628,69,'J','普攻',gold]
-  ]
-  for(const [key,x,cy,r,letter,name,color] of pads)circleButton(key,x,cy,r,letter,name,color)
+  const counter=counterSlot()
+  const counterName=counter==='lasso'?'捆绑':'回牙'
+  const pads=[]
+  if(touch){
+    const skillHit=(x,w)=>[x-w/2,574,w,128]
+    pads.push(
+      ['left',86,626,58,'','左','#8caaff',[18,538,136,182]],
+      ['right',222,626,58,'','右','#8caaff',[154,538,136,182]]
+    )
+    if(counter&&counterReady())pads.push([counter,400,638,54,'',counterName,cream,skillHit(400,127)])
+    pads.push(
+      ['field',530,638,54,'','力场','#c49bff',skillHit(530,127)],
+      ['punch',660,638,54,'',kit.punch.name,'#83d9ff',skillHit(660,127)],
+      ['kick',790,638,54,'',kit.kick.name,'#ffa061',skillHit(790,127)],
+      ['step',920,638,54,'',kit.step.name,mint,skillHit(920,127)],
+      ['jab',1059,638,62,'','普攻',gold,skillHit(1059,147)],
+      ['jump',1197,638,54,'','跳跃','#7bddd9',skillHit(1197,127)]
+    )
+  }else{
+    const row=[
+      ['left','A','左','#8caaff'],
+      ['right','D','右','#8caaff'],
+      ['jump','空格','跳跃','#7bddd9'],
+      ['jab','J','普攻',gold],
+      ['punch','U',kit.punch.name,'#83d9ff'],
+      ['kick','I',kit.kick.name,'#ffa061'],
+      ['step','O',kit.step.name,mint]
+    ]
+    if(counter)row.push([counter,'F',counterName,cream])
+    row.push(['field','K','力场','#c49bff'])
+    const gap=counter?124:140,start=counter?144:160
+    row.forEach(([key,letter,name,color],i)=>{
+      pads.push([key,start+i*gap,641,key==='jab'?58:53,letter,name,color])
+    })
+  }
+  for(const [key,x,cy,r,letter,name,color,box] of pads)circleButton(key,x,cy,r,letter,name,color,box)
   const hint=intro>0?'打碎或抢走蛋白粉，等他喊 yeah 秀腹肌再打':touch?'左侧移动，点跳跃，按住普攻连击':'按 A / D 或点方向键开打　·　按住 J 连击　·　P 暂停查看招式'
   ctx.font='900 19px "WenQuanYi Micro Hei","PingFang SC","Microsoft YaHei",sans-serif'
   const width=ctx.measureText(hint).width+62
-  rect(640-width/2,536,width,38,'#0c1025ee',18,'#52435d',2)
-  label(hint,640,555,19,intro>0?gold:cream)
+  const hintY=touch?500:536
+  rect(640-width/2,hintY,width,38,'#0c1025ee',18,'#52435d',2)
+  label(hint,640,hintY+19,19,intro>0?gold:cream)
 }
 function modal(){
   rect(0,0,W,H,'#060a20c9')
