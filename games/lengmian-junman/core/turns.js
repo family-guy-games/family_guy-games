@@ -30,7 +30,7 @@ function turnSkills(level){
     casting=key==='k'
     const [slot]=moves[key]
     if(!blade&&key==='k'){
-      if(level.ultimate())field=kit.ultimate.turns
+      if(level.ultimate())field=Combat.ultimateTurns(p,kit.ultimate.turns)
       return false
     }
     for(const id in p.cd)p.cd[id]=Math.max(0,p.cd[id]-1)
@@ -42,7 +42,7 @@ function turnSkills(level){
     }else{
       if(cd[slot])p.cd[slot]=Math.ceil(cd[slot])
       if(key==='f')back=false
-      level.hit(level.attack(kit.turn[slot]),enemy,field>0)
+      level.hit(level.attack(kit.turn[slot],slot),enemy,field>0)
     }
     return true
   }

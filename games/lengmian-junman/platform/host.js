@@ -1,12 +1,15 @@
 ;(()=>{
   const {list,preview,single,runtime}=/* config */
+  const Hex=Adventure.hex
+  const Training=Adventure.training
   const pages=new Map()
   window.registerLevel=(id,page)=>pages.set(id,page)
   const root=document.querySelector('main')
   const param=new URL(location.href).searchParams.get('practice')
   const practice=!preview&&/^(boss|[1-6])$/.test(param)?param:null
   const key='junman.v1:'+location.pathname
-  let run,active,frame,debug,storage=true,snapshot=null
+  let run,active,frame,debug,storage=true,snapshot=null,hexOpen=null,skillOpen=null,skillBusy=false
+  let stackTimer=0
   function restore(){
     snapshot=localStorage.getItem(key)
     if(snapshot!==null)return JSON.parse(snapshot)
@@ -18,11 +21,11 @@
     else return null
     return JSON.parse(localStorage.getItem('junman.v1:'+url.pathname))
   }
-  async function save(state,proceed){
+  async function persist(state,keepFrame=false){
     run=state
-    if(preview||practice||!storage)return proceed()
-    // Detach the old frame/buttons before waiting for another tab's write.
-    screen('正在保存…')
+    if(preview||practice||!storage)return true
+    // Normal transitions detach the old frame before waiting for another tab.
+    if(!keepFrame)screen('正在保存…')
     function write(){
       if(localStorage.getItem(key)!==snapshot)return false
       // Even a new adventure with the same hero must have a distinct revision.
@@ -38,10 +41,13 @@
         screen('其他页面已更新存档')
         element('p','已停止保存，重新加载可读取最新进度。')
         button('重新加载',()=>location.reload()).focus()
-        return
+        return false
       }
     }catch{storage=false}
-    proceed()
+    return true
+  }
+  async function save(state,proceed){
+    if(await persist(state))proceed()
   }
   function element(tag,text,parent=root){
     const node=document.createElement(tag)
@@ -51,6 +57,8 @@
   }
   function screen(title){
     closeLoader()
+    closeHex()
+    closeSkill()
     frame=active=null
     root.replaceChildren()
     element('h1',title)
@@ -182,6 +190,9 @@
   function summary(){
     const s=Adventure.stats(run)
     element('p',Adventure.roster[run.hero].name+' · Lv.'+s.level+' · 生命 '+run.hp+'/'+s.maxHp+' · 经验 '+run.xp)
+    if(run.hex)element('p','本关海克斯 '+run.hex.active.length+' / '+Hex.MAX_ACTIVE+' · 本轮永久保留 '+run.hex.kept.length+' · 幸运 '+(run.hex.luck||0))
+    const learned=Training?.slots.map(id=>Adventure.skillInfo(run,id)).filter(info=>info.level>0)
+    if(learned?.length)element('p','技能强化 · '+learned.map(info=>info.name+' Lv.'+info.level).join(' / '))
   }
   function select(){
     screen(preview?(single?'单关试玩 · ':'单关调试 · ')+list[0].title:'冷面俊男历险记')
@@ -212,6 +223,7 @@
         const start=Adventure.begin(id,list[0].id)
         if(preview&&!single){
           start.xp=(Number(lv.value)-1)*40
+          if(Training)start.skillBase=Adventure.stats(start).level
           start.hp=Adventure.stats(start).maxHp
           debug={energy:infinite.checked?100:Number(energy.value),invincible:invincible.checked,infinite:infinite.checked}
         }
@@ -232,10 +244,13 @@
   }
   function home(){
     if(!run||preview)return select()
+    if(run.skillPending||run.hex?.pending)return play()
     if(run.pending)return reward()
     screen(run.done?'冒险完成':'继续冒险')
     summary()
     if(run.boons.length)element('p',run.boons.map(id=>Adventure.upgrades[id].split(' · ')[0]).join(' / '))
+    if(run.hex?.kept.length)element('p','永久海克斯 · '+run.hex.kept.map(id=>Hex.card(id).name).join(' / '))
+    if(run.hex?.active.length)element('p','本关海克斯 · '+run.hex.active.map(id=>Hex.card(id).name).join(' / '))
     if(!run.done)button('继续 · '+list.find(l=>l.id===run.stage).title,play).focus()
     button('新冒险',()=>{
       screen('开始新冒险？')
@@ -251,6 +266,28 @@
       button('重新选人',home).focus()
       return
     }
+    if(run.hex){
+      screen('通关成功 · 保留一个海克斯')
+      summary()
+      element('p','本关临时海克斯将在下一关重置；可选择 1 张永久保留到整轮结束。之前保留的能力不占本关 4 格。')
+      if(!run.hex.active.length)element('p','本关没有获得海克斯，可以直接继续冒险。')
+      const row=element('section','')
+      row.className='hex-reward'
+      function settle(id){
+        const next=Adventure.keepHex(run,id,list)
+        if(!next)return
+        save(next,next.done?home:play)
+      }
+      for(const id of run.hex.active){
+        const card=Hex.card(id)
+        const b=button((Hex.tiers[card.tier]||'')+'｜'+card.name+'｜'+card.effect,()=>settle(id),row)
+        b.className='t'+card.tier
+      }
+      const skip=button(run.hex.active.length?'全部放生 · 继续冒险':'继续冒险',()=>settle(null),row)
+      skip.className='hex-skip'
+      row.firstChild.focus()
+      return
+    }
     screen('通关成功 · 选择一项强化')
     summary()
     element('p','强化持续本轮冒险，结算后回复 25 点生命')
@@ -263,10 +300,208 @@
     }
     row.firstChild.focus()
   }
+  function closeSkill(){
+    if(!skillOpen)return
+    document.removeEventListener('keydown',skillOpen.onKey,true)
+    skillOpen.layer.remove()
+    skillOpen=null
+  }
+  function showSkill(){
+    if(skillOpen||!run?.skillPending)return
+    const pending=run.skillPending
+    const layer=element('div','',document.body)
+    layer.className='hex-layer skill-layer'
+    layer.setAttribute('role','dialog')
+    layer.setAttribute('aria-modal','true')
+    layer.setAttribute('aria-labelledby','skill-title')
+    const panel=element('section','',layer)
+    panel.className='hex-panel skill-panel'
+    element('p','升级奖励 · 选择一项技能强化',panel).className='hex-eyebrow'
+    const title=element('h1','技能升级',panel)
+    title.id='skill-title'
+    element('p','数值强化立即生效，并随本轮冒险保留。海克斯仍单独掉落和结算。',panel).className='hex-copy'
+    const grid=element('div','',panel)
+    grid.className='hex-grid'
+    for(const [index,id] of pending.offer.entries()){
+      const info=Adventure.skillInfo(run,id)
+      const choice=button('',()=>takeSkill(id),grid)
+      choice.className='hex-choice skill-choice'
+      choice.setAttribute('aria-label',info.name+'：'+info.effect)
+      element('span',(index+1)+' · Lv.'+info.level+' → Lv.'+(info.level+1),choice).className='hex-tier'
+      element('strong',info.name,choice)
+      element('small',info.effect+' / 级',choice)
+    }
+    element('p','键盘按 1 / 2 / 3，也可点击或触摸选择',panel).className='hex-hint'
+    const onKey=event=>{
+      if(event.repeat||event.metaKey||event.ctrlKey||event.altKey)return
+      const index=['Digit1','Digit2','Digit3'].indexOf(event.code)
+      if(index<0||!pending.offer[index])return
+      event.preventDefault()
+      event.stopPropagation()
+      takeSkill(pending.offer[index])
+    }
+    document.addEventListener('keydown',onKey,true)
+    skillOpen={layer,onKey}
+    grid.firstChild.focus()
+  }
+  async function takeSkill(id){
+    if(!skillOpen||skillBusy)return
+    skillBusy=true
+    try{
+      const pending=run.skillPending
+      const picked=Adventure.pickSkill(run,id)
+      if(!picked)return
+      const next=Training?Adventure.offerSkill(picked,pending.level):null
+      if(next){
+        if(!await persist(next,true)){
+          closeSkill()
+          frame?.contentWindow?.postMessage({type:'skill-cancel'},'*')
+          return
+        }
+        closeSkill()
+        showSkill()
+        return
+      }
+      if(!await persist(picked,true)){
+        closeSkill()
+        frame?.contentWindow?.postMessage({type:'skill-cancel'},'*')
+        return
+      }
+      closeSkill()
+      frame?.contentWindow?.postMessage({type:'skill-apply',skills:picked.skillLevels,id},'*')
+      if(run.hex?.pending)showHex()
+      else frame?.contentWindow?.focus()
+    }finally{
+      skillBusy=false
+    }
+  }
+  async function requestSkill(level){
+    if(skillOpen)return
+    if(run?.skillPending)return showSkill()
+    const next=run?Adventure.offerSkill(run,level):null
+    if(!next){
+      frame?.contentWindow?.postMessage({type:'skill-cancel'},'*')
+      return
+    }
+    if(!await persist(next,true)){
+      frame?.contentWindow?.postMessage({type:'skill-cancel'},'*')
+      return
+    }
+    showSkill()
+  }
+  function closeHex(){
+    if(!hexOpen)return
+    document.removeEventListener('keydown',hexOpen.onKey,true)
+    hexOpen.layer.remove()
+    hexOpen=null
+  }
+  function showHex(){
+    if(hexOpen||!run?.hex?.pending)return
+    const pending=run.hex.pending
+    const layer=element('div','',document.body)
+    layer.className='hex-layer'
+    layer.setAttribute('role','dialog')
+    layer.setAttribute('aria-modal','true')
+    layer.setAttribute('aria-labelledby','hex-title')
+    const panel=element('section','',layer)
+    panel.className='hex-panel'
+    const eyebrow=element('p','街区空投 · 本关第 '+(run.hex.active.length+1)+' / '+Hex.MAX_ACTIVE+' 格',panel)
+    eyebrow.className='hex-eyebrow'
+    const title=element('h1','海克斯发球拆开了！',panel)
+    title.id='hex-title'
+    element('p','三选一，立刻生效；Boss 后本关未保留的能力会清空。',panel).className='hex-copy'
+    const chances=Hex.tierChances(run.hex.luck).map(n=>Math.round(n*100))
+    element('p','本次品质概率　普通 '+chances[0]+'% · 黄金 '+chances[1]+'% · 棱彩 '+chances[2]+'%'+
+      (run.hex.luck?'　幸运 '+run.hex.luck:''),panel).className='hex-odds'
+    const grid=element('div','',panel)
+    grid.className='hex-grid'
+    for(const [index,id] of pending.offer.entries()){
+      const card=Hex.card(id)
+      const choice=button('',()=>takeHex(id),grid)
+      choice.className='hex-choice t'+card.tier
+      choice.setAttribute('aria-label',card.name+'：'+card.effect)
+      element('span',(index+1)+' · '+(Hex.tiers[card.tier]||''),choice).className='hex-tier'
+      element('strong',card.name,choice)
+      const owner=card.owner==='common'?'通用':(Adventure.roster[card.owner]?.name||'专属')
+      element('small',owner+' · '+card.kind+' · '+card.effect,choice)
+    }
+    if(run.hex.dice>0){
+      const again=button('重抽三张 · 消耗 1 颗重抽骰（剩 '+run.hex.dice+'）',()=>rerollHex(),panel)
+      again.className='hex-reroll'
+    }
+    element('p','键盘按 1 / 2 / 3，也可点击或触摸选择'+(run.hex.dice>0?'；按 R 重抽':''),panel).className='hex-hint'
+    const onKey=event=>{
+      if(event.repeat||event.metaKey||event.ctrlKey||event.altKey)return
+      if(event.code==='KeyR'&&run.hex.dice>0){
+        event.preventDefault()
+        event.stopPropagation()
+        rerollHex()
+        return
+      }
+      const index=['Digit1','Digit2','Digit3'].indexOf(event.code)
+      if(index<0||!pending.offer[index])return
+      event.preventDefault()
+      event.stopPropagation()
+      takeHex(pending.offer[index])
+    }
+    document.addEventListener('keydown',onKey,true)
+    hexOpen={layer,onKey}
+    grid.firstChild.focus()
+  }
+  async function rerollHex(){
+    if(!hexOpen||!run?.hex?.pending||run.hex.dice<=0)return
+    const stage=Math.max(1,list.findIndex(item=>item.id===run.stage)+1)
+    const next=Adventure.rerollHex(run,stage)
+    if(!next)return
+    if(!await persist(next,true)){
+      closeHex()
+      return
+    }
+    if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-sync',hex:next.hex},'*')
+    closeHex()
+    showHex()
+  }
+  async function takeHex(id){
+    if(!hexOpen)return
+    const next=Adventure.pickHex(run,id)
+    if(!next)return
+    if(!await persist(next,true)){
+      closeHex()
+      return
+    }
+    closeHex()
+    if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-apply',hex:next.hex,cardId:id},'*')
+    frame?.contentWindow?.focus()
+  }
+  function cancelHex(){
+    if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-cancel'},'*')
+    frame?.contentWindow?.focus()
+  }
+  async function requestHex(){
+    if(hexOpen)return
+    if(run?.hex?.pending)return showHex()
+    const stage=Math.max(1,list.findIndex(item=>item.id===run?.stage)+1)
+    const next=run?Adventure.offerHex(run,stage):null
+    if(!next)return cancelHex()
+    if(!await persist(next,true))return closeHex()
+    showHex()
+  }
+  async function pickupHex(msg){
+    if(msg.item!=='dice'||!run?.hex)return
+    const next=Adventure.addHexDice(run)
+    if(!next)return
+    if(!await persist(next,true))return
+    frame?.contentWindow?.postMessage({type:'hex-sync',hex:next.hex},'*')
+  }
   function failure(title){
     screen(title)
     button('重试本关',play).focus()
     button(preview&&!single?'返回调试':'返回菜单',home)
+  }
+  async function failRun(title){
+    const next=Adventure.retryHex(run)
+    if(next!==run&&!await persist(next,true))return
+    failure(title)
   }
   function play(){
     const item=list.find(l=>l.id===run.stage)
@@ -289,12 +524,16 @@
       frame.sandbox='allow-scripts'
       const init=JSON.stringify({run,debug,practice,preview:preview&&!single}).replaceAll('<','\\u003c')
       frame.srcdoc=pages.get(item.id).replace('/* runtime */',()=>{
-        const shared='const Adventure=('+createAdventure.toString()+')('+JSON.stringify(Adventure.roster)+')'
-        return shared+';\n'+runtime.replace('/* session */',()=>init)
+        const shared='const Training=('+createSkillTraining.toString()+')();\n'+
+          'const Hex=('+createHex.toString()+')();\n'+
+          'const Adventure=('+createAdventure.toString()+')('+JSON.stringify(Adventure.roster)+',Hex,Training)'
+        return shared+';\n'+runtime.replace('/* session */',()=>init+'\nHex.attach(run.hex)\nTraining.attach(run.skillLevels,!!run.skillPending,run.skillBase)')
       })
       frame.onload=()=>{
         if(active!==session)return
-        frame.contentWindow.focus()
+        if(run.skillPending)showSkill()
+        else if(run.hex?.pending)showHex()
+        else frame.contentWindow.focus()
         // Levels without async assets never report progress; finish for them.
         setTimeout(()=>{
           if(active===session&&loader===ui&&!session.loading&&!session.ready)ui.finish()
@@ -380,11 +619,23 @@
       return
     }
     if(msg?.type==='exit')return home()
-    if(msg?.type==='error')return failure('关卡运行出错')
-    if(msg?.type==='lose')return failure('挑战失败')
+    if(msg?.type==='error')return failRun('关卡运行出错')
+    if(msg?.type==='lose')return failRun('挑战失败')
+    if(msg?.type==='hex-open')return requestHex()
+    if(msg?.type==='skill-open')return requestSkill(msg.level)
+    if(msg?.type==='hex-pickup')return pickupHex(msg)
+    if(msg?.type==='hex-stacks'&&run?.hex){
+      run={...run,hex:{...run.hex,stacks:Hex.normalizeStacks(msg.stacks)}}
+      // Coalesce rapid stack changes (one per hit) into a single save.
+      if(!stackTimer)stackTimer=setTimeout(()=>{
+        stackTimer=0
+        if(run?.hex)persist(run,true)
+      },200)
+      return
+    }
     if(msg?.type!=='win'||practice)return
     const next=Adventure.clear(run,msg,list.find(l=>l.id===run.stage).maxKills)
-    if(!next)return failure('关卡结算数据无效')
+    if(!next)return failRun('关卡结算数据无效')
     save(next,reward)
   })
   addEventListener('DOMContentLoaded',()=>{

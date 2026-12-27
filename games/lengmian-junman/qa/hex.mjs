@@ -1,0 +1,482 @@
+import {offlineFile,screenshotDir} from '../platform/output.mjs'
+import {catalog,launcher} from '../platform/levels.mjs'
+import {mkdirSync,writeFileSync} from 'node:fs'
+import {pathToFileURL} from 'node:url'
+import {chromium} from 'playwright-core'
+import assert from 'node:assert/strict'
+
+const url=pathToFileURL(offlineFile).href
+const browser=await chromium.launch({channel:'chrome'})
+try{
+  const context=await browser.newContext({viewport:{width:1280,height:720}})
+  const page=await context.newPage()
+  const errors=[]
+  page.on('pageerror',error=>errors.push(error.stack))
+  await page.goto(url)
+
+  const rules=await page.evaluate(()=>{
+    const H=Adventure.hex
+    const list=[{id:'upside-down-street'},{id:'carrot-rescue'}]
+    const heroes=['lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei']
+    const pools={}
+    for(const hero of heroes)pools[hero]=[0,1,2].map(t=>H.poolFor(hero).filter(c=>c.tier===t&&c.unlock<=1).length)
+    let isolated=true,crossTier=true
+    for(const hero of heroes){
+      for(let i=0;i<40;i++){
+        const offer=H.draw({active:[],kept:[],pending:null,luck:i%5,stacks:{}},hero,1,()=>((i*37)%100)/100)
+        if(offer.some(card=>card.owner!=='common'&&card.owner!==hero))isolated=false
+        if(offer.some(card=>card.tier!==offer[0].tier))crossTier=false
+      }
+    }
+    const maigei=H.draw({active:[],kept:[],pending:null,luck:0,stacks:{}},'maigei',1,()=>.1)
+    const tiersOf=ids=>ids.map(c=>c.tier)
+    let run=Adventure.begin('qiao-bu-re','upside-down-street')
+    const offer=Adventure.offerHex(run,1,()=>.1)
+    const first=offer.hex.pending.offer
+    const picked=Adventure.pickHex(offer,first[0])
+    let full=Adventure.begin('qiao-bu-re','upside-down-street')
+    for(let i=0;i<4;i++){
+      const next=Adventure.offerHex(full,1,()=>.1)
+      full=Adventure.pickHex(next,next.hex.pending.offer[0])
+    }
+    const denied=Adventure.offerHex(full,1,()=>.1)
+    let keptRun={...Adventure.begin('qiao-bu-re','upside-down-street'),
+      hp:100,hex:{active:['huaban','bozhong','huazhong','huaxi'],kept:['huahai'],pending:null,
+        luck:0,dice:0,stacks:{fist:5,bud:10,seed:3,will:4}}}
+    keptRun=Adventure.clear(keptRun,{kills:0,hp:100},13)
+    const settled=Adventure.keepHex(keptRun,'huazhong',list)
+    let reopened={...settled,hex:{...settled.hex,active:[]}}
+    let keptFull=null
+    for(let i=0;i<4;i++){
+      keptFull=Adventure.offerHex(reopened,2,()=>.1)
+      reopened=Adventure.pickHex(keptFull,keptFull.hex.pending.offer[0])
+    }
+    const legacy=Adventure.begin('qiao-bu-re','upside-down-street')
+    delete legacy.hex
+    const migrated=Adventure.resume(legacy,list)
+    const legacyPending={...legacy,pending:true}
+    const legacySettled=Adventure.choose(legacyPending,'power',list)
+    const modifiers=H.modifiers({active:['gongji','zhuanzhu'],kept:['tipo'],pending:null,stacks:{}})
+    const stackMods=H.modifiers({active:['diejiaolong'],kept:['jianru'],pending:null,stacks:{will:20,dragon:50}})
+    const retryRun={...Adventure.begin('qiao-bu-re','upside-down-street'),hp:120,
+      hex:{active:['huaban'],kept:['bozhong'],pending:{stage:'upside-down-street',offer:['huaxi','jingji','shengen']},
+        luck:0,dice:0,stacks:{hun:1,bud:5,hits:4}}}
+    const retried=Adventure.retryHex(retryRun)
+    const fresh=Adventure.begin('qiao-bu-re','upside-down-street')
+    const odds=[0,1,2,3,4].map(n=>H.tierChances(n).map(v=>Math.round(v*100)))
+    const diceRun=Adventure.addHexDice(offer)
+    const rerolledRun=Adventure.rerollHex(diceRun,1,()=>.1)
+    const legacyHexState={active:['huaban'],kept:[],pending:null}
+    return {cardCount:H.cards.length,pools,isolated,crossTier,
+      maigeiOnly:maigei.every(c=>c.owner==='common'),
+      first,unique:new Set(first).size===3,unlocked:first.every(id=>H.card(id).unlock<=1),
+      qiaoDraw:first.every(id=>{const o=H.card(id).owner;return o==='common'||o==='qiao-bu-re'}),
+      picked:picked.hex.active,pendingAfterPick:picked.hex.pending,
+      activeFour:full.hex.active.length,denied,
+      settled:{active:settled.hex.active,kept:settled.hex.kept,stacks:settled.hex.stacks,
+        stage:settled.stage,completed:settled.completed,done:settled.done},
+      reopened:reopened.hex,
+      keptNotCounted:reopened.hex.kept.length===2&&reopened.hex.active.length===4&&
+        keptFull.hex.pending.offer.length===3,
+      migrated:!!migrated.hex&&migrated.hex.active.length===0&&JSON.stringify(migrated.hex.stacks)==='{}',
+      legacyFixed:legacySettled.boons[0]==='power'&&!!legacySettled.hex,
+      modifiers,stackMods,
+      retried:{hp:retried.hp,hex:retried.hex},
+      retryNoop:Adventure.retryHex(fresh)===fresh,
+      odds,
+      luckDraws:{
+        common:tiersOf(H.draw({active:[],kept:[],pending:null,luck:0,stacks:{}},'qiao-bu-re',3,()=>.3)),
+        gold:tiersOf(H.draw({active:[],kept:[],pending:null,luck:4,stacks:{}},'qiao-bu-re',3,()=>.3)),
+        prism:tiersOf(H.draw({active:[],kept:[],pending:null,luck:4,stacks:{}},'qiao-bu-re',5,()=>.8)),
+        noPrism:tiersOf(H.draw({active:[],kept:[],pending:null,luck:0,stacks:{}},'qiao-bu-re',5,()=>.8))
+      },
+      settledLuck:settled.hex.luck,
+      reroll:{startedFrom:diceRun.hex.dice,dice:rerolledRun.hex.dice,
+        stage:rerolledRun.hex.pending.stage,offer:rerolledRun.hex.pending.offer,
+        disjoint:rerolledRun.hex.pending.offer.every(id=>!first.includes(id)),
+        valid:Adventure.valid(rerolledRun,list)},
+      noDice:H.reroll({...H.normalize(diceRun.hex),dice:0},'qiao-bu-re',1,()=>.1),
+      keeps:{lucky:H.keep({active:['huaban'],kept:[],pending:null,luck:0,dice:2,stacks:{hits:2}},'huaban'),
+        capped:H.keep({active:[],kept:[],pending:null,luck:4,dice:0,stacks:{}},null)},
+      legacyHexOk:Adventure.valid({...Adventure.begin('qiao-bu-re','upside-down-street'),hex:legacyHexState},list)&&
+        H.normalize(legacyHexState).luck===0&&H.normalize(legacyHexState).dice===0&&
+        H.normalize(legacyHexState).stacks&&Object.keys(H.normalize(legacyHexState).stacks).length===0,
+      rolls:[H.rollsDrop('energy',()=>.119),H.rollsDrop('energy',()=>.121),
+        H.rollsDrop('dice',()=>.199),H.rollsDrop('dice',()=>.201),H.rollsDrop('dice',()=>0)],
+      drop:[H.shouldDrop(true,()=>1),H.shouldDrop(false,()=>.159),H.shouldDrop(false,()=>.161)],
+      invalid:H.valid({active:['huaban','huaban'],kept:[],pending:null}),
+      badStacks:H.valid({active:[],kept:[],pending:null,stacks:{fist:-1}})
+    }
+  })
+  assert.equal(rules.cardCount,54)
+  for(const hero of ['lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei'])
+    for(const count of rules.pools[hero])assert(count>=3,hero+' pool too small')
+  assert(rules.isolated&&rules.crossTier&&rules.maigeiOnly&&rules.qiaoDraw)
+  assert(rules.unique&&rules.unlocked)
+  assert.deepEqual(rules.picked,[rules.first[0]])
+  assert.equal(rules.pendingAfterPick,null)
+  assert.equal(rules.activeFour,4)
+  assert.equal(rules.denied,null)
+  assert.deepEqual(rules.settled,{active:[],kept:['huahai','huazhong'],stacks:{seed:3},
+    stage:'carrot-rescue',completed:['upside-down-street'],done:false})
+  assert.deepEqual(rules.retried.hex,{active:[],kept:['bozhong'],pending:null,luck:0,dice:0,stacks:{bud:5}})
+  assert.equal(rules.retried.hp,100)
+  assert(rules.keptNotCounted&&rules.migrated&&rules.legacyFixed)
+  assert.equal(rules.modifiers.directDamage,1.15)
+  assert.equal(rules.modifiers.cooldown,.88)
+  assert.equal(rules.modifiers.maxHp,25)
+  assert(Math.abs(rules.stackMods.directDamage-1.55)<1e-9)
+  assert(Math.abs(rules.stackMods.damageTaken-.75)<1e-9)
+  assert(rules.retryNoop)
+  assert.deepEqual(rules.odds,[[60,30,10],[52,35,13],[44,40,16],[36,45,19],[28,50,22]])
+  assert.deepEqual(rules.luckDraws.common,[0,0,0])
+  assert.deepEqual(rules.luckDraws.gold,[1,1,1])
+  assert(rules.luckDraws.prism.every(t=>t===2))
+  assert(!rules.luckDraws.noPrism.includes(2))
+  assert.equal(rules.settledLuck,1)
+  assert.equal(rules.reroll.startedFrom,1)
+  assert.equal(rules.reroll.dice,0)
+  assert.equal(rules.reroll.stage,'upside-down-street')
+  assert(rules.reroll.disjoint&&rules.reroll.valid&&rules.reroll.offer.length===3)
+  assert.equal(rules.noDice,null)
+  assert.deepEqual(rules.keeps.lucky,{active:[],kept:['huaban'],pending:null,luck:1,dice:2,stacks:{hits:2}})
+  assert.deepEqual(rules.keeps.capped,{active:[],kept:[],pending:null,luck:4,dice:0,stacks:{}})
+  assert(rules.legacyHexOk)
+  assert.deepEqual(rules.rolls,[true,false,true,false,true])
+  assert.deepEqual(rules.drop,[true,true,false])
+  assert.equal(rules.invalid,false)
+  assert.equal(rules.badStacks,false)
+
+  await page.locator('button').first().click()
+  await page.waitForSelector('iframe')
+  let level=page.frames()[1]
+  await level.waitForFunction(()=>typeof assets!=='undefined')
+  await level.evaluate(()=>Promise.all(assets))
+  const drops=await level.evaluate(()=>{
+    reset();started=true;fruit=[]
+    const random=Math.random
+    Math.random=()=>0
+    const kinds=()=>fruit.filter(f=>!f.used).map(f=>f.kind).sort()
+    const kill=enemy=>{
+      enemy.hp=1;hero.x=enemy.x-45;hero.y=enemy.y;hero.dir=1;hero.ground=true
+      kills=0
+      action('hit',8,.2,0,200,50);strike(hero.act)
+    }
+    const mob=enemies[0]
+    mob.hp=1;hero.x=mob.x-45;hero.y=mob.y;hero.dir=1
+    action('hit',8,.2,0,200,10);strike(hero.act)
+    const mobOrbs=hexOrbs.length
+    hexOrbs=[];fruit=[]
+    enter(2)
+    kill(enemies.find(e=>e.type===2))
+    const eliteOrbs=hexOrbs.length
+    hexOrbs=[];fruit=[]
+    enter(1)
+    kill(enemies.find(e=>e.type===3))
+    const flagKinds=kinds()
+    hexOrbs=[];fruit=[]
+    enter(0)
+    kill(enemies.find(e=>e.type===1))
+    const rangedKinds=kinds()
+    Math.random=random
+    hexOrbs=[];fruit=[]
+    reset();started=true
+    hero.hp=10;hero.energy=100;hero.haste=0
+    fruit=[{x:hero.x,y:hero.y-49,kind:'speed'},{x:hero.x,y:hero.y-49,kind:'energy'},
+      {x:hero.x,y:hero.y-49,kind:'big'},{x:hero.x,y:hero.y-49,kind:'heal'}]
+    step(1/120)
+    const fullEnergy=hero.energy===100&&!fruit[1].used&&hero.hp===75&&hero.haste>5.9
+    hero.energy=40
+    step(1/120)
+    const energyGain=hero.energy===60&&fruit[1].used
+    reset();started=true
+    hexOrbs=[{x:hero.x,y:hero.y-66,vy:0,floor:hero.y-66,phase:0}]
+    step(.01)
+    return {mobOrbs,eliteOrbs,mobKinds:[],eliteKinds:['dice','heal'],flagKinds,rangedKinds,
+      fullEnergy,energyGain,paused:hexPaused}
+  })
+  assert.deepEqual(drops,{mobOrbs:1,eliteOrbs:1,mobKinds:[],eliteKinds:['dice','heal'],
+    flagKinds:['speed'],rangedKinds:['energy'],fullEnergy:true,energyGain:true,paused:true})
+  await page.waitForSelector('.hex-layer')
+  const offerBefore=await page.locator('.hex-choice strong').allTextContents()
+  assert.equal(offerBefore.length,3)
+  const ownerText=await page.locator('.hex-choice small').allTextContents()
+  assert(ownerText.every(text=>/^(通用|冷面俊男|翘不惹|萧承煦) · /.test(text)))
+  await page.waitForTimeout(100)
+  const pending=await page.evaluate(()=>{
+    const raw=Object.values(localStorage)[0]||localStorage.getItem(Object.keys(localStorage)[0])
+    return JSON.parse(raw)
+  })
+  assert.equal(pending.hex.pending.stage,'upside-down-street')
+  assert.equal(pending.hex.pending.offer.length,3)
+
+  await page.reload()
+  await page.waitForSelector('iframe')
+  await page.waitForSelector('.hex-layer')
+  level=page.frames()[1]
+  await level.waitForFunction(()=>typeof assets!=='undefined')
+  await level.evaluate(()=>Promise.all(assets))
+  assert.deepEqual(await page.locator('.hex-choice strong').allTextContents(),offerBefore)
+  assert.equal(await level.evaluate(()=>hexPaused),true)
+
+  await page.keyboard.press('Digit1')
+  await level.waitForFunction(()=>Hex.activeCount()===1)
+  await page.waitForSelector('.hex-layer',{state:'detached'})
+  const savedHex=()=>page.evaluate(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage)[0])).hex)
+  await level.evaluate(()=>parent.postMessage({type:'hex-pickup',item:'dice'},'*'))
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage)[0])).hex.dice===1)
+  await level.waitForFunction(()=>Hex.dice()===1)
+
+  for(let count=2;count<=4;count++){
+    assert.equal(await level.evaluate(()=>{
+      const opened=Hex.open()
+      if(opened)hexPaused=true
+      return opened
+    }),true)
+    await page.waitForSelector('.hex-layer')
+    const offered=await page.locator('.hex-choice strong').allTextContents()
+    assert.equal(offered.length,3)
+    if(count===2){
+      assert.equal(await page.locator('.hex-reroll').count(),1)
+      await page.locator('.hex-reroll').dispatchEvent('click')
+      let after=[]
+      for(let tries=0;tries<60;tries++){
+        after=await page.locator('.hex-choice strong').allTextContents().catch(()=>[])
+        if(after.length===3&&after.every(name=>!offered.includes(name)))break
+        await page.waitForTimeout(100)
+      }
+      assert.equal(after.length,3)
+      assert(after.every(name=>!offered.includes(name)),'reroll should offer fresh cards')
+      assert.equal(await page.locator('.hex-reroll').count(),0)
+      assert.equal(await level.evaluate(()=>Hex.dice()),0)
+    }
+    await page.locator('.hex-choice').first().dispatchEvent('click')
+    await level.waitForFunction(n=>Hex.activeCount()===n,count)
+    await page.waitForSelector('.hex-layer',{state:'detached'})
+  }
+  assert.equal(await level.evaluate(()=>Hex.open()),false)
+  const beforeBoss=await savedHex()
+  assert.equal(beforeBoss.active.length,4)
+  assert.equal(beforeBoss.kept.length,0)
+
+  await level.evaluate(()=>send('win',0,100))
+  await page.getByText(/通关成功/).waitFor()
+  assert.equal(await page.locator('.hex-reward button').count(),5)
+  const keepId=beforeBoss.active[1]
+  const keepName=await page.evaluate(id=>Adventure.hex.card(id).name,keepId)
+  await page.locator('.hex-reward button',{hasText:keepName}).click()
+  await page.waitForSelector('iframe')
+  level=page.frames()[1]
+  await level.waitForFunction(()=>typeof assets!=='undefined')
+  await level.evaluate(()=>Promise.all(assets))
+  const settled=await level.evaluate(()=>({stage:run.stage,state:Hex.state(),active:Hex.activeCount(),kept:Hex.keptCount()}))
+  assert.equal(settled.stage,'carrot-rescue')
+  assert.equal(settled.active,0)
+  assert.equal(settled.kept,1)
+  assert.deepEqual(settled.state.kept,[keepId])
+  assert.equal(settled.state.luck,1)
+  assert.equal(settled.state.dice,0)
+
+  assert.equal(await level.evaluate(()=>{const opened=Hex.open();if(opened)hexPaused=true;return opened}),true)
+  await page.waitForSelector('.hex-layer')
+  await page.keyboard.press('Digit1')
+  await level.waitForFunction(()=>Hex.activeCount()===1)
+  await page.waitForSelector('.hex-layer',{state:'detached'})
+  assert.equal((await savedHex()).active.length,1)
+  await level.evaluate(()=>parent.postMessage({type:'lose'},'*'))
+  await page.getByText('挑战失败').waitFor()
+  assert.deepEqual((await savedHex()).active,[])
+  assert.deepEqual((await savedHex()).kept,[keepId])
+  await page.getByRole('button',{name:'重试本关'}).click()
+  await page.waitForSelector('iframe')
+  level=page.frames()[1]
+  await level.waitForFunction(()=>typeof assets!=='undefined')
+  await level.evaluate(()=>Promise.all(assets))
+  const retried=await level.evaluate(()=>({stage:run.stage,state:Hex.state()}))
+  assert.equal(retried.stage,'carrot-rescue')
+  assert.deepEqual(retried.state.kept,[keepId])
+  assert.equal(retried.state.active.length,0)
+
+  // ---- mechanics: stacks, caps, multi-role hooks ----
+  async function launchWith(hero,active,kept=[],stacks={}){
+    await page.evaluate(({hero,active,kept,stacks})=>{
+      const run=Adventure.begin(hero,'upside-down-street')
+      run.hex={...run.hex,active,kept,stacks}
+      localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify({...run,revision:'qa-'+Math.random()}))
+    },{hero,active,kept,stacks})
+    await page.reload()
+    await page.waitForTimeout(80)
+    if(!await page.locator('iframe').count()){
+      const start=page.getByRole('button',{name:/继续/}).first()
+      await start.click()
+    }
+    await page.waitForSelector('iframe')
+    const frame=page.frames()[1]
+    await frame.waitForFunction(()=>typeof assets!=='undefined')
+    await frame.evaluate(()=>Promise.all(assets))
+    return frame
+  }
+
+  const junman=await launchWith('lengmian-junman',['qishi','wushuang','yayin','wanyaguizong'])
+  const jun=await junman.evaluate(()=>{
+    reset();started=true
+    const target=enemies[0];target.hp=99999
+    for(let i=0;i<55;i++)Hex.hit(hero,{type:'hit',target,heavy:false,amount:10})
+    const fist=Hex.stack('fist'),cap=Hex.cap('fist')
+    const base=Hex.damage(hero,100,{type:'hit',target,last:false})
+    const fifth=Hex.damage(hero,100,{type:'hit',target,last:true})
+    for(let i=0;i<19;i++)Hex.hit(hero,{type:'upper',target,heavy:false,amount:10})
+    const marks=target.marks||0
+    const tooth=Hex.damage(hero,100,{type:'upper',target})
+    target.marks=20;target.hp=500
+    Hex.hit(hero,{type:'upper',target,heavy:false,amount:10})
+    return {fist,cap,base,fifth,marks,tooth,after:target.hp,marksAfter:target.marks||0}
+  })
+  assert.equal(jun.fist,50)
+  assert.equal(jun.cap,50)
+  assert.equal(jun.base,175)
+  assert.equal(jun.fifth,195)
+  assert.equal(jun.marks,19)
+  assert.equal(jun.tooth,157)
+  assert.equal(jun.after,300)
+  assert.equal(jun.marksAfter,0)
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage)[0])).hex.stacks?.fist===50)
+
+  const qiaoFrame=await launchWith('qiao-bu-re',['bozhong','baihua','huazhong','jingjiwang'])
+  const qiao=await qiaoFrame.evaluate(()=>{
+    reset();started=true
+    const p=hero,baseMax=p.maxHp
+    for(let i=0;i<30;i++)Hex.kill(p,{inField:false})
+    const bud=Hex.stack('bud'),maxAfter=Adventure.stats(run,0).maxHp
+    p.hp=50
+    const healed=Hex.heal(p,10)
+    const seed=Hex.stack('seed')
+    p.hp=100;p.maxHp=100;p.shield=0
+    const h=Hex.hurt(p,30,{inField:false})
+    return {bud,grown:maxAfter-baseMax,healed,seed,hurt:h.damage,crown:h.crown,seedAfter:Hex.stack('seed')}
+  })
+  assert.equal(qiao.bud,30)
+  assert.equal(qiao.grown,15)
+  assert.equal(qiao.healed,13)
+  assert.equal(qiao.seed,5)
+  assert.equal(qiao.hurt,25)
+  assert.equal(qiao.crown,50)
+  assert.equal(qiao.seedAfter,4)
+
+  const xiaoFrame=await launchWith('xiao-cheng-xu',['luowen','xunhuan','xuya-long','canying'])
+  const xiao=await xiaoFrame.evaluate(()=>{
+    reset();started=true
+    const p=hero
+    p.energy=10;p.cd.step=.5
+    for(let i=0;i<12;i++)Hex.hit(p,{type:'punch',target:null,inField:true,heavy:true,amount:10})
+    const pressure=Hex.stack('pressure'),energy=hero.energy
+    Hex.hit(p,{type:'step',target:{hp:100},inField:true,heavy:false,amount:5})
+    const afterStep=hero.energy
+    const boosted=Hex.damage(hero,100,{type:'hit',target:null})
+    const normal=Hex.damage(hero,100,{type:'hit',target:null})
+    Hex.gain('pressure',50)
+    return {pressure,energy,afterStep,boosted,normal,field:Combat.ultimateDuration(p,3),
+      overload:Hex.damage(p,100,{type:'hit',target:null,inField:true}),
+      heavy:Hex.damage(p,100,{type:'punch',target:null,heavy:true})}
+  })
+  assert.equal(xiao.pressure,12)
+  assert.equal(xiao.energy,58)
+  assert.equal(xiao.afterStep,62)
+  assert.equal(xiao.boosted,120)
+  assert.equal(xiao.normal,100)
+  assert.equal(xiao.field,5)
+  assert.equal(xiao.overload,130)
+  assert.equal(xiao.heavy,200)
+
+  const commonFrame=await launchWith('qiao-bu-re',['diejiaolong','yuezhan','tiegu','buqu'])
+  const common=await commonFrame.evaluate(()=>{
+    reset();started=true
+    const p=hero
+    for(let i=0;i<50;i++)Hex.kill(p,{inField:false})
+    const dragon=Hex.stack('dragon'),will=Hex.stack('will')
+    const atk=Adventure.stats(run,0).attack
+    const duration=Combat.ultimateDuration(p,3)
+    p.hp=10;p.maxHp=100
+    const brutal=Hex.hurt(p,50,{inField:false})
+    return {dragon,will,atk,duration,brutal:brutal.damage,saved:brutal.saved}
+  })
+  assert.equal(common.dragon,50)
+  assert.equal(common.will,30)
+  assert(Math.abs(common.atk-1.6)<1e-9)
+  assert.equal(common.duration,4)
+  assert.equal(common.brutal,9)
+  assert.equal(common.saved,true)
+
+  // ---- heat city (next-stop): drops + hex tick still work ----
+  const heat=catalog().find(l=>l.id==='next-stop')
+  heat.bundle=heat.bundle.replace('// 热量城 · 夜市码头',
+    'window.arenaQA=()=>({me,p,update,ready,startBoss,onBossHit,maybeDropLoot,begin(){started=true},'+
+    'get boss(){return boss},get pickups(){return pickups},set pickups(v){pickups=v},get skills(){return skills}});')
+  mkdirSync(screenshotDir,{recursive:true})
+  const heatFile=screenshotDir+'/hex-next-stop.html'
+  writeFileSync(heatFile,launcher([heat],true,true))
+  const heatPage=await context.newPage()
+  heatPage.on('pageerror',error=>errors.push(error.stack))
+  await heatPage.addInitScript(()=>{window.requestAnimationFrame=()=>0})
+  await heatPage.goto(pathToFileURL(heatFile).href)
+  await heatPage.getByText('麦给',{exact:true}).click()
+  await heatPage.frameLocator('iframe').locator('canvas').waitFor()
+  const heatLevel=heatPage.frames()[1]
+  await heatLevel.waitForFunction(()=>window.arenaQA?.().ready,null,{polling:30})
+  const heatDrops=await heatLevel.evaluate(()=>{
+    const qa=window.arenaQA().begin?null:null
+    const api=window.arenaQA()
+    const random=Math.random
+    const kinds=()=>api.pickups.filter(item=>!item.used).map(item=>item.kind).sort()
+    Math.random=()=>0
+    api.pickups=[]
+    api.maybeDropLoot({kind:'boba',x:300,elite:false})
+    api.maybeDropLoot({kind:'soda',x:320,elite:false})
+    const drinks=kinds()
+    api.pickups=[]
+    api.maybeDropLoot({kind:'donut',x:360,elite:true})
+    const elite=kinds()
+    Math.random=random
+    api.pickups=[]
+    api.begin()
+    api.update(1/120)
+    const tickOk=typeof api.skills.field==='number'
+    return {drinks,elite,tickOk}
+  })
+  assert.deepEqual(heatDrops,{drinks:['energy','energy'],elite:['dice'],tickOk:true})
+  await heatPage.close()
+
+  const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
+  const phone=await mobile.newPage()
+  phone.on('pageerror',error=>errors.push(error.stack))
+  await phone.goto(url)
+  await phone.locator('button').first().tap()
+  await phone.waitForSelector('iframe')
+  let phoneLevel=phone.frames()[1]
+  await phoneLevel.waitForFunction(()=>typeof assets!=='undefined')
+  await phoneLevel.evaluate(()=>Promise.all(assets))
+  await phoneLevel.evaluate(()=>{
+    started=true
+    hexOrbs=[{x:hero.x,y:hero.y-66,vy:0,floor:hero.y-66,phase:0}]
+    step(.01)
+  })
+  await phone.waitForSelector('.hex-layer')
+  const portraitBox=await phone.locator('.hex-choice').first().boundingBox()
+  assert(portraitBox.x>=0&&portraitBox.y>=0&&portraitBox.x+portraitBox.width<=390)
+  await phone.locator('.hex-choice').first().dispatchEvent('click')
+  await phoneLevel.waitForFunction(()=>Hex.activeCount()===1)
+  await phone.setViewportSize({width:844,height:390})
+  await phoneLevel.evaluate(()=>{if(Hex.open())hexPaused=true})
+  await phone.waitForSelector('.hex-layer')
+  const landscapeBox=await phone.locator('.hex-choice').first().boundingBox()
+  assert(landscapeBox.x>=0&&landscapeBox.y>=0&&landscapeBox.x+landscapeBox.width<=844)
+  await phone.locator('.hex-choice').last().dispatchEvent('click')
+  await phoneLevel.waitForFunction(()=>Hex.activeCount()===2)
+  await phone.waitForSelector('.hex-layer',{state:'detached'})
+  await mobile.close()
+
+  assert.deepEqual(errors,[])
+  console.log('Hex pools, stacks, 4-slot limit, boss keep, resume and touch OK')
+}finally{
+  await browser.close()
+}
