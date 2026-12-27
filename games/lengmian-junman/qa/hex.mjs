@@ -395,6 +395,23 @@ try{
       await page.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
       assert.equal(await frameInert(),false)
     })
+  // The compositor hit test can still route a press aimed at a fresh card into
+  // the sandbox. The sandbox reports the point and the host clicks the card
+  // under it, so that press must apply on its own too.
+  const relayPick=async count=>{
+    const box=await page.locator('.hex-choice').first().boundingBox()
+    assert(box)
+    const inset=await page.evaluate(()=>{
+      const rect=document.querySelector('iframe').getBoundingClientRect()
+      return {left:rect.left,top:rect.top}
+    })
+    await level.evaluate(([x,y])=>{
+      window.dispatchEvent(new PointerEvent('pointerdown',{clientX:x,clientY:y,bubbles:true}))
+    },[Math.round(box.x+box.width/2-inset.left),Math.round(box.y+box.height/2-inset.top)])
+    await level.waitForFunction(n=>Hex.activeCount()===n,count,{timeout:8000})
+    await page.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
+    assert.equal(await frameInert(),false)
+  }
 
   for(let count=2;count<=4;count++){
     assert.equal(await level.evaluate(()=>{
@@ -430,7 +447,8 @@ try{
       assert.equal(await level.evaluate(()=>Hex.dice()),0)
       assert.equal((await savedHex()).dice,0)
     }
-    await pickFirst(count)
+    if(count===3)await relayPick(count)
+    else await pickFirst(count)
   }
   const beforeIds=await page.evaluate(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage)[0])).hex.active)
   const beforeNames=await page.evaluate(ids=>ids.map(id=>Adventure.hex.card(id).name),beforeIds)

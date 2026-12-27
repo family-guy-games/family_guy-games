@@ -229,6 +229,13 @@ function createHex(){
     locked=!!current.pending
     if(listening)return
     listening=true
+    // The popup lives in the host above this inert iframe. The browser can
+    // still deliver a press here for a frame after the popup appears, so hand
+    // the point back instead of dropping the click the player aimed at it.
+    addEventListener('pointerdown',event=>{
+      if(!locked)return
+      parent.postMessage({type:'hex-aim',x:event.clientX,y:event.clientY},'*')
+    },true)
     addEventListener('message',event=>{
       if(event.source!==parent||!event.data||typeof event.data!=='object')return
       if(event.data.type==='hex-apply'){
