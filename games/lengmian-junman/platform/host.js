@@ -85,7 +85,7 @@
     loader.close()
     loader=null
   }
-  function createLoader(title,onCancel,onReveal){
+  function createLoader(title,onCancel,onArm,onReveal){
     closeLoader()
     const box=document.createElement('div')
     box.className='loading'
@@ -172,6 +172,8 @@
       const hold=Math.max(0,320-(performance.now()-started))
       timer=setTimeout(()=>{
         box.classList.add('done')
+        root.inert=false
+        onArm?.()
         timer=setTimeout(()=>{
           if(closed)return
           ui.close()
@@ -302,9 +304,10 @@
     },()=>{
       if(active!==session||!frame)return
       frame.inert=false
+      frame.focus({preventScroll:true})
+    },()=>{
+      if(active!==session||!frame)return
       try{frame.contentWindow?.postMessage({type:'go'},'*')}catch{}
-      frame.focus()
-      try{frame.contentWindow?.focus()}catch{}
     })
     function start(){
       if(session!==active)return
