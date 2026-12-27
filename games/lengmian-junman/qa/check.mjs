@@ -19,6 +19,9 @@ try{
   await p.addInitScript(()=>{window.requestAnimationFrame=()=>0})
   let levelPage=await enterScene(p,url+'?practice=1')
   console.log(await levelPage.evaluate(()=>{
+    // Mechanics here are deterministic: a random hex orb dropped by a nearby
+    // kill would otherwise pause the level mid-sequence and stall these checks.
+    Hex.open=()=>false
     function check(test,key){if(!test)throw Error(key)}
     function advance(time){
       for(let j=0;j<Math.round(time*120);j++)step(1/120)
