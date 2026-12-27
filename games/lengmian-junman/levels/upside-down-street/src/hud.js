@@ -47,7 +47,8 @@ function status(){
   }
 }
 function skill(key,x,y,w,binding,name,col){
-  const pressed=held.has(key),cd=hero.cd[key]
+  if(key==='back'&&canEquip()){key='book';binding='H';name='海克斯'}
+  const pressed=held.has(key),cd=hero.cd[key==='back'&&sword()?'lasso':key]
   const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:teeth)||key==='field'&&(field||hero.energy<100||sword()&&blade.sword.boost)
   hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
   move(x,y+(pressed?4:0),0,1,touch?1.32:1)
@@ -59,7 +60,7 @@ function skill(key,x,y,w,binding,name,col){
   text(desc,0,touch?0:8,touch?23:21,off?white:ink,0,w-26)
   if(!touch){
     ribbon(-26,-46,52,26,ink)
-    text(key==='back'&&run.hero!=='lengmian-junman'?'被动':binding,0,-33,16,white)
+    text(key==='back'&&!sword()&&run.hero!=='lengmian-junman'?'被动':binding,0,-33,16,white)
   }
   if(key==='step')for(let i=0;i<2;i++)oval(28+i*13,-25,5,5,i<hero.steps?mint:'#5b536c',ink,2)
   end()
@@ -80,7 +81,7 @@ function controls(){
     skill('kick',790,638,127,'',kit.kick.name,'#ffc06a')
     skill('punch',660,638,127,'',kit.punch.name,'#ffe191')
     skill('field',530,638,127,'','力场','#ff86b4')
-    if(sword()?blade.anger:teeth)skill('back',400,638,127,'',sword()?'捆绑':'回牙',mint)
+    if(sword()?canEquip()||blade.anger:teeth)skill('back',400,638,127,'',sword()?'捆绑':'回牙',mint)
   }else{
     const opts=[['left','A','←',white],['right','D','→',white],['jump','空格','跳跃',white],['attack','J','普攻',yellow],['punch','U',kit.punch.name,'#ffdd90'],['kick','I',kit.kick.name,'#ffbf69'],['step','O',kit.step.name,'#85edff']]
     if(kit.counter)opts.push(['back','F',sword()?'捆绑':'回牙',mint])
@@ -120,7 +121,7 @@ function modal(){
     ]
     if(sword()){
       lines[0]=touch?'左侧移动，点两次跳跃可二段跳，按住普攻连斩':'A / D 移动　空格二段跳　按住 J 三段剑斩'
-      lines[1]='U 连刺每段回 1 血，末刺接 I 拔刀预蓄 35%'
+      lines[1]='U 连刺每刺首次命中回 '+kit.punch.healPerThrust+' 血，末刺接 I 拔刀预蓄 35%'
       lines[2]='I 蓄力接 O 穿身斩，一闪穿敌接 U 回身追刺'
       lines[3]='一闪后下一剑 +6，受击发怒按 F 牛仔捆绑'
       lines[4]='K 侬撒宁啊！眩晕 1.5 秒，攻防 +30% 持续 5 秒'
@@ -150,6 +151,7 @@ function frame(){
   c.setTransform(canvas.width/1280,0,0,canvas.height/720,0,0)
   c.lineJoin=c.lineCap='round'
   buttons=[]
+  if(deck?.book)return bladeView.drawBook()
   scene();status()
   if(mode==='play')controls()
   else {buttons=[];modal()}

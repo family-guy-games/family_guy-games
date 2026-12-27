@@ -229,6 +229,7 @@ function drawFighter(){
   }
   const pose=p.stun?14:a?a.pose:!p.ground?3:p.move?4+Math.floor(clock*(field?28:14))%4:!started?0:1
   if(p.ground)oval(p.x,p.y,57,8,'#190d2685')
+  if(sword())return bladeView.drawHero()
   c.save()
   if(p.charge===1||field){c.shadowColor=field?mint:yellow;c.shadowBlur=22}
   if(p.charge===1)c.filter='sepia(1) saturate(4) brightness(1.4)'
@@ -242,7 +243,6 @@ function drawFighter(){
   if(p.charge){
     rect(p.x-47,p.y-183,94,13,ink);rect(p.x-44,p.y-180,p.charge*88,7,yellow)
   }
-  drawBladeTrail(p,a)
   if(a){
     move(p.x,p.y-70,0,p.dir,1)
     const r=1-a.left/a.time
@@ -264,6 +264,7 @@ function scene(){
   drawFighter()
   for(const f of fx){
     const v=f.age/f.end
+    if(f.kind){bladeView.bladeEffect(f,1-v);continue}
     move(f.x,f.y-(f.text?67*v:0),-.11)
     c.globalAlpha=min(1,(1-v)*3)
     if(f.text)text(f.text,0,0,f.size*(1+.21*sin(v*PI*2)),f.color,6)

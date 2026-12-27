@@ -39,6 +39,7 @@ function reset(duel=false){
   }
   cooldown=Combat.cooldown(hero)
   fruit=[[1600,305,1],[2310,300,0],[3040,330,0],[4270,320,0]].map(([x,y,t])=>({x,y,t}))
+  deck=null
   resetSkills()
   if(duel)startBoss()
   else enter(0)
@@ -62,10 +63,11 @@ function strike(a){
   const p=hero
   for(const e of enemies){
     const d=(e.x-p.x)*p.dir
-    if(a.hit.has(e)||d>a.range||d<-(a.area?a.range:32)||e.y<p.y-161||e.y-e.h>p.y+8)continue
+    if(a.hit.has(e)||d>a.range||d<-(a.area?a.range:a.rear||32)||e.y<p.y-161||e.y-e.h>p.y+8)continue
     if(!connect(a,e))continue
-    const amount=Math.round(a.damage*p.attack)
-    e.hp-=amount;e.flash=.12
+    const amount=a.amount??Combat.damage(a.damage,p.attack)
+    if(!a.skill)e.hp-=amount
+    e.flash=.12
     const hard=a.damage>=22
     if(a.hit.size===1)sfx(hard?'heavy':'hit',1+p.combo*.045)
     const dir=sign(e.x-p.x)

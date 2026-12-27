@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#17112a">
-<title>冷面俊男历险记 Demo试玩</title>
+<title>冷面俊男历险记</title>
 <style>
 *{margin:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 body{overflow:hidden;background:#17112a}
@@ -16,7 +16,7 @@ canvas{display:block;position:absolute;left:50%;top:50%;width:min(100vw,177.7778
 /* runtime */
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
 const art={}
-const assets=Object.entries({portrait:fighter.image,sky:'./sky.webp',hero:'./hero.webp',foes:'./foes.webp',road:'./road.webp',boss:'./boss.webp',fringe:'./fringe.webp',fury:'./fury.webp',maigei:'./maigei.webp'}).map(async ([k,src])=>{
+const assets=Object.entries({portrait:fighter.image,sky:'./sky.webp',hero:'./hero.webp',foes:'./foes.webp',road:'./road.webp',boss:'./boss.webp',fringe:'./fringe.webp',fury:'./fury.webp',...skillArt}).map(async ([k,src])=>{
   const im=art[k]=new Image()
   im.src=src
   await im.decode()
