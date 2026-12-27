@@ -20,10 +20,15 @@ const knight=kit.style==='blade', counter=kit.counter==='tooth'
 const fieldDuration=kit.ultimate.arena
 const face=({maigei:'maigei','lengmian-junman':'hero','qiao-bu-re':'qiao','xiao-cheng-xu':'xiao'})[hero]
 const art={}
+let stepsDone=0,loadTotal=0
+function reportLoading(label){
+  stepsDone++
+  if(parent!==window)parent.postMessage({type:'progress',value:stepsDone/loadTotal,label},'*')
+}
 function loadArt(id){
   const img=art[id]=new Image()
   img.src=skillArt[id]??level.assets[id+'.webp']
-  return img.decode()
+  return img.decode().then(()=>reportLoading('加载美术资源 '+(stepsDone+1)+' / '+loadTotal))
 }
 
 const ink='#0c1025', cream='#fff6df', gold='#ffdb58', mint='#63f7cc', red='#ff5758', pink='#ff87bb'
@@ -52,7 +57,7 @@ const waves=[
 ]
 const totalFoes=waves.reduce((n,w)=>n+w.group.length,0)
 let wave=0, foes=[], shots=[], hazards=[], effects=[], elapsed=0, time=0, scene=0
-let ready=false, started=false, paused=false, ended=false, between=0, oilIn=0
+let ready=false, started=false, paused=false, ended=false, between=0, oilIn=0, playable=false, running=false
 let shake=0,flash=0,stop=0,muted=false,audio
 const me={x:208,z:0,vz:0,dx:0,dir:1,stun:0,immune:0,jumps:0}
 const bindings={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',Space:'jump',
@@ -954,6 +959,7 @@ function padAt(ev){
   }
 }
 canvas.addEventListener('pointerdown',ev=>{
+  if(!playable)return
   ev.preventDefault()
   canvas.setPointerCapture(ev.pointerId)
   if(deck.book){bookClick(...point(ev));return}
@@ -969,6 +975,7 @@ canvas.addEventListener('pointerup',ev=>release(ev.pointerId))
 for(const type of ['pointercancel','lostpointercapture'])canvas.addEventListener(type,ev=>release(ev.pointerId,true))
 canvas.addEventListener('contextmenu',ev=>ev.preventDefault())
 addEventListener('keydown',ev=>{
+  if(!playable)return
   if(ev.ctrlKey||ev.metaKey||ev.altKey)return
   if(deck.book||ev.code==='KeyH'&&knight){
     ev.preventDefault()
@@ -1816,6 +1823,13 @@ function render(){
 }
 
 let last=0
+Object.defineProperty(window,'playable',{configurable:true,get:()=>playable})
+function runGame(){
+  if(running)return
+  running=playable=true
+  requestAnimationFrame(frame)
+}
+addEventListener('message',ev=>{if(ev.data?.type==='go')runGame()})
 function frame(now){
   const dt=Math.min(.075,(now-last)/1000)
   last=now
@@ -1829,8 +1843,13 @@ function frame(now){
 }
 rect(0,0,W,H,ink)
 label('热量城  ·  夜市开张中',640,360,30,gold)
-Promise.all(['city','mobs','bowls','bean','globe','gulp','hotpot',face,...(knight?['maigei-skills','maigei-slash','azure-dragon']:[])].map(loadArt)).then(()=>{
+const loadList=['city','mobs','bowls','bean','globe','gulp','hotpot',face,...(knight?['maigei-skills','maigei-slash','azure-dragon']:[])]
+loadTotal=loadList.length
+if(parent!==window)parent.postMessage({type:'progress',value:0,label:'加载美术资源'},'*')
+Promise.all(loadList.map(loadArt)).then(()=>{
+  if(parent!==window)parent.postMessage({type:'ready'},'*')
   spawn(0)
   ready=true
-  requestAnimationFrame(frame)
+  render()
+  if(parent===window)runGame()
 })

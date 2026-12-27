@@ -5,14 +5,22 @@ const cues={
   crow:[6,1.29,.32],spark:[7.4,.8,.23],pop:[8.3,.73,.36],wind:[9.2,22,.22]
 }
 let soundCtx,soundBank,ambient,muted=false
-function unlockSound(){
-  if(!window.AudioContext||muted)return
-  if(!soundCtx){
-    soundCtx=new AudioContext()
+function prepareSound(){
+  if(soundBank)return soundBank
+  if(!window.AudioContext)return Promise.resolve(null)
+  try{
+    if(!soundCtx)soundCtx=new AudioContext()
     const bytes=Uint8Array.from(atob('/* sound */'),ch=>ch.charCodeAt(0))
     soundBank=soundCtx.decodeAudioData(bytes.buffer).catch(()=>null)
+  }catch{
+    soundBank=Promise.resolve(null)
   }
-  if(soundCtx.state!=='running')soundCtx.resume()
+  return soundBank
+}
+function unlockSound(){
+  if(!window.AudioContext||muted)return
+  prepareSound()
+  if(soundCtx&&soundCtx.state!=='running')soundCtx.resume()
 }
 function sfx(name,rate=1,volume=1){
   if(!soundBank||muted)return

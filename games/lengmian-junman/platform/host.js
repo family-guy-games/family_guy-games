@@ -50,10 +50,151 @@
     return node
   }
   function screen(title){
+    closeLoader()
     frame=active=null
     root.replaceChildren()
     element('h1',title)
     if(!storage)element('p','浏览器未开放存储，进度仅保留到本页关闭')
+  }
+  let loader=null
+  const loadingQuips=[
+    '碳水正在加餐增胖 · NO CAP',
+    '水水水水正在喝茶 · STAY CHILL',
+    '俊男正在四处找厕所 · BRB',
+    '凶鸡正在赢之 · LET’S GO',
+    '麦给正在擦拭鞭子 · HOLD UP',
+    '翘不惹正在偷偷练背 · LOW KEY',
+    '蓝莓派正在发起离职申请 · I QUIT',
+    '兔老大正在清点胡萝卜 · CHECK IT',
+    '街灯正在努力倒立 · OFF THE WALL',
+    '胡萝卜正在排队下锅 · COOKIN’',
+    '血条正在热身 · WARM UP',
+    '冒险者正在系鞋带 · ONE SEC',
+    '存档小精灵正在搬砖 · ON THE GRIND',
+    '前方高能正在装可爱 · ACT NATURAL'
+  ]
+  let lastQuip=''
+  function nextLoadingQuip(){
+    let quip=lastQuip
+    while(loadingQuips.length>1&&quip===lastQuip)quip=loadingQuips[Math.floor(Math.random()*loadingQuips.length)]
+    lastQuip=quip
+    return quip
+  }
+  function closeLoader(){
+    if(!loader)return
+    loader.close()
+    loader=null
+  }
+  function createLoader(title,onCancel,onArm,onReveal){
+    closeLoader()
+    const box=document.createElement('div')
+    box.className='loading'
+    box.tabIndex=-1
+    box.setAttribute('role','dialog')
+    box.setAttribute('aria-modal','true')
+    box.setAttribute('aria-label','正在加载 '+title)
+    const card=document.createElement('section')
+    const head=document.createElement('h1')
+    head.textContent=title
+    const quip=document.createElement('p')
+    quip.className='load-quip'
+    quip.textContent=nextLoadingQuip()
+    const stage=document.createElement('p')
+    stage.className='load-stage'
+    stage.textContent='街区开场中…'
+    const bar=document.createElement('div')
+    bar.className='load-bar'
+    bar.setAttribute('role','progressbar')
+    bar.setAttribute('aria-label',title+' 加载进度')
+    bar.setAttribute('aria-valuemin','0')
+    bar.setAttribute('aria-valuemax','100')
+    bar.setAttribute('aria-valuenow','0')
+    const fill=document.createElement('i')
+    bar.append(fill)
+    const foot=document.createElement('div')
+    foot.className='load-foot'
+    const pct=document.createElement('span')
+    pct.className='load-pct'
+    pct.textContent='0%'
+    const cancel=document.createElement('button')
+    cancel.type='button'
+    cancel.textContent='取消加载'
+    foot.append(pct,cancel)
+    card.append(head,quip,stage,bar,foot)
+    box.append(card)
+    document.body.append(box)
+    root.inert=true
+    box.focus({preventScroll:true})
+    const started=performance.now()
+    let value=0,crawl=0,timer=0,closed=false,done=false
+    const ui={closed:false}
+    function trap(event){
+      if(closed)return
+      if(event.code==='Tab'||event.target===cancel)return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    document.addEventListener('keydown',trap,true)
+    document.addEventListener('keyup',trap,true)
+    function paint(){
+      const rounded=Math.round(value)
+      fill.style.width=value+'%'
+      pct.textContent=rounded+'%'
+      bar.setAttribute('aria-valuenow',String(rounded))
+    }
+    function settle(){
+      if(crawl){clearInterval(crawl);crawl=0}
+    }
+    ui.set=(next,text)=>{
+      if(closed||done)return
+      const number=Number(next)
+      if(Number.isFinite(number))value=Math.max(value,Math.min(100,number))
+      if(text)stage.textContent=text
+      paint()
+    }
+    ui.crawl=text=>{
+      if(closed||done)return
+      if(text)stage.textContent=text
+      if(crawl)return
+      crawl=setInterval(()=>{
+        if(closed||done)return
+        value=Math.min(46,value+(46-value)*.05+.15)
+        paint()
+      },64)
+    }
+    ui.settle=settle
+    ui.finish=()=>{
+      if(closed||done)return
+      done=true;settle();cancel.disabled=true
+      value=100;paint()
+      stage.textContent='灯光就位 · 开街！'
+      box.classList.add('ready')
+      const hold=Math.max(0,320-(performance.now()-started))
+      timer=setTimeout(()=>{
+        box.classList.add('done')
+        root.inert=false
+        onArm?.()
+        timer=setTimeout(()=>{
+          if(closed)return
+          ui.close()
+          onReveal?.()
+        },260)
+      },hold)
+    }
+    ui.close=()=>{
+      if(closed)return
+      closed=ui.closed=true;settle()
+      clearTimeout(timer)
+      document.removeEventListener('keydown',trap,true)
+      document.removeEventListener('keyup',trap,true)
+      box.remove()
+      if(loader===ui){
+        loader=null
+        root.inert=false
+      }
+    }
+    cancel.onclick=()=>{if(!closed&&!done)onCancel()}
+    return ui
   }
   function button(text,fn,parent){
     const b=element('button',text,parent)
@@ -153,32 +294,120 @@
   function play(){
     const item=list.find(l=>l.id===run.stage)
     screen(item.title)
-    button('取消加载',home)
     const session=active={}
+    const abort=typeof AbortController==='function'?new AbortController():null
+    const ui=loader=createLoader(item.title,()=>{
+      abort?.abort()
+      if(active===session){active=null;frame=null}
+      closeLoader()
+      home()
+    },()=>{
+      if(active!==session||!frame)return
+      frame.inert=false
+      frame.focus({preventScroll:true})
+    },()=>{
+      if(active!==session||!frame)return
+      try{frame.contentWindow?.postMessage({type:'go'},'*')}catch{}
+    })
     function start(){
       if(session!==active)return
       if(!pages.has(item.id))return failure('关卡加载失败')
-      frame=document.createElement('iframe')
-      frame.title=item.title
-      frame.sandbox='allow-scripts'
+      ui.settle()
+      ui.set(62,'灯光音响就位…')
+      const node=frame=document.createElement('iframe')
+      node.title=item.title
+      node.sandbox='allow-scripts'
+      node.inert=true
       const init=JSON.stringify({run,debug,practice,preview:preview&&!single}).replaceAll('<','\\u003c')
-      frame.srcdoc=pages.get(item.id).replace('/* runtime */',()=>{
+      node.srcdoc=pages.get(item.id).replace('/* runtime */',()=>{
         const shared='const Adventure=('+createAdventure.toString()+')('+JSON.stringify(Adventure.roster)+')'
         return shared+';\n'+runtime.replace('/* session */',()=>init)
       })
-      frame.onload=()=>{if(active===session)frame.contentWindow.focus()}
-      root.replaceChildren(frame)
-      frame.focus()
+      node.onload=()=>{
+        if(active!==session||frame!==node)return
+        // Levels without async assets never report progress; finish for them.
+        setTimeout(()=>{
+          if(active===session&&frame===node&&loader===ui&&!session.loading&&!session.ready)ui.finish()
+        },180)
+      }
+      root.replaceChildren(node)
     }
     if(pages.has(item.id))return start()
-    const script=document.createElement('script')
-    script.src='./'+item.file
-    script.onload=script.onerror=()=>{script.remove();start()}
-    document.head.append(script)
+    const url='./'+item.file
+    function fallback(){
+      if(session!==active)return
+      ui.crawl('街区素材进场中…')
+      const script=document.createElement('script')
+      script.src=url
+      script.onload=()=>{
+        script.remove()
+        if(session!==active)return
+        ui.settle();ui.set(58,'灯光音响就位…');start()
+      }
+      script.onerror=()=>{
+        script.remove()
+        if(session===active)failure('关卡加载失败')
+      }
+      document.head.append(script)
+    }
+    if(!window.fetch||!abort)return fallback()
+    ui.crawl('街区素材进场中…')
+    ;(async()=>{
+      let code=null
+      try{
+        const res=await fetch(url,{signal:abort.signal})
+        if(!res.ok)throw Error('关卡加载失败')
+        const total=Number(res.headers.get('content-length'))||0
+        if(res.body?.getReader){
+          const reader=res.body.getReader(),chunks=[]
+          let loaded=0
+          for(;;){
+            const {done,value}=await reader.read()
+            if(done)break
+            chunks.push(value);loaded+=value.length
+            if(total){
+              const ratio=Math.min(1,loaded/total)
+              ui.set(4+44*ratio,'街区素材进场 '+Math.round(ratio*100)+'%')
+            }
+          }
+          code=await new Blob(chunks).text()
+        }else code=await res.text()
+      }catch{
+        if(abort.signal.aborted||session!==active)return
+        return fallback()
+      }
+      if(session!==active)return
+      ui.settle();ui.set(58,'灯光音响就位…')
+      try{
+        const inline=document.createElement('script')
+        inline.textContent=code
+        document.head.append(inline);inline.remove()
+      }catch{
+        if(session===active)failure('关卡加载失败')
+        return
+      }
+      if(session===active)start()
+    })()
   }
   addEventListener('message',e=>{
     if(!frame||e.source!==frame.contentWindow)return
     const msg=e.data
+    if(msg?.type==='progress'){
+      if(!active)return
+      active.loading=true
+      if(loader){
+        const value=Number(msg.value)
+        const ratio=Number.isFinite(value)?Math.min(1,Math.max(0,value)):0
+        const rounded=Math.round(ratio*100)
+        loader.set(62+ratio*36,'街区布景就位 '+rounded+'%')
+      }
+      return
+    }
+    if(msg?.type==='ready'){
+      if(active)active.ready=true
+      if(loader)loader.finish()
+      return
+    }
     if(msg?.type==='exit')return home()
     if(msg?.type==='error')return failure('关卡运行出错')
     if(msg?.type==='lose')return failure('挑战失败')
