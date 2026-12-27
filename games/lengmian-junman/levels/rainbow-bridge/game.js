@@ -29,10 +29,22 @@ const FORM_COLOR=['#3d7dff','#e23b4a','#9b4dff']
 const FORM_DARK=['#1d3f99','#8d1d2c','#5a2499']
 
 const art={}
-const assets=Object.entries({...Object.fromEntries(Object.entries(level.assets).map(([name,src])=>[name.replace(/\.(png|webp|jpg)$/,''),src])),portrait:fighter.image}).map(async([name,src])=>{
+const knight=kit.style==='blade'
+const slash=kit.ultimate
+const fieldDuration=kit.ultimate.arena
+const artSources={...Object.fromEntries(Object.entries(level.assets).map(([name,src])=>[name.replace(/\.(png|webp|jpg)$/,''),src])),portrait:fighter.image,...(knight?skillArt:{})}
+let loadDone=0
+const loadTotal=Object.keys(artSources).length
+function reportLoading(){
+  if(parent!==window)parent.postMessage({type:'progress',value:loadDone/Math.max(1,loadTotal),label:'加载美术资源 '+loadDone+' / '+loadTotal},'*')
+}
+if(parent!==window)parent.postMessage({type:'progress',value:0,label:'加载美术资源'},'*')
+const assets=Object.entries(artSources).map(async([name,src])=>{
   const im=art[name]=new Image()
   im.src=src
   await im.decode()
+  loadDone++
+  reportLoading()
 })
 const heroFrames=[
   [94,7,155,306],[370,20,205,293],[667,80,226,233],[988,6,212,300],
@@ -41,13 +53,21 @@ const heroFrames=[
   [34,946,263,249],[318,955,305,243],[650,950,273,295],[987,941,218,304]
 ]
 const touch=navigator.maxTouchPoints>0
-const keys={ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',Space:'jump',KeyW:'jump',ArrowUp:'jump',KeyJ:'jab',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyK:'field',KeyF:kit.counter==='lasso'?'lasso':'tooth',Escape:'pause',KeyP:'pause',Enter:'accept'}
+const keys={ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',Space:'jump',KeyW:'jump',ArrowUp:'jump',KeyJ:'jab',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyK:'field',Escape:'pause',KeyP:'pause',Enter:'accept'}
+if(kit.counter)keys.KeyF=kit.counter
 const heldKeys=new Set(),pointers=new Map(),down=new Map()
 let buttons=[]
 
-let me,boss,foes,cans,shots,waves,bits,fx,labels
-let mode,paused,clock,shake,banner,bannerT,intro
+let me,boss,foes,cans,shots,waves,bits,fx,labels,effects
+let mode,paused,clock,shake,banner,bannerT,intro,flash
 let skills,marriage,train,strong,poseT,openT,spawned,bride,crackT
+let deck,bladeView,engaged=false,audio
+const canEquip=()=>preview&&knight&&!engaged&&mode==='play'&&!paused
+function resetInputs(){
+  heldKeys.clear();pointers.clear();down.clear();cancelCharge()
+}
+deck=createBladeDeck(canEquip,resetInputs,()=>skills)
+const has=id=>deck.has(id)
 
 function gaps(){
   const cracks=boss?boss.bar-1:0
@@ -113,6 +133,30 @@ function burst(x,y,color,n=18){
 function note(text,life=2.2){
   banner=text;bannerT=life
 }
+function unlockAudio(){
+  if(audio)return
+  const AC=window.AudioContext||window.webkitAudioContext
+  if(!AC)return
+  audio=new AC()
+}
+function sound(hz,end,len=.1,shape='sine',gain=.055){
+  if(!audio||audio.state!=='running')return
+  const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime
+  o.type=shape
+  o.frequency.setValueAtTime(hz,t)
+  o.frequency.exponentialRampToValueAtTime(Math.max(20,end),t+len)
+  g.gain.setValueAtTime(gain,t)
+  g.gain.exponentialRampToValueAtTime(.0001,t+len)
+  o.connect(g).connect(audio.destination)
+  o.start(t)
+  o.stop(t+len)
+}
+function effect(kind,x,y,color,life,extras={}){
+  effects.push({kind,x,y,color,life,t:life,vx:0,vy:0,...extras})
+}
+function ripple(x,y,color,radius){
+  effect('ring',x,y,color,.34,{radius})
+}
 
 function makeMinion(x,female){
   return {kind:'minion',x,z:0,vz:0,h:103,hp:MINION_HP,max:MINION_HP,dir:-1,stun:0,flash:0,female:!!female,carry:true,cool:.4,wind:0,line:'',lineT:0,elite:false}
@@ -131,6 +175,7 @@ function resetFight(){
   bits=[]
   fx=[]
   labels=[]
+  effects=[]
   marriage=null
   bride=null
   crackT=0
@@ -141,8 +186,10 @@ function resetFight(){
   spawned=0
   clock=0
   shake=0
+  flash=0
   intro=2.4
   paused=false
+  engaged=false
   mode='play'
   banner='彩虹桥 · 蓝桥'
   bannerT=2.4
@@ -166,7 +213,7 @@ function spawnHelpers(){
 }
 function bindSkills(){
   skills=level.skills.realtime({
-    level,me,
+    level,me,has,
     axis:()=>+heldKeys.has('right')-+heldKeys.has('left'),
     held:key=>heldKeys.has(key),
     lift,hit:onHit,stagger:(e,t)=>{e.stun=max(e.stun||0,t)},
@@ -174,13 +221,22 @@ function bindSkills(){
     floor:FLOOR,width:W,
     get foes(){return living()},
     get boss(){return boss},
+    maxHealth:e=>e===boss?BARS[e.bar-1]:e.max,
     eligible:e=>e.hp>0,
     events:{
-      pop,burst,effect(){},sound(){},ripple(){},quake:n=>{shake=max(shake,n)},
-      field(){note('动漫力场')},
-      phase(){}
+      pop,burst,effect,sound,ripple,quake:n=>{shake=max(shake,n)},
+      field(){flash=.38;note(kit.ultimate.name)},
+      phase(event,move){
+        if(event==='start'&&move?.type==='dragon')note(kit.ultimate.name,1.2)
+      }
     },
     colors:{mint:'#63ffcb',gold:'#ffe047',cream:'#fff9e8'}
+  })
+  bladeView=createBladeView({
+    ctx,art,me,skills,deck,floor:FLOOR,fighterFrame,
+    get time(){return clock},
+    get started(){return true},
+    get boss(){return boss}
   })
 }
 function living(){
@@ -581,6 +637,8 @@ function tickWorld(dt){
   bannerT=max(0,bannerT-dt)
   crackT=max(0,crackT-dt)
   shake=max(0,shake-dt*18)
+  flash=max(0,flash-2.4*dt)
+  skills.field=skills.field>dt+1e-9?skills.field-dt:0
   skills.tick(dt)
   if(!solid(me.x)&&me.z<=0)me.vz=min(me.vz,-40)
   for(const can of cans){
@@ -636,6 +694,13 @@ function tickWorld(dt){
   fx=fx.filter(p=>p.life>0)
   for(const p of labels){p.life-=dt;p.y-=28*dt}
   labels=labels.filter(p=>p.life>0)
+  for(const f of effects){
+    f.x+=f.vx*dt
+    f.y+=f.vy*dt
+    if(f.kind==='spark')f.vy+=800*dt
+    f.t-=dt
+  }
+  effects=effects.filter(f=>f.t>0)
 }
 
 const ink='#18132b',cream='#fff9e8',gold='#ffe047',mint='#63ffcb'
@@ -729,46 +794,49 @@ function drawBoss(){
     label('反击',x-70,y-h*0.55,22,'#ffe047','center',5)
   }
 }
-function drawHero(){
-  const x=me.x,y=FLOOR-me.z
-  const moving=skills&&skills.running
-  const n=moving?4:0
-  if(run.hero==='maigei'&&art.maigei){
-    const s=.68
-    ctx.save();ctx.translate(x,y);ctx.scale(-me.dir*s,s)
-    ctx.drawImage(art.maigei,(n%4)*256,Math.floor(n/4)*256,256,256,-128,-250,256,256)
-    ctx.restore()
-  }else if(run.hero==='lengmian-junman'&&art.hero){
+function fighterFrame(pose,x,y,dir,bob){
+  const n=clamp(pose|0,0,15)
+  if(run.hero==='lengmian-junman'&&art.hero){
     const [u,v,w,h]=heroFrames[n]
     const s=.546
-    ctx.save();ctx.translate(x,y);ctx.scale(me.dir*s,s)
-    ctx.drawImage(art.hero,u,v,w,h,-w/2,-h+7,w,h)
+    ctx.save();ctx.translate(x,y);ctx.scale(dir*s,s)
+    ctx.drawImage(art.hero,u,v,w,h,-w/2,-h+7+bob,w,h)
     ctx.restore()
-  }else{
-    const flower=run.hero==='qiao-bu-re',coat=flower?'#30283b':'#576fdc'
-    const stride=moving?28:12
-    const s=.546
-    ctx.save();ctx.translate(x,y);ctx.scale(me.dir*s,s)
-    for(const side of [-1,1]){
-      const foot=side*(stride+18)
-      strokeLine([side*18,-106,foot,-12],'#18132b',39)
-      strokeLine([side*18,-106,foot,-12],flower?'#657991':'#38304b',31)
-      oval(foot+6,-10,26,12,'#fff9e8','#18132b',4)
-    }
-    oval(0,-139,51,61,coat,'#18132b',5)
-    for(const side of [-1,1]){
-      const dx=side>0?58:-48,dy=-128
-      strokeLine([side*34,-164,dx,dy],'#18132b',34)
-      strokeLine([side*34,-164,dx,dy],coat,25)
-      oval(dx,dy,18,18,'#ffdaa6','#18132b',4)
-    }
-    const [cx,cy,size]=fighter.crop
-    ctx.save();oval(0,-229,62,62,'#fff9e8','#18132b',7);ctx.clip()
-    if(art.portrait)ctx.drawImage(art.portrait,cx,cy,size,size,-62,-291,124,124)
-    ctx.restore();ctx.restore()
+    return
   }
-  if(skills.tooth){
-    oval(skills.tooth.x,FLOOR-skills.tooth.z-40,16,10,'#fff','#18132b',2)
+  const flower=run.hero==='qiao-bu-re',coat=flower?'#30283b':'#576fdc'
+  const stride=n>=4&&n<=7?sin(n*PI/2)*46:n===3?32:12
+  const kick=n===12?118:0,reach=[8,9,10,11,13].includes(n)?94:0
+  const s=.546
+  ctx.save();ctx.translate(x,y);ctx.scale(dir*s,s)
+  for(const side of [-1,1]){
+    const foot=side*(stride+18)+(side>0?kick:0),top=side>0?-kick*.7:0
+    strokeLine([side*18,-106,foot,top-12],'#18132b',39)
+    strokeLine([side*18,-106,foot,top-12],flower?'#657991':'#38304b',31)
+    oval(foot+6,top-10,26,12,'#fff9e8','#18132b',4)
+  }
+  oval(0,-139,51,61,coat,'#18132b',5)
+  for(const side of [-1,1]){
+    const dx=side>0?58+reach:-48,dy=n===11?-254:-128-reach*.45
+    strokeLine([side*34,-164,dx,dy],'#18132b',34)
+    strokeLine([side*34,-164,dx,dy],coat,25)
+    oval(dx,dy,18,18,'#ffdaa6','#18132b',4)
+  }
+  const [cx,cy,size]=fighter.crop
+  ctx.save();oval(0,-229,62,62,'#fff9e8','#18132b',7);ctx.clip()
+  if(art.portrait)ctx.drawImage(art.portrait,cx,cy,size,size,-62,-291,124,124)
+  ctx.restore();ctx.restore()
+}
+function drawHero(){
+  if(bladeView)bladeView.drawHero()
+}
+function drawFx(){
+  for(const f of effects){
+    const ratio=f.t/f.life
+    ctx.globalAlpha=min(1,ratio*2.6)
+    if((f.kind==='stab'||f.kind==='circle')&&bladeView)bladeView.bladeEffect(f,ratio)
+    if(f.kind==='ring')oval(f.x,f.y,f.radius*(1-ratio),f.radius*(1-ratio),'',f.color,8*ratio)
+    ctx.globalAlpha=1
   }
 }
 function drawMinion(e){
@@ -941,10 +1009,23 @@ function drawHud(){
   if(p.hp)rect(124,54,231*p.hp/p.maxHp,20,p.hp<30?'#ff4265':mint,6)
   label(p.hp+' / '+p.maxHp,239,64,15,cream,'center',3)
   rect(124,81,231,10,'#3c3850',5)
-  if(skills?.field||p.energy)rect(124,81,231*(skills?.field?skills.field/6:p.energy/100),10,skills?.field?'#bc93ff':gold,5)
-  if(skills?.field){
-    rect(34,111,173,33,'#161836f0',10)
-    label('动漫力场  '+skills.field.toFixed(1)+' s',121,127,18,'#daaaff')
+  const boost=skills?.sword?.boost||0
+  if(skills?.field||boost||p.energy)rect(124,81,231*(skills?.field?skills.field/fieldDuration:boost?boost/skills.sword.maxBoost:p.energy/100),10,skills?.field?'#bc93ff':boost?mint:gold,5)
+  if(boost>0){
+    rect(34,111,300,40,'#091f32f0',10,mint)
+    label('攻击 +30%  防御 +30%   '+boost.toFixed(1)+' 秒',184,129,19,mint)
+    rect(43,144,282*boost/skills.sword.maxBoost,4,mint,2)
+  }
+  if(p.cd.lasso){
+    const y=boost?159:111
+    rect(211,y,167,33,'#161836f0',10)
+    label('捆绑冷却 '+p.cd.lasso.toFixed(1)+'s',294,y+16,18,cream)
+  }
+  if(skills?.field||skills?.chargedSword||skills?.tooth||skills?.anger){
+    const effectText=skills.anger?'发怒！  F 捆绑':skills.field?kit.ultimate.name+'  '+skills.field.toFixed(1)+' s':skills.chargedSword?'剑心  +'+(has('edge')?8:kit.edge||6):'回牙  '+skills.tooth.life.toFixed(1)+' s'
+    const top=boost?159:111
+    rect(34,top,173,33,'#161836f0',10)
+    label(effectText,121,top+16,18,skills.anger?'#ff856e':skills.field?'#daaaff':gold)
   }
   if(boss){
     const x=411,y=17,w=500
@@ -974,9 +1055,9 @@ function circleButton(key,x,cy,r,letter,name,color,box){
   const p=level.player
   const on=heldKeys.has(key)
   const y=cy+(on?5:0)
-  const wait=p.cd[key]||0
+  const wait=key==='field'?(skills.field||skills.sword.boost):key==='step'&&skills.steps?0:p.cd[key]||0
   const counterOff=(key==='tooth'||key==='lasso')&&!(key==='lasso'?skills.anger:skills.tooth)
-  const disabled=wait>0||key==='field'&&(skills.field||p.energy<100)||counterOff
+  const disabled=wait>0||key==='field'&&(skills.field||skills.sword.boost||p.energy<100||skills.move?.type==='dragon')||key==='step'&&!skills.steps||counterOff
   const fill=disabled?'#33364d':color
   if(!on)oval(x,y+5,r+2,r+2,ink,ink,4)
   oval(x,y,r,r,fill,ink,4)
@@ -988,14 +1069,16 @@ function circleButton(key,x,cy,r,letter,name,color,box){
     poly([x+17*d*s,y-9*s,x-9*d*s,y-27*s,x-9*d*s,y+9*s],tone)
     if(letter)label(letter,x,y+23,18,tone)
   }else{
-    const show=key==='field'&&skills.field?Math.ceil(skills.field)+'s':wait?wait.toFixed(1):name
-    label(show,x,y-(letter?10:0),show.length>=5?16:r>60?28:r<50?20:show.length===3?20:22,tone)
+    const show=key==='field'&&(skills.field||skills.sword.boost)?Math.ceil(skills.field||skills.sword.boost)+'s':wait&&(key!=='step'||!skills.steps)?wait.toFixed(1):name
+    label(show,x,y-(letter?10:0),show.length>=5?15:r>60?28:r<50?20:show.length===3?20:22,tone)
     if(letter){
       const keyWidth=letter.length>1?48:31
       rect(x-keyWidth/2,y+8,keyWidth,24,disabled?'#323953':ink,6)
       label(letter,x,y+20,16,disabled?'#b9bed5':cream)
     }
-    if(key==='field'&&p.energy>0&&!skills.field)arc(x,y,r-4,p.energy/100,gold)
+    if(key==='field'&&skills.sword.boost)arc(x,y,r-4,skills.sword.boost/skills.sword.maxBoost,mint)
+    else if(key==='field'&&p.energy>0&&!skills.field)arc(x,y,r-4,p.energy/100,gold)
+    if(key==='step')for(let i=0;i<2;i++)oval(x+31+i*14,y-40,7,7,i<skills.steps?mint:'#393557',ink,3)
   }
   if(box)hit(box[0],box[1],box[2],box[3],key)
   else hit(x-r-10,y-r-10,(r+10)*2,(r+10)*2,key)
@@ -1010,7 +1093,8 @@ function counterReady(){
 }
 function controls(){
   const counter=counterSlot()
-  const counterName=counter==='lasso'?'捆绑':'回牙'
+  const counterName=counter==='lasso'?(kit.lasso?.name||'捆绑'):(kit.trait||'回牙')
+  const ultName=kit.ultimate.name
   const pads=[]
   if(touch){
     const skillHit=(x,w)=>[x-w/2,574,w,128]
@@ -1018,9 +1102,9 @@ function controls(){
       ['left',86,626,58,'','左','#8caaff',[18,538,136,182]],
       ['right',222,626,58,'','右','#8caaff',[154,538,136,182]]
     )
-    if(counter&&counterReady())pads.push([counter,400,638,54,'',counterName,cream,skillHit(400,127)])
+    if(counter&&counterReady())pads.push([counter,400,638,54,'',counter==='lasso'?'捆绑':counterName,cream,skillHit(400,127)])
     pads.push(
-      ['field',530,638,54,'','力场','#c49bff',skillHit(530,127)],
+      ['field',530,638,54,'',ultName,'#c49bff',skillHit(530,127)],
       ['punch',660,638,54,'',kit.punch.name,'#83d9ff',skillHit(660,127)],
       ['kick',790,638,54,'',kit.kick.name,'#ffa061',skillHit(790,127)],
       ['step',920,638,54,'',kit.step.name,mint,skillHit(920,127)],
@@ -1037,15 +1121,15 @@ function controls(){
       ['kick','I',kit.kick.name,'#ffa061'],
       ['step','O',kit.step.name,mint]
     ]
-    if(counter)row.push([counter,'F',counterName,cream])
-    row.push(['field','K','力场','#c49bff'])
+    if(counter)row.push([counter,'F',counter==='lasso'?'捆绑':counterName,cream])
+    row.push(['field','K',ultName,'#c49bff'])
     const gap=counter?124:140,start=counter?144:160
     row.forEach(([key,letter,name,color],i)=>{
       pads.push([key,start+i*gap,641,key==='jab'?58:53,letter,name,color])
     })
   }
   for(const [key,x,cy,r,letter,name,color,box] of pads)circleButton(key,x,cy,r,letter,name,color,box)
-  const hint=intro>0?'打碎或抢走蛋白粉，等他喊 yeah 秀腹肌再打':touch?'左侧移动，点跳跃，按住普攻连击':'按 A / D 或点方向键开打　·　按住 J 连击　·　P 暂停查看招式'
+  const hint=knight&&preview&&!engaged?(touch?'点海克斯试装  ':'H 海克斯试装  ')+deck.selectedCards.size+'/2　·　开打后关闭试装':intro>0?'打碎或抢走蛋白粉，等他喊 yeah 秀腹肌再打':touch?'左侧移动，点跳跃，按住普攻连击':'按 A / D 或点方向键开打　·　按住 J 连击　·　P 暂停查看招式'
   ctx.font='900 19px "WenQuanYi Micro Hei","PingFang SC","Microsoft YaHei",sans-serif'
   const width=ctx.measureText(hint).width+62
   const hintY=touch?500:536
@@ -1057,18 +1141,28 @@ function modal(){
   rect(295,114,690,486,'#161932',30,gold,4)
   label(paused?'彩虹桥  ·  已暂停':mode==='won'?'彩虹桥突破！':'这次没守住桥',640,169,35,gold)
   if(paused){
-    ;[
+    const list=knight?[
+      ['F','受击发怒，牛仔捆绑拉回攻击者，冷却 5 秒'],
+      ['U → I',kit.punch.name+'每刺首次命中回 '+kit.punch.healPerThrust+' 血，末刺接'+kit.kick.name],
+      ['I → O','蓄力按 O 穿身斩，消耗两招冷却'],
+      ['O → U',kit.step.name+'穿过敌人后，按 U 回身追刺'],
+      ['K',slash.name+'眩晕 '+slash.stun+' 秒，攻防 +30% 持续 '+(has('kTime')?'5.4':'5')+' 秒'],
+      ['剑心','一闪后下一剑伤害 +'+(has('edge')?8:6)+'，大招增益期间不攒能'],
+      ['缺口','红桥和紫桥会裂开，看见断口就跳过去'],
+      ['蛋白粉','打碎或抢走蛋白粉，等 yeah 腹肌再打']
+    ]:[
       ['A / D',touch?'左侧移动，点跳跃，按住普攻连击':'左右移动，空格或 W 跳跃'],
-      ['J / O','按住连续攻击，顺身可穿过敌人'],
+      ['J / O','按住连续攻击，'+kit.step.name+'可穿过敌人'],
       ['U / I',kit.punch.name+' 与 '+kit.kick.name],
-      ['K','能量满时开启动漫力场'],
+      ['K','能量满时开启 '+kit.ultimate.name+'，持续 '+fieldDuration+' 秒'],
+      [level.character.trait,level.character.desc],
       ['弱点','等 yeah 腹肌弱点再打，乱打会涨锻炼值'],
       ['缺口','红桥和紫桥会裂开，看见断口就跳过去'],
-      ['预警','首领出手前有黄红提示，跟班出拳前会亮叹号'],
       ['蛋白粉','打碎或抢走蛋白粉，红桥先处理联姻小兵']
-    ].forEach(([key,desc],i)=>{
-      label(key,355,232+i*39,20,mint,'left')
-      label(desc,465,232+i*39,20,cream,'left')
+    ]
+    list.forEach(([key,desc],i)=>{
+      label(key,355,214+i*30,18,mint,'left')
+      label(desc,455,214+i*30,17,cream,'left')
     })
   }else label('击败 '+level.kills+' 个敌人',640,320,24,cream)
   rect(360,482,260,64,'#343958',16)
@@ -1082,9 +1176,12 @@ function frame(){
   ctx.setTransform(canvas.width/1280,0,0,canvas.height/720,0,0)
   buttons=[]
   ctx.lineJoin=ctx.lineCap='round'
+  if(deck?.book){bladeView.drawBook();return}
   ctx.save()
   if(shake)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake)
   drawBridge()
+  if(skills?.field)rect(0,0,W,H,'#2d146f55')
+  if(skills?.move?.type==='dragon')rect(0,0,W,H,'#031b3755')
   for(const can of cans)shadow(can.x,can.z,22)
   for(const e of foes)shadow(e.x,e.z,e.kind==='bride'?46:40)
   if(boss)shadow(boss.x,boss.z,boss.bar===3?92:78)
@@ -1095,7 +1192,12 @@ function frame(){
   if(boss)drawBoss()
   drawTell()
   if(bride&&bride.hp>0)drawMinion(bride)
+  if(skills?.anger){
+    const x=skills.anger.x,y=FLOOR-skills.anger.z-(skills.anger.h||142)-56+sin(clock*8)*4
+    poly([x-15,y,x+15,y,x,y+16],'#ff5758',cream,3)
+  }
   drawHero()
+  drawFx()
   drawBubbles()
   for(const s of shots)drawDumbbell(s)
   for(const w of waves){
@@ -1111,6 +1213,7 @@ function frame(){
     ctx.globalAlpha=1
   }
   ctx.restore()
+  if(flash)rect(0,0,W,H,'rgba('+(skills?.field?'165,111,255,':'255,70,65,')+flash+')')
   drawHud()
   if(mode==='play'&&!paused)controls()
   else modal()
@@ -1133,6 +1236,8 @@ function retryAttempt(){
   location.reload()
 }
 function press(key){
+  unlockAudio()
+  if(audio?.state==='suspended')audio.resume()
   if(key==='pause'&&mode==='play'){
     paused=!paused
     heldKeys.clear()
@@ -1152,6 +1257,7 @@ function press(key){
     if(key==='reset')retryAttempt()
     return
   }
+  engaged=true
   if(key==='kick'){heldKeys.add('kick');skills.press('kick');return}
   if(['jab','punch','step','field','tooth','lasso','jump'].includes(key))skills.press(key)
 }
@@ -1162,6 +1268,18 @@ function release(key){
   skills.release()
 }
 canvas.onpointerdown=e=>{
+  unlockAudio()
+  if(audio?.state==='suspended')audio.resume()
+  if(deck?.book){
+    const [x,y]=point(e)
+    deck.bookClick(x,y)
+    frame()
+    return
+  }
+  if(canEquip()&&touch){
+    const [x,y]=point(e)
+    if(y>500&&y<538&&x>430&&x<850){deck.toggleBook();frame();return}
+  }
   const k=target(e)
   if(!k)return
   canvas.setPointerCapture(e.pointerId)
@@ -1177,6 +1295,12 @@ canvas.onpointerup=canvas.onpointercancel=e=>{
   release(k)
 }
 onkeydown=e=>{
+  if(deck?.book||e.code==='KeyH'&&knight){
+    e.preventDefault()
+    if(!e.repeat)deck.book?deck.bookKey(e.code):deck.toggleBook()
+    frame()
+    return
+  }
   const k=keys[e.code]
   if(!k||e.repeat)return
   e.preventDefault()
@@ -1207,12 +1331,14 @@ function loop(now){
 }
 
 resetFight()
-for(const name of ['me','boss','foes','cans','shots','mode','paused','train','marriage','bride','skills','resetFight','tickWorld','tickBoss','tickMinion','hurt','frame','press','living','startMarriage','hitBoss','beginForm','makeMinion','makeCan','endMarriage','solid','deckSpans','crackT','clock','MINION_HP','MINION_ATK','BARS','art']){
+for(const name of ['me','boss','foes','cans','shots','mode','paused','train','marriage','bride','skills','resetFight','tickWorld','tickBoss','tickMinion','hurt','frame','press','living','startMarriage','hitBoss','beginForm','makeMinion','makeCan','endMarriage','solid','deckSpans','crackT','clock','MINION_HP','MINION_ATK','BARS','art','kit','deck']){
   Object.defineProperty(window,name,{configurable:true,get:()=>eval(name),set:value=>{eval(name+'=value')}})
 }
 Promise.all(assets).then(()=>{
+  if(parent!==window)parent.postMessage({type:'ready'},'*')
   onresize=resize;resize();frame();requestAnimationFrame(loop)
 }).catch(err=>{
   console.error(err)
+  if(parent!==window)parent.postMessage({type:'ready'},'*')
   onresize=resize;resize();frame();requestAnimationFrame(loop)
 })
