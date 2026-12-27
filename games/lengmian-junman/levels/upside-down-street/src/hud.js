@@ -158,10 +158,18 @@ function frame(){
 }
 const chapter=Number.isInteger(+practice)&&+practice>=1&&+practice<=healthPercent.length?+practice:1
 reset(practice==='boss')
-Promise.all(assets).then(()=>{
+let playable=false,running=false
+function runGame(){
+  if(running)return
+  running=playable=true
   onresize=resize;resize();frame();requestAnimationFrame(loop)
+}
+addEventListener('message',e=>{if(e.data?.type==='go')runGame()})
+Promise.all(assets).then(()=>{
+  onresize=resize;resize();frame()
   return prepareSound()
 }).then(()=>{
   reportLoading('预热音效')
   finishLoading()
+  if(parent===window)runGame()
 })

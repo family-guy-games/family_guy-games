@@ -64,6 +64,7 @@ function strike(a){
   if(boss)return hitBoss(a)
   const p=hero
   for(const e of enemies){
+    if(e.spawn>0)continue
     const d=(e.x-p.x)*p.dir
     if(a.hit.has(e)||d>a.range||d<-(a.area?a.range:a.rear||32)||e.y<p.y-161||e.y-e.h>p.y+8)continue
     if(!connect(a,e))continue
@@ -101,6 +102,7 @@ function enemyTick(dt){
   const flag=enemies.find(e=>e.type===3)
   for(const e of enemies){
     e.buff=!!flag&&e!==flag&&Math.hypot(e.x-flag.x,e.y-flag.y)<480
+    if(e.spawn>0)continue
     e.flash=max(0,e.flash-dt);e.stun=max(0,e.stun-dt)
     e.delay-=dt;e.swing=max(0,e.swing-dt)
     e.x+=e.push*dt;e.push*=Math.exp(-10*dt)

@@ -44,6 +44,8 @@ try{
   async function ready(){
     await scene.locator('canvas').waitFor()
     await child().evaluate(()=>Promise.all(assets))
+    await page.locator('.loading').waitFor({state:'detached',timeout:8000})
+    await child().waitForFunction(()=>{try{return playable}catch{return true}},null,{polling:50,timeout:4000})
   }
   // Simulate a previous offline installation and verify migration is one-way.
   const url=pathToFileURL(offlineFile).href
@@ -118,6 +120,7 @@ try{
   await page.locator('select').last().selectOption({label:'100'})
   await page.getByText('萧承煦',{exact:true}).tap()
   await scene.getByText(/矿虫/).waitFor()
+  await page.locator('.loading').waitFor({state:'detached',timeout:8000})
   await scene.getByText('K 力场').tap()
   assert.equal(await child().evaluate(()=>level.player.energy),0)
   await child().evaluate(()=>{for(let i=0;i<4;i++)document.querySelector('button').click()})
@@ -126,6 +129,7 @@ try{
   await page.reload()
   await page.locator('select').last().selectOption({label:'100'})
   await page.getByText('麦给',{exact:true}).tap()
+  await page.locator('.loading').waitFor({state:'detached',timeout:8000})
   await scene.getByText('K 侬撒宁啊！').tap()
   await scene.getByText(/攻防 .*5 回合/).waitFor()
   await child().evaluate(()=>{level.player.hp=50})
