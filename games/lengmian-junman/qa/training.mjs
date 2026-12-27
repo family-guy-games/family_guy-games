@@ -84,6 +84,14 @@ try{
   await page.waitForSelector('.skill-layer')
   const offerBefore=await page.locator('.skill-choice strong').allTextContents()
   assert.equal(offerBefore.length,3)
+  const skillMotion=await page.evaluate(()=>{
+    const layer=document.querySelector('.skill-layer')
+    const name=el=>getComputedStyle(el).animationName
+    return {layer:name(layer),panel:name(layer.querySelector('.hex-panel')),
+      choice:name(layer.querySelector('.skill-choice'))}
+  })
+  assert(skillMotion.layer.includes('hex-layer-in')&&skillMotion.panel.includes('hex-panel-in')&&
+    skillMotion.choice.includes('hex-deal'))
   assert.equal(await level.evaluate(()=>Training.paused()),true)
   await page.waitForTimeout(100)
   const pending=await page.evaluate(()=>{
@@ -103,6 +111,7 @@ try{
   assert.equal(await level.evaluate(()=>Training.paused()),true)
   const chosen=pending.offer[0]
   await page.keyboard.press('Digit1')
+  await page.waitForSelector('.skill-layer.hex-locking .skill-choice.hex-picked .hex-stamp')
   await page.waitForSelector('.skill-layer',{state:'detached'})
   await level.waitForFunction(id=>hero.skill[id].level===1,chosen)
   const applied=await level.evaluate(id=>{

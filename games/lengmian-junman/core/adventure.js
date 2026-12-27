@@ -62,6 +62,16 @@ function createAdventure(roster,hex=null,training=null){
     const picked=hex.pick(run.hex,id)
     return picked?{...run,hex:picked.hex}:null
   }
+  function replaceHex(run,removeId){
+    if(!hex||!run?.hex?.pending?.pick)return null
+    const next=hex.replace(run.hex,removeId)
+    return next?{...run,hex:next}:null
+  }
+  function discardHex(run){
+    if(!hex||!run?.hex?.pending)return null
+    const next=hex.discard(run.hex)
+    return next?{...run,hex:next}:null
+  }
   function rerollHex(run,stage,random){
     if(!hex||!run?.hex?.pending)return null
     const next=hex.reroll(run.hex,run.hero,stage,random)
@@ -137,7 +147,7 @@ function createAdventure(roster,hex=null,training=null){
           new Set(pendingSkill.offer).size===pendingSkill.offer.length&&
           pendingSkill.offer.every(id=>training.slots.includes(id)&&run.skillLevels[id]<training.MAX)))
   }
-  return {roster,upgrades,stats,begin,clear,choose,offerHex,pickHex,rerollHex,addHexDice,keepHex,retryHex,
+  return {roster,upgrades,stats,begin,clear,choose,offerHex,pickHex,replaceHex,discardHex,rerollHex,addHexDice,keepHex,retryHex,
     skillOwed,offerSkill,pickSkill,skillInfo,valid,resume,hex,training}
 }
 const Adventure=createAdventure(/* roster */,typeof createHex==='function'?createHex():null,

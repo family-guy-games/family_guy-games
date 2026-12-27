@@ -39,7 +39,11 @@ try{
       const next=Adventure.offerHex(full,1,()=>.1)
       full=Adventure.pickHex(next,next.hex.pending.offer[0])
     }
-    const denied=Adventure.offerHex(full,1,()=>.1)
+    const fullOffer=Adventure.offerHex(full,1,()=>.1)
+    const fifth=Adventure.pickHex(fullOffer,fullOffer.hex.pending.offer[0])
+    const fifthPick=fifth.hex.pending.pick
+    const replaced=Adventure.replaceHex(fifth,full.hex.active[0])
+    const discarded=Adventure.discardHex(fifth)
     let keptRun={...Adventure.begin('qiao-bu-re','upside-down-street'),
       hp:100,hex:{active:['huaban','bozhong','huazhong','huaxi'],kept:['huahai'],pending:null,
         luck:0,dice:0,stacks:{fist:5,bud:10,seed:3,will:4}}}
@@ -72,7 +76,15 @@ try{
       first,unique:new Set(first).size===3,unlocked:first.every(id=>H.card(id).unlock<=1),
       qiaoDraw:first.every(id=>{const o=H.card(id).owner;return o==='common'||o==='qiao-bu-re'}),
       picked:picked.hex.active,pendingAfterPick:picked.hex.pending,
-      activeFour:full.hex.active.length,denied,
+      activeFour:full.hex.active.length,
+      fullOffer:fullOffer?.hex.pending.offer.length,
+      fifthAwaiting:fifth.hex.active.length===4&&fifth.hex.pending.pick===fifthPick,
+      fifthValid:Adventure.valid(fifth,list),
+      fifthReroll:H.reroll(fifth.hex,'qiao-bu-re',1,()=>.1)===null,
+      replaceOk:JSON.stringify(replaced.hex.active)===JSON.stringify(full.hex.active.map((id,i)=>i===0?fifthPick:id)),
+      replaceSettled:replaced.hex.pending===null,
+      discardOk:discarded.hex.pending===null&&JSON.stringify(discarded.hex.active)===JSON.stringify(full.hex.active),
+      retryReplace:Adventure.retryHex(fifth).hex,
       settled:{active:settled.hex.active,kept:settled.hex.kept,stacks:settled.hex.stacks,
         stage:settled.stage,completed:settled.completed,done:settled.done},
       reopened:reopened.hex,
@@ -116,7 +128,10 @@ try{
   assert.deepEqual(rules.picked,[rules.first[0]])
   assert.equal(rules.pendingAfterPick,null)
   assert.equal(rules.activeFour,4)
-  assert.equal(rules.denied,null)
+  assert.equal(rules.fullOffer,3)
+  assert(rules.fifthAwaiting&&rules.fifthValid&&rules.fifthReroll)
+  assert(rules.replaceOk&&rules.replaceSettled&&rules.discardOk)
+  assert.deepEqual(rules.retryReplace,{active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
   assert.deepEqual(rules.settled,{active:[],kept:['huahai','huazhong'],stacks:{seed:3},
     stage:'carrot-rescue',completed:['upside-down-street'],done:false})
   assert.deepEqual(rules.retried.hex,{active:[],kept:['bozhong'],pending:null,luck:0,dice:0,stacks:{bud:5}})
@@ -254,8 +269,54 @@ try{
     await level.waitForFunction(n=>Hex.activeCount()===n,count)
     await page.waitForSelector('.hex-layer',{state:'detached'})
   }
-  assert.equal(await level.evaluate(()=>Hex.open()),false)
-  const beforeBoss=await savedHex()
+  const beforeIds=(await savedHex()).active
+  const beforeNames=await page.evaluate(ids=>ids.map(id=>Adventure.hex.card(id).name),beforeIds)
+  assert.equal(await level.evaluate(()=>{const opened=Hex.open();if(opened)hexPaused=true;return opened}),true)
+  await page.waitForSelector('.hex-layer')
+  assert.equal(await page.locator('.hex-odds').count(),0)
+  assert.equal(await page.locator('.hex-tier').count(),0)
+  assert(!/\d\s*\/\s*\d/.test(await page.locator('.hex-eyebrow').textContent()))
+  const offeredTiers=await page.locator('.hex-choice').evaluateAll(els=>els.map(e=>[...e.classList].find(c=>/^t\d$/.test(c))))
+  assert(offeredTiers.every(Boolean)&&offeredTiers.every(t=>t===offeredTiers[0]))
+  const fifthName=(await page.locator('.hex-choice strong').allTextContents())[0]
+  await page.locator('.hex-choice').first().dispatchEvent('click')
+  await page.waitForSelector('.hex-swap')
+  const fifthId=(await savedHex()).pending.pick
+  assert(fifthId)
+  assert.equal(await page.locator('.hex-new strong').textContent(),fifthName)
+  assert.deepEqual(await page.locator('.hex-swap .hex-choice strong').allTextContents(),beforeNames)
+  const activeTiers=await page.evaluate(ids=>ids.map(id=>'t'+Adventure.hex.card(id).tier),beforeIds)
+  assert.deepEqual(await page.locator('.hex-swap .hex-choice').evaluateAll(els=>els.map(e=>[...e.classList].find(c=>/^t\d$/.test(c)))),activeTiers)
+  await page.reload()
+  await page.waitForSelector('iframe')
+  await page.waitForSelector('.hex-swap')
+  level=page.frames()[1]
+  await level.waitForFunction(()=>typeof assets!=='undefined')
+  await level.evaluate(()=>Promise.all(assets))
+  assert.equal(await level.evaluate(()=>hexPaused),true)
+  await page.keyboard.press('Digit2')
+  await level.waitForFunction(id=>Hex.state().active.includes(id),fifthId)
+  await page.waitForSelector('.hex-layer',{state:'detached'})
+  const swapped=await level.evaluate(()=>({active:Hex.state().active,paused:hexPaused}))
+  assert.equal(swapped.paused,false)
+  assert.deepEqual(swapped.active,[beforeIds[0],fifthId,beforeIds[2],beforeIds[3]])
+  const swappedSaved=await savedHex()
+  assert.deepEqual(swappedSaved.active,swapped.active)
+  assert.equal(swappedSaved.pending,null)
+  assert.deepEqual(swappedSaved.kept,[])
+  assert.equal(await level.evaluate(()=>{const opened=Hex.open();if(opened)hexPaused=true;return opened}),true)
+  await page.waitForSelector('.hex-layer')
+  const keepBefore=await savedHex()
+  await page.keyboard.press('Digit1')
+  await page.waitForSelector('.hex-swap')
+  await page.locator('.hex-discard').dispatchEvent('click')
+  await page.waitForSelector('.hex-layer',{state:'detached'})
+  await level.waitForFunction(()=>!hexPaused)
+  const afterDiscard=await savedHex()
+  assert.equal(afterDiscard.pending,null)
+  assert.deepEqual(afterDiscard.active,keepBefore.active)
+  assert.deepEqual(afterDiscard.kept,keepBefore.kept)
+  const beforeBoss={active:keepBefore.active,kept:keepBefore.kept}
   assert.equal(beforeBoss.active.length,4)
   assert.equal(beforeBoss.kept.length,0)
 
@@ -265,7 +326,7 @@ try{
   const keepId=beforeBoss.active[1]
   const keepLabel=await page.evaluate(id=>{
     const H=Adventure.hex,card=H.card(id)
-    return (H.tiers[card.tier]||'')+'｜'+card.name+'｜'
+    return card.name+'｜'+card.effect
   },keepId)
   await page.locator('.hex-reward button',{hasText:keepLabel}).click()
   await page.waitForSelector('iframe')
@@ -503,6 +564,7 @@ try{
     step(.01)
   })
   await phone.waitForSelector('.hex-layer')
+  await phone.waitForTimeout(720)
   const portraitBox=await phone.locator('.hex-choice').first().boundingBox()
   assert(portraitBox.x>=0&&portraitBox.y>=0&&portraitBox.x+portraitBox.width<=390)
   // 竖屏设备上关卡画布旋转 90°，宿主弹层必须跟着转回横屏方向，否则会以竖屏排版盖在横屏画面上。
@@ -530,10 +592,32 @@ try{
   await phone.locator('.hex-choice').last().dispatchEvent('click')
   await phoneLevel.waitForFunction(()=>Hex.activeCount()===2)
   await phone.waitForSelector('.hex-layer',{state:'detached'})
+  for(let count=3;count<=4;count++){
+    await phoneLevel.evaluate(()=>{if(Hex.open())hexPaused=true})
+    await phone.waitForSelector('.hex-layer')
+    await phone.locator('.hex-choice').first().dispatchEvent('click')
+    await phoneLevel.waitForFunction(c=>Hex.activeCount()===c,count)
+    await phone.waitForSelector('.hex-layer',{state:'detached'})
+  }
+  await phone.setViewportSize({width:390,height:844})
+  await phoneLevel.evaluate(()=>{if(Hex.open())hexPaused=true})
+  await phone.waitForSelector('.hex-layer')
+  await phone.locator('.hex-choice').first().dispatchEvent('click')
+  await phone.waitForSelector('.hex-swap')
+  await phone.waitForTimeout(720)
+  const swapBoxes=await phone.locator('.hex-swap .hex-choice').evaluateAll(els=>els.map(e=>{
+    const r=e.getBoundingClientRect()
+    return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth
+  }))
+  assert.equal(swapBoxes.length,4)
+  assert(swapBoxes.every(Boolean))
+  await phone.locator('.hex-swap .hex-choice').first().dispatchEvent('click')
+  await phoneLevel.waitForFunction(()=>Hex.activeCount()===4&&!hexPaused)
+  await phone.waitForSelector('.hex-layer',{state:'detached'})
   await mobile.close()
 
   assert.deepEqual(errors,[])
-  console.log('Hex pools, stacks, 4-slot limit, boss keep, resume and touch OK')
+  console.log('Hex pools, stacks, replace on fifth, boss keep, resume and touch OK')
 }finally{
   await browser.close()
 }

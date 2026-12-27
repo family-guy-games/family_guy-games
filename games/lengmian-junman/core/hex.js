@@ -148,10 +148,11 @@ function createHex(){
       Array.isArray(state.pending.offer)&&state.pending.offer.length===3&&
       new Set(state.pending.offer).size===3&&state.pending.offer.every(id=>
         byId.has(id)&&!active.includes(id)&&!kept.includes(id))
-      ?{stage:state.pending.stage,offer:[...state.pending.offer]}:null
+      ?{stage:state.pending.stage,offer:[...state.pending.offer],
+        ...(state.pending.offer.includes(state.pending.pick)?{pick:state.pending.pick}:{})}:null
     const luck=Number.isInteger(state.luck)?Math.max(0,Math.min(MAX_LUCK,state.luck)):0
     const dice=Number.isInteger(state.dice)?Math.max(0,Math.min(MAX_DICE,state.dice)):0
-    return {active,kept,pending:active.length<MAX_ACTIVE?pending:null,luck,dice,stacks:normalizeStacks(state.stacks)}
+    return {active,kept,pending,luck,dice,stacks:normalizeStacks(state.stacks)}
   }
   function valid(value){
     if(!value||typeof value!=='object'||!Array.isArray(value.active)||!Array.isArray(value.kept))return false
@@ -166,10 +167,11 @@ function createHex(){
         if(!STACK_KEYS.includes(key)||!Number.isInteger(n)||n<0||n>999)return false
     }
     if(value.pending===null)return true
-    return value.active.length<MAX_ACTIVE&&value.pending&&typeof value.pending==='object'&&
-      typeof value.pending.stage==='string'&&Array.isArray(value.pending.offer)&&
-      value.pending.offer.length===3&&new Set(value.pending.offer).size===3&&
-      value.pending.offer.every(id=>byId.has(id)&&!value.active.includes(id)&&!value.kept.includes(id))
+    const pending=value.pending
+    return !!pending&&typeof pending==='object'&&typeof pending.stage==='string'&&
+      Array.isArray(pending.offer)&&pending.offer.length===3&&new Set(pending.offer).size===3&&
+      pending.offer.every(id=>byId.has(id)&&!value.active.includes(id)&&!value.kept.includes(id))&&
+      (pending.pick===undefined||pending.offer.includes(pending.pick))
   }
   function shuffle(list,random){
     const out=[...list]
@@ -215,7 +217,7 @@ function createHex(){
   }
   function offer(state,hero,stage,random=Math.random){
     const owned=normalize(state)
-    if(owned.active.length>=MAX_ACTIVE||owned.pending)return null
+    if(owned.pending)return null
     const picked=draw(owned,hero,stage,random)
     return {...owned,pending:{stage:String(stage),offer:picked.map(card=>card.id)}}
   }
@@ -230,11 +232,24 @@ function createHex(){
     return out
   }
   function pick(state,id){
-    if(!valid(state)||!state.pending||!state.pending.offer.includes(id)||state.active.length>=MAX_ACTIVE)return null
+    if(!valid(state)||!state.pending||state.pending.pick||!state.pending.offer.includes(id))return null
     const card=byId.get(id)
     if(!card)return null
     const owned=normalize(state)
+    // Full slots: the chosen card waits for the player to pick one to replace.
+    if(owned.active.length>=MAX_ACTIVE)
+      return {hex:{...owned,pending:{...owned.pending,pick:id}},card}
     return {hex:{...owned,active:[...owned.active,id],pending:null},card}
+  }
+  function replace(state,removeId){
+    if(!valid(state))return null
+    const owned=normalize(state),pick=owned.pending?.pick
+    if(!pick||!owned.active.includes(removeId))return null
+    return {...owned,active:owned.active.map(id=>id===removeId?pick:id),pending:null}
+  }
+  function discard(state){
+    if(!valid(state)||!state.pending)return null
+    return {...normalize(state),pending:null}
   }
   function keep(state,id){
     const owned=normalize(state)
@@ -246,7 +261,7 @@ function createHex(){
   }
   function reroll(state,hero,stage=1,random=Math.random){
     const owned=normalize(state)
-    if(!owned.pending||owned.dice<=0||owned.active.length>=MAX_ACTIVE)return null
+    if(!owned.pending||owned.pending.pick||owned.dice<=0)return null
     const picked=draw(owned,hero,stage,random,owned.pending.offer)
     return {...owned,dice:owned.dice-1,pending:{stage:owned.pending.stage,offer:picked.map(card=>card.id)}}
   }
@@ -656,7 +671,7 @@ function createHex(){
     })
   }
   function open(){
-    if(!attached||locked||current.pending||current.active.length>=MAX_ACTIVE)return false
+    if(!attached||locked||current.pending)return false
     locked=true
     parent.postMessage({type:'hex-open'},'*')
     return true
@@ -666,7 +681,7 @@ function createHex(){
     return ()=>listeners.delete(listener)
   }
   return {MAX_ACTIVE,MAX_LUCK,MAX_DICE,tiers,owners:OWNERS,cards,card:id=>byId.get(id),valid,begin,normalize,normalizeStacks,
-    draw,offer,pick,keep,reroll,addDice,pruneStacks,tierChances,rollsDrop,modifiers,taken,speed,pickupRadius,
+    draw,offer,pick,replace,discard,keep,reroll,addDice,pruneStacks,tierChances,rollsDrop,modifiers,taken,speed,pickupRadius,
     fruitHeal,speedFruit,shouldDrop,poolFor,
     has,cap,gain,stack,stacks,markCap,damage,hit,kill,hurt,tick,fieldBonus,fieldStart,chargeSpeed,rangeScale,
     stepCharges,stackList,stackText,heal:healPlayer,

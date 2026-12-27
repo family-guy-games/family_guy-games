@@ -8,7 +8,7 @@
   const param=new URL(location.href).searchParams.get('practice')
   const practice=!preview&&/^(boss|[1-6])$/.test(param)?param:null
   const key='junman.v1:'+location.pathname
-  let run,active,frame,debug,storage=true,snapshot=null,hexOpen=null,skillOpen=null,skillBusy=false
+  let run,active,frame,debug,storage=true,snapshot=null,hexOpen=null,skillOpen=null,skillBusy=false,hexBusy=false
   let stackTimer=0
   function restore(){
     snapshot=localStorage.getItem(key)
@@ -281,7 +281,7 @@
       }
       for(const id of run.hex.active){
         const card=Hex.card(id)
-        const b=button((Hex.tiers[card.tier]||'')+'｜'+card.name+'｜'+card.effect,()=>settle(id),row)
+        const b=button(card.name+'｜'+card.effect,()=>settle(id),row)
         b.className='t'+card.tier
       }
       const skip=button(run.hex.active.length?'全部放生 · 继续冒险':'继续冒险',()=>settle(null),row)
@@ -307,6 +307,71 @@
     skillOpen.layer.remove()
     skillOpen=null
   }
+  const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
+  const beat=ms=>new Promise(done=>setTimeout(done,calm()?0:ms))
+  async function dismissOverlay(overlay){
+    if(!overlay)return
+    document.removeEventListener('keydown',overlay.onKey,true)
+    overlay.layer.classList.add('hex-closing')
+    await beat(230)
+    overlay.layer.remove()
+    if(hexOpen===overlay)hexOpen=null
+    if(skillOpen===overlay)skillOpen=null
+  }
+  const dismissHex=()=>dismissOverlay(hexOpen)
+  const dismissSkill=()=>dismissOverlay(skillOpen)
+  function markChoice(overlay,id,label){
+    if(!overlay)return
+    const layer=overlay.layer
+    layer.classList.add('hex-locking')
+    const target=layer.querySelector('.hex-choice[data-hex-id="'+id+'"]')
+    if(!target)return
+    target.classList.add('hex-picked')
+    const stamp=element('b',label,target)
+    stamp.className='hex-stamp'
+    stamp.setAttribute('aria-hidden','true')
+  }
+  function toast(tag,title,className){
+    for(const old of document.querySelectorAll('.hex-toast-wrap'))old.remove()
+    const wrap=element('div','',document.body)
+    wrap.className='hex-toast-wrap'
+    const node=element('div','',wrap)
+    node.className='hex-toast '+className
+    node.setAttribute('role','status')
+    element('span',tag,node)
+    element('strong',title,node)
+    setTimeout(()=>wrap.remove(),calm()?1400:1750)
+  }
+  function announceHex(cardId,tag){
+    const card=Hex.card(cardId)
+    if(card)toast(tag,card.name,'t'+card.tier)
+  }
+  function announceSkill(id,tag){
+    const info=Adventure.skillInfo(run,id)
+    if(info)toast(tag,info.name+' Lv.'+info.level,'skill-toast')
+  }
+  function ownerLabel(card){
+    return card.owner==='common'?'通用':(Adventure.roster[card.owner]?.name||'专属')
+  }
+  function sparkle(card,parent){
+    if(card.tier!==2)return
+    for(const [cls,glyph] of [['s1','✦'],['s2','✧']]){
+      const spark=element('i',glyph,parent)
+      spark.className='hex-spark '+cls
+      spark.setAttribute('aria-hidden','true')
+    }
+  }
+  function hexChoice(id,onPick,parent){
+    const card=Hex.card(id)
+    const choice=button('',onPick,parent)
+    choice.className='hex-choice t'+card.tier
+    choice.dataset.hexId=id
+    choice.setAttribute('aria-label',card.name+'：'+card.effect)
+    element('strong',card.name,choice)
+    element('small',ownerLabel(card)+' · '+card.kind+' · '+card.effect,choice)
+    sparkle(card,choice)
+    return choice
+  }
   function showSkill(){
     if(skillOpen||!run?.skillPending)return
     const pending=run.skillPending
@@ -327,6 +392,7 @@
       const info=Adventure.skillInfo(run,id)
       const choice=button('',()=>takeSkill(id),grid)
       choice.className='hex-choice skill-choice'
+      choice.dataset.hexId=id
       choice.setAttribute('aria-label',info.name+'：'+info.effect)
       element('span',(index+1)+' · Lv.'+info.level+' → Lv.'+(info.level+1),choice).className='hex-tier'
       element('strong',info.name,choice)
@@ -349,26 +415,31 @@
     if(!skillOpen||skillBusy)return
     skillBusy=true
     try{
+      const overlay=skillOpen
       const pending=run.skillPending
       const picked=Adventure.pickSkill(run,id)
       if(!picked)return
       const next=Training?Adventure.offerSkill(picked,pending.level):null
+      markChoice(overlay,id,'升级！')
       if(next){
-        if(!await persist(next,true)){
+        const [saved]=await Promise.all([persist(next,true),beat(430)])
+        if(!saved){
           closeSkill()
           frame?.contentWindow?.postMessage({type:'skill-cancel'},'*')
           return
         }
-        closeSkill()
+        await dismissSkill()
         showSkill()
         return
       }
-      if(!await persist(picked,true)){
+      const [saved]=await Promise.all([persist(picked,true),beat(430)])
+      if(!saved){
         closeSkill()
         frame?.contentWindow?.postMessage({type:'skill-cancel'},'*')
         return
       }
-      closeSkill()
+      await dismissSkill()
+      announceSkill(id,'技能升级！')
       frame?.contentWindow?.postMessage({type:'skill-apply',skills:picked.skillLevels,id},'*')
       if(run.hex?.pending)showHex()
       else frame?.contentWindow?.focus()
@@ -398,6 +469,7 @@
   }
   function showHex(){
     if(hexOpen||!run?.hex?.pending)return
+    hexBusy=false
     const pending=run.hex.pending
     const layer=element('div','',document.body)
     layer.className='hex-layer'
@@ -406,73 +478,152 @@
     layer.setAttribute('aria-labelledby','hex-title')
     const panel=element('section','',layer)
     panel.className='hex-panel'
-    const eyebrow=element('p','街区空投 · 本关第 '+(run.hex.active.length+1)+' / '+Hex.MAX_ACTIVE+' 格',panel)
+    const eyebrow=element('p',pending.pick?'街区空投 · 满格替换':'街区空投',panel)
     eyebrow.className='hex-eyebrow'
-    const title=element('h1','海克斯发球拆开了！',panel)
+    const title=element('h1',pending.pick?'满 4 格了，换哪一张？':'海克斯发球拆开了！',panel)
     title.id='hex-title'
-    element('p','三选一，立刻生效；Boss 后本关未保留的能力会清空。',panel).className='hex-copy'
-    const chances=Hex.tierChances(run.hex.luck).map(n=>Math.round(n*100))
-    element('p','本次品质概率　普通 '+chances[0]+'% · 黄金 '+chances[1]+'% · 棱彩 '+chances[2]+'%'+
-      (run.hex.luck?'　幸运 '+run.hex.luck:''),panel).className='hex-odds'
-    const grid=element('div','',panel)
-    grid.className='hex-grid'
-    for(const [index,id] of pending.offer.entries()){
-      const card=Hex.card(id)
-      const choice=button('',()=>takeHex(id),grid)
-      choice.className='hex-choice t'+card.tier
-      choice.setAttribute('aria-label',card.name+'：'+card.effect)
-      element('span',(index+1)+' · '+(Hex.tiers[card.tier]||''),choice).className='hex-tier'
-      element('strong',card.name,choice)
-      const owner=card.owner==='common'?'通用':(Adventure.roster[card.owner]?.name||'专属')
-      element('small',owner+' · '+card.kind+' · '+card.effect,choice)
-    }
-    if(run.hex.dice>0){
-      const again=button('重抽三张 · 消耗 1 颗重抽骰（剩 '+run.hex.dice+'）',()=>rerollHex(),panel)
-      again.className='hex-reroll'
-    }
-    element('p','键盘按 1 / 2 / 3，也可点击或触摸选择'+(run.hex.dice>0?'；按 R 重抽':''),panel).className='hex-hint'
-    const onKey=event=>{
-      if(event.repeat||event.metaKey||event.ctrlKey||event.altKey)return
-      if(event.code==='KeyR'&&run.hex.dice>0){
+    let onKey,focusTarget
+    if(pending.pick){
+      const fresh=Hex.card(pending.pick)
+      element('p','新海克斯要占一格。从下面已拥有的 4 张里选 1 张替换掉，被替换的这张本关失效。',panel).className='hex-copy'
+      const chip=element('p','',panel)
+      chip.className='hex-new t'+fresh.tier
+      element('span','新',chip)
+      element('strong',fresh.name,chip)
+      element('small',ownerLabel(fresh)+' · '+fresh.kind+' · '+fresh.effect,chip)
+      sparkle(fresh,chip)
+      const grid=element('div','',panel)
+      grid.className='hex-grid hex-swap'
+      for(const id of run.hex.active)hexChoice(id,()=>replaceHex(id),grid)
+      const drop=button('放弃这张 · 不替换',()=>discardPick(),panel)
+      drop.className='hex-discard'
+      element('p','键盘按 1 - 4 选择要替换掉的海克斯；Esc 放弃这张',panel).className='hex-hint'
+      onKey=event=>{
+        if(event.repeat||event.metaKey||event.ctrlKey||event.altKey)return
+        if(event.code==='Escape'){
+          event.preventDefault()
+          event.stopPropagation()
+          discardPick()
+          return
+        }
+        const index=['Digit1','Digit2','Digit3','Digit4'].indexOf(event.code)
+        if(index<0||!run.hex.active[index])return
         event.preventDefault()
         event.stopPropagation()
-        rerollHex()
-        return
+        replaceHex(run.hex.active[index])
       }
-      const index=['Digit1','Digit2','Digit3'].indexOf(event.code)
-      if(index<0||!pending.offer[index])return
-      event.preventDefault()
-      event.stopPropagation()
-      takeHex(pending.offer[index])
+      focusTarget=grid.firstChild
+    }else{
+      element('p','三选一，立刻生效；Boss 后本关未保留的能力会清空。',panel).className='hex-copy'
+      const grid=element('div','',panel)
+      grid.className='hex-grid'
+      for(const id of pending.offer)hexChoice(id,()=>takeHex(id),grid)
+      if(run.hex.dice>0){
+        const again=button('重抽三张 · 消耗 1 颗重抽骰（剩 '+run.hex.dice+'）',()=>rerollHex(),panel)
+        again.className='hex-reroll'
+      }
+      element('p','键盘按 1 / 2 / 3，也可点击或触摸选择'+(run.hex.dice>0?'；按 R 重抽':''),panel).className='hex-hint'
+      onKey=event=>{
+        if(event.repeat||event.metaKey||event.ctrlKey||event.altKey)return
+        if(event.code==='KeyR'&&run.hex.dice>0){
+          event.preventDefault()
+          event.stopPropagation()
+          rerollHex()
+          return
+        }
+        const index=['Digit1','Digit2','Digit3'].indexOf(event.code)
+        if(index<0||!pending.offer[index])return
+        event.preventDefault()
+        event.stopPropagation()
+        takeHex(pending.offer[index])
+      }
+      focusTarget=grid.firstChild
     }
     document.addEventListener('keydown',onKey,true)
     hexOpen={layer,onKey}
-    grid.firstChild.focus()
+    focusTarget.focus()
   }
   async function rerollHex(){
-    if(!hexOpen||!run?.hex?.pending||run.hex.dice<=0)return
+    if(!hexOpen||hexBusy||run?.hex?.pending?.pick||!run?.hex?.pending||run.hex.dice<=0)return
     const stage=Math.max(1,list.findIndex(item=>item.id===run.stage)+1)
     const next=Adventure.rerollHex(run,stage)
     if(!next)return
-    if(!await persist(next,true)){
+    hexBusy=true
+    try{
+      hexOpen.layer.classList.add('hex-rerolling')
+      const [saved]=await Promise.all([persist(next,true),beat(200)])
+      if(!saved){
+        closeHex()
+        return
+      }
+      if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-sync',hex:next.hex},'*')
       closeHex()
-      return
+      showHex()
+    }finally{
+      hexBusy=false
     }
-    if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-sync',hex:next.hex},'*')
-    closeHex()
-    showHex()
   }
   async function takeHex(id){
-    if(!hexOpen)return
+    if(!hexOpen||hexBusy||run?.hex?.pending?.pick)return
     const next=Adventure.pickHex(run,id)
     if(!next)return
-    if(!await persist(next,true)){
-      closeHex()
-      return
+    hexBusy=true
+    try{
+      markChoice(hexOpen,id,next.hex.pending?.pick?'到手！':'拿下！')
+      const [saved]=await Promise.all([persist(next,true),beat(430)])
+      if(!saved){
+        closeHex()
+        return
+      }
+      if(next.hex.pending?.pick){
+        await dismissHex()
+        showHex()
+        return
+      }
+      await dismissHex()
+      announceHex(id,'海克斯生效')
+      if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-apply',hex:next.hex,cardId:id},'*')
+      frame?.contentWindow?.focus()
+    }finally{
+      hexBusy=false
     }
-    closeHex()
-    if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-apply',hex:next.hex,cardId:id},'*')
-    frame?.contentWindow?.focus()
+  }
+  async function replaceHex(removeId){
+    if(!hexOpen||hexBusy||!run?.hex?.pending?.pick)return
+    const cardId=run.hex.pending.pick
+    const next=Adventure.replaceHex(run,removeId)
+    if(!next)return
+    hexBusy=true
+    try{
+      markChoice(hexOpen,removeId,'换掉！')
+      const [saved]=await Promise.all([persist(next,true),beat(430)])
+      if(!saved){
+        closeHex()
+        return
+      }
+      await dismissHex()
+      announceHex(cardId,'海克斯生效')
+      if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-apply',hex:next.hex,cardId},'*')
+      frame?.contentWindow?.focus()
+    }finally{
+      hexBusy=false
+    }
+  }
+  async function discardPick(){
+    if(!hexOpen||hexBusy||!run?.hex?.pending?.pick)return
+    const next=Adventure.discardHex(run)
+    if(!next)return
+    hexBusy=true
+    try{
+      if(!await persist(next,true)){
+        closeHex()
+        return
+      }
+      await dismissHex()
+      cancelHex()
+    }finally{
+      hexBusy=false
+    }
   }
   function cancelHex(){
     if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-cancel'},'*')
