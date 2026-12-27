@@ -953,6 +953,7 @@ function press(key){
     pointers.clear()
     down.clear()
     if(paused)cancelCharge()
+    frame()
     return
   }
   if(mode==='play'&&paused){
