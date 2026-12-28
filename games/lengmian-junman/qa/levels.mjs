@@ -57,6 +57,8 @@ try{
   async function ready(){
     await scene.locator('canvas').waitFor()
     await child().evaluate(()=>Promise.all(assets))
+    await page.locator('.loading').waitFor({state:'detached',timeout:8000})
+    await child().waitForFunction(()=>{try{return playable}catch{return true}},null,{polling:50,timeout:4000})
   }
   // Exercise the custom defeat screens with actual release assets, not the template.
   for(const [heroId,stage,offlineMode,width,height] of [
@@ -81,6 +83,7 @@ try{
     await game.locator('iframe').waitFor()
     const scene=game.frames()[1]
     await scene.waitForFunction(()=>typeof damage==='function')
+    await game.locator('.loading').waitFor({state:'detached'})
     const point=await scene.evaluate(async()=>{
       await Promise.all(assets)
       started=true
@@ -164,8 +167,16 @@ try{
   await page.getByText(/翘不惹 · Lv/).waitFor()
   await page.goto(base+'index.html')
   await page.screenshot({path:screenshotDir+'/selection.png'})
+  await page.evaluate(()=>{
+    window.__steps=[]
+    addEventListener('message',event=>{if(event.data?.type==='progress')window.__steps.push(event.data.value)})
+  })
   await page.keyboard.press('Enter')
+  await page.locator('.loading [role=progressbar]').waitFor()
   await ready()
+  await page.locator('.loading').waitFor({state:'detached'})
+  const steps=await page.evaluate(()=>window.__steps)
+  assert(steps.length>=3&&steps.at(-1)===1&&steps.every((value,index)=>index===0||value>=steps[index-1]),'关卡加载进度')
   await page.keyboard.press('Escape')
   assert.equal(await child().evaluate(()=>mode),'pause')
   await page.keyboard.press('Enter')
@@ -191,10 +202,10 @@ try{
   })
   await page.getByText(/通关成功/).waitFor()
   await page.reload()
-  await page.getByText(/强攻/).tap()
+  await page.getByText('继续冒险',{exact:true}).tap()
   await scene.getByText(/矿虫/).waitFor()
   const snapshot=()=>child().evaluate(()=>[run.hero,run.xp,run.boons,level.player.hp,level.player.energy])
-  const expected=['qiao-bu-re',50,['power'],100,0]
+  const expected=['qiao-bu-re',50,[],100,0]
   assert.deepEqual(await snapshot(),expected)
   await child().evaluate(()=>{level.lose();level.win()})
   await page.getByText('重试本关').tap()
@@ -205,12 +216,13 @@ try{
   await scene.getByText(/矿虫/).waitFor()
   assert.deepEqual(await snapshot(),expected)
   await child().evaluate(()=>{for(let i=0;i<45;i++)document.querySelector('button').click()})
-  await page.getByText(/体魄/).tap()
+  await page.getByText('继续冒险',{exact:true}).tap()
   await page.getByText('冒险完成').waitFor()
   await page.goto(base+'debug.html')
   await page.locator('select').last().selectOption({label:'100'})
   await page.getByText('萧承煦',{exact:true}).tap()
   await scene.getByText(/矿虫/).waitFor()
+  await page.locator('.loading').waitFor({state:'detached',timeout:8000})
   await scene.getByText('K 力场').tap()
   assert.equal(await child().evaluate(()=>level.player.energy),0)
   await child().evaluate(()=>{for(let i=0;i<4;i++)document.querySelector('button').click()})
@@ -219,6 +231,7 @@ try{
   await page.reload()
   await page.locator('select').last().selectOption({label:'100'})
   await page.getByText('麦给',{exact:true}).tap()
+  await page.locator('.loading').waitFor({state:'detached',timeout:8000})
   await scene.getByText('K 侬撒宁啊！').tap()
   await scene.getByText(/攻防 .*5 回合/).waitFor()
   await child().evaluate(()=>{level.player.hp=50})
@@ -456,12 +469,12 @@ try{
   // Leave this page on its reward screen while a second tab replaces the run.
   const other=await context.newPage()
   await other.goto(base+'boss.html')
-  await other.getByText(/强攻/).click()
+  await other.getByText('继续冒险',{exact:true}).click()
   await other.getByText('新冒险',{exact:true}).click()
   await other.getByText('重新选人').click()
   await other.getByText('萧承煦',{exact:true}).click()
   await other.frameLocator('iframe').getByText(/矿虫/).waitFor()
-  await page.getByText(/体魄/).click()
+  await page.getByText('继续冒险',{exact:true}).click()
   await page.getByText('其他页面已更新存档').waitFor()
   await page.getByRole('button',{name:'重新加载'}).click()
   await page.getByText(/萧承煦 · Lv.1 · 生命 100\/100 · 经验 0/).waitFor()

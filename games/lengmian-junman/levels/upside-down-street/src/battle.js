@@ -11,16 +11,41 @@ const roads=[
 const floors=roads.flatMap(([a,b,y,ledges],i)=>[[a,y,b-a,i],...ledges.map(l=>[...l,i])])
 let cooldown,checkpoint=0
 const side={floor:()=>roads[stage][2],width:5550,air:airborne}
-let hero,enemies,shots,fruit,fx,ghosts,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
+let hero,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
+let hexOrbs=[],hexPaused=!!Hex.pending()
 const held=new Set()
+function applyHex(event){
+  if(event.cancelled){hexPaused=false;frame();return}
+  Object.assign(hero,Adventure.stats(run,kills))
+  cooldown=Combat.cooldown(hero)
+  hero.hp=min(hero.maxHp,hero.hp+(event.card?.heal||0))
+  hexPaused=false
+  clearInput()
+  label(hero.x,hero.y-176,event.card?.name||'海克斯生效',mint,32)
+  frame()
+}
+Hex.onChange(applyHex)
+function maybeDropHex(e){
+  if(e.hexRolled)return
+  e.hexRolled=true
+  if(!Hex.shouldDrop(e.type===2||e.type===4))return
+  hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013})
+}
+function maybeDropLoot(e){
+  if(e.type===3)fruit.push({x:e.x,y:e.floor-49,kind:'speed'})
+  else if(e.type===1&&Hex.rollsDrop('energy'))fruit.push({x:e.x,y:e.floor-49,kind:'energy'})
+  else if((e.type===2||e.type===4)&&Hex.rollsDrop('dice'))fruit.push({x:e.x+22,y:e.floor-49,kind:'dice'})
+}
 function enter(n){
   stage=n
   cleared=false
   const [a,b,y,,team]=roads[n]
-  enemies=team.map(([type,x,level=y])=>{
+  enemies=team.map(([type,x,level=y],i)=>{
     return {type,x,y:level,floor:level,...enemyStats(type,chapter),
-      dir:-1,vy:0,push:0,flash:0,delay:.45+type*.18,prep:0,swing:0,stun:0,buff:false}
+      dir:-1,vy:0,push:0,flash:0,delay:.45+type*.18,prep:0,swing:0,stun:0,buff:false,
+      spawn:SPAWN_TIME+i*.09}
   })
+  deaths=[]
   shots=[]
   teeth=null
   if(n)label(a+190,y-200,'第 '+(n+1)+' 区',yellow)
@@ -28,7 +53,7 @@ function enter(n){
 function reset(duel=false){
   boss=null
   mode='play';clock=elapsed=cam=freeze=shake=field=kills=0;started=false
-  held.clear();fx=[];ghosts=[]
+  held.clear();fx=[];ghosts=[];deaths=[];hexOrbs=[];hexPaused=!!Hex.pending()
   if(!duel)checkpoint=0
   kills=checkpoint
   hero={...Combat.player(),x:210,y:554,dir:1,vy:0,ground:true,jumps:0,move:false,
@@ -38,7 +63,8 @@ function reset(duel=false){
     hero.hp=hero.maxHp
   }
   cooldown=Combat.cooldown(hero)
-  fruit=[[1600,305,1],[2310,300,0],[3040,330,0],[4270,320,0]].map(([x,y,t])=>({x,y,t}))
+  fruit=[[1600,305,1],[2310,300,0],[3040,330,0],[4270,320,0]].map(([x,y,t])=>({x,y,kind:t?'speed':'heal'}))
+  deck=null
   resetSkills()
   if(duel)startBoss()
   else enter(0)
@@ -61,11 +87,13 @@ function strike(a){
   if(boss)return hitBoss(a)
   const p=hero
   for(const e of enemies){
+    if(e.spawn>0)continue
     const d=(e.x-p.x)*p.dir
-    if(a.hit.has(e)||d>a.range||d<-(a.area?a.range:32)||e.y<p.y-161||e.y-e.h>p.y+8)continue
+    if(a.hit.has(e)||d>a.range||d<-(a.area?a.range:a.rear||32)||e.y<p.y-161||e.y-e.h>p.y+8)continue
     if(!connect(a,e))continue
-    const amount=Combat.damage(a.damage,p.attack)
-    e.hp-=amount;e.flash=.12
+    const amount=a.amount??Combat.damage(a.damage,p.attack)
+    if(!a.skill)e.hp-=amount
+    e.flash=.12
     const hard=a.damage>=22
     if(a.hit.size===1)sfx(hard?'heavy':'hit',1+p.combo*.045)
     const dir=sign(e.x-p.x)
@@ -81,7 +109,10 @@ function strike(a){
     if(a.type==='hit'&&a.damage===25)label(e.x+dir*60,e.y-87,'砰！','#ffac38',51)
     if(e.hp<=0){
       defeated();burst(e.x,e.y-56,'#ff7359',86)
-      if(e.type===2||e.type===4)fruit.push({x:e.x,y:e.floor-49,t:0})
+      deaths.push({type:e.type,idx:e.type+(e.swing>0||e.type===3&&sin(clock*5)>0?5:0),x:e.x,y:e.y,floor:e.floor,h:e.h,dir,hard,age:0,end:hard?DEATH_TIME:DEATH_TIME-.08})
+      if(e.type===2||e.type===4)fruit.push({x:e.x,y:e.floor-49,kind:'heal'})
+      maybeDropLoot(e)
+      maybeDropHex(e)
       if(e.type===3)label(e.x,e.y-157,'鼓舞解除！','#81ffd9')
     }
   }
@@ -96,6 +127,7 @@ function enemyTick(dt){
   const flag=enemies.find(e=>e.type===3)
   for(const e of enemies){
     e.buff=!!flag&&e!==flag&&Math.hypot(e.x-flag.x,e.y-flag.y)<480
+    if(e.spawn>0)continue
     e.flash=max(0,e.flash-dt);e.stun=max(0,e.stun-dt)
     e.delay-=dt;e.swing=max(0,e.swing-dt)
     e.x+=e.push*dt;e.push*=Math.exp(-10*dt)
@@ -128,13 +160,14 @@ function enemyTick(dt){
   }
   for(const s of shots){
     s.x+=s.vx*dt;s.y+=s.vy*dt
-    if(abs(s.x-p.x)<36&&abs(s.y-p.y+62)<58){damage(s.d,sign(s.vx),false,s.source);s.used=true}
+    if(abs(s.x-p.x)<36&&abs(s.y-p.y+62)<58){damage(s.d,sign(s.vx),false,s.source,'ranged');s.used=true}
   }
   shots=shots.filter(s=>!s.used&&s.y<740&&abs(s.x-p.x)<1050)
 }
 function step(dt){
-  if(mode!=='play')return
+  if(mode!=='play'||hexPaused)return
   clock+=dt
+  for(const e of enemies)if(e.spawn>0&&e.x<cam+1360)e.spawn=max(0,e.spawn-dt)
   if(!started)return
   if(freeze>0){freeze-=dt;return}
   elapsed+=dt
@@ -142,6 +175,8 @@ function step(dt){
   field=max(0,field-dt);shake=max(0,shake-42*dt)
   for(const f of fx)f.age+=dt
   fx=fx.filter(f=>f.age<f.end)
+  for(const d of deaths)d.age+=dt
+  deaths=deaths.filter(d=>d.age<d.end)
   ghosts=ghosts.filter(g=>clock-g.t<.17)
   const prevY=p.y
   stepSkills(dt)
@@ -166,14 +201,35 @@ function step(dt){
   }
   p.haste=max(0,p.haste-dt)
   for(const f of fruit){
-    if(!f.used&&abs(f.x-p.x)<56&&abs(f.y-p.y+63)<85){
-      f.used=true
-      sfx('pop',1.25)
-      if(f.t)p.haste=6
-      else p.hp=min(p.maxHp,p.hp+25)
-      label(p.x,p.y-146,f.t?'加速！':'生命 +25','#87ffb0')
+    if(f.used||abs(f.x-p.x)>=Hex.pickupRadius(56)||abs(f.y-p.y+63)>=Hex.pickupRadius(85))continue
+    if(f.kind==='energy'&&(field>0||p.energy>=100))continue
+    f.used=true
+    sfx('pop',1.25)
+    if(f.kind==='speed'){
+      p.haste=6+Hex.speedFruit()
+      label(p.x,p.y-146,'加速！','#87ffb0')
+    }else if(f.kind==='energy'){
+      p.energy=min(100,p.energy+20)
+      label(p.x,p.y-146,p.energy===100?'力场就绪！':'能量 +20','#9fe8ff')
+    }else if(f.kind==='dice'){
+      parent.postMessage({type:'hex-pickup',item:'dice'},'*')
+      label(p.x,p.y-146,'重抽骰 +1',mint)
+    }else{
+      const big=f.kind==='big',h=(big?40:25)+Hex.fruitHeal()
+      p.hp=min(p.maxHp,p.hp+h)
+      label(p.x,p.y-146,'生命 +'+h,big?yellow:'#87ffb0')
     }
   }
+  for(const orb of hexOrbs){
+    if(orb.used)continue
+    orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
+    if(abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92&&!hexPaused){
+      if(Hex.open()){
+        orb.used=true;hexPaused=true;clearInput();syncSound()
+      }
+    }
+  }
+  hexOrbs=hexOrbs.filter(orb=>!orb.used)
   if(boss){
     tickBoss(dt*(field&&boss.phase!=='reveal'&&boss.phase!=='defeated'?.2:1))
     return

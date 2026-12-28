@@ -31,11 +31,12 @@ function finishCharge(punch){
   }
 }
 function press(k){
-  if(mode!=='play')return
+  if(mode!=='play'||hexPaused)return
   const p=hero
   if(k==='field'&&(field||p.energy<100))return
   started=true
   if(side.feed?.(k))return
+  if(sword())engaged=true
   if(sword())return bladeInput(({attack:'jab',back:'lasso'})[k]||k)
   if(k==='back'&&teeth){
     p.x=teeth.x;p.y=teeth.y;p.dir=teeth.dir;p.stun=0;p.inv=.45
@@ -90,17 +91,19 @@ function revive(){
   syncSound()
   frame()
 }
-function damage(d,dir,fall=false,source=null){
+function damage(d,dir,fall=false,source=null,kind='melee'){
   const p=hero
   if(debug?.invincible||!fall&&(p.inv>0||mode!=='play'))return false
+  if(!fall)d=Hex.taken(d,kind)
   sfx('hit',.68)
   if(!fall&&kit.counter==='tooth')teeth={x:p.x,y:p.y,dir:-dir,life:2}
   if(sword()&&!fall)d=blade.defend(d)
   p.hp=max(0,p.hp-d);p.inv=1.12;p.stun=.24;p.knock=dir*420
   p.vy=-230;p.ground=false;p.act=null;p.charge=p.chain=0
   if(sword()){
-    blade.move=blade.charge=null
-    blade.chain=0
+    engaged=true
+    blade.interrupt()
+    syncBlade()
     if(blade.provoke(fall?null:source))label(p.x,p.y-172,'发怒！F 捆绑',yellow)
   }
   shake=8;label(p.x,p.y-122,'−'+d,'#ff6971');burst(p.x,p.y-66,'#ff5335')
@@ -110,10 +113,12 @@ function damage(d,dir,fall=false,source=null){
 function connect(a,target){
   const before=hero.energy
   if(a.skill){
-    if(a.type==='dragon'&&(target.x-hero.x)*a.skill.dir<0)return false
+    if(a.type==='dragon'&&(target.x-hero.x)*a.skill.dir< -a.rear)return false
     if(a.target&&target!==a.target)return false
+    target.elite=target===boss||[2,4,8,9].includes(target.type)
     if(!blade.connect(a.skill,target))return false
     a.damage=a.skill.attack.damage
+    a.amount=a.skill.attack.amount
   }else if(!Combat.hit(hero,a,target,field))return false
   if(before<100&&hero.energy===100){
     sfx('spark')
@@ -128,9 +133,21 @@ function defeated(){
 // Adapt the arena's upward z axis to scrolling y. Targets retain their identity
 // across projectiles, multi-hit thrusts and boss health bars.
 const sword=()=>kit.style==='blade'
-let blade
+let blade,bladeView,deck,engaged
+const canEquip=()=>preview&&sword()&&!engaged&&mode==='play'&&!boss
+function deckKey(e){
+  if(!deck?.book&&!(e.code==='KeyH'&&canEquip()))return false
+  e.preventDefault()
+  if(!e.repeat)deck.book?deck.bookKey(e.code):deck.toggleBook()
+  frame()
+  return true
+}
 function resetSkills(){
   if(!sword())return
+  if(!deck){
+    engaged=false
+    deck=createBladeDeck(canEquip,clearInput,()=>blade)
+  }
   const p=hero
   const me={dx:0,
     get z(){return side.floor()-p.y},set z(v){p.y=side.floor()-v},
@@ -140,14 +157,20 @@ function resetSkills(){
   for(const k of ['x','dir','stun','jumps'])Object.defineProperty(me,k,{get:()=>p[k],set:v=>p[k]=v})
   const targets=()=>boss?[boss,...(side.adds?.()||[])]:enemies
   const level={player:p,attack:damage=>({damage,hit:new Set()}),ultimate:()=>Combat.ultimate(p),
-    hit:(a,e,blocked)=>Combat.hit(p,a,e,field||blocked)}
+    hit(a,e,blocked){
+      if(!Combat.hit(p,a,e,field||blocked))return false
+      // Resolve damage before the shared on-kill effects, just like level.hit.
+      a.amount=Combat.damage(a.damage,p.attack,e===boss?e.defense:0)
+      e.hp=max(0,e.hp-a.amount)
+      return true
+    }}
   const contact=a=>strike(sideAction(a))
   blade=Skills.realtime({
-    level,me,axis:walk,held:k=>held.has(k==='jab'?'attack':k),
+    level,me,has:deck.has,axis:walk,held:k=>held.has(k==='jab'?'attack':k),
     get foes(){return targets()},get boss(){return boss},
     eligible:e=>e!==boss||(!side.air()&&!['reveal','defeated'].includes(e.phase)),
     alive:()=>targets().filter(e=>e.hp>0),floor:0,width:side.width,
-    jumpSpeed:850,walkSpeed:()=>p.haste?460:365,
+    jumpSpeed:850,walkSpeed:()=>Hex.speed(p.haste?460:365),
     lift(){},contact,hit:(e,a)=>contact(a),
     stagger(e,t){e.prep=e.push=e.vy=0;e.stun=t},
     pull(e,u){
@@ -165,15 +188,20 @@ function resetSkills(){
       quake:n=>shake=max(shake,n),
       ripple:(x,y,col,r)=>burst(x,p.y-46,col,r),
       burst:(x,y,col)=>burst(x,p.y-75,col,66),
-      effect:(kind,x,y,col,t,data)=>burst(x+(data.dir||0)*90,p.y-76,col,data.radius||40)
+      effect:(kind,x,y,color,end,data)=>fx.push({kind,x,y:y+side.floor(),color,age:0,end,...data})
     }
   })
+  bladeView=createBladeView({ctx,art,me,skills:blade,deck,
+    get floor(){return side.floor()},get camera(){return cam},get time(){return clock},
+    get boss(){return boss},get started(){return started}
+  })
+  blade.clearLinks()
   syncBlade()
 }
 function sideAction(a){
   const pose={thrust:11,draw:a.cut?12:8,dragon:a.landed?12:3,flash:a.released?13:8,lasso:11}
   return {skill:a,type:a.type,pose:a.pose??pose[a.type],time:a.life,left:a.life-a.t,
-    range:a.type==='lasso'?Infinity:a.reach,area:a.type==='draw'||a.type==='lasso',
+    range:a.type==='lasso'?Infinity:a.reach,rear:blade.rearReach(a,0),area:a.type==='draw'||a.type==='lasso',
     target:a.target,charged:a.type==='draw'&&a.power>=.35,damage:a.attack?.damage||0,hit:a.attack?.hit}
 }
 function syncBlade(){
@@ -208,31 +236,11 @@ function stunSurvivor(a,e){
 function bladeStatus(){
   if(!sword())return
   const s=blade.sword
-  const hint=blade.anger?'F 牛仔捆绑':s.ou?'U 回身追刺':s.ui?'I 借势拔刀':hero.charge?'O 穿身斩':hero.edge?'剑心 +6':''
+  const hint=blade.anger?'F 牛仔捆绑':s.ou?'U 回身追刺':s.ui?'I 借势拔刀':hero.charge?'O 穿身斩':hero.edge?'剑心 +'+(deck.has('edge')?8:kit.edge):''
   if(hint)text(hint,190,159,20,yellow,5)
   if(s.boost)text('攻防 +30% '+s.boost.toFixed(1)+'s',190,183,20,mint,5)
 }
 
-function drawBladeTrail(p,a){
-  if(!a?.skill)return
-  const m=a.skill
-  c.save()
-  c.strokeStyle=m.type==='lasso'?yellow:mint
-  c.lineWidth=5
-  c.beginPath()
-  if(m.type==='lasso'){
-    c.moveTo(p.x,p.y-82)
-    c.quadraticCurveTo((p.x+m.target.x)/2,p.y-155,m.target.x,m.target.y-60)
-  }else if(m.type==='dragon'){
-    c.moveTo(p.x,p.y-114)
-    c.lineTo(p.x+p.dir*m.reach*(m.landed?1:.25),p.y-(m.landed?12:202))
-  }else if(m.type==='thrust'&&m.index){
-    c.moveTo(p.x,p.y-75)
-    c.lineTo(p.x+p.dir*m.reach,p.y-70-12*(m.index%2))
-  }
-  c.stroke()
-  c.restore()
-}
 function stepSkills(dt){
   const p=hero
   if(sword())return stepBlade(dt)
@@ -260,7 +268,7 @@ function stepSkills(dt){
         p.x+=p.dir*(80+350*p.charge)*dt*speed;p.move=true
         if(!held.has('kick'))finishCharge(false)
       }else{
-        p.x+=dir*(p.haste?460:365)*dt*speed;p.move=!!dir
+        p.x+=dir*Hex.speed(p.haste?460:365)*dt*speed;p.move=!!dir
       }
     }
   }

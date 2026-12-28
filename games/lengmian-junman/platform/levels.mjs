@@ -22,8 +22,19 @@ for(const id of ['lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei']){
     throw Error(dir+'/skills.json 技能定义不完整')
   roster[id]={...profile,skills,image:'data:image/webp;base64,'+readFileSync(dir+'/portrait.webp').toString('base64')}
 }
+export const skillImages=new Map()
+const art={},embedded={}
+for(const file of readdirSync('characters/maigei/assets').filter(f=>f.endsWith('.webp')).sort()){
+  const data=readFileSync('characters/maigei/assets/'+file)
+  const id=file.slice(0,-5)
+  const name=id.replaceAll('-','')+'.'+createHash('sha256').update(data).digest('hex').slice(0,10)+'.webp'
+  skillImages.set(name,data)
+  art[id]='./'+name
+  embedded[id]='data:image/webp;base64,'+data.toString('base64')
+}
 const adventure=read('core/adventure.js').replace('/* roster */',()=>json(roster))
 const validId=id=>/^[a-z][a-z0-9-]{0,39}$/.test(id??'')
+const hexCode=read('core/hex.js')
 function folder(id){
   if(!validId(id))throw Error('关卡 ID 请用小写字母开头，最多 40 位，可带数字和短横线')
   return 'levels/'+id
@@ -88,10 +99,12 @@ export function catalog(){
 export function launcher(levels,offline,preview=false,single=false,minis=miniCatalog()){
   const list=levels.map(({id,title,file,maxKills})=>({id,title,file,maxKills}))
   const released=minis.filter(m=>m.published)
-  const runtime=read('core/session.js')+'\n'+read('core/combat.js')+'\n'+read('core/skills.js')+'\n'+read('core/turns.js')
+  const runtime=read('core/session.js')+'\n'+read('core/combat.js')+'\n'+read('core/skills.js')+'\n'+read('core/turns.js')+
+    '\nconst skillArt=kit.style==="blade"?'+json(offline?embedded:art)+':{}\n'+
+    read('characters/maigei/cards.js')+'\n'+read('characters/maigei/view.js')
   new Script(runtime.replace('/* session */','{}'),{filename:'shared-runtime.js'})
   const host=read('platform/host.js').replace('/* config */',()=>json({list,preview,single,runtime,stickers:released.length?stickers:{},minis:released.map(({id,title,file})=>({id,title,file}))}))
-  const source=[adventure,host,...(offline?levels:[]).map(l=>l.bundle),...(offline?released:[]).map(m=>m.bundle)].join(';\n')
+  const source=[hexCode,adventure,host,...(offline?levels:[]).map(l=>l.bundle),...(offline?released:[]).map(m=>m.bundle)].join(';\n')
   return read('platform/index.html').replace('/* source */',()=>source)
 }
 

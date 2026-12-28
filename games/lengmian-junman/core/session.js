@@ -2,9 +2,17 @@ const {run:initialRun,practice,preview,debug,canPlayMini}=/* session */
 function freezeRun(state){
   Object.freeze(state.boons)
   Object.freeze(state.completed)
+  if(state.hex){
+    Object.freeze(state.hex.active)
+    Object.freeze(state.hex.kept)
+    if(state.hex.pending)Object.freeze(state.hex.pending.offer)
+    if(state.hex.pending)Object.freeze(state.hex.pending)
+    Object.freeze(state.hex)
+  }
   return Object.freeze(state)
 }
 let run=freezeRun(initialRun)
+Hex.attach(run.hex)
 let resumeLevel=null
 function openMini(background,onRevive){
   if(!canPlayMini||resumeLevel)return
