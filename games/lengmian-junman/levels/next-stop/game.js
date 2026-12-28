@@ -31,7 +31,7 @@ function loadArt(id){
   return img.decode().then(()=>reportLoading('加载美术资源 '+(stepsDone+1)+' / '+loadTotal))
 }
 
-const ink='#0c1025', cream='#fff6df', gold='#ffdb58', mint='#63f7cc', red='#ff5758', pink='#ff87bb'
+const ink='#0c1025', cream='#fff6df', gold='#ffdb58', yellow='#ffe047', mint='#63f7cc', red='#ff5758', pink='#ff87bb'
 const tea={color:'#ffc479',wind:.95,speed:420,cd:3.25,damage:5,slow:.30,duration:2}
 let sticky=0,walkPenalty=0
 const food={
@@ -270,7 +270,7 @@ function maybeDropHex(e){
   if(e.hexRolled)return
   e.hexRolled=true
   if(!Hex.shouldDrop(!!e.elite))return
-  hexOrbs.push({x:clamp(e.x,72,W-72),z:55,phase:e.x*.013})
+  hexOrbs.push({x:clamp(e.x,72,W-72),z:55,phase:e.x*.013,hold:0})
 }
 function maybeDropLoot(e){
   const x=clamp(e.x,72,W-72)
@@ -920,14 +920,16 @@ function update(dt){
   }
   elapsed+=dt
   for(const orb of hexOrbs){
-    if(Math.abs(orb.x-me.x)<52&&me.z<125){
-      if(Hex.open()){
-        orb.used=true;hexPaused=true;resetInputs()
-        break
-      }
+    const near=Math.abs(orb.x-me.x)<52&&me.z<125
+    if(near&&held('jab'))orb.hold=(orb.hold||0)+dt
+    else orb.hold=0
+    if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
+      orb.used=true;hexPaused=true;resetInputs()
+      break
     }
   }
   hexOrbs=hexOrbs.filter(orb=>!orb.used)
+  if(hexPaused)return
   for(const item of pickups){
     if(item.used||Math.abs(item.x-me.x)>=Hex.pickupRadius(52)||me.z>=Hex.pickupRadius(125))continue
     if(item.kind==='energy'&&(skills.field>0||p.energy>=100))continue
@@ -1708,6 +1710,11 @@ function drawHexOrbs(){
     path([x,y-29,x+25,y-15,x+25,y+15,x,y+29,x-25,y+15,x-25,y-15],cream,ink,4)
     path([x,y-19,x+16,y-10,x+16,y+10,x,y+19,x-16,y+10,x-16,y-10],mint,ink,2)
     label('?',x,y+1,24,ink)
+    if(Math.abs(orb.x-me.x)<52&&me.z<125){
+      oval(x,y,54,54,'',cream+'66',4)
+      if(orb.hold>0)arc(x,y,54,orb.hold/Hex.HOLD_TIME,gold,7)
+      label('长按普攻拾取',x,y-118,22,cream,'center',6)
+    }
     ctx.restore()
   }
 }

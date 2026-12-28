@@ -263,13 +263,21 @@ try{
     step(1/120)
     const energyGain=hero.energy===60&&fruit[1].used
     reset();started=true
-    hexOrbs=[{x:hero.x,y:hero.y-66,vy:0,floor:hero.y-66,phase:0}]
-    step(.01)
+    hexOrbs=[{x:hero.x,y:hero.y-66,vy:0,floor:hero.y-66,phase:0,hold:0}]
+    step(Hex.HOLD_TIME*2)
+    const stand={paused:hexPaused,orbs:hexOrbs.length}
+    held.add('attack')
+    step(Hex.HOLD_TIME-.05)
+    const almost={paused:hexPaused,orbs:hexOrbs.length}
+    step(.1)
+    const heldDown={paused:hexPaused,orbs:hexOrbs.length}
+    held.clear()
     return {mobOrbs,eliteOrbs,mobKinds:[],eliteKinds:['dice','heal'],flagKinds,rangedKinds,
-      fullEnergy,energyGain,paused:hexPaused}
+      fullEnergy,energyGain,stand,almost,heldDown,paused:hexPaused}
   })
   assert.deepEqual(drops,{mobOrbs:1,eliteOrbs:1,mobKinds:[],eliteKinds:['dice','heal'],
-    flagKinds:['speed'],rangedKinds:['energy'],fullEnergy:true,energyGain:true,paused:true})
+    flagKinds:['speed'],rangedKinds:['energy'],fullEnergy:true,energyGain:true,
+    stand:{paused:false,orbs:1},almost:{paused:false,orbs:1},heldDown:{paused:true,orbs:0},paused:true})
   await page.waitForSelector('.hex-layer')
   const frameInert=()=>page.evaluate(()=>document.querySelector('iframe')?.inert)
   assert.equal(await frameInert(),true)
@@ -630,7 +638,9 @@ try{
     'stack(id){return Hex.stack(id)},attach(value){Hex.attach(value)},'+
     'hitEnemy(e,a){return level.hit(a,e,false)},hurtMe(n){me.immune=0;return hurt(n,1,null)},'+
     'hexHit(ctx){return Hex.hit(p,ctx)},pickCard(event){applyHex(event)},'+
-    'clearDrops(){hexOrbs=[];pickups=[]}});')
+    'clearDrops(){hexOrbs=[];pickups=[]},dropOrb(x){hexOrbs.push({x,z:55,phase:0,hold:0})},'+
+    'holdJab(on){if(on)inputs.set(\'KeyJ\',\'jab\');else inputs.delete(\'KeyJ\')},'+
+    'resetRush(){between=0;film=null;stop=0}});')
   mkdirSync(screenshotDir,{recursive:true})
   const heatFile=screenshotDir+'/hex-next-stop.html'
   writeFileSync(heatFile,launcher([heat],true,true))
@@ -729,8 +739,21 @@ try{
     api.pickCard({card:{id:'tipo',heal:25}})
     const heal={hp:api.hp,max:api.maxHp,level:api.pLevel}
 
+    // 不屈：致命一击改为保留 1 血并弹出提示，未定义的颜色常量曾让整关报错。
+    api.attach({active:['buqu'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    api.begin();api.resetRush();api.clearDrops()
+    api.p.hp=10;api.p.shield=0
+    api.hurtMe(50)
+    const saved={hp:api.hp}
+    // 百花齐放：花苞叠满 30 层后击杀触发盛放提示。
+    api.attach({active:['bozhong','baihua'],kept:[],pending:null,luck:0,dice:0,stacks:{bud:29}})
+    api.begin();api.resetRush();api.spawn(0);api.clearDrops()
+    api.p.hp=60
+    const bloomFoe=api.foes[0];bloomFoe.hp=0;api.knockOut(bloomFoe)
+    const bloom={full:api.hp===api.maxHp,bud:api.stack('bud')}
+
     Math.random=random
-    return {echoKill,stale,thorn,heal}
+    return {echoKill,stale,thorn,heal,saved,bloom}
   })
   assert.deepEqual(heatReview.echoKill,{dead:true,kills:1,xp:10,will:1,orbs:1})
   assert.deepEqual(heatReview.stale,{normalHit:true,dead:true,killsStable:true,xpStable:true,
@@ -738,7 +761,39 @@ try{
   assert.deepEqual(heatReview.thorn,{dead:true,kills:1,xp:10,orbs:1,seed:2})
   assert.equal(heatReview.heal.hp,75)
   assert.equal(heatReview.heal.max,125+5*(heatReview.heal.level-1))
+  assert.deepEqual(heatReview.saved,{hp:1})
+  assert.deepEqual(heatReview.bloom,{full:true,bud:30})
   await heatPage.close()
+
+  // 海克斯发球必须长按普攻才会被拾起并弹出三选一。
+  const heatPickPage=await context.newPage()
+  heatPickPage.on('pageerror',error=>errors.push(error.stack))
+  await heatPickPage.addInitScript(()=>{window.requestAnimationFrame=()=>0})
+  await heatPickPage.goto(pathToFileURL(heatFile).href)
+  await heatPickPage.getByText('麦给',{exact:true}).click()
+  await heatPickPage.frameLocator('iframe').locator('canvas').waitFor()
+  const heatPickLevel=heatPickPage.frames()[1]
+  await heatPickLevel.waitForFunction(()=>window.arenaQA?.().ready,null,{polling:30})
+  const heatPick=await heatPickLevel.evaluate(()=>{
+    const api=window.arenaQA()
+    api.attach({active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    api.begin();api.resetRush();api.clearDrops()
+    api.me.x=300
+    api.dropOrb(300)
+    api.update(1/120)
+    const stand={paused:api.hexPaused,orbs:api.hexOrbs.length}
+    api.holdJab(true)
+    for(let i=0;i<Math.round((Hex.HOLD_TIME-.05)*120);i++)api.update(1/120)
+    const almost={paused:api.hexPaused,orbs:api.hexOrbs.length}
+    for(let i=0;i<12&&!api.hexPaused;i++)api.update(1/120)
+    const picked={paused:api.hexPaused,orbs:api.hexOrbs.length}
+    api.holdJab(false)
+    return {stand,almost,picked}
+  })
+  assert.deepEqual(heatPick,{stand:{paused:false,orbs:1},almost:{paused:false,orbs:1},
+    picked:{paused:true,orbs:0}})
+  await heatPickPage.waitForSelector('.hex-layer:not(.skill-layer)',{timeout:4000})
+  await heatPickPage.close()
 
   const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
   const phone=await mobile.newPage()
@@ -751,8 +806,10 @@ try{
   await phoneLevel.evaluate(()=>Promise.all(assets))
   await phoneLevel.evaluate(()=>{
     started=true
-    hexOrbs=[{x:hero.x,y:hero.y-66,vy:0,floor:hero.y-66,phase:0}]
+    hexOrbs=[{x:hero.x,y:hero.y-66,vy:0,floor:hero.y-66,phase:0,hold:0}]
     step(.01)
+    held.add('attack')
+    for(let i=0;i<Math.ceil(Hex.HOLD_TIME*120)+4;i++)step(1/120)
   })
   await phone.waitForSelector('.hex-layer')
   const portraitView=await phone.evaluate(()=>{
@@ -828,6 +885,29 @@ try{
   await phone.locator('.hex-swap .hex-choice').first().dispatchEvent('click')
   await phoneLevel.waitForFunction(()=>Hex.activeCount()===4&&!hexPaused)
   await phone.waitForSelector('.hex-layer',{state:'detached'})
+
+  // 通关后的保留海克斯界面同样跟随横屏画布旋转，按钮可点并进入下一关。
+  await phoneLevel.evaluate(()=>send('win',0,100))
+  await phone.getByText(/通关成功/).waitFor()
+  await phone.waitForSelector('.hex-reward')
+  const keepPortrait=await phone.evaluate(()=>{
+    const main=document.querySelector('main')
+    const matrix=new DOMMatrixReadOnly(getComputedStyle(main).transform)
+    const box=main.getBoundingClientRect()
+    return {a:matrix.a,b:matrix.b,c:matrix.c,d:matrix.d,
+      box:{x:box.x,y:box.y,width:box.width,height:box.height},
+      scrollable:getComputedStyle(main).overflowY==='auto'}
+  })
+  assert(Math.abs(keepPortrait.a)<1e-5&&Math.abs(keepPortrait.b-1)<1e-5&&Math.abs(keepPortrait.c+1)<1e-5&&Math.abs(keepPortrait.d)<1e-5)
+  assert(keepPortrait.box.x>=-1&&keepPortrait.box.y>=-1&&keepPortrait.box.x+keepPortrait.box.width<=391&&keepPortrait.box.y+keepPortrait.box.height<=845)
+  assert.equal(keepPortrait.scrollable,true)
+  await phone.locator('.hex-reward button').first().tap()
+  await phone.waitForSelector('iframe')
+  phoneLevel=phone.frames()[1]
+  await phoneLevel.waitForFunction(()=>typeof assets!=='undefined')
+  await phoneLevel.evaluate(()=>Promise.all(assets))
+  assert.equal(await phoneLevel.evaluate(()=>run.stage),'carrot-rescue')
+  assert.equal(await phone.evaluate(()=>document.querySelector('main').classList.contains('follow-canvas')),false)
   await mobile.close()
 
   assert.deepEqual(errors,[])

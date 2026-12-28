@@ -37,7 +37,7 @@ function maybeDropHex(e){
   if(e.hexRolled)return
   e.hexRolled=true
   if(!Hex.shouldDrop(e.type===2||e.type===4))return
-  hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013})
+  hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013,hold:0})
 }
 function maybeDropLoot(e){
   if(e.type===3)fruit.push({x:e.x,y:e.floor-49,kind:'speed'})
@@ -237,13 +237,15 @@ function step(dt){
   for(const orb of hexOrbs){
     if(orb.used)continue
     orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
-    if(abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92&&!hexPaused){
-      if(Hex.open()){
-        orb.used=true;hexPaused=true;clearInput();syncSound()
-      }
+    const near=abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92
+    if(near&&held.has('attack')&&!hexPaused)orb.hold=(orb.hold||0)+dt
+    else orb.hold=0
+    if(near&&orb.hold>=Hex.HOLD_TIME&&!hexPaused&&Hex.open()){
+      orb.used=true;hexPaused=true;clearInput();syncSound()
     }
   }
   hexOrbs=hexOrbs.filter(orb=>!orb.used)
+  if(hexPaused)return
   if(boss){
     tickBoss(dt*(field&&boss.phase!=='reveal'&&boss.phase!=='defeated'?.2:1))
     return

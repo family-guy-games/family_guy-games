@@ -1,4 +1,4 @@
-const c=ctx,ink='#18132b',white='#fff9e8',yellow='#ffe047',mint='#63ffcb',red='#ff4265'
+const c=ctx,ink='#18132b',white='#fff9e8',cream='#fff6df',yellow='#ffe047',mint='#63ffcb',red='#ff4265'
 const SPAWN_TIME=.46,DEATH_TIME=.62
 function easeOutCubic(t){t=clamp(t,0,1);return 1-(1-t)**3}
 function easeOutBack(t){t=clamp(t,0,1);const k=2.70158;return 1+(k+1)*(t-1)**3+k*(t-1)**2}
@@ -375,6 +375,11 @@ function scene(){
     poly([-20,-10,-5,-22,14,-16,21,3,5,20,-14,14],'#fff6dc',ink,3)
     star(0,0,13,6,orb.x>hero.x?yellow:mint,ink,2)
     text('?',0,1,18,ink)
+    if(abs(orb.x-hero.x)<56&&abs(orb.y-hero.y+66)<92){
+      c.beginPath();c.arc(0,0,46,0,PI*2);paint(null,'#fff6df66',4)
+      if(orb.hold>0){c.beginPath();c.arc(0,0,46,-PI/2,PI*2*min(1,orb.hold/Hex.HOLD_TIME)-PI/2);paint(null,yellow,6)}
+      text('长按普攻拾取',0,-74,20,white,5)
+    }
     end()
   }
   if(boss)drawBoss()

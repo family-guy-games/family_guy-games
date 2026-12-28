@@ -5,6 +5,8 @@ function createHex(){
   const MAX_ACTIVE=4
   const MAX_LUCK=3
   const MAX_DICE=9
+  // 发球落地后需要按住普攻键这么久才会被拾起。
+  const HOLD_TIME=.45
   const DROP_RATES=Object.freeze({energy:.12,dice:.2})
   const OWNERS=Object.freeze(['common','lengmian-junman','qiao-bu-re','xiao-cheng-xu'])
   const STACK_KEYS=Object.freeze(['fist','will','dragon','bud','pressure','seed','hits'])
@@ -761,7 +763,7 @@ function createHex(){
     listeners.add(listener)
     return ()=>listeners.delete(listener)
   }
-  return {MAX_ACTIVE,MAX_LUCK,MAX_DICE,tiers,owners:OWNERS,cards,card:id=>byId.get(id),valid,begin,normalize,normalizeStacks,
+  return {MAX_ACTIVE,MAX_LUCK,MAX_DICE,HOLD_TIME,tiers,owners:OWNERS,cards,card:id=>byId.get(id),valid,begin,normalize,normalizeStacks,
     draw,offer,pick,replace,discard,keep,reroll,addDice,pruneStacks,availableTiers,tierChances,rollsDrop,modifiers,taken,speed,pickupRadius,
     fruitHeal,speedFruit,shouldDrop,pool,poolFor,
     has,cap,gain,stack,stacks,markCap,damage,hit,kill,hurt,tick,fieldBonus,fieldStart,chargeSpeed,rangeScale,

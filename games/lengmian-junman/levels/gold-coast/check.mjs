@@ -121,7 +121,7 @@ window.test={
     }finally{Math.random=rng}
   },
   pickAtDistance(){
-    // 隔 90 像素击倒一个精英，只有带“外卖送到”才会自动拾取。
+    // 隔 90 像素击倒一个精英：发球不会自动拾取，只有“外卖送到”进入拾取范围并长按普攻才会捡起。
     started=true
     enter(1)
     hero.x=roads[1][0]+180;hero.y=roads[1][2]
@@ -134,7 +134,11 @@ window.test={
     }finally{Math.random=rng}
     clearWave()
     this.advance(.18)
-    return [hexOrbs.length,hexPaused]
+    const idle=[hexOrbs.length,hexPaused]
+    held.add('attack')
+    this.advance(Hex.HOLD_TIME+.05)
+    held.delete('attack')
+    return [...idle,hexOrbs.length,hexPaused]
   },
   labels(){
     const original=c.fillText, out=[]
@@ -662,11 +666,11 @@ try{
   await checkEntry(2)
   await enterSaved()
   await checkEntry(2)
-  // 不带“外卖送到”时差 90 像素够不到发球。有拾取增益且已满四张时仍应弹出替换。
-  assert.deepEqual(await run(()=>test.pickAtDistance()),[1,false])
+  // 不带“外卖送到”时差 90 像素够不到发球。有拾取增益且已满四张时，长按普攻后弹出替换。
+  assert.deepEqual(await run(()=>test.pickAtDistance()),[1,false,1,false])
   const four=['delivery','skin','saver','battery']
   await fixture('replace',four)
-  assert.deepEqual(await run(()=>test.pickAtDistance()),[0,true])
+  assert.deepEqual(await run(()=>test.pickAtDistance()),[1,false,0,true])
   const fresh=await page.locator('.hex-choice').first().getAttribute('data-hex-id')
   await page.locator('.hex-choice').first().click()
   await page.locator('.hex-swap').waitFor()

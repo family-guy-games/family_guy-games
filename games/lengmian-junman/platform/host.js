@@ -58,13 +58,14 @@
     parent.append(node)
     return node
   }
-  function screen(title){
+  function screen(title,followCanvas=false){
     screenEpoch++
     closeLoader()
     closeHex()
     closeSkill()
     frame=active=null
     root.replaceChildren()
+    root.classList.toggle('follow-canvas',followCanvas)
     element('h1',title)
     if(!storage)element('p','浏览器未开放存储，进度仅保留到本页关闭')
   }
@@ -307,13 +308,13 @@
   }
   function reward(){
     if(single){
-      screen('单关试玩完成')
+      screen('单关试玩完成',true)
       summary()
       button('重新选人',home).focus()
       return
     }
     if(run.hex){
-      screen('通关成功 · 保留一个海克斯')
+      screen('通关成功 · 保留一个海克斯',true)
       summary()
       element('p','本关临时海克斯将在下一关重置；只能从当前持有的海克斯里选 1 张永久保留到整轮结束，被替换掉的海克斯已经丢弃。之前保留的能力不占本关 4 格。')
       if(!run.hex.active.length)element('p','本关没有获得海克斯，可以直接继续冒险。')
@@ -334,7 +335,7 @@
       row.firstChild.focus()
       return
     }
-    screen('通关成功 · 选择一项强化')
+    screen('通关成功 · 选择一项强化',true)
     summary()
     element('p','强化持续本轮冒险，结算后回复 25 点生命')
     const row=element('section','')
@@ -761,7 +762,7 @@
     frame?.contentWindow?.postMessage({type:'hex-sync',hex:next.hex},'*')
   }
   function failure(title){
-    screen(title)
+    screen(title,true)
     button('重试本关',play).focus()
     button(preview&&!single?'返回调试':'返回菜单',home)
   }
