@@ -164,6 +164,7 @@ function frame(){
   if(deck?.book)return bladeView.drawBook()
   scene();status()
   if(mode==='play')controls()
+  else if(mode==='dying')buttons=[]
   else {buttons=[];modal()}
 }
 const chapter=Number.isInteger(+practice)&&+practice>=1&&+practice<=healthPercent.length?+practice:1

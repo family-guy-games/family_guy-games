@@ -134,10 +134,22 @@ try{
     check(boss.finale&&boss.phase==='burrow'&&boss.hp===0&&kills===1,'second bar counts one kill when it empties')
     freeze=0;const rageSpans=['burrow','tunnel','lock'].map(span)
     check(near(rageSpans,[.6,1.4,.75],1.4),'rage burrow timing '+rageSpans)
-    // The lethal final peck stops the fight immediately. The boss survives with 1 HP.
-    // Step into the burst: the lethal peck lands and the fight stops immediately.
+    // A lethal final peck starts the death sequence instead of opening the loss modal at once.
+    // The boss lands, the hero's hit reaction finishes, then the loss is shown.
     step(1/120)
-    check(boss.phase==='burst'&&hero.hp===0&&boss.hp===1&&mode==='lost','lethal final peck defeats the hero and leaves the boss at 1 hp')
+    check(boss.phase==='burst'&&hero.hp===0&&boss.hp===1&&mode==='dying','lethal final peck starts the death sequence')
+    const deathX=hero.x
+    let landed=false
+    for(let n=0;n<1200&&mode==='dying';n++){
+      step(1/120)
+      if(boss.phase==='fallen'&&!landed){
+        landed=true
+        check(mode==='dying','loss waits for the boss landing')
+        check(hero.stun<=0&&hero.ground,'hero hit reaction finishes before the loss')
+      }
+    }
+    check(landed&&mode==='lost'&&boss.phase==='fallen'&&boss.hp===1,'boss lands at 1 hp before the loss')
+    check(hero.x!==deathX,'hero is knocked back during the death sequence')
     duel('rest',100);boss.hp=20;advance(.5)
     check(boss.hp===20&&!boss.rage,'no healing before rage')
     action('hit',8,.2,0,122,25);strike(hero.act)
@@ -973,7 +985,7 @@ try{
     for(let j=0;j<720;j++)step(1/120)
     return {mode,kills,hp:hero.hp,bossHp:boss.hp,phase:boss.phase}
   })
-  assert.deepEqual(lost,{mode:'lost',kills:1,hp:0,bossHp:1,phase:'burst'})
+  assert.deepEqual(lost,{mode:'lost',kills:1,hp:0,bossHp:1,phase:'fallen'})
   // The fresh page has no win listener, and a loss never sends a win.
   assert.deepEqual(await p.evaluate(()=>{const seen=[];addEventListener('message',e=>{if(e.data?.type==='win')seen.push(e.data)});return seen}),[])
 

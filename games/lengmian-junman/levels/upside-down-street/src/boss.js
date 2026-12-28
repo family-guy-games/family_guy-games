@@ -20,7 +20,8 @@ function startBoss(){
   resetSkills()
   boss={x:cam+995,y:arenaY,dir:-1,hp:520,max:520,phase:'intro',t:0,lastSpecial:'',
     rage:false,regen:0,flash:0,bombs:[],speed:1,rate:1,defense:.2,
-    finale:false,dig:1,cut:1,hole:0,lx:0,k:-1,sx:0,sy:0,tx:0,rumble:0,cracked:false,pecked:false}
+    finale:false,dig:1,cut:1,hole:0,lx:0,k:-1,sx:0,sy:0,tx:0,rumble:0,cracked:false,pecked:false,
+    death:false,deathWait:0}
 }
 function airborne(){
   // Immune in the air and for the whole burrow skill.
@@ -46,12 +47,16 @@ function peck(){
   if(p.hp===before)return
   b.pecked=true;sfx('heavy',.9)
   label(p.x,p.y-178,'正中屁股！',yellow,34)
-  // A lethal final peck means the player loses and the rooster survives with 1 HP.
-  if(b.finale&&p.hp===0)b.hp=1
+  // A lethal final peck means the player loses and the rooster survives with 1 HP. Do not show
+  // the loss modal yet: the boss must land and the hero's hit reaction must finish first.
+  if(b.finale&&p.hp===0){
+    b.hp=1;b.death=true;mode='dying'
+    clearInput();p.poison=0;syncSound()
+  }
 }
 function hitBoss(a){
   const b=boss,p=hero
-  if(airborne()||b.hp<=0||a.hit.has(b))return
+  if(airborne()||b.phase==='fallen'||b.hp<=0||a.hit.has(b))return
   const d=(b.x-p.x)*p.dir
   if(d>a.range+70||d<-(a.area?a.range+70:a.rear||78)||p.y<arenaY-212)return
   if(!connect(a,b))return
@@ -92,7 +97,7 @@ function tickBoss(dt,real=dt){
   b.flash=max(0,b.flash-dt)
   // The rage cut-in keeps real time while the force field slows the burrow.
   b.cut+=real
-  if(b.rage&&b.hp>0&&b.hp<b.max){
+  if(!b.death&&b.rage&&b.hp>0&&b.hp<b.max){
     b.regen+=b.max*.005*dt
     const heal=Math.floor(b.regen)
     b.hp=min(b.max,b.hp+heal)
@@ -229,7 +234,7 @@ function tickBoss(dt,real=dt){
       if(h<=beakCap&&abs(p.x-x)<beakReach&&y>p.y-130&&y<p.y+8)peck()
       if(f>=1){
         b.sx=x;b.sy=y;b.tx=clamp(b.lx+b.k*260,cam+150,cam+1130)
-        if(b.finale){sfx('crow',.9);next('escape')}
+        if(b.finale&&!b.death){sfx('crow',.9);next('escape')}
         else next('land')
       }
       break
@@ -240,12 +245,25 @@ function tickBoss(dt,real=dt){
       if(f>=1){
         b.x=b.tx;b.y=arenaY;shake=9;sfx('heavy',.69)
         burst(b.x,arenaY-16,yellow,90)
+        if(b.death){
+          // The killing blow already counted. Stay landed while the hero's hit reaction finishes.
+          next('fallen')
+          break
+        }
         // The needle volley still opens the second phase, then the usual loop resumes at stalk.
         face();b.lane=clamp(p.x,cam+62,cam+1218)
         next('needles')
       }
       break
     }
+    case 'fallen':
+      // Hold the scene after the landing: the hero's hit stun and knockback land first, then the
+      // loss modal appears. The boss stays at 1 HP and no win is sent.
+      if(b.death&&mode==='dying'&&p.stun<=0&&p.ground){
+        b.deathWait+=real
+        if(b.deathWait>=.55){mode='lost';syncSound()}
+      }
+      break
     case 'escape':
       // The kill was counted when the bar emptied. Leaving play mode stops ticking, so win is sent once.
       if(b.t>=dig.escape){mode='won';syncSound();if(!practice)send('win',kills,hero.hp)}
@@ -308,9 +326,12 @@ function bossStatus(){
     charge:'激光蓄力  ·  跳起或绕后',beam:'灼热激光！',recover:'力竭  ·  反击！',
     burrow:b.finale?'最后的反扑  ·  它钻进地里了':'钻进地里了  ·  地下无敌',
     tunnel:'地底有动静  ·  别站着不动',lock:'我们的羁绊在背后  ·  离开红圈或跳起',
-    burst:'我们的羁绊在背后！',land:'暴走落地  ·  准备躲发针',escape:b.hp?'凶鸡带着 1 点生命逃跑了':'击败抖动的凶鸡！它落荒而逃'
+    burst:'我们的羁绊在背后！',
+    land:b.death?'致命一击！它也落到了地面':'暴走落地  ·  准备躲发针',
+    fallen:'凶鸡只剩 1 点生命，战斗结束',
+    escape:b.hp?'凶鸡带着 1 点生命逃跑了':'击败抖动的凶鸡！它落荒而逃'
   }
-  const safe=['rest','recover','escape'].includes(b.phase)
+  const safe=['rest','recover','escape','fallen'].includes(b.phase)
   text(hint[b.phase],806,123,23,safe?mint:yellow,6)
   if(b.cut<.95){
     const offset=1-min(1,b.cut*9,(.95-b.cut)*9)

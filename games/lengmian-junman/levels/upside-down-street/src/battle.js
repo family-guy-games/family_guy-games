@@ -155,7 +155,7 @@ function poison(p,dt){
     if(p.poisonLeft<=0||!p.hp){
       p.poison=p.poisonTick=p.poisonLeft=0
     }
-    if(!p.hp){mode='lost';syncSound()}
+    if(!p.hp&&mode==='play'){mode='lost';syncSound()}
   }
   if(p.poison)p.poison=max(0,p.poison-dt)
 }
@@ -226,7 +226,7 @@ function lob(e,d){
   shots.push({source:e,x,y,vx:(tx-x)/t,vy:(ty-y)/t-g*t/2,g,d,spin:0})
 }
 function step(dt){
-  if(mode!=='play'||hexPaused)return
+  if((mode!=='play'&&mode!=='dying')||hexPaused)return
   clock+=dt
   for(const e of enemies)if(e.spawn>0&&e.x<cam+1360)e.spawn=max(0,e.spawn-dt)
   if(!started)return
@@ -263,37 +263,40 @@ function step(dt){
     else if(stage<3&&p.ground&&p.x>=roads[stage+1][0])enter(stage+1)
   }
   p.haste=max(0,p.haste-dt)
-  poison(p,dt)
-  for(const f of fruit){
-    if(f.used||abs(f.x-p.x)>=Hex.pickupRadius(56)||abs(f.y-p.y+63)>=Hex.pickupRadius(85))continue
-    if(f.kind==='energy'&&(field>0||p.energy>=100))continue
-    f.used=true
-    sfx('pop',1.25)
-    if(f.kind==='speed'){
-      p.haste=6+Hex.speedFruit()
-      label(p.x,p.y-146,'加速！','#87ffb0')
-    }else if(f.kind==='energy'){
-      p.energy=min(100,p.energy+20)
-      label(p.x,p.y-146,p.energy===100?'力场就绪！':'能量 +20','#9fe8ff')
-    }else if(f.kind==='dice'){
-      parent.postMessage({type:'hex-pickup',item:'dice'},'*')
-      label(p.x,p.y-146,'重抽骰 +1',mint)
-    }else{
-      const big=f.kind==='big',h=(big?40:25)+Hex.fruitHeal()
-      p.hp=min(p.maxHp,p.hp+h)
-      label(p.x,p.y-146,'生命 +'+h,big?yellow:'#87ffb0')
-    }
-  }
-  for(const orb of hexOrbs){
-    if(orb.used)continue
-    orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
-    if(abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92&&!hexPaused){
-      if(Hex.open()){
-        orb.used=true;hexPaused=true;clearInput();syncSound()
+  // During the lethal-hit death sequence nothing else may heal, poison or open a hex.
+  if(mode==='play'){
+    poison(p,dt)
+    for(const f of fruit){
+      if(f.used||abs(f.x-p.x)>=Hex.pickupRadius(56)||abs(f.y-p.y+63)>=Hex.pickupRadius(85))continue
+      if(f.kind==='energy'&&(field>0||p.energy>=100))continue
+      f.used=true
+      sfx('pop',1.25)
+      if(f.kind==='speed'){
+        p.haste=6+Hex.speedFruit()
+        label(p.x,p.y-146,'加速！','#87ffb0')
+      }else if(f.kind==='energy'){
+        p.energy=min(100,p.energy+20)
+        label(p.x,p.y-146,p.energy===100?'力场就绪！':'能量 +20','#9fe8ff')
+      }else if(f.kind==='dice'){
+        parent.postMessage({type:'hex-pickup',item:'dice'},'*')
+        label(p.x,p.y-146,'重抽骰 +1',mint)
+      }else{
+        const big=f.kind==='big',h=(big?40:25)+Hex.fruitHeal()
+        p.hp=min(p.maxHp,p.hp+h)
+        label(p.x,p.y-146,'生命 +'+h,big?yellow:'#87ffb0')
       }
     }
+    for(const orb of hexOrbs){
+      if(orb.used)continue
+      orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
+      if(abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92&&!hexPaused){
+        if(Hex.open()){
+          orb.used=true;hexPaused=true;clearInput();syncSound()
+        }
+      }
+    }
+    hexOrbs=hexOrbs.filter(orb=>!orb.used)
   }
-  hexOrbs=hexOrbs.filter(orb=>!orb.used)
   if(boss){
     tickBoss(dt*(field&&boss.phase!=='escape'?.2:1),dt)
     return
