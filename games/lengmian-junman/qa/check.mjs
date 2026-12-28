@@ -450,6 +450,14 @@ try{
     hero.inv=0;hero.hp=1;damage(30,1);frame()
   })
   await p.mouse.click(box.x+496*box.width/1280, box.y+526*box.height/720)
+  // 「从头开始」交给宿主重开这一关，旧沙盒会整个换掉。
+  for(const until=Date.now()+8000;!p.frames()[1]||p.frames()[1]===farm;){
+    if(Date.now()>until)throw Error('restart did not reload the stage')
+    await p.waitForTimeout(30)
+  }
+  farm=p.frames()[1]
+  await assetsReady(farm)
+  await ready(farm)
   assert.equal(await farm.evaluate(()=>mode+' '+stage+' '+!boss+' '+hero.hp),'play 0 true '+await farm.evaluate(()=>hero.maxHp))
 
   const canvasPoint=async(page,x,y)=>{
