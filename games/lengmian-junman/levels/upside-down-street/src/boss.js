@@ -5,10 +5,11 @@ let boss
 function startBoss(){
   checkpoint=kills
   stage=3;cam=arenaLeft;cleared=false
-  enemies=[];fruit=[];fx=[];shots=[];ghosts=[];teeth=null
+  enemies=[];fruit=[];fx=[];deaths=[];shots=[];ghosts=[];teeth=null;hexOrbs=[]
   field=shake=freeze=0
   Object.assign(hero,{x:cam+200,y:arenaY,dir:1,vy:0,move:false,ground:true,jumps:0,
     act:null,charge:0,stun:0,inv:0,chain:0,steps:2,cd:{punch:0,kick:0,step:0}})
+  resetSkills()
   boss={x:cam+995,y:arenaY,dir:-1,hp:520,max:520,phase:'intro',t:0,lastSpecial:'',
     rage:false,regen:0,flash:0,bombs:[],speed:1,rate:1,defense:.2}
 }
@@ -19,21 +20,23 @@ function hitBoss(a){
   const b=boss,p=hero
   if(airborne()||b.hp<=0||a.hit.has(b))return
   const d=(b.x-p.x)*p.dir
-  if(d>a.range+70||d<-(a.area?a.range+70:78)||p.y<arenaY-212)return
+  if(d>a.range+70||d<-(a.area?a.range+70:a.rear||78)||p.y<arenaY-212)return
   if(!connect(a,b))return
   sfx(a.damage>=22?'heavy':'hit',1+p.combo*.045)
-  const amount=Math.round(a.damage*p.attack*(1-b.defense))
-  b.hp=max(0,b.hp-amount);b.flash=.115
+  const amount=a.amount??Combat.damage(a.damage,p.attack,b.defense)
+  if(!a.skill)b.hp=max(0,b.hp-amount)
+  b.flash=.115
   shake=a.damage>=22?7:3;freeze=a.damage>=22?.048:.02
   burst(b.x-sign(b.x-p.x)*65,b.y-97,yellow,44)
   label(b.x,b.y-230,String(amount),b.rage?yellow:white,32)
-  if(b.hp>0)return
+  if(b.hp>0){stunSurvivor(a,b);return}
   if(!b.rage){
-    b.hp=b.max;b.rage=true;b.rate=1.4;b.speed=1.35;b.defense=0
+    b.hp=b.max;b.stun=0;b.rage=true;b.rate=1.4;b.speed=1.35;b.defense=0
     // End a pending attack before the reveal so the cut-in cannot hide a hit.
     b.phase='reveal';b.t=0;shake=9
     sfx('crow')
     burst(b.x,b.y-70,red,88)
+    fruit.push({x:clamp(b.x,cam+150,cam+1130),y:arenaY-49,kind:'big'})
   }else{
     b.phase='defeated';b.t=0;b.bombs=[];defeated();shake=14
     sfx('boom',.8);sfx('crow',.72,.7)
@@ -42,6 +45,7 @@ function hitBoss(a){
 }
 function tickBoss(dt){
   const b=boss,p=hero
+  if(b.stun>0){b.stun=max(0,b.stun-dt);return}
   const next=phase=>{
     b.phase=phase;b.t=0
     if(phase==='charge')sfx('charge',b.rate/1.22)
@@ -67,7 +71,7 @@ function tickBoss(dt){
       sfx('boom',1.5,.8)
       burst(egg.x,arenaY-25,'#fe9b35',blastRadius)
       shake=6
-      if(abs(p.x-egg.x)<blastRadius&&p.y>arenaY-90)damage(12,sign(p.x-egg.x))
+      if(abs(p.x-egg.x)<blastRadius&&p.y>arenaY-90)damage(12,sign(p.x-egg.x),false,b,'ranged')
     }
   }
   b.bombs=b.bombs.filter(egg=>egg.age<1)
@@ -104,10 +108,10 @@ function tickBoss(dt){
     case 'dive': {
       const f=min(1,b.t*b.speed/.48)
       b.x=b.sx+(b.tx-b.sx)*f;b.y=310+(arenaY-310)*f*f
-      if(abs(p.x-b.x)<78&&p.y>b.y-160&&p.y-124<b.y)damage(17,b.dir)
+      if(abs(p.x-b.x)<78&&p.y>b.y-160&&p.y-124<b.y)damage(17,b.dir,false,b)
       if(f>=1){
         sfx('heavy',.69)
-        if(abs(p.x-b.x)<impactRadius&&p.y>arenaY-75)damage(17,sign(p.x-b.x))
+        if(abs(p.x-b.x)<impactRadius&&p.y>arenaY-75)damage(17,sign(p.x-b.x),false,b)
         shake=11;burst(b.x,b.y-16,yellow,105)
         next('rest')
       }
@@ -127,7 +131,7 @@ function tickBoss(dt){
       const jab=pecking(b.t)
       if(jab){
         b.x=clamp(b.x+b.dir*220*dt*b.speed,cam+118,cam+1162)
-        if(front()>=-24&&front()<178&&p.y>arenaY-83)damage(9,b.dir)
+        if(front()>=-24&&front()<178&&p.y>arenaY-83)damage(9,b.dir,false,b)
       }
       if(b.t>=1.38){
         if(front()<0||distance<118)special()
@@ -138,14 +142,14 @@ function tickBoss(dt){
     case 'kick':
       if(b.t>=.74&&b.t<1.12){
         b.x=clamp(b.x+b.dir*1050*dt*b.speed,cam+118,cam+1162)
-        if(front()>=-23&&front()<155&&p.y>arenaY-127)damage(15,b.dir)
+        if(front()>=-23&&front()<155&&p.y>arenaY-127)damage(15,b.dir,false,b)
       }
       if(b.t>=1.55)special()
       break
     case 'sweep': {
       // Hair blades travel in both directions. The second set has its own tell.
       for(const wave of waves()){
-        if(abs(distance-wave)<46&&p.y>arenaY-78)damage(13,sign(p.x-b.x))
+        if(abs(distance-wave)<46&&p.y>arenaY-78)damage(13,sign(p.x-b.x),false,b,'ranged')
       }
       if(b.t>(b.rage?3.95:2.55))next('recover')
       break
@@ -159,7 +163,7 @@ function tickBoss(dt){
     case 'needles': {
       const tip=needleTip(b.t)
       for(const x of needles()){
-        if(abs(x-p.x)<52&&tip>=p.y-128&&tip-176<p.y)damage(14,sign(p.x-x))
+        if(abs(x-p.x)<52&&tip>=p.y-128&&tip-176<p.y)damage(14,sign(p.x-x),false,b,'ranged')
       }
       if(b.t>2.13)next('stalk')
       break
@@ -168,7 +172,7 @@ function tickBoss(dt){
       if(b.t>1.36){next('beam');shake=6}
       break
     case 'beam':
-      if((p.x-b.x)*b.dir>40&&p.y>arenaY-142)damage(21,b.dir)
+      if((p.x-b.x)*b.dir>40&&p.y>arenaY-142)damage(21,b.dir,false,b,'ranged')
       if(b.t>.48)next('recover')
       break
     case 'recover':
