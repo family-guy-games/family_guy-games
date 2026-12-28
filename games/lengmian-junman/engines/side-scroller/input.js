@@ -16,7 +16,9 @@ function activate(k){
   if(k==='mute'){
     muted=!muted
     if(!muted&&mode==='play')unlockSound()
-  }else if(k==='reset'||k==='accept'&&(mode==='won'||mode==='lost')){
+  }else if(k==='reset'){
+    clearInput();send('restart')
+  }else if(k==='accept'&&(mode==='won'||mode==='lost')){
     clearInput();reset(k==='accept'&&mode==='lost'&&!!boss)
   }else if(mode==='pause'&&(k==='pause'||k==='accept')){
     mode='play';clearInput()

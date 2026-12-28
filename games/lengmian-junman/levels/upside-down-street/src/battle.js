@@ -124,7 +124,7 @@ function strike(a){
     if(e.hp<=0){
       defeated();burst(e.x,e.y-56,'#ff7359',86)
       deaths.push({type:e.type,idx:e.type+(e.swing>0||e.type===3&&sin(clock*5)>0?5:0),x:e.x,y:e.y,floor:e.floor,h:e.h,dir,hard,age:0,end:hard?DEATH_TIME:DEATH_TIME-.08})
-      if(e.type===2||e.type===4)fruit.push({x:e.x,y:e.floor-49,t:0})
+      if(e.type===2||e.type===4)fruit.push({x:e.x,y:e.floor-49,kind:'heal'})
       maybeDropLoot(e)
       maybeDropHex(e)
       if(e.type===3)label(e.x,e.y-157,'鼓舞解除！','#81ffd9')
@@ -215,7 +215,7 @@ function step(dt){
   }
   p.haste=max(0,p.haste-dt)
   for(const f of fruit){
-    if(f.used||abs(f.x-p.x)>=Hex.pickupRadius(56)||abs(f.y-p.y+63)>=85)continue
+    if(f.used||abs(f.x-p.x)>=Hex.pickupRadius(56)||abs(f.y-p.y+63)>=Hex.pickupRadius(85))continue
     if(f.kind==='energy'&&(field>0||p.energy>=100))continue
     f.used=true
     sfx('pop',1.25)

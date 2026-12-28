@@ -262,7 +262,7 @@ function strike(a){
     if(e.hp<=0){
       defeated();burst(e.x,e.y-56,'#ff7359',86)
       deaths.push({kind:'raider',type:e.type,row:e.swing>0||e.prep>0?1:0,x:e.x,y:e.y,floor:e.floor,h:e.h,dir,hard,age:0,end:hard?DEATH_TIME:DEATH_TIME-.08})
-      if(e.type===2||e.type===4)fruit.push({x:e.x,y:e.floor-49,t:0})
+      if(e.type===2||e.type===4)fruit.push({x:e.x,y:e.floor-49,kind:'heal'})
       maybeDropLoot(e)
       maybeDropHex(e)
       if(e.type===3||e.type===7)label(e.x,e.y-157,'鼓舞解除！','#81ffd9')
@@ -384,7 +384,7 @@ function step(dt){
   }
   p.haste=max(0,p.haste-dt)
   for(const f of fruit){
-    if(f.used||abs(f.x-p.x)>=Hex.pickupRadius(56)||abs(f.y-p.y+63)>=85)continue
+    if(f.used||abs(f.x-p.x)>=Hex.pickupRadius(56)||abs(f.y-p.y+63)>=Hex.pickupRadius(85))continue
     if(f.kind==='energy'&&(field>0||p.energy>=100))continue
     f.used=true
     sfx('pop',1.25)
@@ -1481,7 +1481,9 @@ function activate(k){
     if(!muted&&mode==='play')unlockSound()
   }else if(k==='levels'&&mode!=='play'&&!practice){
     clearInput();send('exit');return
-  }else if(k==='reset'||k==='accept'&&(mode==='won'||mode==='lost')){
+  }else if(k==='reset'){
+    clearInput();send('restart')
+  }else if(k==='accept'&&(mode==='won'||mode==='lost')){
     clearInput()
     if(mode==='lost'&&feed&&feed.phase==='fail')retryFeed()
     else if(mode==='lost'&&quest&&boss){

@@ -38,6 +38,8 @@ try{
     reset();started=true;hero.x=410;advance(2.2);check(shots.length,'ranged')
     advance(2.4);check(teeth&&hero.hp<100,'damage');const x=teeth.x;activate('back')
     check(hero.x===x&&hero.act.type==='upper'&&!teeth,'return')
+    const random=Math.random
+    Math.random=()=>.99
     reset();enter(2);started=true;enemyTick(0);check(enemies[0].buff&&enemies[1].buff,'buff')
     enemies.forEach(e=>e.spawn=0)
     const flag=enemies[2];hero.x=flag.x-16;flag.hp=1;attack();advance(.07)
@@ -45,6 +47,7 @@ try{
     check(deaths.length===1&&deaths[0].type===3,'death anim plays')
     advance(.3);check(deaths.length===1&&deaths[0].age>.3,'death anim advances')
     advance(.5);check(deaths.length===0&&kills===1,'death anim ends without extra kill')
+    Math.random=random
     reset();activate('attack');advance(.06);activate('punch')
     check(hero.act?.type==='punch','cancel attack')
     reset();activate('field');release('field')
@@ -447,6 +450,12 @@ try{
     hero.inv=0;hero.hp=1;damage(30,1);frame()
   })
   await p.mouse.click(box.x+496*box.width/1280, box.y+526*box.height/720)
+  await p.locator('.loading').waitFor({state:'visible',timeout:3000})
+  await p.locator('.loading').waitFor({state:'detached',timeout:8000})
+  await p.waitForSelector('iframe')
+  farm=p.frames()[1]
+  await assetsReady(farm)
+  await ready(farm)
   assert.equal(await farm.evaluate(()=>mode+' '+stage+' '+!boss+' '+hero.hp),'play 0 true '+await farm.evaluate(()=>hero.maxHp))
 
   const canvasPoint=async(page,x,y)=>{

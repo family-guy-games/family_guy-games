@@ -70,11 +70,27 @@ try{
         luck:0,dice:0,stacks:{hun:1,bud:5,hits:4}}}
     const retried=Adventure.retryHex(retryRun)
     const fresh=Adventure.begin('qiao-bu-re','upside-down-street')
-    const odds=[0,1,2,3,4].map(n=>H.tierChances(n).map(v=>Math.round(v*100)))
+    const odds=[0,1,2,3].map(n=>H.tierChances(n).map(v=>Math.round(v*100)))
+    const cappedOdds=H.tierChances(4).map(v=>Math.round(v*100))
+    const available=H.availableTiers({active:['gongji','tipo','zhuanzhu','jianru'],kept:[],pending:null},
+      'maigei',1)
+    const availableOdds=H.tierChances(0,available).map(v=>Math.round(v*100))
+    const bannedIds=[]
+    for(let i=0;i<80;i++)bannedIds.push(...H.draw({active:[],kept:[],pending:null},'qiao-bu-re',3,
+      ()=>i/80,[],['huaban']).map(card=>card.id))
+    const legacyDraw=H.draw({active:['meat'],kept:[],pending:null},'qiao-bu-re',3,()=>.1)
+    const legacyOffer={stage:'upside-down-street',offer:['meat','fist','skin'],pick:'meat'}
+    const legacyReroll=H.reroll({active:[],kept:[],pending:{stage:'upside-down-street',
+      offer:['meat','fist','skin']},dice:1},'qiao-bu-re',1,()=>.1)
+    const legacyMods=H.modifiers({active:['meat','fist','skin'],kept:['shoes','saver'],pending:null})
+    const legacyKeep=H.keep({active:['meat','fist','skin','shoes'],kept:[],pending:null,luck:0,dice:0},'meat')
+    const legacyReplace=H.replace({active:['meat','fist','skin','shoes'],kept:[],
+      pending:{stage:'upside-down-street',offer:['battery','fruit','ranged'],pick:'battery'}},'meat')
     const diceRun=Adventure.addHexDice(offer)
     const rerolledRun=Adventure.rerollHex(diceRun,1,()=>.1)
     const legacyHexState={active:['huaban'],kept:[],pending:null}
-    return {cardCount:H.cards.length,pools,isolated,crossTier,
+    return {cardCount:H.cards.length,newCardCount:H.cards.filter(card=>!card.legacy).length,
+      legacyCount:H.cards.filter(card=>card.legacy).length,pools,isolated,crossTier,
       maigeiOnly:maigei.every(c=>c.owner==='common'),
       fallback:fallbackDraw.map(c=>c.id),
       fallbackTiers:fallbackDraw.map(c=>c.tier),
@@ -103,8 +119,8 @@ try{
       odds,
       luckDraws:{
         common:tiersOf(H.draw({active:[],kept:[],pending:null,luck:0,stacks:{}},'qiao-bu-re',3,()=>.3)),
-        gold:tiersOf(H.draw({active:[],kept:[],pending:null,luck:4,stacks:{}},'qiao-bu-re',3,()=>.3)),
-        prism:tiersOf(H.draw({active:[],kept:[],pending:null,luck:4,stacks:{}},'qiao-bu-re',5,()=>.8)),
+        gold:tiersOf(H.draw({active:[],kept:[],pending:null,luck:3,stacks:{}},'qiao-bu-re',3,()=>.4)),
+        prism:tiersOf(H.draw({active:[],kept:[],pending:null,luck:3,stacks:{}},'qiao-bu-re',5,()=>.85)),
         noPrism:tiersOf(H.draw({active:[],kept:[],pending:null,luck:0,stacks:{}},'qiao-bu-re',5,()=>.8))
       },
       settledLuck:settled.hex.luck,
@@ -115,6 +131,14 @@ try{
       noDice:H.reroll({...H.normalize(diceRun.hex),dice:0},'qiao-bu-re',1,()=>.1),
       keeps:{lucky:H.keep({active:['huaban'],kept:[],pending:null,luck:0,dice:2,stacks:{hits:2}},'huaban'),
         capped:H.keep({active:[],kept:[],pending:null,luck:4,dice:0,stacks:{}},null)},
+      cappedOdds,available,availableOdds,banned:bannedIds.includes('huaban'),
+      legacyDraw:legacyDraw.map(card=>card.id),
+      legacyReroll:legacyReroll.pending.offer,
+      legacyMods:{maxHp:legacyMods.maxHp,direct:legacyMods.directDamage,
+        taken:legacyMods.damageTaken,move:legacyMods.moveSpeed,cooldown:legacyMods.cooldown},
+      legacyKeep,legacyReplace,
+      legacyValid:H.valid({active:['meat'],kept:['fist'],
+        pending:{stage:'upside-down-street',offer:['battery','fruit','ranged'],pick:'battery'},luck:1,dice:2}),
       legacyHexOk:Adventure.valid({...Adventure.begin('qiao-bu-re','upside-down-street'),hex:legacyHexState},list)&&
         H.normalize(legacyHexState).luck===0&&H.normalize(legacyHexState).dice===0&&
         H.normalize(legacyHexState).stacks&&Object.keys(H.normalize(legacyHexState).stacks).length===0,
@@ -125,7 +149,9 @@ try{
       badStacks:H.valid({active:[],kept:[],pending:null,stacks:{fist:-1}})
     }
   })
-  assert.equal(rules.cardCount,54)
+  assert.equal(rules.cardCount,68)
+  assert.equal(rules.newCardCount,54)
+  assert.equal(rules.legacyCount,14)
   for(const hero of ['lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei'])
     for(const count of rules.pools[hero])assert(count>=3,hero+' pool too small')
   assert(rules.isolated&&rules.crossTier&&rules.maigeiOnly&&rules.qiaoDraw)
@@ -152,11 +178,26 @@ try{
   assert(Math.abs(rules.stackMods.directDamage-1.55)<1e-9)
   assert(Math.abs(rules.stackMods.damageTaken-.75)<1e-9)
   assert(rules.retryNoop)
-  assert.deepEqual(rules.odds,[[60,30,10],[52,35,13],[44,40,16],[36,45,19],[28,50,22]])
+  assert.deepEqual(rules.odds,[[60,30,10],[52,35,13],[44,40,16],[36,45,19]])
+  assert.deepEqual(rules.cappedOdds,[36,45,19])
   assert.deepEqual(rules.luckDraws.common,[0,0,0])
   assert.deepEqual(rules.luckDraws.gold,[1,1,1])
   assert(rules.luckDraws.prism.every(t=>t===2))
   assert(!rules.luckDraws.noPrism.includes(2))
+  assert.deepEqual(rules.available,[false,true,true])
+  assert.deepEqual(rules.availableOdds,[0,75,25])
+  assert.equal(rules.banned,false)
+  assert(rules.legacyDraw.every(id=>!['meat','fist','skin','shoes'].includes(id)))
+  assert(rules.legacyReroll.length===3)
+  assert(rules.legacyReroll.every(id=>!['meat','fist','skin','shoes'].includes(id)))
+  assert.equal(rules.legacyMods.maxHp,20)
+  assert.equal(rules.legacyMods.direct,1.1)
+  assert.equal(rules.legacyMods.taken,.9)
+  assert.equal(rules.legacyMods.move,1.15)
+  assert(Math.abs(rules.legacyMods.cooldown-.82)<1e-9)
+  assert.deepEqual(rules.legacyKeep,{active:[],kept:['meat'],pending:null,luck:1,dice:0,stacks:{}})
+  assert.deepEqual(rules.legacyReplace.active,['battery','fist','skin','shoes'])
+  assert(rules.legacyValid)
   assert.equal(rules.settledLuck,1)
   assert.equal(rules.reroll.startedFrom,1)
   assert.equal(rules.reroll.dice,0)
@@ -164,7 +205,7 @@ try{
   assert(rules.reroll.disjoint&&rules.reroll.valid&&rules.reroll.offer.length===3)
   assert.equal(rules.noDice,null)
   assert.deepEqual(rules.keeps.lucky,{active:[],kept:['huaban'],pending:null,luck:1,dice:2,stacks:{hits:2}})
-  assert.deepEqual(rules.keeps.capped,{active:[],kept:[],pending:null,luck:4,dice:0,stacks:{}})
+  assert.deepEqual(rules.keeps.capped,{active:[],kept:[],pending:null,luck:3,dice:0,stacks:{}})
   assert(rules.legacyHexOk)
   assert.deepEqual(rules.rolls,[true,false,true,false,true])
   assert.deepEqual(rules.drop,[true,true,false])
@@ -283,11 +324,12 @@ try{
   const beforeNames=await page.evaluate(ids=>ids.map(id=>Adventure.hex.card(id).name),beforeIds)
   assert.equal(await level.evaluate(()=>{const opened=Hex.open();if(opened)hexPaused=true;return opened}),true)
   await page.waitForSelector('.hex-layer')
-  assert.equal(await page.locator('.hex-odds').count(),0)
+  assert.equal(await page.locator('.hex-odds').count(),1)
+  assert.match(await page.locator('.hex-odds').textContent(),/普通 \d+% · 黄金 \d+% · 棱彩 \d+%/)
   assert.equal(await page.locator('.hex-tier').count(),0)
   assert(!/\d\s*\/\s*\d/.test(await page.locator('.hex-eyebrow').textContent()))
   const offeredTiers=await page.locator('.hex-choice').evaluateAll(els=>els.map(e=>[...e.classList].find(c=>/^t\d$/.test(c))))
-  assert(offeredTiers.every(Boolean)&&offeredTiers.every(t=>t===offeredTiers[0]))
+  assert(offeredTiers.every(Boolean))
   const fifthName=(await page.locator('.hex-choice strong').allTextContents())[0]
   await page.locator('.hex-choice').first().dispatchEvent('click')
   await page.waitForSelector('.hex-swap')

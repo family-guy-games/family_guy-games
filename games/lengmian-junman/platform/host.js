@@ -2,6 +2,7 @@
   const {list,preview,single,runtime}=/* config */
   const Hex=Adventure.hex
   const Training=Adventure.training
+  const HEX_BAN={'next-stop':['sugar']}
   const pages=new Map()
   window.registerLevel=(id,page)=>pages.set(id,page)
   const root=document.querySelector('main')
@@ -10,6 +11,7 @@
   const key='junman.v1:'+location.pathname
   let run,active,frame,debug,storage=true,snapshot=null,hexOpen=null,skillOpen=null,skillBusy=false,hexBusy=false
   let stackTimer=0
+  let rewardQueue=Promise.resolve()
   function restore(){
     snapshot=localStorage.getItem(key)
     if(snapshot!==null)return JSON.parse(snapshot)
@@ -92,6 +94,10 @@
     if(!loader)return
     loader.close()
     loader=null
+  }
+  function serializeReward(task){
+    rewardQueue=rewardQueue.then(task).catch(()=>{})
+    return rewardQueue
   }
   function createLoader(title,onCancel,onArm,onReveal){
     closeLoader()
@@ -269,8 +275,7 @@
     if(!run||preview)return select()
     if(run.pending){
       reward()
-      if(run.skillPending)showSkill()
-      else if(run.hex?.pending)showHex()
+      pumpReward()
       return
     }
     if(!run.done&&(run.skillPending||run.hex?.pending))return play()
@@ -286,7 +291,7 @@
       button('重新选人',select)
       button('返回',home)
     })
-    if(run.done&&run.skillPending)showSkill()
+    if(run.done&&run.skillPending)pumpReward()
   }
   function reward(){
     if(single){
@@ -334,6 +339,18 @@
     document.removeEventListener('keydown',skillOpen.onKey,true)
     skillOpen.layer.remove()
     skillOpen=null
+    if(frame&&!hexOpen)frame.inert=false
+  }
+  function focusRewardFallback(){
+    if(frame)return frame.focus({preventScroll:true})
+    root.querySelector('button:not([disabled]),[tabindex]:not([tabindex="-1"])')?.focus({preventScroll:true})
+  }
+  function pumpReward(){
+    if(loader||hexOpen||skillOpen)return
+    if(run?.skillPending)return showSkill()
+    if(frame&&run?.hex?.pending)return showHex()
+    if(frame&&frame.inert)frame.inert=false
+    focusRewardFallback()
   }
   const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
   const beat=ms=>new Promise(done=>setTimeout(done,calm()?0:ms))
@@ -345,6 +362,7 @@
     overlay.layer.remove()
     if(hexOpen===overlay)hexOpen=null
     if(skillOpen===overlay)skillOpen=null
+    if(frame&&!hexOpen&&!skillOpen)frame.inert=false
   }
   const dismissHex=()=>dismissOverlay(hexOpen)
   const dismissSkill=()=>dismissOverlay(skillOpen)
@@ -379,6 +397,7 @@
     if(info)toast(tag,info.name+' Lv.'+info.level,'skill-toast')
   }
   function ownerLabel(card){
+    if(card.legacy)return '旧版兼容'
     return card.owner==='common'?'通用':(Adventure.roster[card.owner]?.name||'专属')
   }
   function sparkle(card,parent){
@@ -401,7 +420,8 @@
     return choice
   }
   function showSkill(){
-    if(skillOpen||!run?.skillPending)return
+    if(skillOpen||hexOpen||!run?.skillPending)return
+    if(frame)frame.inert=true
     const pending=run.skillPending
     const layer=element('div','',document.body)
     layer.className='hex-layer skill-layer'
@@ -457,7 +477,7 @@
           return
         }
         await dismissSkill()
-        showSkill()
+        pumpReward()
         return
       }
       const [saved]=await Promise.all([persist(picked,true),beat(430)])
@@ -469,8 +489,7 @@
       await dismissSkill()
       announceSkill(id,'技能升级！')
       frame?.contentWindow?.postMessage({type:'skill-apply',skills:picked.skillLevels,id},'*')
-      if(run.hex?.pending)showHex()
-      else frame?.contentWindow?.focus()
+      pumpReward()
     }finally{
       skillBusy=false
     }
@@ -487,16 +506,18 @@
       frame?.contentWindow?.postMessage({type:'skill-cancel'},'*')
       return
     }
-    showSkill()
+    pumpReward()
   }
   function closeHex(){
     if(!hexOpen)return
     document.removeEventListener('keydown',hexOpen.onKey,true)
     hexOpen.layer.remove()
     hexOpen=null
+    if(frame&&!skillOpen)frame.inert=false
   }
   function showHex(){
-    if(hexOpen||!run?.hex?.pending)return
+    if(hexOpen||skillOpen||!run?.hex?.pending)return
+    if(frame)frame.inert=true
     hexBusy=false
     const pending=run.hex.pending
     const layer=element('div','',document.body)
@@ -542,7 +563,14 @@
       }
       focusTarget=grid.firstChild
     }else{
-      element('p','三选一，立刻生效；该品质不足三张时由相邻品质补位。Boss 后本关未保留的能力会清空。',panel).className='hex-copy'
+      element('p','三选一，立刻生效；候选品质不足三张时向下顺延补位。Boss 后本关未保留的能力会清空。',panel).className='hex-copy'
+      const stage=Math.max(1,list.findIndex(item=>item.id===run.stage)+1)
+      const available=Hex.availableTiers(run.hex,run.hero,stage,HEX_BAN[run.stage])
+      const chances=Hex.tierChances(run.hex.luck,available).map(n=>Math.round(n*100))
+      const locked=Hex.tiers.filter((name,tier)=>!available[tier])
+      element('p','本抽品质权重　普通 '+chances[0]+'% · 黄金 '+chances[1]+'% · 棱彩 '+chances[2]+'%'+
+        (locked.length?'（'+locked.join('、')+'暂无可抽卡）':'')+
+        (run.hex.luck?'　幸运 '+run.hex.luck:''),panel).className='hex-odds'
       const grid=element('div','',panel)
       grid.className='hex-grid'
       for(const id of pending.offer)hexChoice(id,()=>takeHex(id),grid)
@@ -574,7 +602,7 @@
   async function rerollHex(){
     if(!hexOpen||hexBusy||run?.hex?.pending?.pick||!run?.hex?.pending||run.hex.dice<=0)return
     const stage=Math.max(1,list.findIndex(item=>item.id===run.stage)+1)
-    const next=Adventure.rerollHex(run,stage)
+    const next=Adventure.rerollHex(run,stage,undefined,HEX_BAN[run.stage])
     if(!next)return
     hexBusy=true
     try{
@@ -586,7 +614,7 @@
       }
       if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-sync',hex:next.hex},'*')
       closeHex()
-      showHex()
+      pumpReward()
     }finally{
       hexBusy=false
     }
@@ -605,13 +633,13 @@
       }
       if(next.hex.pending?.pick){
         await dismissHex()
-        showHex()
+        pumpReward()
         return
       }
       await dismissHex()
       announceHex(id,'海克斯生效')
       if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-apply',hex:next.hex,cardId:id},'*')
-      frame?.contentWindow?.focus()
+      pumpReward()
     }finally{
       hexBusy=false
     }
@@ -632,7 +660,7 @@
       await dismissHex()
       announceHex(cardId,'海克斯生效')
       if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-apply',hex:next.hex,cardId},'*')
-      frame?.contentWindow?.focus()
+      pumpReward()
     }finally{
       hexBusy=false
     }
@@ -655,13 +683,13 @@
   }
   function cancelHex(){
     if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-cancel'},'*')
-    frame?.contentWindow?.focus()
+    pumpReward()
   }
   async function requestHex(){
     if(hexOpen)return
     if(run?.hex?.pending)return showHex()
     const stage=Math.max(1,list.findIndex(item=>item.id===run?.stage)+1)
-    const next=run?Adventure.offerHex(run,stage):null
+    const next=run?Adventure.offerHex(run,stage,undefined,HEX_BAN[run.stage]):null
     if(!next)return cancelHex()
     if(!await persist(next,true))return closeHex()
     showHex()
@@ -683,6 +711,12 @@
     if(next!==run&&!await persist(next,true))return
     failure(title)
   }
+  async function restartStage(){
+    if(!run)return
+    const next=Adventure.retryHex(run)
+    if(next!==run&&!await persist(next,true))return
+    play()
+  }
   function play(){
     const item=list.find(l=>l.id===run.stage)
     screen(item.title)
@@ -696,12 +730,10 @@
     },()=>{
       if(active!==session||!frame)return
       frame.inert=false
-      if(run.skillPending)showSkill()
-      else if(run.hex?.pending)showHex()
-      else frame.focus({preventScroll:true})
     },()=>{
       if(active!==session||!frame)return
       try{frame.contentWindow?.postMessage({type:'go'},'*')}catch{}
+      pumpReward()
     })
     function start(){
       if(session!==active)return
@@ -721,8 +753,6 @@
       })
       node.onload=()=>{
         if(active!==session||frame!==node)return
-        if(run.skillPending)showSkill()
-        else if(run.hex?.pending)showHex()
         // Levels without async assets never report progress; finish for them.
         setTimeout(()=>{
           if(active===session&&frame===node&&loader===ui&&!session.loading&&!session.ready)ui.finish()
@@ -809,8 +839,9 @@
     if(msg?.type==='exit')return home()
     if(msg?.type==='error')return failRun('关卡运行出错')
     if(msg?.type==='lose')return failRun('挑战失败')
-    if(msg?.type==='hex-open')return requestHex()
-    if(msg?.type==='skill-open')return requestSkill(msg.level)
+    if(msg?.type==='restart')return restartStage()
+    if(msg?.type==='hex-open')return serializeReward(requestHex)
+    if(msg?.type==='skill-open')return serializeReward(()=>requestSkill(msg.level))
     if(msg?.type==='hex-pickup')return pickupHex(msg)
     if(msg?.type==='hex-stacks'&&run?.hex){
       run={...run,hex:{...run.hex,stacks:Hex.normalizeStacks(msg.stacks)}}
@@ -826,7 +857,7 @@
     if(!next)return failRun('关卡结算数据无效')
     // A killing blow can also level the hero up. Reward screens detach the
     // frame, so reopen any skill choice owed from this level above the reward.
-    save(next,()=>{reward();if(run.skillPending)showSkill()})
+    save(next,()=>{reward();pumpReward()})
   })
   addEventListener('DOMContentLoaded',()=>{
     if(practice){run=Adventure.begin(Object.keys(Adventure.roster)[0],list[0].id);play();return}

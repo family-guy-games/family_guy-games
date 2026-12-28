@@ -3,7 +3,7 @@
 function createHex(){
   const tiers=Object.freeze(['普通','黄金','棱彩'])
   const MAX_ACTIVE=4
-  const MAX_LUCK=4
+  const MAX_LUCK=3
   const MAX_DICE=9
   const DROP_RATES=Object.freeze({energy:.12,dice:.2})
   const OWNERS=Object.freeze(['common','lengmian-junman','qiao-bu-re','xiao-cheng-xu'])
@@ -120,7 +120,36 @@ function createHex(){
     {id:'lianshan',owner:'xiao-cheng-xu',tier:2,unlock:1,kind:'闪身',name:'连闪',
       effect:'顺身段数 +1；顺身穿过敌人留下残影，0.8 秒后造成 12 点伤害。'},
     {id:'xuya-long',owner:'xiao-cheng-xu',tier:2,unlock:1,kind:'蓄压叠层',name:'蓄压龙',
-      effect:'每层「蓄压」效果提升到 +2%；50 层进入「过载形态」：力场 +2 秒、力场内伤害 +30%。'}
+      effect:'每层「蓄压」效果提升到 +2%；50 层进入「过载形态」：力场 +2 秒、力场内伤害 +30%。'},
+    // #33 已上线卡牌：只用于读取和继续旧存档，不再进入新抽取池。
+    {id:'meat',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'多长一块肉',
+      effect:'生命上限 +20，立刻回复 20 点生命。',heal:20,mods:{maxHp:20}},
+    {id:'fist',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'拳头硬了',
+      effect:'所有直接攻击伤害 +10%。',mods:{direct:.10}},
+    {id:'skin',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'脸皮加厚',
+      effect:'受到的敌人伤害降低 10%。',mods:{taken:-.10}},
+    {id:'shoes',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'鞋底抹油',
+      effect:'地面跑速 +15%，不改变技能位移。',mods:{move:.15}},
+    {id:'battery',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'充电宝',
+      effect:'每次有效命中额外获得 1 点力场能量。',mods:{energy:1}},
+    {id:'fruit',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'水果加量',
+      effect:'生命果额外回复 10 点生命。',mods:{fruitHeal:10}},
+    {id:'delivery',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'外卖送到',
+      effect:'拾取果子的距离扩大到原来的 2 倍。',mods:{pickup:2}},
+    {id:'sugar',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'糖分超标',
+      effect:'加速果的效果延长 4 秒。',mods:{speedFruit:4}},
+    {id:'ranged',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'举手投降',
+      effect:'受到远程弹丸的伤害降低 25%。',mods:{ranged:-.25}},
+    {id:'melee',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'头铁协会',
+      effect:'受到近身攻击的伤害降低 15%。',mods:{melee:-.15}},
+    {id:'buffet',owner:'legacy',legacy:true,tier:1,unlock:1,kind:'旧版',name:'有备而胖',
+      effect:'生命上限 +35，立刻回复 35 点生命。',heal:35,mods:{maxHp:35}},
+    {id:'saver',owner:'legacy',legacy:true,tier:1,unlock:1,kind:'旧版',name:'省电模式',
+      effect:'三个主动技能的冷却时间缩短 18%。',mods:{cooldown:-.18}},
+    {id:'heavy-fist',owner:'legacy',legacy:true,tier:1,unlock:1,kind:'旧版',name:'重拳出击',
+      effect:'所有直接攻击伤害 +18%。',mods:{direct:.18}},
+    {id:'reckless',owner:'legacy',legacy:true,tier:2,unlock:1,kind:'旧版',name:'破釜沉舟',
+      effect:'所有直接攻击伤害 +50%，受到的敌人伤害也提高 20%。',mods:{direct:.50,taken:.20}}
   ].map(card=>Object.freeze({...card,mods:Object.freeze({...card.mods})})))
   const byId=new Map(cards.map(card=>[card.id,card]))
   let current=begin(),attached=false,locked=false,listening=false,echoes=[]
@@ -182,43 +211,85 @@ function createHex(){
     return out
   }
   // Each luck point moves 8 points of weight from common to gold and prism.
-  function tierChances(luck){
+  // Tiers without a drawable card are dropped and the rest are renormalized.
+  function tierChances(luck,available){
     const points=Number.isInteger(luck)?Math.max(0,Math.min(MAX_LUCK,luck)):0
-    return [(60-8*points)/100,(30+5*points)/100,(10+3*points)/100]
+    const base=[(60-8*points)/100,(30+5*points)/100,(10+3*points)/100]
+    if(!Array.isArray(available))return base
+    const open=base.map((weight,tier)=>available[tier]?weight:0)
+    const sum=open.reduce((total,weight)=>total+weight,0)
+    return sum>0?open.map(weight=>weight/sum):base
   }
-  function poolFor(hero){
-    return cards.filter(card=>card.owner==='common'||card.owner===hero)
-  }
-  function draw(state,hero,stage=1,random=Math.random,exclude=[]){
+  const unlockLimit=stage=>Math.max(1,Math.min(5,stage))
+  function poolFor(hero,state=null,stage=1,ban=[]){
     const owned=normalize(state)
     const used=new Set([...owned.active,...owned.kept])
-    const pool=poolFor(hero)
-    const unlocked=pool.filter(card=>card.unlock<=Math.max(1,Math.min(5,stage))&&!used.has(card.id))
-    if(unlocked.length<3)throw Error('可抽取的海克斯不足三张')
+    const banned=new Set(ban)
+    return cards.filter(card=>!card.legacy&&(card.owner==='common'||card.owner===hero)&&
+      card.unlock<=unlockLimit(stage)&&!used.has(card.id)&&!banned.has(card.id))
+  }
+  function pool(state,hero,stage=1,ban=[]){
+    if(typeof hero==='number'){
+      ban=stage
+      stage=hero
+      hero=undefined
+    }
+    return poolFor(hero,state,stage,ban)
+  }
+  function availableTiers(state,hero,stage=1,ban=[]){
+    if(typeof hero==='number'){
+      ban=stage
+      stage=hero
+      hero=undefined
+    }
+    const unlocked=poolFor(hero,state,stage,ban)
+    return [0,1,2].map(tier=>unlocked.some(card=>card.tier===tier))
+  }
+  function draw(state,hero,stage=1,random=Math.random,exclude=[],ban=[]){
+    if(typeof hero==='number'){
+      ban=exclude
+      exclude=random
+      random=stage
+      stage=hero
+      hero=undefined
+    }
+    const owned=normalize(state)
+    const unlocked=poolFor(hero,owned,stage,ban)
+    if(unlocked.length<3)return null
     const skip=new Set(exclude)
     const fresh=unlocked.filter(card=>!skip.has(card.id))
-    const chances=tierChances(owned.luck)
-    const roll=random(),tier=roll<chances[0]?0:roll<chances[0]+chances[1]?1:2
+    const available=[0,1,2].map(tier=>unlocked.some(card=>card.tier===tier))
+    const chances=tierChances(owned.luck,available)
+    const roll=random()
+    let tier=2,acc=0
+    for(let i=0;i<3;i++){
+      acc+=chances[i]
+      if(roll<acc){tier=i;break}
+    }
+    if(!available[tier])tier=available.lastIndexOf(true)
     const order=tier===0?[0,1,2]:tier===1?[1,0,2]:[2,1,0]
     const picked=[]
     const take=list=>{
-      for(const card of shuffle(list,random)){
-        if(picked.length>=3)break
-        if(!picked.includes(card))picked.push(card)
+      for(const quality of order){
+        picked.push(...shuffle(list.filter(card=>card.tier===quality),random))
+        if(picked.length>=3)return true
       }
+      return false
     }
-    // Prefer the rolled quality, then fill from other fresh cards so a reroll
-    // never repeats the previous offer while alternatives exist. A short pool
-    // only falls back to already-offered cards as a last resort.
-    take(fresh.filter(card=>card.tier===tier))
-    for(const quality of order)take(fresh.filter(card=>card.tier===quality))
-    for(const quality of order)take(unlocked.filter(card=>card.tier===quality))
+    if(!take(fresh))take(unlocked.filter(card=>skip.has(card.id)))
     return picked.slice(0,3)
   }
-  function offer(state,hero,stage,random=Math.random){
+  function offer(state,hero,stage,random=Math.random,ban=[]){
+    if(typeof hero==='number'){
+      ban=random
+      random=stage
+      stage=hero
+      hero=undefined
+    }
     const owned=normalize(state)
     if(owned.pending)return null
-    const picked=draw(owned,hero,stage,random)
+    const picked=draw(owned,hero,stage,random,[],ban)
+    if(!picked)return null
     return {...owned,pending:{stage:String(stage),offer:picked.map(card=>card.id)}}
   }
   function pruneStacks(state){
@@ -259,10 +330,17 @@ function createHex(){
       luck:Math.min(MAX_LUCK,owned.luck+1),dice:owned.dice,
       stacks:pruneStacks({...owned,kept})}
   }
-  function reroll(state,hero,stage=1,random=Math.random){
+  function reroll(state,hero,stage=1,random=Math.random,ban=[]){
+    if(typeof hero==='number'){
+      ban=random
+      random=stage
+      stage=hero
+      hero=undefined
+    }
     const owned=normalize(state)
     if(!owned.pending||owned.pending.pick||owned.dice<=0)return null
-    const picked=draw(owned,hero,stage,random,owned.pending.offer)
+    const picked=draw(owned,hero,stage,random,owned.pending.offer,ban)
+    if(!picked)return null
     return {...owned,dice:owned.dice-1,pending:{stage:owned.pending.stage,offer:picked.map(card=>card.id)}}
   }
   function addDice(state,n=1){
@@ -684,8 +762,8 @@ function createHex(){
     return ()=>listeners.delete(listener)
   }
   return {MAX_ACTIVE,MAX_LUCK,MAX_DICE,tiers,owners:OWNERS,cards,card:id=>byId.get(id),valid,begin,normalize,normalizeStacks,
-    draw,offer,pick,replace,discard,keep,reroll,addDice,pruneStacks,tierChances,rollsDrop,modifiers,taken,speed,pickupRadius,
-    fruitHeal,speedFruit,shouldDrop,poolFor,
+    draw,offer,pick,replace,discard,keep,reroll,addDice,pruneStacks,availableTiers,tierChances,rollsDrop,modifiers,taken,speed,pickupRadius,
+    fruitHeal,speedFruit,shouldDrop,pool,poolFor,
     has,cap,gain,stack,stacks,markCap,damage,hit,kill,hurt,tick,fieldBonus,fieldStart,chargeSpeed,rangeScale,
     stepCharges,stackList,stackText,heal:healPlayer,
     attach,open,onChange,pending:()=>current.pending,activeCount:()=>current.active.length,
