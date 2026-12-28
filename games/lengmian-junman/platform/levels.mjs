@@ -14,6 +14,8 @@ for(const id of ['lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei']){
   const skills=JSON.parse(read(dir+'/skills.json'))
   if(skills.style==='fist')Object.assign(skills,JSON.parse(read('characters/fist.json')))
   const profile=JSON.parse(read(dir+'/character.json'))
+  if(profile.published!==undefined&&typeof profile.published!=='boolean')
+    throw Error(dir+'/character.json 的 published 必须为布尔值')
   if(skills.trait!==profile.trait||!['fist','blade'].includes(skills.style)||
      !['jab','punch','kick','step','ultimate'].every(slot=>skills[slot]?.name))
     throw Error(dir+'/skills.json 技能定义不完整')
