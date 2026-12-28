@@ -21,8 +21,8 @@ Object.defineProperty(window,'fixture',{value:{
   street(){
     const layouts=[]
     for(let i=0;i<waves.length;i++){
-      spawn(i);layouts.push({entry:me.x,foes:foes.map(e=>e.x)})
-      for(let e of foes){e.spawnGuard=0;hit(e,{type:'jab',dir:sign(e.x-me.x),attack:level.attack(10000),heavy:false})}
+      spawn(i);layouts.push({entry:me.x,foes:foes.map(e=>e.x),health:foes.map(e=>e.hp)})
+      for(let e of foes){e.spawnGuard=0;hit(e,{type:'jab',dir:sign(e.x-me.x),attack:level.attack(10000),heavy:false});if(e.kind==='enoki')layouts[i].sprouts=foes.filter(f=>f.kind==='sprout').map(f=>f.hp)}
     }
     return layouts
   },
@@ -68,6 +68,8 @@ const check=(cond,name)=>{assert.ok(cond,name);console.log('PASS',name);tests++}
 try{
  const layouts=await ev(()=>fixture.street())
  check(layouts.slice(1).every(w=>w.foes.some(x=>x<w.entry)&&w.foes.some(x=>x>w.entry)),'second and third areas use actual flanking positions')
+ check(JSON.stringify(layouts.map(w=>w.health))===JSON.stringify([[260,210],[225,235],[650,570,260]]),'high-health baseline across all waves')
+ check(JSON.stringify(layouts[1].sprouts)==='[54,54,54]','each real split child inherits 54 maximum HP')
  await ev(()=>fixture.start());let s=await snap();check(s.boss.bar===1&&s.kills===10,'fixture cleared ten real hit targets, boss first bar begins at ten kills')
  // Taunt penalty then dedup repeated application to same attack.
  await ev(()=>{fixture.prepareCry();fixture.hit(10)})
@@ -83,7 +85,7 @@ try{
  await ev(()=>{fixture.setPaused(false);fixture.advance(4)});s=await snap();check(!s.mercy.poisoned&&s.mercy.value>=30&&s.mercy.sins===1,'rest restores mercy and clears poison')
  await ev(()=>{fixture.setBoss({venom:9});fixture.damagePlayer(10)});s=await snap();check(s.mercy.weapon===5&&s.mercy.sins===1,'blade poison separate from sins')
  // Stage transition is via the real level.boss + level.hit, not mutation of stage.
- await ev(()=>fixture.hit(10000));s=await snap();check(s.boss.bar===2&&s.film>0&&s.kills===10,'phase one HP zero is transition, not kill')
+ await ev(()=>fixture.hit(10000));s=await snap();check(s.boss.bar===2&&s.boss.hp===1260&&s.film>0&&s.kills===10,'phase one HP zero is transition, not kill')
  await ev(()=>{fixture.setPaused(true);fixture.advance(.8)});check((await snap()).film===s.film,'pause freezes film');await ev(()=>{fixture.setPaused(false);fixture.advance(1.8)});await p.waitForTimeout(120);await p.screenshot({path:join(evidence,'film.png')})
  await ev(()=>fixture.advance(1.1));s=await snap();check(!s.film&&s.boss.h===330&&s.boss.bar===2,'phase two growth and film complete')
  // Guard hit uses same shared hit pipeline and must still refresh mercy drain.
@@ -124,7 +126,7 @@ try{
  await mini.evaluate(()=>miniGame.win())
  await p.getByRole('button',{name:/体魄/}).click()
  await f.waitForFunction(()=>mushroomDebug.snapshot().boss?.bar===1&&!mushroomDebug.snapshot().ended)
- s=await snap();check(s.boss.hp===340&&s.mercy.sins===0&&s.mercy.value===100&&s.hp===s.maxHP&&s.kills===10&&s.vfx.active===0&&s.vfx.kick===0,'shared mini reward revives to full phase one, preserves ten kills and resets guilt')
+ s=await snap();check(s.boss.hp===760&&s.mercy.sins===0&&s.mercy.value===100&&s.hp===s.maxHP&&s.kills===10&&s.vfx.active===0&&s.vfx.kick===0,'shared mini reward revives to full phase one, preserves ten kills and resets guilt')
  check((await f.evaluate(()=>run.revivesLeft))===4,'exactly one shared revive consumed')
  // Boss bar transition after revive, final bar counts once.
  await ev(()=>{fixture.hit(10000);fixture.advance(2.9);fixture.prepareGuard();fixture.hit(10000)})
@@ -144,7 +146,7 @@ try{
  const mv=fn=>mf.evaluate(fn),ms=()=>mv(()=>mushroomDebug.snapshot())
  await mv(()=>{fixture.start();fixture.setBoss({state:'wind',attack:'slash',left:.1,duration:.56});fixture.damagePlayer(10);fixture.press('lasso');fixture.release('lasso');fixture.advance(.2)})
  let m=await ms();check(m.boss.state==='dizzy'&&m.boss.stun>0,'shared 麦给 F stuns boss before attack is released')
- await mv(()=>fixture.advance(.4));m=await ms();check(m.boss.hp<340,'shared 麦给 F pulls and damages boss')
+ await mv(()=>fixture.advance(.4));m=await ms();check(m.boss.hp<760,'shared 麦给 F pulls and damages boss')
  await mv(()=>{fixture.hit(10000);fixture.advance(2.9);fixture.prepareGuard();fixture.setPlayer({dir:1,z:0,vz:0,stun:0});fixture.setEnergy(100);fixture.press('field');fixture.release('field');fixture.advance(.85)})
  m=await ms();check(m.boss.state==='dizzy'&&m.boss.left>1&&m.boss.guardHits>0,'麦给大招穿过格挡并保留1.5秒眩晕')
  await q.close()

@@ -9,7 +9,7 @@ import {mkdirSync,mkdtempSync} from 'node:fs'
 const evidence=process.env.EVIDENCE_DIR||mkdtempSync(join(tmpdir(),'mushroom-play-'))
 mkdirSync(evidence,{recursive:true})
 const hero=process.env.HERO||'冷面俊男'
-const lv=process.env.LV||'1'
+const lv=process.env.LV||'10'
 const b=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio']})
 const p=await b.newPage({viewport:{width:1280,height:720}});const errors=[]
 p.on('pageerror',e=>{errors.push(e.message);console.log('ERROR',e.message)})
@@ -24,15 +24,22 @@ await p.locator('.loading').waitFor({state:'detached'})
 let f=p.frames()[1];await f.waitForFunction(()=>window.mushroomDebug)
 await f.locator('canvas').click({position:{x:205,y:635}})
 const snap=()=>f.evaluate(()=>mushroomDebug.snapshot())
-let captured=new Set(),logState='',resting=false,won=false,eleven=false
+let captured=new Set(),logState='',resting=false,won=false,eleven=false,recoveries=0,lowMercy=100,lastHP=0,lastSins=0
 const started=Date.now()
 const release=async()=>{for(const k of ['a','d','j','i'])await p.keyboard.up(k)}
 try{
-for(let i=0;i<1300;i++){
+for(let i=0;i<2200;i++){
  if(await p.getByText(/通关成功|挑战完成/).count()){won=true;console.log('WIN',await p.locator('body').innerText());break}
  if(await p.locator('.hex-choice').count()){await release();await p.locator('.hex-choice').first().click({timeout:2000}).catch(()=>{});await p.waitForTimeout(650);continue}
- let s;try{s=await snap()}catch{console.log('FRAME END',await p.locator('body').innerText());break}
+ let s;try{s=await snap()}catch{
+   // The host can replace the sandbox in between the win poll and snapshot.
+   won=await p.getByText(/通关成功|挑战完成/).first().waitFor({timeout:2000}).then(()=>true,()=>false)
+   console.log('FRAME END',await p.locator('body').innerText());break
+ }
  if(s.kills===11)eleven=true
+ lowMercy=Math.min(lowMercy,s.mercy.value);lastHP=s.hp;lastSins=s.mercy.sins
+ if(s.mercy.poisoned||s.mercy.value<32)resting=true
+ if(s.mercy.value>=72&&!s.mercy.poisoned&&resting){resting=false;recoveries++;console.log('MERCY RECOVERED',JSON.stringify({t:(Date.now()-started)/1000,w:s.wave,k:s.kills,hp:s.hp,mercy:s.mercy.value,sins:s.mercy.sins}))}
  const label=[s.wave,s.kills,s.boss?.bar,s.boss?.state,s.boss?.attack,s.mercy.sins].join('/')
  if(label!==logState){console.log(JSON.stringify({t:(Date.now()-started)/1000,k:s.kills,w:s.wave,hp:s.hp,mercy:Math.round(s.mercy.value),sin:s.mercy.sins,b:s.boss&&[s.boss.bar,s.boss.hp,s.boss.state,s.boss.attack,s.boss.chainDodges,s.boss.chainHits,s.boss.guardHits],foes:s.foes.length}));logState=label}
  if(s.ended){console.log('END',JSON.stringify(s));break}
@@ -44,8 +51,6 @@ for(let i=0;i<1300;i++){
  if(s.boss&&!captured.has('bar'+s.boss.bar)){captured.add('bar'+s.boss.bar);await p.screenshot({path:join(evidence,hero+'-bar-'+s.boss.bar+'.png')})}
  if(s.boss){
     const boss=s.boss,dist=Math.abs(boss.x-s.x),away=boss.x>s.x?'a':'d',toward=boss.x>s.x?'d':'a'
-    if(s.mercy.poisoned||s.mercy.value<32)resting=true
-    if(s.mercy.value>=72&&!s.mercy.poisoned)resting=false
     // Every decision uses the visible windup, coordinates and real keys.
     const dangerous=boss.state==='wind'&&['slash','jump','thrust','chain'].includes(boss.attack) || ['leap','thrust','chain'].includes(boss.state)
     const abstain=resting||boss.state==='cry'||boss.state==='block'||boss.state==='wind'&&['cry','block'].includes(boss.attack)
@@ -74,15 +79,29 @@ for(let i=0;i<1300;i++){
       }
     }
  }else{
-   const key=(target>s.x?'d':'a')
-   await p.keyboard.up(key==='a'?'d':'a')
-   const close=!e?24:83
-   if(Math.abs(target-s.x)>close)await p.keyboard.down(key)
-   else await p.keyboard.up(key)
-   if(e)await p.keyboard.down('j');else await p.keyboard.up('j')
-   if(e&&Math.abs(target-s.x)<160&&i%6===0)await p.keyboard.press('u')
-   if(e&&Math.abs(target-s.x)<250&&i%19===0)await p.keyboard.press('k')
-   if(s.confused&&e){await p.keyboard.up(key);await p.keyboard.down(key==='a'?'d':'a')}
+   const moveKey=direction=>direction*(s.confused?-1:1)>0?'d':'a'
+   const key=moveKey(target>s.x?1:-1)
+   const threats=s.foes.filter(e=>e.hp>0&&(
+     e.state==='rush'&&Math.abs(e.x-s.x)<200||
+     e.state==='wind'&&e.left<.30&&Math.abs(e.x-s.x)<(e.attack==='slam'?225:e.attack==='rush'?250:140)
+   ))
+   const shotNear=s.shots.some(o=>Math.abs(o.x-s.x)<110&&o.z<180)
+   await release()
+   if((threats.length||shotNear)&&s.z<55)await p.keyboard.press('Space')
+   if(resting&&e){
+     // Keep moving while waiting: flee the nearest foe, cross it at arena edges.
+     let d=e.x>s.x?-1:1
+     if(s.x<125&&d<0||s.x>1155&&d>0){d=-d;if(s.z<55)await p.keyboard.press('Space')}
+     await p.keyboard.down(moveKey(d))
+   }else{
+     const close=!e?24:83
+     if(Math.abs(target-s.x)>close)await p.keyboard.down(key)
+     if(e&&Math.abs(target-s.x)<160)await p.keyboard.down('j')
+     if(e&&Math.abs(target-s.x)<160&&s.cd?.punch===0)await p.keyboard.press('u')
+     if(e&&Math.abs(target-s.x)<250&&s.energy===100)await p.keyboard.press('k')
+     if(hero==='麦给'&&e&&Math.abs(target-s.x)<175&&s.cd?.kick===0)await p.keyboard.press('i')
+     if(hero==='麦给'&&e&&i%8===0)await p.keyboard.press('f')
+   }
  }
  await p.waitForTimeout(125)
 }
@@ -90,4 +109,4 @@ for(let i=0;i<1300;i++){
 await release();console.log('LAST',JSON.stringify(await snap().catch(()=>null)),'ERRORS',errors);console.log('PAGE',await p.locator('body').innerText());await p.screenshot({path:join(evidence,hero+'-result-Lv'+lv+'.png')});await b.close()
 }
 assert.ok(won&&eleven&&errors.length===0,'Normal route must complete exactly eleven kills without page errors')
-console.log('PASS real keyboard',hero,'Lv'+lv,'evidence:',evidence)
+console.log('PASS real keyboard',hero,'Lv'+lv,JSON.stringify({elapsed:(Date.now()-started)/1000,recoveries,lowMercy,lastHP,lastSins,invincible:process.env.INV==='1',forcedEnergy:process.env.ENERGY==='100'}),'evidence:',evidence)

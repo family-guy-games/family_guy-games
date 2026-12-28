@@ -16,13 +16,13 @@ document.head.append(style)
 const ink='#0c1025',cream='#fff6df',gold='#ffdb58',mint='#63f7cc',red='#ff5758'
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),abs=Math.abs,sign=v=>v<0?-1:1,TAU=Math.PI*2
 const TYPES=Object.freeze({
- belly:{name:'大肚蘑菇',hp:80,h:122,speed:99,range:265,wind:.68,cd:2.4,damage:11,col:'#ec9053',cap:'#e86942'},
- umbrella:{name:'菌汤伞菇',hp:64,h:142,speed:78,range:425,wind:.85,cd:2.8,damage:9,col:'#f5d792',cap:'#ca694a'},
- illusion:{name:'致幻菌菇',hp:70,h:128,speed:84,range:380,wind:.72,cd:3.2,damage:7,col:'#bfa4f4',cap:'#9264e8'},
- enoki:{name:'金针菇',hp:72,h:151,speed:110,range:105,wind:.55,cd:1.75,damage:8,col:'#f7e7b4',cap:'#e6ab47'},
- sprout:{name:'小金针菇',hp:19,h:72,speed:145,range:72,wind:.4,cd:1.9,damage:4,col:'#fcebc7',cap:'#ecbc55'},
- giant:{name:'巨型菇',hp:194,h:208,speed:65,range:200,wind:1.13,cd:3.0,damage:18,col:'#f2b686',cap:'#b34851',elite:true},
- fusion:{name:'蘑菇融合体',hp:170,h:184,speed:84,range:420,wind:.82,cd:2.7,damage:13,col:'#bdcc91',cap:'#6fa372',elite:true}
+ belly:{name:'大肚蘑菇',hp:260,h:122,speed:99,range:265,wind:.68,cd:2.4,damage:11,col:'#ec9053',cap:'#e86942'},
+ umbrella:{name:'菌汤伞菇',hp:210,h:142,speed:78,range:425,wind:.85,cd:2.8,damage:9,col:'#f5d792',cap:'#ca694a'},
+ illusion:{name:'致幻菌菇',hp:225,h:128,speed:84,range:380,wind:.72,cd:3.2,damage:7,col:'#bfa4f4',cap:'#9264e8'},
+ enoki:{name:'金针菇',hp:235,h:151,speed:110,range:105,wind:.55,cd:1.75,damage:8,col:'#f7e7b4',cap:'#e6ab47'},
+ sprout:{name:'小金针菇',hp:54,h:72,speed:145,range:72,wind:.4,cd:1.9,damage:4,col:'#fcebc7',cap:'#ecbc55'},
+ giant:{name:'巨型菇',hp:650,h:208,speed:65,range:200,wind:1.13,cd:3.0,damage:18,col:'#f2b686',cap:'#b34851',elite:true},
+ fusion:{name:'蘑菇融合体',hp:570,h:184,speed:84,range:420,wind:.82,cd:2.7,damage:13,col:'#bdcc91',cap:'#6fa372',elite:true}
 })
 const waves=[
  {name:'雨林入口',entry:180,tip:'前方冲撞＋后排菌汤，跳离局部菌汤避免减速。',group:[['belly',735,.8],['umbrella',1060,1.45]]},
@@ -218,7 +218,7 @@ function projectiles(dt){
 // ----- 菌街专属机制：善良值、菌毒、审判者 -----
 // Numbers are isolated here for later real difficulty balancing.
 const BALANCE=Object.freeze({mercyDrain:10,mercyRecovery:15,recoveryWait:1.5,drainWindow:.65,
-  tauntLoss:14,tauntGate:.45,poisonTick:2,purifyAt:30,bossHealth:[340,560],
+  tauntLoss:14,tauntGate:.45,poisonTick:2,purifyAt:30,bossHealth:[760,1260],
   blockScale:.18,chainHeight:54,chainSpeed:1180,poolTime:7})
 const mercy={value:100,sins:0,poisoned:false,weapon:0,drain:0,rest:0,tauntCD:0,tick:0}
 const isAttacking=()=>!!(skills.move||skills.charge||held('jab'))
