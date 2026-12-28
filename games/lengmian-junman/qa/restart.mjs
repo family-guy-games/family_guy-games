@@ -63,7 +63,66 @@ try{
     assert.deepEqual(restored.hex.stacks,{bud:5,dragon:7})
     assert.equal(restored.xp,130)
   }
-  assert.deepEqual(errors,[])
+  // A broken asset is a technical failure, not a death: the saved run (hex
+  // cards, stacks, luck, dice, XP, HP) must survive until the player retries.
+  const key=await page.evaluate(()=>'junman.v1:'+location.pathname)
+  const offered=await page.evaluate(()=>{
+    let run=Adventure.begin('maigei','carrot-rescue')
+    run.xp=130
+    run.hp=95
+    run.hex={active:['huaban','meat'],kept:['bozhong','diejiaolong'],pending:null,
+      luck:1,dice:2,stacks:{bud:5,dragon:7,hits:4}}
+    run=Adventure.offerHex(run,3,()=>0.2)||run
+    localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify({...run,revision:'decode-failure'}))
+    return run.hex.pending?.offer||[]
+  })
+  assert.equal(offered.length,3)
+  const until=Date.now()+2500
+  await page.addInitScript(until=>{
+    const decode=Image.prototype.decode
+    Image.prototype.decode=function(){
+      if(parent!==window&&Date.now()<until)return Promise.reject(new Error('QA decode failure'))
+      return decode.apply(this,arguments)
+    }
+  },until)
+  await page.reload()
+  const resume=page.getByRole('button',{name:/^继续 · /})
+  if(await resume.count())await resume.click()
+  await page.getByRole('heading',{name:'关卡运行出错'}).waitFor({timeout:8000})
+  const afterError=await saved()
+  assert.equal(afterError.xp,130,'technical failure keeps XP')
+  assert.equal(afterError.hp,95,'technical failure keeps HP')
+  assert.deepEqual(afterError.hex.active,['huaban','meat'],'technical failure keeps temporary hex')
+  assert.deepEqual(afterError.hex.kept,['bozhong','diejiaolong'],'technical failure keeps permanent hex')
+  assert.deepEqual(afterError.hex.pending.offer,offered,'technical failure keeps the unopened hex offer')
+  assert.equal(afterError.hex.luck,1)
+  assert.equal(afterError.hex.dice,2)
+  assert.equal(afterError.hex.stacks.bud,5)
+  assert.equal(afterError.hex.stacks.dragon,7)
+  await page.waitForFunction(until=>Date.now()>=until,until,{timeout:6000})
+  await page.getByRole('button',{name:'重试本关'}).click()
+  let frame=await ready()
+  await page.waitForSelector('.hex-layer:not(.skill-layer)',{timeout:5000})
+  assert.deepEqual(await page.locator('.hex-layer .hex-choice').evaluateAll(els=>els.map(el=>el.dataset.hexId)),offered,
+    'retry reopens the same unopened hex offer')
+  const kept=await saved()
+  assert.equal(kept.stage,'carrot-rescue')
+  assert.equal(kept.xp,130,'retry after a technical error keeps XP')
+  assert.equal(kept.hp,95,'retry after a technical error keeps HP')
+  assert.deepEqual(kept.hex.active,['huaban','meat'],'retry after a technical error keeps temporary hex')
+  assert.deepEqual(kept.hex.kept,['bozhong','diejiaolong'],'retry after a technical error keeps permanent hex')
+  assert.deepEqual(kept.hex.pending.offer,offered,'retry after a technical error keeps the unopened hex offer')
+  assert.equal(kept.hex.luck,1)
+  assert.equal(kept.hex.dice,2)
+  assert.equal(kept.hex.stacks.bud,5)
+  assert.equal(kept.hex.stacks.dragon,7)
+  const sandbox=await frame.evaluate(()=>({hex:Hex.state(),xp:run.xp,hp:hero.hp}))
+  assert.deepEqual(sandbox.hex.active,['huaban','meat'])
+  assert.deepEqual(sandbox.hex.kept,['bozhong','diejiaolong'])
+  assert.equal(sandbox.hex.stacks.bud,5)
+  assert.equal(sandbox.hex.stacks.dragon,7)
+  assert.equal(sandbox.xp,130)
+  assert.deepEqual(errors.filter(error=>!/QA decode failure/.test(error)),[])
   console.log('Pause -> restart clears temporary hex state across reloads and stages')
   await page.close()
 }finally{

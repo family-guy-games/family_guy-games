@@ -103,6 +103,54 @@ try{
     assert.equal(done.hex.pending,null)
   }
 
+  await seed()
+  let frame=await enter()
+  await frame.evaluate(()=>{
+    window.__strayPointer=0
+    addEventListener('pointerdown',()=>window.__strayPointer++,true)
+    Training.request(2)
+  })
+  await page.waitForSelector('.skill-layer')
+  assert.deepEqual(await page.evaluate(()=>{
+    const target=document.querySelector('iframe')
+    return {inert:target.inert,pointer:target.style.pointerEvents}
+  }),{inert:true,pointer:'none'})
+  await page.locator('.skill-layer .hex-choice').first().click()
+  await page.waitForFunction(()=>{
+    const run=JSON.parse(localStorage.getItem('junman.v1:'+location.pathname))
+    return Object.values(run.skillLevels).reduce((sum,n)=>sum+n,0)===1
+  },null,{polling:30,timeout:4000})
+  await page.locator('.hex-layer').waitFor({state:'detached',timeout:4000})
+  assert.equal(await frame.evaluate(()=>window.__strayPointer),0,'first real click stays above the sandbox')
+  assert.equal(await page.evaluate(()=>document.querySelector('iframe').inert),false)
+
+  await seed()
+  frame=await enter()
+  await frame.evaluate(()=>{
+    window.__strayPointer=0
+    addEventListener('pointerdown',()=>window.__strayPointer++,true)
+  })
+  await raiseBoth(frame,'skill-first')
+  await page.locator('.skill-layer .hex-choice').first().click({button:'right'})
+  const card=await page.locator('.skill-layer .hex-choice').first().boundingBox()
+  await page.mouse.move(card.x+card.width/2,card.y+card.height/2)
+  await page.mouse.down()
+  await page.mouse.move(card.x-30,card.y-30,{steps:4})
+  await page.mouse.up()
+  await page.waitForTimeout(120)
+  assert.equal((await saved()).skillPending!==null&&await page.locator('.skill-layer').count()===1,true,
+    'right click and drag-off do not choose a reward')
+  await page.locator('.skill-layer .hex-choice').first().click()
+  await page.waitForSelector('.hex-layer:not(.skill-layer)',{timeout:5000})
+  assert.equal(await page.locator('.hex-layer').count(),1,'continuous rewards still mount one layer at a time')
+  assert.equal(await page.evaluate(()=>document.querySelector('iframe').inert),true)
+  await page.locator('.hex-layer .hex-choice').first().click()
+  await page.locator('.hex-layer').waitFor({state:'detached',timeout:5000})
+  assert.equal(await frame.evaluate(()=>window.__strayPointer),0,'queued popup clicks never fall through')
+  const final=await saved()
+  assert.equal(Object.values(final.skillLevels).reduce((sum,n)=>sum+n,0),1)
+  assert.equal(final.hex.active.length,1)
+
   assert.deepEqual(errors,[])
   console.log('Concurrent skill/hex rewards stay exclusive, refresh safely and consume once')
   await page.close()

@@ -12,6 +12,7 @@
   let run,active,frame,debug,storage=true,snapshot=null,hexOpen=null,skillOpen=null,skillBusy=false,hexBusy=false
   let stackTimer=0
   let rewardQueue=Promise.resolve()
+  let screenEpoch=0
   function restore(){
     snapshot=localStorage.getItem(key)
     if(snapshot!==null)return JSON.parse(snapshot)
@@ -58,6 +59,7 @@
     return node
   }
   function screen(title){
+    screenEpoch++
     closeLoader()
     closeHex()
     closeSkill()
@@ -339,17 +341,38 @@
     document.removeEventListener('keydown',skillOpen.onKey,true)
     skillOpen.layer.remove()
     skillOpen=null
-    if(frame&&!hexOpen)frame.inert=false
+    if(!hexOpen)sealGame(false)
+  }
+  // The iframe spans the viewport under each reward dialog. Seal both hit
+  // testing and focus before waiting for a compositor frame to land.
+  function sealGame(sealed){
+    if(!frame)return
+    frame.inert=sealed
+    frame.style.pointerEvents=sealed?'none':''
+  }
+  const sealedPaint=()=>new Promise(done=>{
+    const from=performance.now()
+    let finished=false
+    const end=()=>{if(finished)return;finished=true;clearTimeout(cap);done()}
+    const cap=setTimeout(end,160)
+    requestAnimationFrame(function tick(){
+      if(performance.now()-from>=34)return end()
+      requestAnimationFrame(tick)
+    })
+  })
+  let skillOpening=false,hexOpening=false
+  function rewardOpening(){
+    return skillOpening||hexOpening
   }
   function focusRewardFallback(){
     if(frame)return frame.focus({preventScroll:true})
     root.querySelector('button:not([disabled]),[tabindex]:not([tabindex="-1"])')?.focus({preventScroll:true})
   }
   function pumpReward(){
-    if(loader||hexOpen||skillOpen)return
+    if(loader||hexOpen||skillOpen||rewardOpening())return
     if(run?.skillPending)return showSkill()
     if(frame&&run?.hex?.pending)return showHex()
-    if(frame&&frame.inert)frame.inert=false
+    sealGame(false)
     focusRewardFallback()
   }
   const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -362,7 +385,7 @@
     overlay.layer.remove()
     if(hexOpen===overlay)hexOpen=null
     if(skillOpen===overlay)skillOpen=null
-    if(frame&&!hexOpen&&!skillOpen)frame.inert=false
+    if(!hexOpen&&!skillOpen)sealGame(false)
   }
   const dismissHex=()=>dismissOverlay(hexOpen)
   const dismissSkill=()=>dismissOverlay(skillOpen)
@@ -419,9 +442,26 @@
     sparkle(card,choice)
     return choice
   }
-  function showSkill(){
-    if(skillOpen||hexOpen||!run?.skillPending)return
-    if(frame)frame.inert=true
+  async function showSkill(){
+    if(skillOpen||hexOpen||skillOpening||hexOpening||!run?.skillPending)return
+    skillOpening=true
+    const owner=frame,epoch=screenEpoch
+    let again=false
+    try{
+      sealGame(true)
+      await sealedPaint()
+      if(skillOpen||hexOpen||frame!==owner||screenEpoch!==epoch)return
+      if(!run?.skillPending){again=true;return}
+      mountSkill()
+    }finally{
+      skillOpening=false
+      if(again&&!rewardOpening()){
+        sealGame(false)
+        pumpReward()
+      }
+    }
+  }
+  function mountSkill(){
     const pending=run.skillPending
     const layer=element('div','',document.body)
     layer.className='hex-layer skill-layer'
@@ -513,11 +553,28 @@
     document.removeEventListener('keydown',hexOpen.onKey,true)
     hexOpen.layer.remove()
     hexOpen=null
-    if(frame&&!skillOpen)frame.inert=false
+    if(!skillOpen)sealGame(false)
   }
-  function showHex(){
-    if(hexOpen||skillOpen||!run?.hex?.pending)return
-    if(frame)frame.inert=true
+  async function showHex(){
+    if(hexOpen||skillOpen||hexOpening||skillOpening||!run?.hex?.pending)return
+    hexOpening=true
+    const owner=frame,epoch=screenEpoch
+    let again=false
+    try{
+      sealGame(true)
+      await sealedPaint()
+      if(hexOpen||skillOpen||frame!==owner||screenEpoch!==epoch)return
+      if(!run?.hex?.pending){again=true;return}
+      mountHex()
+    }finally{
+      hexOpening=false
+      if(again&&!rewardOpening()){
+        sealGame(false)
+        pumpReward()
+      }
+    }
+  }
+  function mountHex(){
     hexBusy=false
     const pending=run.hex.pending
     const layer=element('div','',document.body)
@@ -729,7 +786,7 @@
       home()
     },()=>{
       if(active!==session||!frame)return
-      frame.inert=false
+      sealGame(false)
     },()=>{
       if(active!==session||!frame)return
       try{frame.contentWindow?.postMessage({type:'go'},'*')}catch{}
@@ -837,7 +894,7 @@
       return
     }
     if(msg?.type==='exit')return home()
-    if(msg?.type==='error')return failRun('关卡运行出错')
+    if(msg?.type==='error')return failure('关卡运行出错')
     if(msg?.type==='lose')return failRun('挑战失败')
     if(msg?.type==='restart')return restartStage()
     if(msg?.type==='hex-open')return serializeReward(requestHex)
@@ -854,7 +911,7 @@
     }
     if(msg?.type!=='win'||practice)return
     const next=Adventure.clear(run,msg,list.find(l=>l.id===run.stage).maxKills)
-    if(!next)return failRun('关卡结算数据无效')
+    if(!next)return failure('关卡结算数据无效')
     // A killing blow can also level the hero up. Reward screens detach the
     // frame, so reopen any skill choice owed from this level above the reward.
     save(next,()=>{reward();pumpReward()})
