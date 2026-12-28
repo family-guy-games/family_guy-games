@@ -29,7 +29,8 @@ function enter(n){
   enemies=team.map(([type,x,level=y])=>{
     return {type,x,y:level,floor:level,...enemyStats(type,chapter),
       dir:-1,vy:0,push:0,flash:0,delay:.45+type*.18,prep:0,swing:0,stun:0,buff:false,
-      dying:0,tile:type===berryType?Math.floor(Math.random()*mahjongTiles):-1}
+      dying:0,tile:type===berryType?Math.floor(Math.random()*mahjongTiles):-1,
+      form:type===berryType?+(Math.random()<.5):0}
   })
   shots=[]
   teeth=null
@@ -111,7 +112,32 @@ function burstBerry(e){
   burst(e.x,e.y-44,'#4251d6',e.radius);burst(e.x,e.y-44,'#a9b6ff',e.radius*.55)
   label(e.x,e.y-150,'爆浆！','#8fa2ff',40)
   const p=hero
-  if(Math.hypot(p.x-e.x,p.y-62-(e.y-44))<e.radius)damage(Math.round(e.blast*(e.buff?1.5:1)),sign(p.x-e.x))
+  if(Math.hypot(p.x-e.x,p.y-62-(e.y-44))>=e.radius)return
+  if(e.form){
+    p.poison=berryPoison;p.slime=berryPoison;p.poisonTick=berryPoisonTick;p.poisonLeft=berryPoisonTicks
+    p.poisonDamage=Math.round(berryPoisonDamage*(e.buff?1.5:1))
+    label(p.x,p.y-190,'中毒！','#9be15d',34)
+  }else{
+    p.slime=berrySlime
+    damage(Math.round(e.blast*(e.buff?1.5:1)),sign(p.x-e.x))
+  }
+}
+function poison(p,dt){
+  if(!p.poison)return
+  p.poisonTick-=dt
+  if(p.poisonTick<=0){
+    p.poisonTick+=berryPoisonTick
+    p.poisonLeft--
+    p.hp=max(0,p.hp-p.poisonDamage)
+    label(p.x,p.y-136,'−'+p.poisonDamage,'#9be15d',23)
+    burst(p.x,p.y-70,'#65b941',22)
+    sfx('hit',.35)
+    if(p.poisonLeft<=0||!p.hp){
+      p.poison=p.slime=p.poisonTick=p.poisonLeft=0
+    }
+    if(!p.hp){mode='lost';syncSound()}
+  }
+  if(p.poison){p.poison=max(0,p.poison-dt);p.slime=max(p.slime-dt,0)}
 }
 function enemyTick(dt){
   const p=hero,road=roads[stage]
@@ -193,14 +219,14 @@ function step(dt){
   for(const k in p.cd)p.cd[k]=max(0,p.cd[k]-dt)
   if(!p.cd.step)p.steps=2
   p.stun=max(0,p.stun-dt);p.inv=max(0,p.inv-dt);p.chain-=dt
-  const dir=walk(),speed=field?2:1,prevY=p.y
+  const dir=walk(),speed=field?2:1,pace=p.poison?berrySlow:1,prevY=p.y
   p.move=false
   if(p.stun)p.x+=p.knock*dt
   else{
     if(!p.act&&!p.charge&&held.has('attack'))attack()
     if(p.act){
       const a=p.act,delta=min(a.left,dt*speed)
-      if(a.type==='hit'&&dir)p.x+=dir*dt*105*speed
+      if(a.type==='hit'&&dir)p.x+=dir*dt*105*speed*pace
       if(a.travel>100&&clock-(ghosts.at(-1)?.t||0)>.032)ghosts.push({x:p.x,y:p.y,t:clock,pose:a.pose,dir:p.dir})
       p.x+=p.dir*a.travel*delta/a.time
       a.left-=delta
@@ -210,10 +236,10 @@ function step(dt){
       if(dir)p.dir=dir
       if(p.charge){
         p.charge=min(1,p.charge+dt)
-        p.x+=p.dir*(80+350*p.charge)*dt*speed;p.move=true
+        p.x+=p.dir*(80+350*p.charge)*dt*speed*pace;p.move=true
         if(!held.has('kick'))finishCharge(false)
       }else{
-        p.x+=dir*(p.haste?460:365)*dt*speed;p.move=!!dir
+        p.x+=dir*(p.haste?460:365)*dt*speed*pace;p.move=!!dir
       }
     }
   }
@@ -236,6 +262,8 @@ function step(dt){
     else if(stage<3&&p.ground&&p.x>=roads[stage+1][0])enter(stage+1)
   }
   p.haste=max(0,p.haste-dt)
+  if(p.slime&&!p.poison)p.slime=max(0,p.slime-dt)
+  poison(p,dt)
   for(const f of fruit){
     if(!f.used&&abs(f.x-p.x)<56&&abs(f.y-p.y+63)<85){
       f.used=true
