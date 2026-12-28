@@ -143,6 +143,7 @@ try{
     await waitPlayable(page,frame)
     await page.waitForSelector('.hex-layer')
     assert.equal(await page.locator('.hex-layer').count(),1,'pending rewards mount only after reveal')
+    assert.equal(await page.evaluate(()=>document.querySelector('iframe').inert),true,'pending reward keeps the sandbox sealed')
     assert.equal(await page.locator('.hex-layer').getAttribute('class'),'hex-layer skill-layer')
     assert.notEqual(await page.evaluate(()=>document.activeElement?.tagName),'IFRAME','reward owns focus after reveal')
     assert.deepEqual(errors,[])

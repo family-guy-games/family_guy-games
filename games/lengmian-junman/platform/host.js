@@ -341,7 +341,7 @@
     document.removeEventListener('keydown',skillOpen.onKey,true)
     skillOpen.layer.remove()
     skillOpen=null
-    if(!hexOpen)sealGame(false)
+    if(!hexOpen&&!hexOpening)sealGame(false)
   }
   // The iframe spans the viewport under each reward dialog. Seal both hit
   // testing and focus before waiting for a compositor frame to land.
@@ -385,7 +385,7 @@
     overlay.layer.remove()
     if(hexOpen===overlay)hexOpen=null
     if(skillOpen===overlay)skillOpen=null
-    if(!hexOpen&&!skillOpen)sealGame(false)
+    if(!hexOpen&&!skillOpen&&!rewardOpening())sealGame(false)
   }
   const dismissHex=()=>dismissOverlay(hexOpen)
   const dismissSkill=()=>dismissOverlay(skillOpen)
@@ -553,7 +553,7 @@
     document.removeEventListener('keydown',hexOpen.onKey,true)
     hexOpen.layer.remove()
     hexOpen=null
-    if(!skillOpen)sealGame(false)
+    if(!skillOpen&&!skillOpening)sealGame(false)
   }
   async function showHex(){
     if(hexOpen||skillOpen||hexOpening||skillOpening||!run?.hex?.pending)return
@@ -778,6 +778,7 @@
       home()
     },()=>{
       if(active!==session||!frame)return
+      if(hexOpen||skillOpen||rewardOpening())return
       sealGame(false)
     },()=>{
       if(active!==session||!frame)return
