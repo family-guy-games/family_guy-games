@@ -34,6 +34,10 @@ output/        自动生成的试玩文件、发布包和测试截图
 2. 新关默认调用 level.skills.turns(level)，实时关通过 level.skills.realtime(io) 绑定场景。参考[执行接口](docs/战斗设计.md)。新关通过[公共接口](platform/frame.html)读取玩家状态、提交命中和报告胜负。多阶段首领用 `level.boss(...各条血量)` 创建，整场复用同一对象。关卡临时能力只在本关生效。
 3. 平台校验结果并结算一次。领取强化后按关卡 ID 记录进度，跳过已领奖的关卡。进入下一关时能量清零。重试从入关状态恢复，开发调试、单关试玩和练习均不写正式存档。其他标签页已更新存档时，旧页面停止写入并提示重新加载。
 
+通关时可用 `level.win({bossEscaped: true})` 记录首领逃脱，击杀时传 `false`。后续关卡按关卡 ID 读取 `level.run.bossEscaped?.['gold-coast']`。旧档或未上报时为 `undefined`。
+
+整关重开使用 `level.restart()`。宿主调用 `Adventure.retryHex()` 后重建关卡，保持存档与游戏中的临时卡一致。局部首领重战可保留本关进度。
+
 ## 开发与提交
 
 关卡开发分支固定为 `level/<关卡代号>`，例如 `level/gravity-factory` 对应 `levels/gravity-factory/`。推送该分支会公开调试页面。其他任务的分支命名不受此规则约束。

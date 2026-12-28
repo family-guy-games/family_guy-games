@@ -107,7 +107,8 @@ function connect(a,target){
   if(a.skill){
     if(a.type==='dragon'&&(target.x-hero.x)*a.skill.dir< -a.rear)return false
     if(a.target&&target!==a.target)return false
-    target.elite=target===boss||[2,4,8,9].includes(target.type)
+    // 同一类型在不同路段可以有不同身份。只有旧关卡未标注时才按类型推断。
+    target.elite??=target===boss||[2,4,8,9].includes(target.type)
     if(!blade.connect(a.skill,target))return false
     a.damage=a.skill.attack.damage
     a.amount=a.skill.attack.amount
