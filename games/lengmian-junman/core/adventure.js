@@ -1,5 +1,9 @@
 // Shared by the host and each sandbox. Only the host writes checkpoints.
 function createAdventure(roster,hex=null){
+  const MAX_REVIVES=5
+  function reviveText(run){
+    return run.revivesLeft?'满血复活剩余 '+run.revivesLeft+' / '+MAX_REVIVES+' 次':'本轮复活次数已用完'
+  }
   const upgrades={power:'强攻 · 伤害 +15%',life:'体魄 · 生命上限 +25',focus:'专注 · 主动技能冷却缩短'}
   function stats(run,kills=0){
     const level=1+Math.floor((run.xp+kills*10)/40)
@@ -11,7 +15,7 @@ function createAdventure(roster,hex=null){
   }
   function begin(hero,stage){
     if(!Object.hasOwn(roster,hero))throw Error('未知角色')
-    return {hero,stage,xp:0,hp:100,boons:[],completed:[],pending:false,done:false,
+    return {hero,stage,revivesLeft:MAX_REVIVES,xp:0,hp:100,boons:[],completed:[],pending:false,done:false,
       ...(hex?{hex:hex.begin()}:{})}
   }
   function clear(run,report,limit){
@@ -27,7 +31,7 @@ function createAdventure(roster,hex=null){
     return next
   }
   function resume(run,list){
-    let out=run
+    let out=run.revivesLeft===undefined?{...run,revivesLeft:MAX_REVIVES}:run
     // Legacy saves recorded one boon per completed stage, but no ID history.
     if(!out.completed){
       const others=list.map(l=>l.id).filter(id=>id!==run.stage)
@@ -46,6 +50,13 @@ function createAdventure(roster,hex=null){
     const out={...run,done:true,pending:false,boons:[...run.boons,id],completed:[...run.completed,run.stage]}
     out.hp=Math.min(stats(out).maxHp,run.hp+25+(id==='life'?25:0))
     return resume(out,list)
+  }
+  function grant(run,id){
+    if(!Object.hasOwn(upgrades,id)||!Number.isInteger(run.revivesLeft)||
+      run.revivesLeft<1||run.revivesLeft>MAX_REVIVES)return null
+    const out={...run,boons:[...run.boons,id],revivesLeft:run.revivesLeft-1}
+    out.hp=stats(out).maxHp
+    return out
   }
   function offerHex(run,stage,random,ban){
     if(!hex||run.pending||run.done||run.completed.includes(run.stage))return null
@@ -97,6 +108,7 @@ function createAdventure(roster,hex=null){
   }
   function valid(run,list){
     return run&&Object.hasOwn(roster,run.hero)&&list.some(l=>l.id===run.stage)&&
+      (run.revivesLeft===undefined||Number.isInteger(run.revivesLeft)&&run.revivesLeft>=0&&run.revivesLeft<=MAX_REVIVES)&&
       Number.isSafeInteger(run.xp)&&run.xp>=0&&Array.isArray(run.boons)&&run.boons.every(b=>Object.hasOwn(upgrades,b))&&
       Number.isInteger(run.hp)&&run.hp>0&&run.hp<=stats(run).maxHp&&
       typeof run.done==='boolean'&&typeof run.pending==='boolean'&&!(run.pending&&run.done)&&
@@ -107,6 +119,6 @@ function createAdventure(roster,hex=null){
           typeof value==='boolean'&&(run.completed?.includes(id)||run.pending&&id===run.stage)))&&
       (!hex||run.hex===undefined||hex.valid(run.hex)&&(!run.hex.pending||run.hex.pending.stage===run.stage))
   }
-  return {roster,upgrades,stats,begin,clear,choose,offerHex,pickHex,replaceHex,discardHex,rerollHex,addHexDice,keepHex,retryHex,valid,resume,hex}
+  return {roster,MAX_REVIVES,reviveText,upgrades,stats,begin,clear,choose,grant,offerHex,pickHex,replaceHex,discardHex,rerollHex,addHexDice,keepHex,retryHex,valid,resume,hex}
 }
 const Adventure=createAdventure(/* roster */,typeof createHex==='function'?createHex():null)

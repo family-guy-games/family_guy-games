@@ -914,7 +914,8 @@ try{
     assert.equal(await again.evaluate(()=>mode),'play')
     await again.evaluate(()=>{hero.inv=0;hero.hp=1;damage(30,1);frame()})
     assert.equal(await again.evaluate(()=>mode),'lost')
-    const back=await canvasPoint(page,640,640)
+    const menu=await again.evaluate(()=>buttons.find(b=>b.key==='levels'))
+    const back=await canvasPoint(page,menu.x+menu.w/2,menu.y+menu.h/2)
     await page.touchscreen.tap(back.x,back.y)
     await menuClear(page)
   }
