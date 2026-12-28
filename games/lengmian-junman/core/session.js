@@ -1,6 +1,7 @@
 const {run,practice,preview,debug}=/* session */
 Object.freeze(run.boons)
 Object.freeze(run.completed)
+if(run.bossEscaped)Object.freeze(run.bossEscaped)
 if(run.hex){
   Object.freeze(run.hex.active)
   Object.freeze(run.hex.kept)
@@ -9,8 +10,8 @@ if(run.hex){
   Object.freeze(run.hex)
 }
 Object.freeze(run)
-function send(type,kills,hp){
-  parent.postMessage({type,kills,hp},'*')
+function send(type,kills,hp,bossEscaped){
+  parent.postMessage({type,kills,hp,bossEscaped},'*')
 }
 addEventListener('error',()=>send('error'))
 addEventListener('unhandledrejection',()=>send('error'))
