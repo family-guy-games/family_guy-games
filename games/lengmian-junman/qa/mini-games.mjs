@@ -291,6 +291,7 @@ async function startServer() {
   const files = new Map()
   files.set('/toy/sub/host.html', ['text/html; charset=utf-8', hostHtml])
   files.set('/toy/sub/mini.html', ['text/html; charset=utf-8', HARNESS_HTML])
+  files.set('/toy/sub/standalone.html', ['text/html; charset=utf-8', rollHtml])
   files.set('/toy/sub/' + template.file, ['text/javascript; charset=utf-8', template.bundle])
   for (const m of minisForTest) {
     if (m.published) files.set('/toy/sub/' + m.file, ['text/javascript; charset=utf-8', m.bundle])
@@ -936,52 +937,53 @@ async function main() {
     expect(JSON.stringify(eTypes2) === JSON.stringify(['error']), 'B8 error 后再调 win/lose/exit 不再产生消息', {types: eTypes2})
   })
 
+  const measureBoard = frame => frame.evaluate(() => {
+    const r = el => { const b = el.getBoundingClientRect(); return {x: b.x, y: b.y, w: b.width, h: b.height, right: b.right, bottom: b.bottom} }
+    const visible = el => { const b = el.getBoundingClientRect(); const cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden' }
+    const buttons = [...document.querySelectorAll('button')].filter(visible).map(el => ({id: el.id, text: el.textContent.trim(), ...r(el)}))
+    const dirs = [...document.querySelectorAll('#pad .dir')].map(el => ({id: el.id, ...r(el)}))
+    const canvas = document.getElementById('board')
+    return {
+      innerWidth, innerHeight,
+      scrollWidth: document.documentElement.scrollWidth,
+      scrollHeight: document.documentElement.scrollHeight,
+      stage: r(document.getElementById('stage')),
+      board: r(canvas),
+      side: r(document.getElementById('side')),
+      canvasPx: {w: canvas.width, h: canvas.height},
+      dpr: devicePixelRatio,
+      buttons, dirs,
+    }
+  })
+  const assertLayout = (m, tag) => {
+    expect(m.scrollHeight <= m.innerHeight + 0.5, `${tag} 无纵向页面滚动（scrollHeight <= innerHeight）`, {scrollHeight: m.scrollHeight, innerHeight: m.innerHeight})
+    expect(m.scrollWidth <= m.innerWidth + 0.5, `${tag} 无横向页面滚动`, {scrollWidth: m.scrollWidth, innerWidth: m.innerWidth})
+    const st = m.stage, bd = m.board
+    expect(bd.x >= st.x - 1 && bd.y >= st.y - 1 && bd.right <= st.right + 1 && bd.bottom <= st.bottom + 1, `${tag} #board 在 #stage 内且不溢出`, {stage: st, board: bd})
+    expect(m.buttons.length >= 6, `${tag} 至少 6 个可见按钮（退出 + 4 方向 + 重来）`, {buttons: m.buttons.map(b => b.id || b.text)})
+    for (const b of m.buttons) {
+      expect(b.w >= 43.5 && b.h >= 43.5, `${tag} 可见按钮 ≥44×44`, {button: b.id || b.text, w: b.w, h: b.h})
+    }
+    expect(m.dirs.length === 4, `${tag} 四个方向键存在`, {count: m.dirs.length})
+    for (const d of m.dirs) expect(d.w >= 47.5 && d.h >= 47.5, `${tag} 方向键 ≥48×48`, {id: d.id, w: d.w, h: d.h})
+    expect(m.canvasPx.w >= bd.w * m.dpr - 2, `${tag} canvas.width >= cssWidth*dpr-2`, {canvasWidth: m.canvasPx.w, cssWidth: bd.w, dpr: m.dpr})
+    expect(m.canvasPx.h >= bd.h * m.dpr - 2, `${tag} canvas.height >= cssHeight*dpr-2`, {canvasHeight: m.canvasPx.h, cssHeight: bd.h, dpr: m.dpr})
+  }
+
   await block('B9 布局：390×844 与 844×390（横竖屏、按钮尺寸、无滚动、canvas 像素密度）', async () => {
     const ctxL = await browser.newContext({viewport: {width: 390, height: 844}, hasTouch: true})
     ctxL.setDefaultTimeout(10000)
     const {page} = await openPage(ctxL, 'B9 布局')
     const frame = await openMini(page, seedOf('B9', 5))
-    const measure = () => frame.evaluate(() => {
-      const r = el => { const b = el.getBoundingClientRect(); return {x: b.x, y: b.y, w: b.width, h: b.height, right: b.right, bottom: b.bottom} }
-      const visible = el => { const b = el.getBoundingClientRect(); const cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden' }
-      const buttons = [...document.querySelectorAll('button')].filter(visible).map(el => ({id: el.id, text: el.textContent.trim(), ...r(el)}))
-      const dirs = [...document.querySelectorAll('#pad .dir')].map(el => ({id: el.id, ...r(el)}))
-      const canvas = document.getElementById('board')
-      return {
-        innerWidth, innerHeight,
-        scrollWidth: document.documentElement.scrollWidth,
-        scrollHeight: document.documentElement.scrollHeight,
-        stage: r(document.getElementById('stage')),
-        board: r(canvas),
-        side: r(document.getElementById('side')),
-        canvasPx: {w: canvas.width, h: canvas.height},
-        dpr: devicePixelRatio,
-        buttons, dirs,
-      }
-    })
-    const assertLayout = (m, tag) => {
-      expect(m.scrollHeight <= m.innerHeight + 0.5, `B9 ${tag} 无纵向页面滚动（scrollHeight <= innerHeight）`, {scrollHeight: m.scrollHeight, innerHeight: m.innerHeight})
-      expect(m.scrollWidth <= m.innerWidth + 0.5, `B9 ${tag} 无横向页面滚动`, {scrollWidth: m.scrollWidth, innerWidth: m.innerWidth})
-      const st = m.stage, bd = m.board
-      expect(bd.x >= st.x - 1 && bd.y >= st.y - 1 && bd.right <= st.right + 1 && bd.bottom <= st.bottom + 1, `B9 ${tag} #board 在 #stage 内且不溢出`, {stage: st, board: bd})
-      expect(m.buttons.length >= 6, `B9 ${tag} 至少 6 个可见按钮（退出 + 4 方向 + 重来）`, {buttons: m.buttons.map(b => b.id || b.text)})
-      for (const b of m.buttons) {
-        expect(b.w >= 43.5 && b.h >= 43.5, `B9 ${tag} 可见按钮 ≥44×44`, {button: b.id || b.text, w: b.w, h: b.h})
-      }
-      expect(m.dirs.length === 4, `B9 ${tag} 四个方向键存在`, {count: m.dirs.length})
-      for (const d of m.dirs) expect(d.w >= 47.5 && d.h >= 47.5, `B9 ${tag} 方向键 ≥48×48`, {id: d.id, w: d.w, h: d.h})
-      expect(m.canvasPx.w >= bd.w * m.dpr - 2, `B9 ${tag} canvas.width >= cssWidth*dpr-2`, {canvasWidth: m.canvasPx.w, cssWidth: bd.w, dpr: m.dpr})
-      expect(m.canvasPx.h >= bd.h * m.dpr - 2, `B9 ${tag} canvas.height >= cssHeight*dpr-2`, {canvasHeight: m.canvasPx.h, cssHeight: bd.h, dpr: m.dpr})
-    }
     // 说明页（竖屏）：无滚动 + 可见按钮
-    const intro = await measure()
+    const intro = await measureBoard(frame)
     expect(intro.scrollHeight <= intro.innerHeight + 0.5, 'B9 说明页 390×844 无页面滚动', {scrollHeight: intro.scrollHeight, innerHeight: intro.innerHeight})
     for (const b of intro.buttons) expect(b.w >= 43.5 && b.h >= 43.5, 'B9 说明页可见按钮 ≥44×44', {button: b.id || b.text, w: b.w, h: b.h})
     await frame.evaluate(() => document.getElementById('start').click())
     await waitMini(frame, () => window.miniGame.debug.snapshot().layer === 1, undefined, 'B9 开始游戏')
     await page.waitForTimeout(300)
-    const port = await measure()
-    assertLayout(port, '竖屏 390×844')
+    const port = await measureBoard(frame)
+    assertLayout(port, 'B9 竖屏 390×844')
     expect(port.stage.bottom <= port.side.y + 1, 'B9 竖屏：棋盘（#stage）在按钮区（#side）之上', {stageBottom: port.stage.bottom, sideTop: port.side.y})
     // 竖屏暂停态：可见按钮包含「继续」，同样 ≥44
     await frame.evaluate(() => {
@@ -989,61 +991,57 @@ async function main() {
       document.dispatchEvent(new Event('visibilitychange'))
     })
     await waitMini(frame, () => window.miniGame.debug.snapshot().paused === true, undefined, 'B9 暂停（布局用）')
-    const pausedM = await measure()
+    const pausedM = await measureBoard(frame)
     expect(pausedM.buttons.some(b => b.id === 'continue'), 'B9 暂停时 #continue 可见', {buttons: pausedM.buttons.map(b => b.id || b.text)})
     for (const b of pausedM.buttons) expect(b.w >= 43.5 && b.h >= 43.5, 'B9 暂停态可见按钮 ≥44×44', {button: b.id || b.text, w: b.w, h: b.h})
     await frame.locator('#continue').click()
     await waitMini(frame, () => window.miniGame.debug.snapshot().paused === false, undefined, 'B9 恢复（布局用）')
     // 横屏
     await page.setViewportSize({width: 844, height: 390})
-    let land = await measure()
+    let land = await measureBoard(frame)
     for (let i = 0; i < 40 && !(land.innerWidth === 844 && land.innerHeight === 390); i++) {
       await page.waitForTimeout(100)
-      land = await measure()
+      land = await measureBoard(frame)
     }
     await page.waitForTimeout(350)
-    land = await measure()
+    land = await measureBoard(frame)
     expect(land.innerWidth === 844 && land.innerHeight === 390, 'B9 已切到横屏 844×390', {w: land.innerWidth, h: land.innerHeight, topW: await page.evaluate(() => innerWidth), topH: await page.evaluate(() => innerHeight)})
-    assertLayout(land, '横屏 844×390')
+    assertLayout(land, 'B9 横屏 844×390')
     expect(land.stage.right <= land.side.x + 1 && land.stage.x < land.side.x, 'B9 横屏：#stage 在 #side 左侧', {stage: land.stage, side: land.side})
     await ctxL.close()
   })
 
   await block('B9b deviceScaleFactor:2：canvas.width >= cssWidth*2-2（并仍无滚动/按钮达标）', async () => {
-    const ctxD = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2, hasTouch: true})
-    ctxD.setDefaultTimeout(10000)
-    const {page} = await openPage(ctxD, 'B9b dpr2')
-    const frame = await openMini(page, seedOf('B9', 5))
-    await frame.locator('#start').click()
-    await waitMini(frame, () => window.miniGame.debug.snapshot().layer === 1, undefined, 'B9b 开始')
-    await page.waitForTimeout(400)
-    const m = await frame.evaluate(() => {
-      const r = el => { const b = el.getBoundingClientRect(); return {x: b.x, y: b.y, w: b.width, h: b.height, right: b.right, bottom: b.bottom} }
-      const visible = el => { const b = el.getBoundingClientRect(); const cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden' }
-      const canvas = document.getElementById('board')
-      const st = document.getElementById('stage')
-      const sb = st.getBoundingClientRect()
-      const cb = canvas.getBoundingClientRect()
-      return {
-        innerWidth, innerHeight, dpr: devicePixelRatio,
-        scrollHeight: document.documentElement.scrollHeight,
-        scrollWidth: document.documentElement.scrollWidth,
-        canvasPx: {w: canvas.width, h: canvas.height},
-        board: r(canvas), stage: r(st),
-        inStage: cb.x >= sb.x - 1 && cb.y >= sb.y - 1 && cb.right <= sb.right + 1 && cb.bottom <= sb.bottom + 1,
-        buttons: [...document.querySelectorAll('button')].filter(visible).map(el => ({id: el.id, text: el.textContent.trim(), ...r(el)})),
-        dirs: [...document.querySelectorAll('#pad .dir')].map(el => ({id: el.id, ...r(el)})),
-        topW: parent === window ? innerWidth : 0,
+    // Chrome can render sandboxed srcdoc in another process. Match its native
+    // scale to the emulated scale, without changing the other browser tests.
+    const hidpi = await chromium.launch({channel: 'chrome', args: ['--force-device-scale-factor=2']})
+    try {
+      const ctxD = await hidpi.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2, hasTouch: true})
+      const {page} = await openPage(ctxD, 'B9b dpr2')
+      const measure = async target => {
+        await target.locator('#start').click()
+        await waitMini(target, () => window.miniGame.debug.snapshot().layer === 1, undefined, 'B9b 开始')
+        return measureBoard(target)
       }
-    })
-    expect(m.dpr === 2, 'B9b 设备像素比 === 2', {dpr: m.dpr})
-    expect(m.canvasPx.w >= m.board.w * 2 - 2, 'B9b canvas.width >= cssWidth*2-2', {canvasWidth: m.canvasPx.w, cssWidth: m.board.w, dpr: m.dpr})
-    expect(m.canvasPx.h >= m.board.h * 2 - 2, 'B9b canvas.height >= cssHeight*2-2', {canvasHeight: m.canvasPx.h, cssHeight: m.board.h})
-    expect(m.scrollHeight <= m.innerHeight + 0.5 && m.scrollWidth <= m.innerWidth + 0.5, 'B9b dpr2 下无页面滚动', {scrollHeight: m.scrollHeight, innerHeight: m.innerHeight, scrollWidth: m.scrollWidth, innerWidth: m.innerWidth})
-    expect(m.inStage, 'B9b dpr2 下 #board 在 #stage 内且不溢出', {stage: m.stage, board: m.board})
-    for (const b of m.buttons) expect(b.w >= 43.5 && b.h >= 43.5, 'B9b dpr2 下可见按钮 ≥44×44', {button: b.id || b.text, w: b.w, h: b.h})
-    for (const d of m.dirs) expect(d.w >= 47.5 && d.h >= 47.5, 'B9b dpr2 下方向键 ≥48×48', {id: d.id, w: d.w, h: d.h})
-    await ctxD.close()
+      await page.goto(origin + '/toy/sub/standalone.html')
+      const standalone = await measure(page)
+      const frame = await openMini(page, seedOf('B9', 5))
+      const top = await page.evaluate(() => ({dpr: devicePixelRatio, innerWidth, innerHeight}))
+      const sandbox = await measure(frame)
+      const metrics = ({dpr, innerWidth, innerHeight, board, canvasPx}) =>
+        ({dpr, viewport: [innerWidth, innerHeight], css: board && [board.w, board.h], canvasPx})
+      console.log('B9b Chrome', hidpi.version(), JSON.stringify({
+        top: metrics(top), standalone: metrics(standalone), sandbox: metrics(sandbox)
+      }))
+      for (const [name, data] of Object.entries({top, standalone, sandbox})) {
+        expect(data.dpr === 2, 'B9b ' + name + ' 设备像素比 === 2', metrics(data))
+        expect(data.innerWidth === 390 && data.innerHeight === 844, 'B9b ' + name + ' 视口 390×844', metrics(data))
+      }
+      assertLayout(standalone, 'B9b 独立页')
+      assertLayout(sandbox, 'B9b 沙箱')
+    } finally {
+      await hidpi.close()
+    }
   })
 
   await block('B9c 长按方向按钮松开后不重复滚动', async () => {
@@ -1175,8 +1173,7 @@ async function main() {
 
   await block('C1 qa-sample 失败 → 玩小游戏变强 → 选择小游戏（两入口可见）→ roll-blocks 加载就绪', async () => {
     await hp.goto(origin + '/toy/sub/host.html')
-    await hp.getByText('翘不惹', {exact: true}).waitFor()
-    await hp.getByText('翘不惹', {exact: true}).click()
+    await hp.getByText('冷面俊男', {exact: true}).click()
     const lf = await childFrame(hp, () => typeof level === 'object' && typeof level.lose === 'function', 'qa-sample level')
     expect(lf !== null, 'C1 qa-sample 关卡 iframe 就绪', {})
     await lf.evaluate(() => level.lose())
