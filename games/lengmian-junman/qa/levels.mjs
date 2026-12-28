@@ -44,6 +44,8 @@ try{
   async function ready(){
     await scene.locator('canvas').waitFor()
     await child().evaluate(()=>Promise.all(assets))
+    await page.locator('.loading').waitFor({state:'detached',timeout:8000})
+    await child().waitForFunction(()=>{try{return playable}catch{return true}},null,{polling:50,timeout:4000})
   }
   // Simulate a previous offline installation and verify migration is one-way.
   const url=pathToFileURL(offlineFile).href
@@ -63,8 +65,16 @@ try{
   await page.getByText(/翘不惹 · Lv/).waitFor()
   await page.goto(base+'index.html')
   await page.screenshot({path:screenshotDir+'/selection.png'})
+  await page.evaluate(()=>{
+    window.__steps=[]
+    addEventListener('message',event=>{if(event.data?.type==='progress')window.__steps.push(event.data.value)})
+  })
   await page.keyboard.press('Enter')
+  await page.locator('.loading [role=progressbar]').waitFor()
   await ready()
+  await page.locator('.loading').waitFor({state:'detached'})
+  const steps=await page.evaluate(()=>window.__steps)
+  assert(steps.length>=3&&steps.at(-1)===1&&steps.every((value,index)=>index===0||value>=steps[index-1]),'关卡加载进度')
   await page.keyboard.press('Escape')
   assert.equal(await child().evaluate(()=>mode),'pause')
   await page.keyboard.press('Enter')
@@ -90,10 +100,10 @@ try{
   })
   await page.getByText(/通关成功/).waitFor()
   await page.reload()
-  await page.getByText(/强攻/).tap()
+  await page.getByText('继续冒险',{exact:true}).tap()
   await scene.getByText(/矿虫/).waitFor()
   const snapshot=()=>child().evaluate(()=>[run.hero,run.xp,run.boons,level.player.hp,level.player.energy])
-  const expected=['qiao-bu-re',50,['power'],100,0]
+  const expected=['qiao-bu-re',50,[],100,0]
   assert.deepEqual(await snapshot(),expected)
   await child().evaluate(()=>{level.lose();level.win()})
   await page.getByText('重试本关').tap()
@@ -104,17 +114,76 @@ try{
   await scene.getByText(/矿虫/).waitFor()
   assert.deepEqual(await snapshot(),expected)
   await child().evaluate(()=>{for(let i=0;i<45;i++)document.querySelector('button').click()})
-  await page.getByText(/体魄/).tap()
+  await page.getByText('继续冒险',{exact:true}).tap()
   await page.getByText('冒险完成').waitFor()
   await page.goto(base+'debug.html')
   await page.locator('select').last().selectOption({label:'100'})
   await page.getByText('萧承煦',{exact:true}).tap()
   await scene.getByText(/矿虫/).waitFor()
+  await page.locator('.loading').waitFor({state:'detached',timeout:8000})
   await scene.getByText('K 力场').tap()
   assert.equal(await child().evaluate(()=>level.player.energy),0)
   await child().evaluate(()=>{for(let i=0;i<4;i++)document.querySelector('button').click()})
   await scene.getByText('U 冲拳').tap()
   assert.equal(await child().evaluate(()=>level.player.energy),15)
+  await page.reload()
+  await page.locator('select').last().selectOption({label:'100'})
+  await page.getByText('麦给',{exact:true}).tap()
+  await page.locator('.loading').waitFor({state:'detached',timeout:8000})
+  await scene.getByText('K 侬撒宁啊！').tap()
+  await scene.getByText(/攻防 .*5 回合/).waitFor()
+  await child().evaluate(()=>{level.player.hp=50})
+  await scene.getByText('U 连刺').tap()
+  assert.equal(await child().evaluate(()=>level.player.hp),58)
+  // Each contact rounds separately. Three 9s and a 16 leave 42.
+  await scene.getByText(/铁甲虫 · 生命 42/).waitFor()
+  assert.equal(await child().evaluate(()=>level.player.energy),0)
+  await scene.getByText('I 拔刀斩').tap()
+  await scene.getByText(/矿虫 · 生命 65/).waitFor()
+  // Start fresh so the finisher cannot also trigger a fourth-kill level-up.
+  await page.reload()
+  await page.getByText('麦给',{exact:true}).tap()
+  await scene.getByText('U 连刺').waitFor()
+  const probe=await child().evaluate(()=>{
+    const p=level.player
+    const attack=Adventure.stats({...run,xp:200,boons:['power','focus']}).attack
+    const rounded=[Combat.damage(13.49,1),Combat.damage(10,attack),Combat.damage(13.51,1),
+      Combat.damage(10,1.2+.15),Combat.damage(25,1.08,.5),Combat.damage(25,1.08,.2),
+      Combat.damage(13.4999999,1),Combat.damage(145*1.2,1.58)]
+    function stab(hp,targets,cards=[]){
+      Object.assign(p,{hp,energy:0,attack:1,cd:{punch:0,kick:0,step:0}})
+      const foes=targets.map(hp=>({hp,x:380,z:0,h:120}))
+      const trace=[]
+      const noOp=()=>{}
+      const skills=level.skills.realtime({
+        level,me:{x:300,z:0,dir:1,stun:0,immune:0,jumps:0},floor:0,width:1280,
+        foes,alive:()=>foes,axis:()=>0,held:()=>false,lift:noOp,has:id=>cards.includes(id),
+        colors:{},events:{sound:noOp,pop:noOp,effect:noOp,burst:noOp,ripple:noOp,quake:noOp},
+        hit(e,a){
+          if(skills.connect(a,e))trace.push(p.hp)
+          if(skills.connect(a,e))throw Error('duplicate contact')
+        }
+      })
+      skills.press('punch')
+      const cd=p.cd.punch
+      for(let i=0;i<75;i++)skills.tick(.01)
+      return [p.hp,trace,foes.map(e=>e.hp),cd]
+    }
+    return {rounded,once:stab(50,[7]),low:stab(1,[100]),multi:stab(50,[100,100]),miss:stab(50,[]),
+      dead:stab(50,[0]),capped:stab(99,[100]),full:stab(100,[100]),
+      fifth:stab(50,[100],['uCount']),finisher:stab(50,[33],['uHeal'])}
+  })
+  assert.deepEqual(probe.rounded,[13,14,14,14,14,22,13,275])
+  assert.deepEqual(probe.once,[52,[52],[0],2.8])
+  assert.deepEqual(probe.low,[9,[3,5,7,9],[67],2.8])
+  assert.deepEqual(probe.multi,[58,[52,52,54,54,56,56,58,58],[67,67],2.8])
+  assert.deepEqual(probe.miss,[50,[],[],2.8])
+  assert.deepEqual(probe.dead,[50,[],[0],2.8])
+  assert.equal(probe.capped[0],100)
+  assert.equal(probe.full[0],100)
+  assert.deepEqual(probe.fifth,[60,[52,54,56,58,60],[61],2.8])
+  assert.equal(probe.finisher[0],63)
+  console.log('Damage rounding, turn and real-time thrust healing OK')
   await page.goto(base+'test.html')
   await page.getByText('冒险完成').waitFor()
   // Reordering paid stages must not revive them. A genuinely new ID is playable.
@@ -154,12 +223,12 @@ try{
   // Leave this page on its reward screen while a second tab replaces the run.
   const other=await context.newPage()
   await other.goto(base+'boss.html')
-  await other.getByText(/强攻/).click()
+  await other.getByText('继续冒险',{exact:true}).click()
   await other.getByText('新冒险',{exact:true}).click()
   await other.getByText('重新选人').click()
   await other.getByText('萧承煦',{exact:true}).click()
   await other.frameLocator('iframe').getByText(/矿虫/).waitFor()
-  await page.getByText(/体魄/).click()
+  await page.getByText('继续冒险',{exact:true}).click()
   await page.getByText('其他页面已更新存档').waitFor()
   await page.getByRole('button',{name:'重新加载'}).click()
   await page.getByText(/萧承煦 · Lv.1 · 生命 100\/100 · 经验 0/).waitFor()
