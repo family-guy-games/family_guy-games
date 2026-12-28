@@ -6,11 +6,80 @@ import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 const b=await chromium.launch({channel:'chrome'})
+const LIMIT=8000
+const EVAL_LIMIT=15000
+let harden=false
+let currentStep='boot'
+const mark=label=>{currentStep=label;console.error('check',label)}
+const withTimeout=(promise,ms,label)=>{
+  let timer
+  return Promise.race([
+    Promise.resolve(promise).finally(()=>clearTimeout(timer)),
+    new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label+' timeout '+ms+'ms')),ms)})
+  ])
+}
+const snapshot=async frame=>{
+  if(!frame)return {frame:null}
+  try{
+    const evaluate=frame.__evaluate||frame.evaluate.bind(frame)
+    return await withTimeout(evaluate(()=>{
+      const read=name=>{try{return Function('return '+name)()}catch{return undefined}}
+      const ctx=read('soundCtx')
+      const loop=read('ambient')
+      return {
+        playable:read('playable')??null,
+        mode:read('mode')??null,
+        started:read('started')??null,
+        sound:ctx?ctx.state:null,
+        ambient:!!(loop&&loop.loop),
+        muted:read('muted')??null,
+        hasAssets:read('assets')!==undefined
+      }
+    }),2000,'snapshot')
+  }catch(err){
+    return {snapshotError:String(err&&err.message||err)}
+  }
+}
+const fail=async(label,err,frame)=>{
+  const state=await snapshot(frame)
+  const message=`${label} failed: ${err&&err.message||err} state=${JSON.stringify(state)}`
+  console.error('check',message)
+  throw Error(message)
+}
+const guardFrame=frame=>{
+  if(!harden||!frame||frame.__guarded)return frame
+  frame.__evaluate=frame.evaluate.bind(frame)
+  frame.__waitForFunction=frame.waitForFunction.bind(frame)
+  frame.evaluate=(...args)=>withTimeout(frame.__evaluate(...args),EVAL_LIMIT,currentStep).catch(err=>fail(currentStep,err,frame))
+  frame.waitForFunction=(fn,arg,opts={})=>{
+    const options={polling:opts.polling??50,timeout:opts.timeout??LIMIT,...opts,timeout:opts.timeout??LIMIT}
+    return frame.__waitForFunction(fn,arg,options).catch(err=>fail(currentStep,err,frame))
+  }
+  frame.__guarded=true
+  return frame
+}
 const assetsReady=async frame=>{
+  frame=guardFrame(frame)
+  if(harden)console.error('check',currentStep,'assets')
   await frame.waitForFunction(()=>typeof assets!=='undefined',null,{polling:30,timeout:8000})
   await frame.evaluate(()=>Promise.all(assets))
 }
-const ready=frame=>frame.waitForFunction(()=>{try{return playable}catch{return true}},null,{polling:50,timeout:8000})
+const ready=async frame=>{
+  frame=guardFrame(frame)
+  if(harden)console.error('check',currentStep,'playable')
+  await frame.waitForFunction(()=>{try{return playable}catch{return true}},null,{polling:50,timeout:8000})
+}
+const waitText=async(page,locator,label)=>{
+  mark(label)
+  try{await locator.waitFor({timeout:LIMIT})}
+  catch(err){await fail(label,err,guardFrame(page.frames()[1]))}
+}
+const waitFrame=async(page,label)=>{
+  mark(label)
+  try{await page.waitForSelector('iframe',{timeout:LIMIT})}
+  catch(err){await fail(label,err,null)}
+  return guardFrame(page.frames()[1])
+}
 try{
   const p=await b.newPage({viewport:{width:1280,height:720}})
   const errors=[]
@@ -429,12 +498,20 @@ try{
     return 'Carrot level and maigei OK'
   })
   console.log(extra)
+  harden=true
+  p.setDefaultTimeout(LIMIT)
+  phone.setDefaultTimeout(LIMIT)
+  for(const page of [p,phone]){
+    const evaluate=page.evaluate.bind(page)
+    page.evaluate=(...args)=>withTimeout(evaluate(...args),EVAL_LIMIT,currentStep).catch(err=>fail(currentStep,err,page.frames()[1]))
+  }
+  mark('rabbit reload')
   await p.goto(carrotPage)
   await p.getByText('麦给',{exact:true}).click()
-  await p.waitForSelector('iframe')
-  farm=p.frames()[1]
+  farm=await waitFrame(p,'rabbit reload iframe')
   await assetsReady(farm)
   await ready(farm)
+  mark('rabbit retry')
   await farm.evaluate(()=>{startCarrot();startRabbit();hero.inv=0;hero.hp=1;damage(30,1);frame()})
   assert.equal(await farm.evaluate(()=>mode),'lost')
   await p.keyboard.press('Enter')
@@ -449,19 +526,21 @@ try{
     if(hero.x<=x)throw Error('retry input')
     hero.inv=0;hero.hp=1;damage(30,1);frame()
   })
+  mark('rabbit restart')
   await p.mouse.click(box.x+496*box.width/1280, box.y+526*box.height/720)
   // 「从头开始」交给宿主重开这一关，旧沙盒会整个换掉。
   for(const until=Date.now()+8000;!p.frames()[1]||p.frames()[1]===farm;){
-    if(Date.now()>until)throw Error('restart did not reload the stage')
+    if(Date.now()>until)await fail('rabbit restart reload',Error('restart did not reload the stage'),farm)
     await p.waitForTimeout(30)
   }
-  farm=p.frames()[1]
+  farm=guardFrame(p.frames()[1])
   await assetsReady(farm)
   await ready(farm)
+  mark('rabbit restart ready')
   assert.equal(await farm.evaluate(()=>mode+' '+stage+' '+!boss+' '+hero.hp),'play 0 true '+await farm.evaluate(()=>hero.maxHp))
 
   const canvasPoint=async(page,x,y)=>{
-    const frame=page.frames()[1]
+    const frame=guardFrame(page.frames()[1])
     const box=await frame.evaluate(()=>{
       const rect=canvas.getBoundingClientRect()
       return {x:rect.x,y:rect.y,w:rect.width,h:rect.height}
@@ -474,7 +553,7 @@ try{
     return {x:box.x+x/1280*box.w,y:box.y+y/720*box.h}
   }
   const feedShot=async(page,finish)=>{
-    const frame=page.frames()[1]
+    const frame=guardFrame(page.frames()[1])
     await frame.evaluate(()=>{startCarrot();enter(2);frame()})
     await ready(frame)
     const start=await canvasPoint(page,640,360)
@@ -503,8 +582,7 @@ try{
       await phone.setViewportSize({width:390,height:844})
       await phone.goto(carrotPage)
       await phone.getByText('麦给',{exact:true}).click()
-      await phone.waitForSelector('iframe')
-      await assetsReady(phone.frames()[1])
+      await assetsReady(await waitFrame(phone,'feed portrait iframe'))
     }
     const cancelled=await feedShot(page,'cancel')
     assert.equal(cancelled.after.carrots,cancelled.before.carrots,label+' cancel keeps carrots')
@@ -514,10 +592,10 @@ try{
     assert.equal(fired.after.carrots,fired.before.carrots-1,label+' release spends one carrot')
     assert.equal(fired.after.shots,fired.before.shots+1,label+' release fires once')
   }
+  mark('carrot fighter reload')
   await p.goto(carrotPage)
   await p.getByText('冷面俊男',{exact:true}).click()
-  await p.waitForSelector('iframe')
-  farm=p.frames()[1]
+  farm=await waitFrame(p,'carrot fighter iframe')
   await assetsReady(farm)
   assert.equal(await farm.evaluate(()=>{
     startCarrot();started=true
@@ -526,10 +604,10 @@ try{
     activate('kick')
     return punched&&hero.act&&hero.act.type==='air'
   }),true)
+  mark('carrot chapter reload')
   await p.goto(carrotPage)
   await p.getByText('麦给',{exact:true}).click()
-  await p.waitForSelector('iframe')
-  farm=p.frames()[1]
+  farm=await waitFrame(p,'carrot chapter iframe')
   await assetsReady(farm)
   await ready(farm)
   const chapterStats=await farm.evaluate(()=>{
@@ -664,26 +742,39 @@ try{
     }
   })
 
+  farm=guardFrame(farm)
+  mark('audio unlock')
   await farm.evaluate(()=>{unlockSound();syncSound()})
-  await farm.waitForFunction(()=>soundCtx&&soundCtx.state==='running',null,{polling:50})
+  mark('audio running')
+  await farm.waitForFunction(()=>soundCtx&&soundCtx.state==='running',null,{polling:50,timeout:LIMIT})
+  mark('audio bank')
   await farm.evaluate(()=>soundBank)
-  await farm.waitForFunction(()=>ambient&&ambient.loop,null,{polling:50})
+  mark('audio ambient')
+  await farm.waitForFunction(()=>ambient&&ambient.loop,null,{polling:50,timeout:LIMIT})
+  mark('audio pause')
   await farm.evaluate(()=>activate('pause'))
-  await farm.waitForFunction(()=>soundCtx.state==='suspended',null,{polling:50})
+  mark('audio pause suspended')
+  await farm.waitForFunction(()=>soundCtx.state==='suspended',null,{polling:50,timeout:LIMIT})
+  mark('audio resume')
   await farm.evaluate(()=>{activate('accept');unlockSound();syncSound()})
-  await farm.waitForFunction(()=>soundCtx.state==='running'&&ambient&&ambient.loop,null,{polling:50})
+  mark('audio resume running')
+  await farm.waitForFunction(()=>soundCtx.state==='running'&&ambient&&ambient.loop,null,{polling:50,timeout:LIMIT})
+  mark('audio mute')
   await farm.evaluate(()=>activate('mute'))
   assert.equal(await farm.evaluate(()=>muted),true)
-  await farm.waitForFunction(()=>soundCtx.state==='suspended',null,{polling:50})
+  mark('audio mute suspended')
+  await farm.waitForFunction(()=>soundCtx.state==='suspended',null,{polling:50,timeout:LIMIT})
+  mark('audio unmute')
   await farm.evaluate(()=>{activate('mute');unlockSound();syncSound()})
   assert.equal(await farm.evaluate(()=>muted),false)
-  await farm.waitForFunction(()=>soundCtx.state==='running'&&ambient&&ambient.loop,null,{polling:50})
+  mark('audio unmute running')
+  await farm.waitForFunction(()=>soundCtx.state==='running'&&ambient&&ambient.loop,null,{polling:50,timeout:LIMIT})
 
+  mark('touch portrait load')
   await phone.setViewportSize({width:390,height:844})
   await phone.goto(carrotPage)
   await phone.getByText('麦给',{exact:true}).click()
-  await phone.waitForSelector('iframe')
-  let mobileFarm=phone.frames()[1]
+  let mobileFarm=await waitFrame(phone,'touch portrait iframe')
   await assetsReady(mobileFarm)
   await ready(mobileFarm)
   const jumpAndFeed=async()=>{
@@ -712,18 +803,22 @@ try{
   })
   let oriented=await canvasBox()
   assert(oriented.h>oriented.w)
+  mark('touch portrait jump')
   await jumpAndFeed()
+  mark('touch landscape')
   await phone.setViewportSize({width:844,height:390})
   await phone.waitForTimeout(100)
   oriented=await canvasBox()
   assert(oriented.w>oriented.h)
   await jumpAndFeed()
+  mark('touch portrait again')
   await phone.setViewportSize({width:390,height:844})
   await phone.waitForTimeout(100)
   oriented=await canvasBox()
   assert(oriented.h>oriented.w)
   await jumpAndFeed()
 
+  mark('adventure carrot growth')
   const adventure=pathToFileURL(offlineFile).href
   await p.goto(adventure)
   await p.evaluate(()=>{
@@ -733,8 +828,7 @@ try{
   })
   await p.reload()
   await p.getByText('继续 · 胡萝卜营救').click()
-  await p.waitForSelector('iframe')
-  farm=p.frames()[1]
+  farm=await waitFrame(p,'adventure carrot iframe')
   await assetsReady(farm)
   const growth=await farm.evaluate(()=>{
     Hex.open=()=>false
@@ -761,17 +855,17 @@ try{
     return {kills,hp:hero.hp,maxHp:hero.maxHp,level:hero.level,mode}
   })
   assert.deepEqual(growth,{kills:7,hp:59,maxHp:125,level:6,mode:'won'})
-  await p.getByText(/通关成功/).waitFor()
-  await p.getByText(/生命 59\/125/).waitFor()
-  await p.getByText(/经验 200/).waitFor()
+  await waitText(p,p.getByText(/通关成功/),'carrot growth settlement')
+  await waitText(p,p.getByText(/生命 59\/125/),'carrot growth hp')
+  await waitText(p,p.getByText(/经验 200/),'carrot growth xp')
   const settled=await p.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)))
   assert.equal(settled.xp,200)
   assert.equal(settled.hp,59)
   assert.equal(settled.pending,true)
   await p.reload()
-  await p.getByText(/通关成功/).waitFor()
-  await p.getByText(/经验 200/).waitFor()
-  await p.getByText(/生命 59\/125/).waitFor()
+  await waitText(p,p.getByText(/通关成功/),'carrot growth reload settlement')
+  await waitText(p,p.getByText(/经验 200/),'carrot growth reload xp')
+  await waitText(p,p.getByText(/生命 59\/125/),'carrot growth reload hp')
 
   await p.goto(adventure)
   await p.evaluate(()=>{
@@ -779,25 +873,25 @@ try{
     localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(run))
   })
   await p.reload()
+  mark('adventure street clear')
   await p.getByText('继续 · 倒悬街区').click()
-  await p.waitForSelector('iframe')
-  farm=p.frames()[1]
+  farm=await waitFrame(p,'adventure street iframe')
   await assetsReady(farm)
   await farm.evaluate(()=>{
     for(let i=0;i<13;i++)defeated()
     hero.hp=80
     send('win',13,hero.hp)
   })
-  await p.getByText(/通关成功/).waitFor()
+  await waitText(p,p.getByText(/通关成功/),'street settlement')
   const rewardButton=await p.getByText('继续冒险',{exact:true}).boundingBox()
   await p.mouse.move(rewardButton.x+rewardButton.width/2, rewardButton.y+rewardButton.height-1)
   const rewardBox=await p.getByText('继续冒险',{exact:true}).boundingBox()
   await p.waitForTimeout(80)
   assert.deepEqual(await p.getByText('继续冒险',{exact:true}).boundingBox(), rewardBox)
+  mark('direct carrot launch')
   await p.getByText('继续冒险',{exact:true}).click()
-  await p.waitForSelector('iframe')
-  farm=p.frames()[1]
-  await farm.waitForFunction(()=>typeof startCarrot==='function')
+  farm=await waitFrame(p,'direct carrot iframe')
+  await farm.waitForFunction(()=>typeof startCarrot==='function',null,{polling:50,timeout:LIMIT})
   await assetsReady(farm)
   assert.equal(await farm.evaluate(()=>run.xp),130)
   const carried=await farm.evaluate(()=>{
@@ -823,21 +917,21 @@ try{
   assert.equal(carried.xp,130)
   assert.equal(carried.kills,7)
   assert.equal(carried.mode,'won')
-  await p.getByText(/通关成功/).waitFor()
-  await p.getByText(new RegExp('生命 '+carried.hp+'/')).waitFor()
-  await p.getByText(/经验 200/).waitFor()
+  await waitText(p,p.getByText(/通关成功/),'carried settlement')
+  await waitText(p,p.getByText(new RegExp('生命 '+carried.hp+'/')),'carried hp')
+  await waitText(p,p.getByText(/经验 200/),'carried xp')
   const carriedSave=await p.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)))
   assert.equal(carriedSave.xp,200)
   assert.equal(carriedSave.pending,true)
   await p.reload()
-  await p.getByText(/通关成功/).waitFor()
-  await p.getByText(/经验 200/).waitFor()
+  await waitText(p,p.getByText(/通关成功/),'carried reload settlement')
+  await waitText(p,p.getByText(/经验 200/),'carried reload xp')
   const guide='跳砸时离开落点，跳过胡萝卜，及时清理蟑螂。'
   for(const page of [p,phone]){
+    mark('pause guide '+(page===phone?'phone':'desktop'))
     await page.goto(carrotPage)
     await page.getByText('麦给',{exact:true}).click()
-    await page.waitForSelector('iframe')
-    const guideFrame=page.frames()[1]
+    const guideFrame=await waitFrame(page,'pause guide iframe')
     await assetsReady(guideFrame)
     for(const rage of [false,true]){
       const lines=await guideFrame.evaluate(rage=>{
@@ -861,20 +955,20 @@ try{
     })
     await page.reload()
     await page.getByText('继续 · 胡萝卜营救').click()
-    await page.waitForSelector('iframe')
-    const frame=page.frames()[1]
-    await frame.waitForFunction(()=>typeof startRabbit==='function')
+    const frame=await waitFrame(page,'seed carrot iframe')
+    await frame.waitForFunction(()=>typeof startRabbit==='function',null,{polling:50,timeout:LIMIT})
     await assetsReady(frame)
     return frame
   }
   const menuClear=async page=>{
-    await page.getByText('继续 · 胡萝卜营救').waitFor()
+    await waitText(page,page.getByText('继续 · 胡萝卜营救'),'menu clear')
     assert.equal(await page.getByText(/通关成功/).count(),0)
     const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)))
     assert.equal(saved.pending,false)
     assert.equal(saved.stage,'carrot-rescue')
   }
 
+  mark('menu pause return')
   farm=await seedCarrot(p)
   await ready(farm)
   await farm.evaluate(()=>{startRabbit();frame()})
@@ -885,9 +979,9 @@ try{
   await p.keyboard.press('Escape')
   await p.keyboard.press('l')
   await menuClear(p)
+  mark('menu death return')
   await p.getByText('继续 · 胡萝卜营救').click()
-  await p.waitForSelector('iframe')
-  farm=p.frames()[1]
+  farm=await waitFrame(p,'menu death iframe')
   await assetsReady(farm)
   await ready(farm)
   await farm.evaluate(()=>{startRabbit();hero.inv=0;hero.hp=1;damage(30,1);frame()})
@@ -904,8 +998,7 @@ try{
     else await page.touchscreen.tap(point.x,point.y)
     await menuClear(page)
     await page.getByText('继续 · 胡萝卜营救').click()
-    await page.waitForSelector('iframe')
-    const again=page.frames()[1]
+    const again=await waitFrame(page,'tap menu reenter iframe')
     await assetsReady(again)
     await ready(again)
     await again.evaluate(()=>{startRabbit();activate('pause');frame()})
@@ -918,11 +1011,14 @@ try{
     await page.touchscreen.tap(back.x,back.y)
     await menuClear(page)
   }
+  mark('tap menu landscape')
   await phone.setViewportSize({width:844,height:390})
   await tapMenu(phone,'landscape')
+  mark('tap menu portrait')
   await phone.setViewportSize({width:390,height:844})
   await tapMenu(phone,'portrait')
 
+  mark('direct boss bug hit')
   farm=await seedCarrot(p)
   const bugHit=await farm.evaluate(()=>{
     startRabbit();boss.phase='stalk';field=0
@@ -948,4 +1044,12 @@ try{
   assert.equal(bugHit.fieldEnergy,0)
   assert.equal(bugHit.fieldLeft,0)
   assert.deepEqual(errors,[]);console.log('Touch, rotation and direct boss launch OK')
-}finally{await b.close()}
+}finally{
+  mark('browser close start')
+  try{await withTimeout(b.close(),15000,'browser close')}
+  catch(err){
+    console.error('check browser close failed',err&&err.message||err)
+    throw err
+  }
+  mark('browser close done')
+}
