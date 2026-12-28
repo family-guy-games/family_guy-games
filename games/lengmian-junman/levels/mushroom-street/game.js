@@ -1,4 +1,4 @@
-// 菌街：共享实时战斗 + 热带雨林怪物训练场。Boss 留待下一阶段。
+// 菌街：复用公共实时战斗，独立善良值与两阶段菌菇审判者。
 const W=1280,H=720,floor=518
 const p=level.player,hero=level.run.hero,character=level.character,knight=kit.style==='blade',counter=kit.counter==='tooth'
 const face=({maigei:'maigei','lengmian-junman':'hero','qiao-bu-re':'qiao','xiao-cheng-xu':'xiao'})[hero]
@@ -16,22 +16,22 @@ document.head.append(style)
 const ink='#0c1025',cream='#fff6df',gold='#ffdb58',mint='#63f7cc',red='#ff5758'
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),abs=Math.abs,sign=v=>v<0?-1:1,TAU=Math.PI*2
 const TYPES=Object.freeze({
- belly:{name:'大肚蘑菇',hp:72,h:122,speed:96,range:265,wind:.68,cd:2.4,damage:10,col:'#ec9053',cap:'#e86942'},
- umbrella:{name:'菌汤伞菇',hp:58,h:142,speed:75,range:425,wind:.85,cd:2.8,damage:9,col:'#f5d792',cap:'#ca694a'},
- illusion:{name:'致幻菌菇',hp:64,h:128,speed:82,range:380,wind:.72,cd:3.2,damage:6,col:'#bfa4f4',cap:'#9264e8'},
- enoki:{name:'金针菇',hp:66,h:151,speed:110,range:105,wind:.55,cd:1.75,damage:8,col:'#f7e7b4',cap:'#e6ab47'},
+ belly:{name:'大肚蘑菇',hp:80,h:122,speed:99,range:265,wind:.68,cd:2.4,damage:11,col:'#ec9053',cap:'#e86942'},
+ umbrella:{name:'菌汤伞菇',hp:64,h:142,speed:78,range:425,wind:.85,cd:2.8,damage:9,col:'#f5d792',cap:'#ca694a'},
+ illusion:{name:'致幻菌菇',hp:70,h:128,speed:84,range:380,wind:.72,cd:3.2,damage:7,col:'#bfa4f4',cap:'#9264e8'},
+ enoki:{name:'金针菇',hp:72,h:151,speed:110,range:105,wind:.55,cd:1.75,damage:8,col:'#f7e7b4',cap:'#e6ab47'},
  sprout:{name:'小金针菇',hp:19,h:72,speed:145,range:72,wind:.4,cd:1.9,damage:4,col:'#fcebc7',cap:'#ecbc55'},
- giant:{name:'巨型菇',hp:180,h:208,speed:62,range:200,wind:1.13,cd:3.0,damage:17,col:'#f2b686',cap:'#b34851',elite:true},
- fusion:{name:'蘑菇融合体',hp:155,h:184,speed:82,range:420,wind:.82,cd:2.7,damage:12,col:'#bdcc91',cap:'#6fa372',elite:true}
+ giant:{name:'巨型菇',hp:194,h:208,speed:65,range:200,wind:1.13,cd:3.0,damage:18,col:'#f2b686',cap:'#b34851',elite:true},
+ fusion:{name:'蘑菇融合体',hp:170,h:184,speed:84,range:420,wind:.82,cd:2.7,damage:13,col:'#bdcc91',cap:'#6fa372',elite:true}
 })
 const waves=[
- {name:'雨林入口',tip:'大肚蘑菇冲撞前会鼓肚，伞菇抛出菌汤，跳起来躲！',group:[['belly',735],['umbrella',1060]]},
- {name:'孢子栈道',tip:'紫色孢子命中后，左右操作倒置 5 秒；金针菇死后分裂三只。',group:[['illusion',675],['enoki',1030]]},
- {name:'巨菌聚落',tip:'巨型菇砸地、融合体交替喷汤与冲击；躲过预警后反击。',group:[['giant',665],['fusion',990],['belly',1170]]}
+ {name:'雨林入口',entry:180,tip:'前方冲撞＋后排菌汤，跳离局部菌汤避免减速。',group:[['belly',735,.8],['umbrella',1060,1.45]]},
+ {name:'孢子栈道',entry:435,tip:'前后夹击！致幻左右倒置 5 秒，金针死后分裂。',group:[['illusion',1030,1.7],['enoki',135,.85]]},
+ {name:'巨菌聚落',entry:520,tip:'融合体背后喷汤，前方冲撞和重砸错峰来袭。',group:[['giant',1000,1.1],['fusion',145,2.1],['belly',790,1.65]]}
 ]
 const TOTAL=waves.reduce((n,w)=>n+w.group.reduce((s,[kind])=>s+1+(kind==='enoki'?3:0),0),0)
 const me={x:180,z:0,vz:0,dx:0,dir:1,jumps:0,stun:0,immune:0}
-let wave=0,foes=[],shots=[],hazards=[],fx=[],orbs=[],food=[],time=0,confused=0,paused=false,ended=false,playable=false,started=false,between=0,hexPaused=!!Hex.pending(),last=0,shake=0
+let wave=0,foes=[],shots=[],hazards=[],puddles=[],fx=[],orbs=[],food=[],time=0,confused=0,paused=false,ended=false,playable=false,started=false,between=0,hexPaused=!!Hex.pending(),last=0,shake=0
 let nextId=1
 const inputs=new Map(),held=key=>[...inputs.values()].includes(key)
 const rawAxis=()=>Number(held('right'))-Number(held('left'))
@@ -59,17 +59,28 @@ function quake(n){shake=Math.max(shake,n)}
 const deck=createBladeDeck(()=>preview&&knight&&!started&&!paused&&!ended&&ready,resetInputs,()=>skills)
 const {selectedCards,has,bookKey,bookClick,toggleBook}=deck
 const skills=level.skills.realtime({level,me,axis,held,has,lift,hit,stagger,alive,floor,width:W,
- get foes(){return foes},get boss(){return null},get interrupted(){return ended||paused||hexPaused},
- walkSpeed:()=>Hex.speed(350),maxHealth:e=>e.max,
+ get foes(){return foes},get boss(){return boss},get interrupted(){return ended||paused||hexPaused||bossLocked()},
+ walkSpeed:()=>Hex.speed(350*movementScale()),maxHealth:e=>e.max,
  events:{pop,burst,effect,sound,ripple,quake,field:()=>ripple(me.x,floor-me.z-70,mint,340)},colors:{mint,gold,cream}})
 const {sword,flashCooldown}=skills
 const {drawBook,drawHero,bladeEffect}=createBladeView({ctx,art,me,skills,deck,floor,fighterFrame,
- get time(){return time},get started(){return started},get boss(){return null}})
-const boss=null, totalFoes=TOTAL
+ get time(){return time},get started(){return started},get boss(){return boss}})
+let boss=null,film=0,pool=0
+const totalFoes=TOTAL+1
 function createFoe(kind,x,index=0){const t=TYPES[kind];return {...t,kind,id:nextId++,max:t.hp,x,z:0,vz:0,dx:0,dir:-1,state:'walk',left:0,duration:1,cd:.8+index*.35,blink:0,phase:index*1.8,attacks:0,dead:false}}
-function spawn(index){wave=index;shots=[];hazards=[];foes=waves[index].group.map(([k,x],i)=>createFoe(k,x,i));confused=0;between=0;skills.clearLinks();Object.assign(me,{x:180,z:0,vz:0,dx:0,dir:1,stun:0,immune:.55,jumps:0});pop(640,177,waves[index].name,gold)}
+function spawn(index){
+ wave=index;shots=[];hazards=[];puddles=[]
+ const group=waves[index];foes=group.group.map(([kind,x,delay],i)=>Object.assign(createFoe(kind,x,i),{cd:delay,dir:sign(group.entry-x)}))
+ confused=0;between=0;skills.clearLinks()
+ Object.assign(me,{x:group.entry,z:0,vz:0,dx:0,dir:1,stun:0,immune:.65,jumps:0})
+ pop(640,177,group.name,gold)
+ if(index>0){
+   // Announce actual flanking positions; no surprise contact while loading in.
+   for(const e of foes)effect('spore-puff',e.x,floor-e.h*.55,e.col,.52,{r:35,dir:e.dir})
+ }
+}
 function state(e,type,seconds){e.state=type;e.left=e.duration=seconds}
-function stagger(e,duration){if(!e.hp)return;e.dx=0;state(e,'dizzy',Math.max(duration,e.state==='dizzy'?e.left:0));e.cd=.45}
+function stagger(e,duration){if(!e.hp||e===boss&&bossLocked())return;e.dx=0;state(e,'dizzy',Math.max(duration,e.state==='dizzy'?e.left:0));e.cd=.45}
 function kill(e){if(e.dead)return;e.dead=true
  // Visual-only exit keeps the defeated silhouette readable until the particles open.
  // Children and kills are created exactly where the original gameplay creates them.
@@ -86,8 +97,21 @@ function kill(e){if(e.dead)return;e.dead=true
    pop(e.x,floor-e.h-28,'分裂 ×3',gold)
  }
 }
-function hit(e,a){if(!e.hp||e.dead||ended||e.spawnGuard>0)return;const before=e.hp;if(!skills.connect(a,e))return
- pop(e.x,floor-e.z-e.h-8,String(before-e.hp),a.heavy?gold:cream);burst(e.x,floor-e.z-e.h*.5,e.col,a.heavy?13:6)
+function hit(e,a){
+ if(!e.hp||e.dead||ended||e.spawnGuard>0||bossLocked())return
+ const before=e.hp,oldBar=e.bar,oldKills=level.kills,baseAttack=p.attack,block=e===boss&&e.state==='block'
+ // The shared hit and sword pipeline still owns damage, energy, growth and dedup.
+ // Scoped multipliers apply to this hit only; never overwrite stat growth on a kill.
+ let connected=false
+ try{
+   p.attack=baseAttack*(mercy.poisoned?.85:1)*(block?BALANCE.blockScale:1)
+   connected=skills.connect(a,e)
+ }finally{if(level.kills===oldKills)p.attack=baseAttack;else Object.assign(p,Adventure.stats(run,level.kills))}
+ if(!connected)return
+ recordOffense(e===boss&&e.state==='cry')
+ pop(e.x,floor-e.z-e.h-8,String(oldBar!==e.bar?before:before-e.hp),block?'#9de7ff':a.heavy?gold:cream)
+ burst(e.x,floor-e.z-e.h*.5,block?'#9de7ff':e.col,a.heavy?13:6)
+ if(e===boss){boss.lastHitDamage=oldBar!==e.bar?before:before-e.hp;onBossHit(oldBar,a,block);return}
  if(!e.hp){kill(e);return}
  e.blink=.12;e.recoil=.18;e.recoilDir=a.dir||1
  if(a.type==='dragon'){stagger(e,kit.ultimate.stun);return}
@@ -102,6 +126,7 @@ function hurt(amount,dir,source,kind='melee',reverse=false){
  me.dx=dir*270;me.stun=.22;me.immune=.78;skills.interrupt()
  pop(me.x,floor-me.z-164,'−'+d,red);burst(me.x,floor-me.z-63,red,12);quake(5)
  effect('fungus-hit',me.x,floor-me.z-73,reverse?'#dda5ff':source?.col||red,.24,{dir,r:reverse?56:40})
+ if(source===boss&&boss?.bar===1&&boss.venom>0&&p.hp>0){mercy.weapon=5;pop(me.x,floor-me.z-205,'刀毒 5 秒','#cdeaa0')}
  if(reverse&&p.hp>0){confused=5;effect('spore-puff',me.x,floor-me.z-105,'#d8aaff',.46,{r:70,dir});pop(me.x,floor-me.z-205,'致幻！左右倒置 5 秒','#e6a5ff')}
  return true
 }
@@ -160,7 +185,8 @@ function projectiles(dt){
     }
   }
   if(s.type==='soup'&&s.z<=0&&!s.used){s.used=true;hazards.push({type:'soup',x:s.x,r:53,left:.32,source:s.source})
-    effect('soup-splash',s.x,floor,s.col,.39,{r:53});burst(s.x,floor-6,s.col,9)}
+    effect('soup-splash',s.x,floor,s.col,.39,{r:53});burst(s.x,floor-6,s.col,9)
+    if(!boss){puddles.push({x:s.x,r:53,left:2.8});if(puddles.length>12)puddles.shift()}}
   if(s.life<=0||s.x<0||s.x>W)s.used=true
   if(p.hp<=0)break
  }
@@ -174,7 +200,228 @@ function projectiles(dt){
  }
  hazards=hazards.filter(h=>!h.used)
 }
-function resume(){resetInputs();skills.interrupt();skills.clearLinks();Object.assign(me,{dx:0,vz:0,stun:0,immune:2});confused=0;ended=false;last=performance.now();requestAnimationFrame(frame)}
+// ----- 菌街专属机制：善良值、菌毒、审判者 -----
+// Numbers are isolated here for later real difficulty balancing.
+const BALANCE=Object.freeze({mercyDrain:10,mercyRecovery:15,recoveryWait:1.5,drainWindow:.65,
+  tauntLoss:14,tauntGate:.45,poisonTick:2,purifyAt:30,bossHealth:[340,560],
+  blockScale:.18,chainHeight:54,chainSpeed:1180,poolTime:7})
+const mercy={value:100,sins:0,poisoned:false,weapon:0,drain:0,rest:0,tauntCD:0,tick:0}
+const isAttacking=()=>!!(skills.move||skills.charge||held('jab'))
+function resetMercy(){Object.assign(mercy,{value:100,sins:0,poisoned:false,weapon:0,drain:0,rest:0,tauntCD:0,tick:0})}
+function emptyMercy(){
+ if(mercy.value>1e-7||mercy.poisoned)return
+ mercy.value=0;mercy.poisoned=true;mercy.sins++;mercy.tick=1
+ pop(me.x,floor-me.z-205,'善良耗尽！罪孽 ×'+mercy.sins,'#d6f28e')
+ burst(me.x,floor-me.z-85,'#b5e965',18)
+ sound(165,52,.4,'triangle')
+}
+function recordOffense(taunted){
+ mercy.drain=BALANCE.drainWindow;mercy.rest=BALANCE.recoveryWait
+ if(taunted&&mercy.tauntCD<=0){
+   mercy.value=Math.max(0,mercy.value-BALANCE.tauntLoss);mercy.tauntCD=BALANCE.tauntGate
+   pop(me.x,floor-me.z-213,'装可怜：善良 −'+BALANCE.tauntLoss,'#eac7ff')
+   emptyMercy()
+ }
+}
+function tickMercy(dt){
+ mercy.tauntCD=Math.max(0,mercy.tauntCD-dt)
+ if(isAttacking())mercy.rest=BALANCE.recoveryWait
+ else mercy.rest=Math.max(0,mercy.rest-dt)
+ const active=Math.min(dt,mercy.drain);mercy.drain=Math.max(0,mercy.drain-dt)
+ if(active){
+   mercy.value=Math.max(0,mercy.value-BALANCE.mercyDrain*active);emptyMercy()
+ }else if(!mercy.rest)mercy.value=Math.min(100,mercy.value+BALANCE.mercyRecovery*dt)
+ if(mercy.poisoned&&mercy.value>=BALANCE.purifyAt){
+   mercy.poisoned=false;pop(me.x,floor-me.z-206,'菌毒解除',mint)
+ }
+ mercy.weapon=Math.max(0,mercy.weapon-dt)
+ if(!mercy.poisoned&&!mercy.weapon){mercy.tick=1;return}
+ // Guilt poison and poisoned blade may overlap, but use a single DoT clock.
+ mercy.tick-=dt
+ if(mercy.tick<=0){
+   mercy.tick+=1
+   if(!debug?.invincible){p.hp=Math.max(0,p.hp-BALANCE.poisonTick);pop(me.x,floor-me.z-168,'−'+BALANCE.poisonTick+' 菌毒','#d3ef8f')}
+   effect('spore-puff',me.x,floor-me.z-80,'#aedc76',.33,{r:42,dir:1})
+ }
+}
+const bossName=()=>boss?.bar===2?'菌菇审判者':'善良的菌菇'
+const bossLocked=()=>film>0||!!(boss&&['pull','barrage','executePull','executeRaise','executeSlash'].includes(boss.state))
+const inSoup=()=>pool>0&&me.z<24
+const inPuddle=()=>me.z<24&&puddles.some(zone=>abs(me.x-zone.x)<zone.r)
+const movementScale=()=>inSoup()?.7:inPuddle()?.85:1
+function clearAction(){
+ resetInputs();skills.interrupt();skills.move=skills.charge=null;skills.clearLinks();skills.tooth=null
+ me.dx=me.vz=me.stun=0
+}
+function startBoss(revive=false){
+ clearAction();between=film=pool=0;shots=[];hazards=[];puddles=[];orbs=[];food=[];confused=0
+ wave=waves.length
+ boss=Object.assign(level.boss(...BALANCE.bossHealth),{kind:'boss',max:BALANCE.bossHealth[0],h:170,
+   x:926,z:0,vz:0,dx:0,dir:-1,elite:true,col:'#debb7b',name:'善良的菌菇',state:'walk',
+   left:0,duration:1,cd:1.1,blink:0,stun:0,venom:0,attacks:0,chainCount:0,chainDodges:0,chainHits:0,
+   guardHits:0,lastGuardDamage:0,dead:false})
+ foes=[boss]
+ Object.assign(me,{x:205,z:0,vz:0,dx:0,dir:1,jumps:0,stun:0,immune:revive?2:.6})
+ // Small checkpoint recovery follows the previous arena's convention; no free healing
+ // on each phase. Revive already restored the shared full-health cap.
+ if(revive){skills.field=0;sword.boost=0;skills.chargedSword=false}
+ if(!revive){const gain=Math.min(30,p.maxHp-p.hp);p.hp+=gain;if(gain)pop(me.x,floor-185,'+'+gain+' 备战',mint)}
+ pop(640,174,'善良的菌菇 · 第一阶段',gold)
+}
+function onBossHit(oldBar,a,block){
+ if(block){
+   boss.guardHits++;boss.lastGuardDamage=boss.lastHitDamage||0
+   effect('guard-spark',boss.x+boss.dir*65,floor-boss.h*.55,'#83f2ff',.32,{dir:boss.dir,r:66});sound(655,340,.1,'triangle')
+   if(a.type==='dragon'&&boss.hp>0)stagger(boss,kit.ultimate.stun)
+   if(boss.hp>0)return
+ }
+ if(boss.bar!==oldBar){
+   film=2.8;pool=0;boss.venom=0;clearAction();boss.z=0;boss.state='transform'
+   boss.max=BALANCE.bossHealth[1];shots=[];hazards=[];foes=[boss];sound(130,35,.6,'sawtooth',.07);return
+ }
+ if(!boss.hp){
+   boss.dead=true;clearAction();pool=0;between=1.9
+   state(boss,'dead',1.9);burst(boss.x,floor-boss.h*.53,'#f4de83',34);ripple(boss.x,floor-14,gold,250);quake(9)
+   pop(640,175,'审判结束！',gold);return
+ }
+ boss.blink=.14
+ if(a.type==='dragon'&&!bossLocked()){boss.z=0;stagger(boss,kit.ultimate.stun)}
+ if(a.heavy)quake(4)
+}
+function stepFilm(dt){
+ const was=film;film=Math.max(0,film-dt)
+ if(Math.floor((2.8-was)/.53)!==Math.floor((2.8-film)/.53)){quake(6);sound(125,55,.22,'triangle',.09)}
+ if(was>1.05&&film<=1.05){
+   boss.h=330;boss.col='#c5db83';boss.x=clamp(boss.x,190,W-190);boss.dir=sign(me.x-boss.x);quake(14)
+   burst(boss.x,floor-boss.h*.5,'#d4ca80',32);ripple(boss.x,floor-8,'#cbea7b',210)
+ }
+ if(!film){state(boss,'walk',0);boss.attacks=0;boss.cd=.7;me.immune=.7;if(mercy.sins>=5)beginExecution()}
+}
+function recoverBoss(e,seconds=.72){state(e,'recover',seconds);e.cd=seconds+.55}
+function beginBossAttack(e,kind){
+ e.attack=kind;e.target=me.x;e.dir=sign(me.x-e.x);e.hitOnce=false
+ const wind={slash:e.bar===1?.56:.66,jump:.68,cry:.32,poison:.85,thrust:.72,block:.28,chain:1.08,soup:1.12}[kind]
+ state(e,'wind',wind)
+ if(kind==='chain'){e.chainCount++;e.chainStart=e.x+e.dir*50;e.chainX=e.chainStart;e.chainEnd=e.dir>0?W-48:48;pop(e.x,floor-e.h-14,'良知审判 · 跳跃！','#efcafa')}
+ else if(kind==='cry')pop(e.x,floor-e.h-25,'你忍心打我吗？','#f3d1dd')
+ else if(kind==='poison')pop(e.x,floor-e.h-25,'嘿嘿嘿……','#d1e48d')
+}
+function nextBossAttack(e){
+ // Intentional alternating patterns so players can learn the dodge windows.
+ const order=e.bar===1?['slash','jump','cry','poison','slash','jump']:['chain','slash','block','thrust','soup','slash','chain']
+ return order[e.attacks++%order.length]
+}
+function attackRelease(e){
+ const d=e.dir,kind=e.attack,r=e.bar===1?150:245
+ if(kind==='slash'){
+   effect('boss-slash',e.x+d*r*.48,floor-e.h*.44,'#fff0a5',.26,{dir:d,r})
+   if((me.x-e.x)*d>=-48&&abs(me.x-e.x)<r&&me.z<e.h*.72)hurt(e.bar===1?13:18,d,e)
+   sound(210,45,.2,'triangle');recoverBoss(e,.68)
+ }else if(kind==='jump'){e.from=e.x;e.dest=clamp(e.target,85,W-85);state(e,'leap',.7);effect('foot-dust',e.x,floor,e.col,.3,{r:55,dir:d})}
+ else if(kind==='cry'){state(e,'cry',2.3)}
+ else if(kind==='poison'){e.venom=11;state(e,'lick',.47);effect('spore-puff',e.x+d*48,floor-e.h*.68,'#d7f468',.63,{dir:d,r:85});sound(200,550,.26)}
+ else if(kind==='thrust'){state(e,'thrust',.49);sound(370,90,.24,'triangle');effect('rush-start',e.x,floor,e.col,.32,{dir:d,r:110})}
+ else if(kind==='block'){state(e,'block',1.8)}
+ else if(kind==='chain'){state(e,'chain',.98);sound(165,80,.55,'triangle')}
+ else if(kind==='soup'){
+   pool=BALANCE.poolTime;state(e,'groundSword',.7);quake(11);ripple(e.x,floor-5,'#dcba70',W*.65);burst(e.x,floor,'#d0ef73',30)
+   pop(640,210,'菌汤地狱！ 移速 −30%',gold);sound(151,37,.46,'sawtooth',.06)
+ }
+}
+function attachChain(e){
+ e.chainHits++;e.pullFrom=me.x;e.pullZ=me.z;clearAction();state(e,'pull',.55)
+ pop(640,224,'良知锁链命中！','#f0b2ff')
+}
+function beginExecution(){
+ if(!boss||boss.bar!==2||boss.hp<=0||bossLocked())return
+ clearAction();pool=0;boss.z=0;boss.dir=sign(me.x-boss.x);boss.pullFrom=me.x;boss.pullZ=me.z
+ boss.executionTarget=clamp(boss.x+boss.dir*110,75,W-75);state(boss,'executePull',.65)
+ pop(640,215,'罪孽 ×5 · 审判降临',red);sound(130,35,.44,'sawtooth',.075);quake(5)
+}
+function captive(x,z=0){Object.assign(me,{x,z,dx:0,vz:0,jumps:0,stun:0});me.dir=sign(boss.x-me.x)}
+function bossStep(dt){
+ const e=boss;if(!e||e.hp<=0)return
+ e.blink=Math.max(0,e.blink-dt);e.venom=Math.max(0,e.venom-dt);e.cd=Math.max(0,e.cd-dt)
+ const u=()=>1-clamp(e.left/e.duration,0,1)
+ if(['pull','barrage','executePull','executeRaise','executeSlash'].includes(e.state)){
+   me.immune=Math.max(0,me.immune-dt);e.left=Math.max(0,e.left-dt)
+   if(e.state==='pull'){
+     const t=ease(u());captive(e.pullFrom+(W/2-e.pullFrom)*t,e.pullZ*(1-t)+Math.sin(t*Math.PI)*32)
+     if(!e.left){e.barrageHits=0;state(e,'barrage',3.12)}
+   }else if(e.state==='barrage'){
+     captive(W/2)
+     const elapsed=e.duration-e.left
+     const due=elapsed>=2.77?3:elapsed>=1.81?2:elapsed>=.85?1:0
+     if(due>e.barrageHits){e.barrageHits++;hurt(9,e.barrageHits%2?1:-1,e,'ranged');quake(6);burst(me.x,floor-67,'#f6ace6',15);sound(280,52,.14,'triangle')}
+     if(!e.left){me.immune=Math.max(me.immune,.6);recoverBoss(e,.85)}
+   }else if(e.state==='executePull'){
+     const t=ease(u());captive(e.pullFrom+(e.executionTarget-e.pullFrom)*t,e.pullZ*(1-t)+Math.sin(Math.PI*t)*65)
+     if(!e.left)state(e,'executeRaise',.75)
+   }else if(e.state==='executeRaise'){
+     captive(e.executionTarget)
+     if(!e.left){state(e,'executeSlash',.68);effect('execution-blast',e.executionTarget,floor,'#ffcdad',.68,{r:230,dir:e.dir});quake(27);sound(185,28,.45,'sawtooth',.1)}
+   }else{
+     captive(e.executionTarget)
+     // Visible finishing slash is held momentarily before the shared loss UI.
+     if(!e.left){if(debug?.invincible){resetMercy();recoverBoss(e,1)}else{p.hp=0}}
+   }
+   return
+ }
+ // Shared 麦给 F applies target.stun for bosses rather than calling stagger.
+ // Do not let an in-flight boss attack fire while the shared lasso drags it.
+ if(e.stun>0){
+   e.stun=Math.max(0,e.stun-dt);e.dx=e.vz=0;e.state='dizzy';e.attack=null;e.left=e.stun
+   if(!e.stun)recoverBoss(e,.25)
+   return
+ }
+ if(e.state==='wind'){
+   e.left=Math.max(0,e.left-dt);if(!e.left)attackRelease(e);return
+ }
+ if(e.state==='leap'){
+   e.left=Math.max(0,e.left-dt);const t=u();e.x=e.from+(e.dest-e.from)*ease(t);e.z=Math.sin(t*Math.PI)*180
+   if(!e.left){
+     e.z=0;if(abs(me.x-e.x)<145&&me.z<62)hurt(17,sign(me.x-e.x),e)
+     effect('slam-wave',e.x,floor,e.col,.38,{r:145});quake(8);recoverBoss(e,.8)
+   }return
+ }
+ if(e.state==='thrust'){
+   e.x=clamp(e.x+e.dir*645*dt,100,W-100)
+   if(!e.hitOnce&&abs(me.x-e.x)<174&&(me.x-e.x)*e.dir>=-60&&me.z<100){e.hitOnce=true;hurt(20,e.dir,e)}
+   e.left=Math.max(0,e.left-dt);if(!e.left||e.x===100||e.x===W-100){effect('foot-dust',e.x,floor,e.col,.3,{r:110,dir:e.dir});recoverBoss(e,.75)}return
+ }
+ if(e.state==='chain'){
+   const old=e.chainX;e.chainX=clamp(old+e.dir*BALANCE.chainSpeed*dt,48,W-48)
+   const from=Math.min(old,e.chainX)-15,to=Math.max(old,e.chainX)+15
+   if(from<=me.x&&to>=me.x&&!e.hitOnce){
+     e.hitOnce=true
+     if(me.z<=BALANCE.chainHeight){attachChain(e);return}
+     e.chainDodges++;pop(me.x,floor-me.z-185,'跳跃躲过！',mint)
+   }
+   e.left=Math.max(0,e.left-dt)
+   if(!e.left||e.chainX===e.chainEnd)recoverBoss(e,.88)
+   return
+ }
+ if(e.state==='block'||e.state==='cry'||e.state==='lick'||e.state==='groundSword'||e.state==='recover'||e.state==='dizzy'){
+   e.left=Math.max(0,e.left-dt)
+   if(!e.left){state(e,'walk',0);e.cd=Math.max(.35,e.cd)}
+   return
+ }
+ if(e.caught)return
+ const distance=me.x-e.x;if(abs(distance)>24)e.dir=sign(distance)
+ if(e.cd<=0){
+   const kind=nextBossAttack(e)
+   if(kind==='slash'&&abs(distance)>(e.bar===1?170:265)){
+     // Close the gap before committing a targeted melee attack without consuming this slot.
+     e.attacks--;e.x=clamp(e.x+e.dir*(e.bar===1?136:108)*dt,85,W-85)
+   }else beginBossAttack(e,kind)
+ }else if(abs(distance)>(e.bar===1?145:260))e.x=clamp(e.x+e.dir*(e.bar===1?130:98)*dt,85,W-85)
+}
+
+function resume(){
+ resetInputs();skills.interrupt();skills.clearLinks();Object.assign(me,{dx:0,vz:0,stun:0,immune:2});confused=0;ended=false;last=performance.now()
+ if(boss&&boss.hp>0){resetMercy();startBoss(true)}
+ requestAnimationFrame(frame)
+}
 function die(){if(p.hp>0||ended)return false;ended=true;resetInputs();level.lose(resume);return true}
 Hex.onChange(e=>{if(!e.cancelled){Object.assign(p,Adventure.stats(run,level.kills));p.hp=Math.min(p.maxHp,p.hp+(e.card?.heal||0));pop(me.x,floor-me.z-170,e.card?.name||'海克斯生效',mint)}hexPaused=false;resetInputs()})
 function update(dt){
@@ -182,24 +429,38 @@ function update(dt){
  time+=dt;shake=Math.max(0,shake-42*dt)
  fx=fx.filter(f=>(f.t-=dt)>0)
  if(die())return
- if(between>0){between=Math.max(0,between-dt);if(!between){if(wave===waves.length-1){ended=true;level.win()}else spawn(wave+1)}return}
+ if(between>0){between=Math.max(0,between-dt);if(!between){
+   if(boss?.hp===0){ended=true;level.win()}
+   else if(wave===waves.length-1)startBoss()
+   else spawn(wave+1)
+ }return}
+ if(film>0){stepFilm(dt);return}
+ if(boss?.hp>0&&bossLocked()){bossStep(dt);die();return}
+ tickMercy(dt);if(die())return
+ if(boss?.bar===2&&mercy.sins>=5){beginExecution();return}
+ pool=Math.max(0,pool-dt)
+ puddles=puddles.filter(zone=>(zone.left-=dt)>0)
  // Freeze timers when paused; the inversion affects physical walking input, not knockback.
  skills.field=Math.max(0,skills.field-dt)
+ const chargedWalk=skills.charge,walkFrom=me.x,walkScale=movementScale()
  skills.tick(dt*(skills.field?2:1))
+ if(walkScale!==1&&chargedWalk&&skills.charge===chargedWalk)me.x=walkFrom+(me.x-walkFrom)*walkScale
+ if(film||between||bossLocked())return
+ if(boss?.bar===2&&mercy.sins>=5){beginExecution();return}
  confused=confused>dt+1e-9?confused-dt:0
  foes=alive()
  for(const e of foes){
    const previous=e.x
-   enemyStep(e,dt*(skills.field?.2:1))
+   if(e===boss)bossStep(dt*(skills.field?.2:1));else enemyStep(e,dt*(skills.field?.2:1))
    e.travelling=e.state==='walk'&&abs(e.x-previous)>.05
-   if(e.travelling){
+   if(e.travelling&&e!==boss){
      const before=e.gait||0;e.gait=before+abs(e.x-previous)*.13
      if(!e.z&&Math.floor(e.gait/Math.PI)!==Math.floor(before/Math.PI))
        effect('foot-dust',e.x-e.dir*e.h*.13,floor,e.col,.21,{dir:e.dir,r:e.elite?22:13})
    }
    if(p.hp<=0)break
  }
- if(die())return
+ if(die()||film||bossLocked()||between)return
  projectiles(dt*(skills.field?.2:1));if(die())return
  for(let i=0;i<foes.length;i++)for(let j=i+1;j<foes.length;j++){
    const a=foes[i],b=foes[j],dist=abs(a.x-b.x),gap=(a.h+b.h)*.25
@@ -208,7 +469,7 @@ function update(dt){
  for(const o of orbs){if(abs(o.x-me.x)<Hex.pickupRadius(52)&&me.z<125&&Hex.open()){o.used=true;hexPaused=true;resetInputs();break}}
  orbs=orbs.filter(o=>!o.used);if(hexPaused)return
  for(const f of food){if(abs(f.x-me.x)<Hex.pickupRadius(52)&&me.z<125){f.used=true;const gain=Math.min(p.maxHp-p.hp,25+Hex.fruitHeal());p.hp+=gain;pop(me.x,floor-me.z-165,'+'+gain,mint)}}food=food.filter(f=>!f.used)
- if(!foes.length&&!shots.length&&!hazards.length&&!orbs.length){confused=0;between=1.15;skills.interrupt();pop(640,185,wave===waves.length-1?'菌街小怪训练完成！':'区域清空',mint)}
+ if(!boss&&!foes.length&&!shots.length&&!hazards.length&&!orbs.length){confused=0;between=1.15;skills.interrupt();pop(640,185,wave===waves.length-1?'审判者即将现身！':'区域清空',mint)}
 }
 // Input: physical keys and touch pads share the same raw axis, so hallucination affects both.
 const bindings={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',Space:'jump',
@@ -255,7 +516,7 @@ function press(id,key){
     if(key==='exit'){ended=true;level.exit()}else if(key==='retry'){ended=true;level.restart()}
     return
   }
-  if(key==='exit')return
+  if(key==='exit'||bossLocked()||film)return
   if(between){
     if(['left','right','jab'].includes(key))inputs.set(id,key)
     return
@@ -354,7 +615,7 @@ addEventListener('orientationchange',resetInputs)
 
 // ===== Illustrated production art: independent environment and pose atlases =====
 const bgNames=['rainforest','spore-boardwalk','giant-grove']
-const artNames=[...bgNames,'mushrooms',face,...(knight?['maigei-skills','maigei-slash','azure-dragon']:[])]
+const artNames=[...bgNames,'mushrooms','boss-p1','boss-p2',face,...(knight?['maigei-skills','maigei-slash','azure-dragon']:[])]
 async function loadArt(){
  let done=0
  if(parent!==window)parent.postMessage({type:'progress',value:0,label:'加载菌街美术'},'*')
@@ -453,7 +714,7 @@ function fighterFrame(pose,x,y,dir,bob){
 }
 
 function background(){
- const im=art[bgNames[wave]]
+ const im=art[bgNames[Math.min(wave,waves.length-1)]]
  // Position the horizontal path under the shared floor line. Each region uses
  // its own illustrated environment and the same collision/ground coordinates.
  if(im)ctx.drawImage(im,0,-45,W,H)
@@ -464,6 +725,27 @@ function background(){
    ctx.save();ctx.globalAlpha=.27+Math.sin(time*1.8+i)*.13
    oval(x,y,1.5+i%3*.55,1.5+i%3*.55,wave===1?'#cfc0ff':'#fff0ae');ctx.restore()
  }
+ // Three regions retain their illustrated backdrops and each adds a distinct atmospheric motif.
+ // Keep the animated effects dim, behind all players/enemies, never overlapping inputs.
+ ctx.save()
+ if(wave===1){
+   for(let i=0;i<8;i++){
+     const x=(i*191+time*22)%W,y=438+Math.sin(time*.7+i)*20
+     oval(x,y,90+10*Math.sin(i+time*.35),9,'#bea0ff12')
+   }
+ }else if(wave>=2){
+   for(let i=0;i<9;i++){
+     const x=(i*163+Math.sin(time*.42+i)*25+W)%W,y=235+(i*73+time*12)%215
+     oval(x,y,3.5+i%3,2.1,'#f6dc8b33')
+     if(i%3===0)oval(x,y,17,10,'#f3d87b13')
+   }
+ }else{
+   for(let i=0;i<5;i++){
+     const x=110+i*254+Math.sin(time*.32+i)*21
+     path([x,120,x+40,120,x+155,485,x+98,485],'#e8e2a50b')
+   }
+ }
+ ctx.restore()
 }
 // Sprite articulation is purely visual: original pixels are sliced at the hips,
 // then each foot alternates plant / swing. Walk phase comes from actual distance,
@@ -624,6 +906,189 @@ function warning(e){
  rect(e.x-27,y+12,54,4,'#15221b',2)
  rect(e.x-27,y+12,54*u,4,col,2)
 }
+// Atlas rows are packed to alpha WebP, with per-frame ground anchors.
+// Artwork faces left. Draw using one constant per-phase scale, not a stretch-to-box.
+const bossAtlas={
+  1:{
+    idle:{"x":114,"y":4,"w":211,"h":357,"anchorX":106,"anchorY":352},
+    attackWindup:{"x":472,"y":63,"w":228,"h":298,"anchorX":128,"anchorY":292},
+    attack:{"x":776,"y":66,"w":360,"h":295,"anchorX":196,"anchorY":289},
+    jumpWindup:{"x":1233,"y":75,"w":234,"h":286,"anchorX":127,"anchorY":280},
+    jump:{"x":76,"y":460,"w":264,"h":286,"anchorX":144,"anchorY":269},
+    fakeCry:{"x":469,"y":405,"w":248,"h":331,"anchorX":131,"anchorY":325},
+    taunt:{"x":821,"y":408,"w":284,"h":328,"anchorX":159,"anchorY":322},
+    poisonWindup:{"x":1232,"y":404,"w":251,"h":332,"anchorX":128,"anchorY":326},
+    poison:{"x":89,"y":768,"w":261,"h":343,"anchorX":131,"anchorY":337},
+    hurt:{"x":472,"y":771,"w":269,"h":340,"anchorX":128,"anchorY":334},
+    dead:{"x":826,"y":821,"w":290,"h":290,"anchorX":154,"anchorY":284},
+    idleAlt:{"x":1253,"y":760,"w":209,"h":351,"anchorX":107,"anchorY":345}
+  },
+  2:{
+    idle:{"x":202,"y":20,"w":204,"h":430,"anchorX":100,"anchorY":420},
+    attackWindup:{"x":697,"y":21,"w":285,"h":426,"anchorX":125,"anchorY":419},
+    attack:{"x":1092,"y":24,"w":367,"h":424,"anchorX":250,"anchorY":416},
+    thrustWindup:{"x":1696,"y":42,"w":337,"h":406,"anchorX":166,"anchorY":398},
+    thrust:{"x":4,"y":500,"w":500,"h":408,"anchorX":312,"anchorY":400},
+    block:{"x":614,"y":479,"w":343,"h":428,"anchorX":208,"anchorY":421},
+    chainWindup:{"x":1238,"y":473,"w":207,"h":434,"anchorX":104,"anchorY":427},
+    chain:{"x":1676,"y":474,"w":295,"h":433,"anchorX":186,"anchorY":426},
+    groundSword:{"x":204,"y":938,"w":201,"h":429,"anchorX":98,"anchorY":422},
+    executePoint:{"x":533,"y":941,"w":416,"h":426,"anchorX":289,"anchorY":419},
+    executeRaise:{"x":1173,"y":954,"w":311,"h":413,"anchorX":169,"anchorY":406},
+    executeSlash:{"x":1595,"y":975,"w":421,"h":393,"anchorX":267,"anchorY":385},
+    hurt:{"x":160,"y":1414,"w":282,"h":412,"anchorX":142,"anchorY":406},
+    dead:{"x":547,"y":1494,"w":425,"h":333,"anchorX":275,"anchorY":326}
+  }
+}
+function bossPose(e){
+ if(film>1.05)return 'dead'
+ if(e.state==='dead')return 'dead'
+ if(e.state==='transform')return 'idle'
+ if(e.state==='wind')return ({slash:'attackWindup',jump:'jumpWindup',cry:'fakeCry',poison:'poisonWindup',thrust:'thrustWindup',block:'block',chain:'chainWindup',soup:'groundSword'})[e.attack]||'idle'
+ if(e.state==='block')return 'block'
+ if(e.state==='cry')return Math.sin(time*6)>0?'fakeCry':'taunt'
+ if(e.state==='lick')return 'poison'
+ if(e.state==='leap')return 'jump'
+ if(e.state==='thrust')return 'thrust'
+ if(['chain','pull','barrage'].includes(e.state))return 'chain'
+ if(e.state==='groundSword')return 'groundSword'
+ if(e.state==='executePull')return 'executePoint'
+ if(e.state==='executeRaise')return 'executeRaise'
+ if(e.state==='executeSlash')return 'executeSlash'
+ if(e.state==='dizzy'||e.blink>0)return 'hurt'
+ if(e.state==='recover'&&e.left>e.duration*.52)return ({slash:'attack',thrust:'thrust',jump:'jump'})[e.attack]||'idle'
+ if(e.bar===1&&e.state==='walk'&&Math.sin(time*7)>.15)return 'idleAlt'
+ return 'idle'
+}
+function bossBody(e){
+ const pose=bossPose(e),phase=film>1.05?1:e.bar,atlas=bossAtlas[phase],img=art['boss-p'+phase]
+ const y=floor-e.z,bob=e.state==='walk'?Math.sin(time*7)*2:0
+ oval(e.x,floor+3,phase===1?55:103,11,'#081d1999')
+ ctx.save();ctx.translate(e.x,y+bob);ctx.scale(-e.dir,1)
+ if(e.state==='dead')ctx.globalAlpha=Math.max(.1,(between||0)/1.9)
+ if(e.blink)ctx.filter='brightness(1.5)'
+ const frame=atlas[pose]||atlas.idle,sc=e.h/atlas.idle.anchorY
+ ctx.drawImage(img,frame.x,frame.y,frame.w,frame.h,-frame.anchorX*sc,-frame.anchorY*sc,frame.w*sc,frame.h*sc)
+ ctx.restore()
+ if(e.venom>0&&e.bar===1){
+   for(let i=0;i<3;i++){let a=time*5+i*TAU/3;oval(e.x+e.dir*47+Math.cos(a)*17,y-e.h*.54+Math.sin(a)*16,4,4,'#d7f877')}
+ }
+ if(e.state==='cry'){
+   for(let i=0;i<2;i++){let x=e.x+e.dir*(29+i*10);oval(x,y-e.h*.64+(time*36+i*14)%23,3.4,7,'#9cdbff','#e5fbff',1)}
+ }
+ if(e.state==='block'){ // guard glows at the actual front of the boss.
+   const x=e.x+e.dir*86;ctx.save();ctx.shadowColor='#a0edff';ctx.shadowBlur=15
+   ctx.beginPath();ctx.ellipse(x,y-e.h*.46,38,e.h*.38,0,-Math.PI*.55,Math.PI*.55,e.dir<0);ctx.strokeStyle='#a8f4ff';ctx.lineWidth=8;ctx.stroke();ctx.restore()
+ }
+}
+function bossWarning(e){
+ if(e.state!=='wind')return
+ const u=ease(1-clamp(e.left/e.duration,0,1)),kind=e.attack,d=e.dir
+ ctx.save();ctx.globalAlpha=.27+.3*u
+ if(kind==='chain'){
+   const end=d>0?W-48:48
+   rect(Math.min(e.chainStart,end),floor-BALANCE.chainHeight,abs(e.chainStart-end),31,'#d791ff',8)
+   ctx.setLineDash([10,12]);line(e.chainStart,floor-39,end,floor-39,'#ffe1ff',3);ctx.setLineDash([])
+ }else if(kind==='jump')oval(clamp(e.target,85,W-85),floor-2,145,17,'#f3a44d','#fff0ac',3)
+ else if(kind==='slash')oval(e.x+d*60,floor-2,e.bar===1?130:210,18,'#f1a16d','#fff0ac',3)
+ else if(kind==='thrust'){
+   const target=clamp(e.x+d*645*.49,100,W-100)
+   rect(Math.min(e.x,target)-110,floor-21,abs(target-e.x)+220,20,'#ff9c63',5)
+ }else if(kind==='soup'){rect(0,floor-15,W,19,'#bccc64',8)}
+ else{oval(e.x,floor-e.h*.62,64+u*26,38+u*14,'#c9d86f24','#ddf384',3)}
+ ctx.restore()
+ const words={slash:'挥斩',jump:'跳斩',cry:'装可怜',poison:'涂毒',thrust:'冲刺戳刺',block:'格挡',chain:'良知审判：跳跃躲避！',soup:'菌汤地狱'}
+ const y=Math.max(177,floor-e.z-e.h-35)
+ label(words[kind],clamp(e.x,170,W-170),y,20,kind==='chain'?'#f9c7ff':gold,'center',4)
+ rect(e.x-40,y+13,80,5,ink,3);rect(e.x-40,y+13,80*u,5,gold,3)
+}
+function drawChain(x1,y1,x2,y2,color='#ca98ef'){
+ ctx.save();ctx.shadowBlur=12;ctx.shadowColor=color
+ line(x1,y1,x2,y2,'#392449',7)
+ const n=Math.max(1,Math.floor(Math.hypot(x2-x1,y2-y1)/20)),a=Math.atan2(y2-y1,x2-x1)
+ for(let i=0;i<=n;i++){let t=i/n;ctx.save();ctx.translate(x1+(x2-x1)*t,y1+(y2-y1)*t);ctx.rotate(a);oval(0,0,11,5.7,'',i%2?'#ebddff':color,3);ctx.restore()}
+ ctx.restore()
+}
+function bossWorldFX(){
+ if(!boss)return
+ const e=boss,u=1-clamp(e.left/e.duration,0,1)
+ if(e.state==='chain')drawChain(e.chainStart,floor-39,e.chainX,floor-39)
+ if(e.state==='pull')drawChain(e.x+e.dir*38,floor-53,me.x,floor-me.z-56)
+ if(e.state==='barrage'){
+   drawChain(W/2-95,floor+2,W/2-30,floor-me.z-58);drawChain(W/2+95,floor+2,W/2+30,floor-me.z-58)
+   const t=e.duration-e.left
+   for(let i=0;i<3;i++){
+     const delay=i*.96,local=t-delay
+     if(local>1.12)continue
+     const travel=ease(clamp((local-.44)/.41,0,1)),startX=[285,990,640][i],startY=[216,216,190][i]
+     const x=startX+(640-startX)*travel,y=startY+Math.sin(time*3.5+i)*5*(1-travel)+(floor-85-startY)*travel
+     ctx.save();ctx.globalAlpha=local<0?.65:local>.85?clamp((1.12-local)/.27,0,1):1
+     if(local>=0&&local<.44){ctx.setLineDash([6,10]);line(x,y+16,640,floor-65,'#ff9ee7',3);ctx.setLineDash([])}
+     ctx.shadowColor='#ff89de';ctx.shadowBlur=20;label('你不善良',x,y,local<.44?34:42,'#ffd6ed','center',6);ctx.restore()
+   }
+ }
+ if(e.state==='executePull'){
+   const to=e.executionTarget,y=floor-me.z-60
+   ctx.save();ctx.shadowBlur=16;ctx.shadowColor='#caa3ff'
+   for(let i=0;i<7;i++){
+     const q=i/6,x=me.x+(to-me.x)*q,yy=y+Math.sin(q*TAU*2+time*14+i)*18
+     oval(x,yy,22+8*q,8+3*q,'#9456cb49','#daacff',2)
+   }ctx.restore()
+ }
+ if(e.state==='executeRaise'||e.state==='executeSlash'){
+   oval(me.x,floor-4,62,13,'#dd81f95e','#facaff',3)
+   for(let i=0;i<3;i++)oval(me.x,floor-38-i*35,45+i*5,12,'','#d991f8',2)
+ }
+}
+function drawSoup(){
+ for(const z of puddles){
+   ctx.save();ctx.globalAlpha=Math.min(.8,z.left/.4)
+   oval(z.x,floor-2,z.r,11,'#d8b06288','#f9d689',2)
+   for(let i=0;i<5;i++){
+     const x=z.x+(i-2)*16,y=floor-3+Math.sin(i+time*3)*3
+     oval(x,y,6+Math.sin(time*4+i)*2,2.5,'#f9e4a3')
+     if(i%2===0)oval(x,y-9-(time*9+i)%12,2.8,3.1,'#edce82')
+   }ctx.restore()
+ }
+ if(!pool)return
+ ctx.save()
+ const fade=Math.min(1,pool/.65)
+ ctx.globalAlpha=.7*fade
+ // The entire walking lane is soup; airborne player is not slowed.
+ path([0,floor-16,160,floor-22,390,floor-14,620,floor-24,870,floor-15,1100,floor-21,W,floor-14,W,floor+16,0,floor+16],'#ab963f','#edd777',3)
+ for(let i=0;i<17;i++){let x=(i*88+time*8)%W,y=floor-3+Math.sin(i*2.1)*8;oval(x,y,14+Math.sin(time*3+i)*3,5,'#efe0a6','#977e38',1);if(i%3===0)oval(x-6,y-8,3,4,'#f9f3aa')}
+ ctx.restore()
+}
+function bossFilm(){
+ if(!film)return
+ const elapsed=2.8-film,n=Math.min(4,Math.floor(elapsed/.53)+1)
+ rect(0,0,W,H,'#140d228e')
+ // Reveal each character once, not a high-frequency flashing overlay.
+ const glyphs=['你','不','善','良']
+ for(let i=0;i<n;i++){
+   const u=clamp((elapsed-i*.53)/.19,0,1),size=95+25*(1-u),x=280+i*240
+   ctx.save();ctx.globalAlpha=u;ctx.shadowColor='#ee533d';ctx.shadowBlur=16;label(glyphs[i]+'！',x,314+(i%2)*25,size,'#fff0c6','center',11);ctx.restore()
+ }
+ if(film<1.05)label('菌菇审判者',640,445,37,gold,'center',6)
+}
+function bossHUD(){
+ const x=917,y=92,w=321
+ rect(x,y,w,66,'#141e29e9',12,mercy.poisoned?'#b9e569':'#beac77',2)
+ label('善良值 '+Math.ceil(mercy.value)+' / 100',x+13,y+17,18,cream,'left')
+ label('罪孽 ×'+mercy.sins,x+w-14,y+17,20,mercy.sins>=4?red:gold,'right')
+ rect(x+12,y+34,w-24,11,'#312541',4)
+ rect(x+12,y+34,(w-24)*mercy.value/100,11,mercy.poisoned?'#b5e46b':'#71efd0',4)
+ const desc=mercy.poisoned?'菌毒 · 攻击 −15%':mercy.weapon>0?'刀毒 '+Math.ceil(mercy.weapon)+' 秒':inSoup()?'菌汤 · 移速 −30%':inPuddle()?'菌汤 · 移速 −15%':mercy.rest>0?'停止攻击后恢复':'善良逐渐恢复'
+ label(desc,x+w/2,y+54,14,mercy.poisoned?'#d7ef96':cream)
+ if(!boss)return
+ const bx=392,by=128,bw=490
+ rect(bx-11,by-12,bw+22,52,'#141527f0',13,'#c4aa70',2)
+ label(bossName()+' · '+(boss.bar===1?'一阶段':'二阶段'),bx+bw/2,by+2,18,gold,'center',3)
+ rect(bx,by+17,bw,13,'#442b36',4);rect(bx,by+17,bw*boss.hp/boss.max,13,boss.bar===1?'#f2bd74':'#df5c77',4)
+ label(boss.hp+' / '+boss.max,bx+bw/2,by+23,12,cream,'center',2)
+ if(pool)label('菌汤 '+pool.toFixed(1)+'s · 移速 −30%',640,by+56,17,'#f6e49c','center',4)
+}
+
 function hud(){
   // Portrait, health and energy share the native character and campaign stats.
   rect(46,17,332,86,'#0c122bee',23,'#3b4160',3)
@@ -650,7 +1115,7 @@ function hud(){
     path([-147,-8,147,-8,126,70,102,86,-102,86,-126,70],'#0c1026ef',ink,5)
     path([-140,-5,-120,66,-100,79,100,79,120,66,140,-5],'','#ffac53',3)
     label('菌 街',-41,30,28,gold)
-    label((wave+1)+' / '+waves.length+' 波',62,31,18,cream)
+    label(boss?'首领战':(wave+1)+' / '+waves.length+' 波',62,31,18,cream)
     for(let i=0;i<waves.length;i++)rect(-90+i*46,56,41,7,i<=wave?i===wave?gold:mint:'#404263',3)
     ctx.restore()
   }
@@ -696,6 +1161,7 @@ function hud(){
     label(effect,121,top+16,18,skills.anger?'#ff856e':skills.field?'#daaaff':gold)
   }
 
+  bossHUD()
   if(confused>0){
     rect(462,124,356,43,'#38175ce8',11,'#d9abff',2)
     label('致幻！左右倒置 '+(Math.ceil(confused*10-1e-9)/10).toFixed(1)+'s',640,143,22,'#f0cdff')
@@ -745,7 +1211,7 @@ function controls(){
     for(const pad of pads)touchButton(pad)
   }else desktopButtons()
   const tip=!started?'按 A / D 或点方向键开打　·　按住 J 连击　·　P 暂停查看招式':
-    !foes.length&&orbs.length?'本区已清场！靠近发光海克斯球继续。':waves[wave].tip
+    !foes.length&&orbs.length?'本区已清场！靠近发光海克斯球继续。':boss?'停止攻击可恢复善良；良知锁链须跳跃躲开。':waves[wave].tip
   ctx.font='900 19px "Microsoft YaHei", system-ui'
   const hint=knight&&preview&&!started?(touch?'点海克斯试装  ':'H 海克斯试装  ')+selectedCards.size+
     (touch?'/2　·　方向键开战　·　暂停查看连招':'/2　·　方向键开战　·　P 查看连招'):tip
@@ -830,9 +1296,9 @@ function overlay(){
     label('R  重试本关',826,571,16,'#bfb8d9')
   }else if(between){
     rect(395,194,490,128,'#0c1025ea',25,gold,3)
-    const last=wave===waves.length-1
-    label(last?'菌街  ·  清场！':'第 '+(wave+1)+' 波清场',640,238,36,gold)
-    label(last?'击倒 '+level.kills+'  /  '+TOTAL:'准备下一波',640,285,21)
+    const won=boss?.hp===0,last=wave===waves.length-1
+    label(won?'菌街  ·  审判结束！':last?'菌街  ·  首领来临！':'第 '+(wave+1)+' 波清场',640,238,36,gold)
+    label(won?'击倒 '+level.kills+'  /  '+totalFoes:last?'十只小怪已清空':'准备下一波',640,285,21)
   }
 }
 function drawHexOrbs(){
@@ -951,7 +1417,8 @@ function render(){
  rect(0,0,W,115,gradient(0,115,[[0,'#070f38a8'],[1,'#12123300']]))
  rect(0,550,W,170,gradient(550,170,[[0,'#10142d00'],[1,'#060c20ed']]))
  if(skills.field)rect(0,0,W,550,'#2d146f40')
- for(const e of foes)warning(e)
+ drawSoup()
+ for(const e of foes)e===boss?bossWarning(e):warning(e)
  for(const h of hazards){
    const duration=h.type==='slam'?.25:.32,u=1-clamp(h.left/duration,0,1),col=h.type==='slam'?'#ffbd79':'#ffda77'
    oval(h.x,floor-2,h.r,13,'#ffdb763d',col,2.5);oval(h.x,floor-2,h.r*u,13*u,'',col,2)
@@ -959,11 +1426,16 @@ function render(){
  for(const f of fx.filter(f=>f.kind==='fungus-exit'||f.kind==='foot-dust'||f.kind==='rush-start')){
    const ratio=f.t/f.life;ctx.save();ctx.globalAlpha=Math.min(1,ratio*2.6);fungusFx(f,ratio,1-ratio);ctx.restore()
  }
- for(const e of foes.filter(e=>e.hp>0).sort((a,b)=>a.x-b.x))mushroom(e)
+ for(const e of foes.filter(e=>e.hp>0||e===boss).sort((a,b)=>a.x-b.x))e===boss?bossBody(e):mushroom(e)
  drawHexOrbs();drawPickups()
  oval(me.x,floor+3,36,9,'#10251e99')
  if(skills.anger){const x=skills.anger.x,y=floor-skills.anger.z-skills.anger.h-56+Math.sin(time*8)*4;path([x-15,y,x+15,y,x,y+16],red,cream,3)}
- drawHero()
+ if(boss?.state==='executeSlash'){
+   const fade=clamp(boss.left/.46,0,1);ctx.save();ctx.globalAlpha=fade;drawHero();ctx.restore()
+   for(let i=0;i<16;i++){const u=1-boss.left/boss.duration;rect(me.x+Math.sin(i*13)*60*u-4,floor-20-i%6*20-Math.cos(i)*28*u,5+2*(i%3),5+2*(i%3),'#efd9b5')}
+ }else drawHero()
+ if(mercy.poisoned||mercy.weapon>0){for(let i=0;i<6;i++){const a=time*4+i*TAU/6;oval(me.x+Math.cos(a)*40,floor-me.z-70+Math.sin(a)*50,3.8,3.8,'#bce373')}}
+ bossWorldFX()
  if(confused>0){
    oval(me.x,floor-me.z-191,29,11,'#d1aaff8a','#f0caff',2);label('⇆',me.x,floor-me.z-191,22,'#f1d2ff','center',3)
    for(let i=0;i<4;i++){const a=time*4+i*TAU/4;oval(me.x+Math.cos(a)*43,floor-me.z-151+Math.sin(a)*11,2.2,2.2,'#d8a9ff')}
@@ -988,16 +1460,25 @@ function render(){
    else if(f.kind==='text')label(f.text,f.x,f.y-u*45,22,f.color,'center',5)
    else if(f.kind==='spark')oval(f.x+(f.vx||0)*u*.4,f.y+(f.vy||0)*u*.4,4*ratio+1,4*ratio+1,f.color)
    else if(f.kind==='ring')oval(f.x,f.y,(f.radius||65)*(.3+u),18+u*5,'',f.color,4)
-   else if(!['fungus-exit','foot-dust','rush-start'].includes(f.kind))fungusFx(f,ratio,u)
+   else if(f.kind==='boss-slash'){
+     ctx.save();ctx.translate(f.x,f.y);ctx.scale(f.dir,1);ctx.beginPath();ctx.ellipse(0,0,f.r*(.65+.35*u),58,-.25,-1.4,1.25);ctx.strokeStyle=f.color;ctx.lineWidth=4+12*ratio;ctx.shadowColor=gold;ctx.shadowBlur=11;ctx.stroke();ctx.restore()
+   }else if(f.kind==='guard-spark'){
+     oval(f.x,f.y,42+u*18,56+u*14,'','#aaefff',4+ratio*4)
+   }else if(f.kind==='execution-blast'){
+     oval(f.x,f.y,f.r*(.24+.76*u),14+17*u,'#ffd2a448','#fff9d8',5+4*ratio)
+     for(let i=-4;i<=4;i++){let x=f.x+i*f.r*.2*u;path([f.x,f.y,x,f.y-12-Math.abs(i)*9,x+i*19,f.y+2],'','#472f38',5)}
+     for(let i=0;i<18;i++){let a=i*TAU/18;oval(f.x+Math.cos(a)*f.r*u,f.y-40-Math.abs(Math.sin(a))*130*u,3+3*ratio,3+3*ratio,'#ffe3a2')}
+     if(u<.23){ctx.globalAlpha=(.23-u)*1.7;rect(0,0,W,H,'#fff5d8')}
+   }else if(!['fungus-exit','foot-dust','rush-start'].includes(f.kind))fungusFx(f,ratio,u)
    ctx.restore()
  }
- ctx.restore();hud();controls();overlay()
+ ctx.restore();hud();controls();bossFilm();overlay()
 }
 let running=false
 function frame(now){const dt=clamp((now-last)/1000,0,.075);last=now;const n=Math.max(1,Math.ceil(dt*120));for(let i=0;i<n&&!ended;i++)update(dt/n);render();if(!ended)requestAnimationFrame(frame)}
 function runGame(){if(running)return;running=playable=true;last=performance.now();requestAnimationFrame(frame)}
 // Debug-only introspection, no formal-save mutation. The local test uses actual controls.
-if(preview)Object.defineProperty(window,'mushroomDebug',{value:Object.freeze({snapshot:()=>({wave,started,paused,ended,confused,x:me.x,z:me.z,hp:p.hp,kills:level.kills,hexPaused,orbs:orbs.map(o=>({x:o.x})),foes:foes.map(e=>({id:e.id,kind:e.kind,hp:e.hp,x:e.x,state:e.state,attack:e.attack,left:e.left,duration:e.duration,gait:e.gait||0,z:e.z,travelling:!!e.travelling,pose:monsterPose(e)})),fx:fx.map(f=>f.kind),hazards:hazards.map(h=>({type:h.type,left:h.left})),shots:shots.map(s=>({type:s.type,x:s.x,z:s.z}))})})})
+if(preview)Object.defineProperty(window,'mushroomDebug',{value:Object.freeze({snapshot:()=>({wave,started,paused,ended,confused,x:me.x,z:me.z,hp:p.hp,kills:level.kills,hexPaused,mercy:{...mercy},attack:p.attack,energy:p.energy,pool,puddles:puddles.map(z=>({...z})),movementScale:movementScale(),film,immune:me.immune,maxHP:p.maxHp,dir:me.dir,cd:{...p.cd},move:skills.move?.type,boss:boss&&{hp:boss.hp,max:boss.max,bar:boss.bar,state:boss.state,attack:boss.attack,left:boss.left,duration:boss.duration,dir:boss.dir,x:boss.x,z:boss.z,h:boss.h,chainX:boss.chainX,target:boss.target,chainCount:boss.chainCount,chainDodges:boss.chainDodges,chainHits:boss.chainHits,guardHits:boss.guardHits,lastGuardDamage:boss.lastGuardDamage,stun:boss.stun,venom:boss.venom,barrageHits:boss.barrageHits,pose:bossPose(boss)},orbs:orbs.map(o=>({x:o.x})),foes:foes.map(e=>({id:e.id,kind:e.kind,hp:e.hp,x:e.x,state:e.state,attack:e.attack,left:e.left,duration:e.duration,gait:e.gait||0,z:e.z,travelling:!!e.travelling,pose:e===boss?bossPose(e):monsterPose(e)})),fx:fx.map(f=>f.kind),hazards:hazards.map(h=>({type:h.type,left:h.left})),shots:shots.map(s=>({type:s.type,x:s.x,z:s.z}))})})})
 addEventListener('message',e=>{if(e.source===parent&&e.data?.type==='go'&&artNames.every(name=>art[name]))runGame()})
 rect(0,0,W,H,'#15352a');label('菌街  ·  美术资源加载中',640,360,30,gold)
 loadArt().then(()=>{

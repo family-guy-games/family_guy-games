@@ -1,0 +1,141 @@
+// Isolated browser fixture. Never included in the actual level or release bundle.
+// Run from games/lengmian-junman: node levels/mushroom-street/verify.mjs
+import {chromium} from 'playwright-core'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import {pathToFileURL} from 'node:url'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+const evidence=process.env.EVIDENCE_DIR||fs.mkdtempSync(join(tmpdir(),'mushroom-qa-'))
+fs.mkdirSync(evidence,{recursive:true})
+const {pack,launcher}=await import(pathToFileURL(process.cwd()+'/platform/levels.mjs').href)
+const original=pack('mushroom-street'),args=JSON.parse('['+original.bundle.slice('window.registerLevel('.length,-1)+']')
+let page=args[1]
+const hook=`
+let qaManual=true
+const qaAdvance=n=>{for(let i=0;i<Math.ceil(n*120);i++){if(ended)break;update(Math.min(1/120,n-i/120))}render()}
+const qaHit=(damage=10,a=null)=>{const attack=a||{type:'jab',dir:sign(boss.x-me.x),attack:level.attack(damage),base:damage,heavy:false};hit(boss,attack);return attack}
+Object.defineProperty(window,'fixture',{value:{
+  start(){started=true;resetMercy();startBoss();me.immune=0;render()},
+  street(){
+    const layouts=[]
+    for(let i=0;i<waves.length;i++){
+      spawn(i);layouts.push({entry:me.x,foes:foes.map(e=>e.x)})
+      for(let e of foes){e.spawnGuard=0;hit(e,{type:'jab',dir:sign(e.x-me.x),attack:level.attack(10000),heavy:false})}
+    }
+    return layouts
+  },
+  setPuddles(v){puddles=v},
+  advance:qaAdvance,hit:qaHit,
+  dedup(){const a=qaHit(12);let before=boss.hp;qaHit(12,a);return before===boss.hp},
+  setMercy(values){Object.assign(mercy,values)},
+  setBoss(values){Object.assign(boss,values)},
+  setPlayer(values){Object.assign(me,values)},
+  setHP(n){p.hp=n},setEnergy(n){p.energy=n},
+  setPool(n){pool=n},
+  setPaused(v){paused=v;resetInputs()},
+  prepareChain(){clearAction();Object.assign(boss,{x:950,z:0,dir:-1,bar:2,h:330,cd:0});Object.assign(me,{x:505,z:0,vz:0,immune:0,jumps:0});beginBossAttack(boss,'chain');attackRelease(boss)},
+  prepareGuard(){state(boss,'block',2);Object.assign(me,{x:boss.x-145,z:0,dx:0,vz:0})},
+  prepareCry(){state(boss,'cry',2)},
+  damagePlayer(n){me.immune=0;return hurt(n,1,boss)},
+  render,
+  press(key){press(key,key)},release(key){release(key)}
+}})
+`
+page=page.replace('// Debug-only introspection, no formal-save mutation.',hook+'\n// Debug-only introspection, no formal-save mutation.')
+page=page.replace('for(let i=0;i<n&&!ended;i++)update(dt/n);','if(!qaManual)for(let i=0;i<n&&!ended;i++)update(dt/n);')
+const testLevel={...original,bundle:'window.registerLevel('+JSON.stringify(args[0])+','+JSON.stringify(page).replaceAll('<','\\u003c')+')'}
+const out=join(evidence,'fixture.html');fs.writeFileSync(out,launcher([testLevel],true,true))
+const browser=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio']})
+const p=await browser.newPage({viewport:{width:1280,height:720}})
+let errors=[];p.on('pageerror',e=>{errors.push(e.message);console.log('ERR',e.message)})
+await p.goto(pathToFileURL(out).href);await p.locator('select').nth(0).selectOption('20')
+await p.getByText('冷面俊男',{exact:true}).click()
+await p.locator('.loading').waitFor({state:'detached'});const f=p.frames()[1]
+await f.waitForFunction(()=>window.fixture);await f.locator('canvas').click({position:{x:205,y:635}})
+const ev=fn=>f.evaluate(fn),snap=()=>ev(()=>mushroomDebug.snapshot())
+let tests=0
+const check=(cond,name)=>{assert.ok(cond,name);console.log('PASS',name);tests++}
+try{
+ const layouts=await ev(()=>fixture.street())
+ check(layouts.slice(1).every(w=>w.foes.some(x=>x<w.entry)&&w.foes.some(x=>x>w.entry)),'second and third areas use actual flanking positions')
+ await ev(()=>fixture.start());let s=await snap();check(s.boss.bar===1&&s.kills===10,'fixture cleared ten real hit targets, boss first bar begins at ten kills')
+ // Taunt penalty then dedup repeated application to same attack.
+ await ev(()=>{fixture.prepareCry();fixture.hit(10)})
+ s=await snap();check(s.mercy.value===86,'taunt penalty −14')
+ check(await ev(()=>fixture.dedup()),'same attack deduplicated')
+ // Trigger one depletion; poison drains and attack modifier is scoped.
+ await ev(()=>{fixture.setBoss({state:'walk',cd:90});fixture.setMercy({value:.1,drain:.4,rest:2});fixture.advance(.2)})
+ s=await snap();check(s.mercy.value===0&&s.mercy.poisoned&&s.mercy.sins===1,'empty mercy once: poison, sins+1')
+ let attack=s.attack,before=s.boss.hp
+ await ev(()=>fixture.hit(20));s=await snap();check(before-s.boss.hp===Math.round(20*attack*.85)&&s.attack===attack,'−15% scoped outgoing damage')
+ const hp=s.hp;await ev(()=>fixture.advance(1.1));s=await snap();check(s.hp===hp-2&&s.mercy.sins===1,'poison ticks, no repeated sin count')
+ await ev(()=>{fixture.setPaused(true);fixture.advance(2)});const paused=await snap();check(paused.hp===s.hp&&paused.mercy.weapon===s.mercy.weapon&&paused.mercy.value===s.mercy.value,'pause freezes DoT and mercy')
+ await ev(()=>{fixture.setPaused(false);fixture.advance(4)});s=await snap();check(!s.mercy.poisoned&&s.mercy.value>=30&&s.mercy.sins===1,'rest restores mercy and clears poison')
+ await ev(()=>{fixture.setBoss({venom:9});fixture.damagePlayer(10)});s=await snap();check(s.mercy.weapon===5&&s.mercy.sins===1,'blade poison separate from sins')
+ // Stage transition is via the real level.boss + level.hit, not mutation of stage.
+ await ev(()=>fixture.hit(10000));s=await snap();check(s.boss.bar===2&&s.film>0&&s.kills===10,'phase one HP zero is transition, not kill')
+ await ev(()=>{fixture.setPaused(true);fixture.advance(.8)});check((await snap()).film===s.film,'pause freezes film');await ev(()=>{fixture.setPaused(false);fixture.advance(1.8)});await p.waitForTimeout(120);await p.screenshot({path:join(evidence,'film.png')})
+ await ev(()=>fixture.advance(1.1));s=await snap();check(!s.film&&s.boss.h===330&&s.boss.bar===2,'phase two growth and film complete')
+ // Guard hit uses same shared hit pipeline and must still refresh mercy drain.
+ await ev(()=>{fixture.prepareGuard();fixture.setMercy({value:95,poisoned:false,drain:0,rest:0});fixture.hit(20)})
+ s=await snap();check(s.boss.guardHits===1&&s.boss.lastGuardDamage===Math.round(20*s.attack*.18)&&s.mercy.drain>0,'guard mitigates 82% but still drains mercy')
+ await ev(()=>fixture.advance(.3));s=await snap();check(s.mercy.value<95,'guarded attack drains mercy on clock')
+ // Physical input via press handler, simulation clock stepped deterministically.
+ for(let i=0;i<2;i++){
+  await ev(()=>{fixture.prepareChain();fixture.advance(.14);fixture.press('jump');fixture.release('jump');fixture.advance(.28)})
+  s=await snap();check(s.boss.chainDodges===i+1&&s.boss.chainHits===0,'jump bypasses chain '+(i+1))
+ }
+ await ev(()=>{fixture.prepareChain();fixture.advance(.5)})
+ s=await snap();check(s.boss.chainHits===1&&s.boss.state==='pull','grounded player caught by moving chain')
+ await ev(()=>fixture.advance(.56));s=await snap();check(s.boss.state==='barrage'&&Math.abs(s.x-640)<.01,'chain drags to exact center')
+ await ev(()=>fixture.advance(.36));await p.waitForTimeout(120);await p.screenshot({path:join(evidence,'barrage.png')})
+ const bh=s.hp;await ev(()=>fixture.advance(2.8));s=await snap();check(s.boss.barrageHits===3&&s.hp===bh-27&&!['barrage','pull'].includes(s.boss.state),'three barrage hits then control returns')
+ // Isolate ordinary movement on dry ground and soup. No manual velocity manipulation after input.
+ await ev(()=>{fixture.setBoss({state:'walk',cd:90});fixture.setPlayer({x:400,z:0,vz:0,dx:0,stun:0});fixture.setPool(0);fixture.press('right');fixture.advance(.5);fixture.release('right')})
+ const dry=(await snap()).x-400
+ await ev(()=>{fixture.setPlayer({x:400,z:0,vz:0,dx:0,stun:0});fixture.setPool(7);fixture.press('right');fixture.advance(.5);fixture.release('right')})
+ const wet=(await snap()).x-400;check(Math.abs(wet/dry-.7)<.005,'ground soup slows walking exactly 30%')
+ // Local puddles only slow grounded movement in their radius, without stacking.
+ await ev(()=>{fixture.setPool(0);fixture.setPuddles([{x:440,r:250,left:3},{x:440,r:250,left:3}]);fixture.setPlayer({x:400,z:0,vz:0,dx:0,stun:0});fixture.press('right');fixture.advance(.5);fixture.release('right')})
+ const local=(await snap()).x-400;check(Math.abs(local/dry-.85)<.005,'overlapping local soup puddles apply only one 15% slow')
+ await ev(()=>{fixture.setPuddles([])})
+ await ev(()=>{fixture.setPool(0);fixture.setMercy({sins:5,value:0,poisoned:true});fixture.advance(.02)})
+ s=await snap();check(s.boss.state==='executePull','sin ×5 immediately triggers execution')
+ await ev(()=>fixture.advance(.75));s=await snap();check(s.boss.state==='executeRaise'&&Math.abs(s.x-(s.boss.x+s.boss.dir*110))<1,'execution pulls player in front then raises sword')
+ await p.waitForTimeout(120);await p.screenshot({path:join(evidence,'execute-raise.png')})
+ await ev(()=>fixture.advance(.8));s=await snap();check(s.boss.state==='executeSlash','execution uses a heavy slash, no dialog')
+ await p.waitForTimeout(120);await p.screenshot({path:join(evidence,'execute-slash.png')})
+ await ev(()=>fixture.advance(1))
+ await p.getByText('挑战失败',{exact:true}).waitFor({timeout:8000});s=await snap();check(s.hp===0&&s.ended&&s.kills===10,'execution triggers regular host defeat')
+ await p.getByText('玩小游戏变强').click()
+ await p.frameLocator('iframe:visible').locator('#start').waitFor({timeout:10000})
+ const mini=p.frames().find(k=>k!==f&&k!==p.mainFrame())
+ // Test fixture only: bypass mini challenge win condition, then use real host reward and revive.
+ await mini.evaluate(()=>miniGame.win())
+ await p.getByRole('button',{name:/体魄/}).click()
+ await f.waitForFunction(()=>mushroomDebug.snapshot().boss?.bar===1&&!mushroomDebug.snapshot().ended)
+ s=await snap();check(s.boss.hp===340&&s.mercy.sins===0&&s.mercy.value===100&&s.hp===s.maxHP&&s.kills===10,'shared mini reward revives to full phase one, preserves ten kills and resets guilt')
+ check((await f.evaluate(()=>run.revivesLeft))===4,'exactly one shared revive consumed')
+ // Boss bar transition after revive, final bar counts once.
+ await ev(()=>{fixture.hit(10000);fixture.advance(2.9);fixture.prepareGuard();fixture.hit(10000)})
+ s=await snap();check(s.kills===11&&s.boss.hp===0,'lethal hit through guard settles exactly eleven kills')
+ await ev(()=>fixture.advance(2));await p.getByText(/通关成功|挑战完成/).first().waitFor({timeout:5000})
+ // Independently verify the shared sword counters on another normal selection.
+ const q=await browser.newPage({viewport:{width:1280,height:720}})
+ q.on('pageerror',e=>errors.push(e.message))
+ await q.goto(pathToFileURL(out).href)
+ await q.getByText('麦给',{exact:true}).click()
+ await q.locator('.loading').waitFor({state:'detached'})
+ const mf=q.frames()[1];await mf.waitForFunction(()=>window.fixture)
+ await mf.locator('canvas').click({position:{x:205,y:635}})
+ const mv=fn=>mf.evaluate(fn),ms=()=>mv(()=>mushroomDebug.snapshot())
+ await mv(()=>{fixture.start();fixture.setBoss({state:'wind',attack:'slash',left:.1,duration:.56});fixture.damagePlayer(10);fixture.press('lasso');fixture.release('lasso');fixture.advance(.2)})
+ let m=await ms();check(m.boss.state==='dizzy'&&m.boss.stun>0,'shared 麦给 F stuns boss before attack is released')
+ await mv(()=>fixture.advance(.4));m=await ms();check(m.boss.hp<340,'shared 麦给 F pulls and damages boss')
+ await mv(()=>{fixture.hit(10000);fixture.advance(2.9);fixture.prepareGuard();fixture.setPlayer({dir:1,z:0,vz:0,stun:0});fixture.setEnergy(100);fixture.press('field');fixture.release('field');fixture.advance(.85)})
+ m=await ms();check(m.boss.state==='dizzy'&&m.boss.left>1&&m.boss.guardHits>0,'麦给大招穿过格挡并保留1.5秒眩晕')
+ await q.close()
+ check(errors.length===0,'no page errors')
+ console.log('ALL FIXTURE CHECKS',tests,'evidence:',evidence)
+}finally{console.log('FINAL',await snap().catch(()=>null),'BODY',await p.locator('body').innerText());await browser.close();fs.rmSync(out,{force:true})}
