@@ -242,9 +242,10 @@ function mahjong(n,w,h){
 }
 function berryThrowing(e){return e.type===berryType&&(e.prep>0||e.swing>0)}
 // Living berries scowl, dying ones look sweet, then turn furious for the last berryWarn seconds.
+function berryPoop(e){return e.form===1&&!e.dying}
 function berry(e){
   const {x,y,dir}=e,warn=e.dying&&e.dying<=berryWarn?1-e.dying/berryWarn:0
-  const cute=e.dying>berryWarn,angry=e.dying>0&&!cute,poop=e.form===1
+  const cute=e.dying>berryWarn,angry=e.dying>0&&!cute,poop=berryPoop(e)
   const smash=warn>.72?(warn-.72)/.28:0,lift=angry?min(1,warn/.5):0
   const stride=angry?0:sin(clock*(field?2:11)+x*.01),holding=poop&&!e.dying
   oval(x,e.floor,46,7,'#100d316b')

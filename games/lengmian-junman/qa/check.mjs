@@ -248,6 +248,7 @@ try{
       e.prep=0;e.swing=.2
       check(berryThrowing(e),'form '+form+' release pose')
     }
+    check(berryPoop({form:1,dying:0})&&!berryPoop({form:1,dying:1}),'poop look only while alive')
     e=lone()
     check(e.hp===50&&e.power===8&&e.wind===.8&&e.speed===90&&e.blast===14&&e.radius===120,'berry stats')
     hero.x=e.x-330;e.delay=0;advance(1.7)
@@ -283,20 +284,57 @@ try{
     advance(1);check(kills===1,'no double count')
     e=lone();e.hp=0;e.dying=.1;hero.x=e.x-200;advance(.2)
     check(kills===1&&hero.hp===100,'burst misses players outside the radius')
+    function advanceAt(time,hz){
+      for(let j=0;j<Math.round(time*hz);j++)step(1/hz)
+      frame()
+    }
+    function startPoison(blast=14,hz=120){
+      const b=lone();b.form=1;b.blast=blast;b.hp=0;b.dying=.1;hero.x=b.x-80;advanceAt(.2,hz)
+      return b
+    }
     // Poopy form: no instant hit; seven visible poison ticks before the effect ends.
-    e=lone();e.form=1;e.hp=0;e.dying=.1;hero.x=e.x-80;advance(.2)
+    e=startPoison()
     check(kills===1&&hero.hp===100&&hero.poison>0&&hero.poison<=berryPoison,'poison starts without an instant hit')
     for(let i=1;i<=berryPoisonTicks;i++){
       advance(berryPoisonTick)
-      check(hero.hp===100-i*berryPoisonDamage,'poison tick '+i+' hp '+hero.hp)
-      if(i<berryPoisonTicks)check(hero.poison>0,'poison lasts until the final tick')
+      check(hero.hp===100-Math.round(e.blast*i/berryPoisonTicks),'poison tick '+i+' hp '+hero.hp)
+      if(i<berryPoisonTicks)check(hero.poison>0&&hero.poisonLeft===berryPoisonTicks-i,'poison lasts until the final tick')
     }
-    check(hero.hp===86&&!hero.poison,'poison ends after the final tick')
+    check(hero.hp===86&&!hero.poison&&!hero.poisonLeft,'poison ends after the final tick')
+    // High refresh rates must not lose the last tick to a second duration timer.
+    e=startPoison(14,240)
+    for(let i=1;i<=berryPoisonTicks;i++){
+      advanceAt(berryPoisonTick,240)
+      check(hero.hp===100-Math.round(e.blast*i/berryPoisonTicks),'240Hz poison tick '+i+' hp '+hero.hp)
+    }
+    check(hero.hp===86&&!hero.poison&&!hero.poisonLeft,'240Hz poison completes all seven ticks')
+    // The poison total scales with the same chapter-scaled blast as the regular form.
+    e=startPoison(19)
+    for(let i=1;i<=berryPoisonTicks;i++){
+      advance(berryPoisonTick)
+      check(hero.hp===100-Math.round(19*i/berryPoisonTicks),'scaled poison tick '+i+' hp '+hero.hp)
+    }
+    check(hero.hp===81&&!hero.poison,'scaled poison total is 19')
+    // Invulnerability skips poison damage without stopping the effect.
+    e=startPoison()
+    hero.inv=99
+    advance(berryPoisonTick)
+    check(hero.hp===100&&hero.poisonLeft===berryPoisonTicks-1,'invulnerable hero takes no poison damage')
+    hero.inv=0
+    advance(berryPoisonTick)
+    check(hero.hp===98,'poison damage resumes after invulnerability')
+    // Existing damage reduction applies to each tick.
+    const taken=Hex.taken
+    Hex.taken=d=>Math.max(1,Math.round(d*.5))
+    e=startPoison()
+    advance(berryPoisonTick)
+    Hex.taken=taken
+    check(hero.hp===99,'poison tick uses damage reduction')
     // Slow only while poison is active, and it is a small multiplier on walking speed.
     e=lone();e.form=1
-    hero.poison=berryPoison;hero.poisonTick=99;hero.poisonLeft=berryPoisonTicks;hero.poisonDamage=berryPoisonDamage
+    hero.poison=berryPoison;hero.poisonTick=99;hero.poisonLeft=berryPoisonTicks
     hero.x=1600;activate('right');const slowStart=hero.x;advance(.5);const slowDistance=hero.x-slowStart
-    release('right');hero.poison=0
+    release('right');hero.poison=hero.poisonLeft=0
     hero.x=1600;activate('right');const freeStart=hero.x;advance(.5);const freeDistance=hero.x-freeStart
     check(abs(slowDistance/freeDistance-berrySlow)<.01&&berrySlow>.6&&berrySlow<1,'poison slightly slows movement')
     reset();enter(1);started=true;hero.y=roads[1][2]
@@ -953,7 +991,7 @@ try{
   await p.evaluate(()=>localStorage.removeItem('junman.v1:'+location.pathname))
   await p.reload()
   await p.evaluate(()=>{window.wins=[];addEventListener('message',e=>{if(e.data?.type==='win')wins.push(e.data)})})
-  await p.getByText('翘不惹',{exact:true}).click()
+  await p.getByText('冷面俊男',{exact:true}).click()
   await p.waitForSelector('iframe')
   const street=p.frames()[1]
   await street.evaluate(()=>Promise.all(assets))
@@ -969,13 +1007,13 @@ try{
   assert.deepEqual(finale,{mode:'won',kills:1,hp:finale.hp})
   assert(finale.hp>0&&finale.hp<30)
   await p.getByText(/通关成功/).waitFor()
-  assert.deepEqual(await p.evaluate(()=>wins),[{type:'win',kills:1,hp:finale.hp}])
+  assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,hp}))),[{type:'win',kills:1,hp:finale.hp}])
 
   // Lethal final peck: the player loses, the boss keeps 1 HP and no win is sent.
   await p.goto(adventure)
   await p.evaluate(()=>localStorage.removeItem('junman.v1:'+location.pathname))
   await p.reload()
-  await p.getByText('翘不惹',{exact:true}).click()
+  await p.getByText('冷面俊男',{exact:true}).click()
   await p.waitForSelector('iframe')
   const lost=await p.frames()[1].evaluate(()=>{
     startBoss();started=true

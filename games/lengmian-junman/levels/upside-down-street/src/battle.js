@@ -138,26 +138,46 @@ function burstBerry(e){
   if(Math.hypot(p.x-e.x,p.y-62-(e.y-44))>=e.radius)return
   if(e.form){
     p.poison=berryPoison;p.poisonTick=berryPoisonTick;p.poisonLeft=berryPoisonTicks
-    p.poisonDamage=Math.round(berryPoisonDamage*(e.buff?1.5:1))
+    // The seven poison ticks add up to the same damage as the regular blast at this chapter.
+    p.poisonTotal=Math.round(e.blast*(e.buff?1.5:1))
     label(p.x,p.y-190,'中毒！','#9be15d',34)
   }else damage(Math.round(e.blast*(e.buff?1.5:1)),sign(p.x-e.x))
 }
+function poisonShare(total,done){
+  // Split the total exactly: each tick is the difference of two rounded cumulative shares.
+  return Math.round(total*(done+1)/berryPoisonTicks)-Math.round(total*done/berryPoisonTicks)
+}
+function poisonHit(p,amount){
+  // Poison keeps the shared invulnerability and damage-reduction rules, but adds
+  // no hit stun, knockback or post-hit invulnerability.
+  if(debug?.invincible||p.inv>0||mode!=='play')return 0
+  let d=Hex.taken(amount,'poison')
+  if(sword())d=blade.defend(d)
+  p.hp=max(0,p.hp-d)
+  return d
+}
 function poison(p,dt){
-  if(!p.poison)return
+  if(!p.poison||!p.poisonLeft)return
   p.poisonTick-=dt
-  if(p.poisonTick<=0){
+  while(p.poisonLeft>0&&p.poisonTick<=0){
     p.poisonTick+=berryPoisonTick
+    const done=berryPoisonTicks-p.poisonLeft
     p.poisonLeft--
-    p.hp=max(0,p.hp-p.poisonDamage)
-    label(p.x,p.y-136,'−'+p.poisonDamage,'#9be15d',23)
-    burst(p.x,p.y-70,'#65b941',22)
-    sfx('hit',.35)
-    if(p.poisonLeft<=0||!p.hp){
-      p.poison=p.poisonTick=p.poisonLeft=0
+    const d=poisonHit(p,poisonShare(p.poisonTotal??berryPoisonTicks*berryPoisonDamage,done))
+    if(d){
+      label(p.x,p.y-136,'−'+d,'#9be15d',23)
+      burst(p.x,p.y-70,'#65b941',22)
+      sfx('hit',.35)
     }
-    if(!p.hp&&mode==='play'){mode='lost';syncSound()}
+    if(!p.hp){
+      p.poison=p.poisonTick=p.poisonLeft=0
+      if(mode==='play'){mode='lost';syncSound()}
+      break
+    }
   }
-  if(p.poison)p.poison=max(0,p.poison-dt)
+  // One clock drives both the ticks and the display, so the last tick cannot be skipped.
+  p.poison=p.poisonLeft?min(berryPoison,max(0,(p.poisonLeft-1)*berryPoisonTick+p.poisonTick)):0
+  if(!p.poisonLeft)p.poisonTick=0
 }
 function enemyTick(dt){
   const p=hero,road=roads[stage]

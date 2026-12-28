@@ -23,10 +23,10 @@ function status(){
   c.drawImage(art.portrait,x,y,w,w,5,-3,102,102);end()
   if(field||p.haste)text(field?'力场  '+field.toFixed(1)+'s':'加速  '+hero.haste.toFixed(1)+'s',234,127,22,field?mint:yellow,6)
   if(p.poison){
-    // Timed effects sit under the health and energy bars like the field/haste labels.
-    ribbon(61,136,242,44,ink)
-    ribbon(61,164,242*p.poison/berryPoison,10,'#9be15d',null)
-    text('中毒  '+p.poison.toFixed(1)+'s',72,153,20,'#9be15d',0,210,'left')
+    // Sit below bladeStatus()'s hints (y<=183) so the two never cover each other.
+    ribbon(61,196,242,44,ink)
+    ribbon(61,224,242*p.poison/berryPoison,10,'#9be15d',null)
+    text('中毒  '+p.poison.toFixed(1)+'s',72,213,20,'#9be15d',0,210,'left')
   }
   if(boss)bossStatus()
   else{
