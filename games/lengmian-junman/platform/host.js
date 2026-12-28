@@ -591,7 +591,7 @@
     let onKey,focusTarget
     if(pending.pick){
       const fresh=Hex.card(pending.pick)
-      element('p','新海克斯要占一格。从当前的 '+Hex.MAX_ACTIVE+' 张里选 1 张替换掉，被替换掉的这张直接丢弃，不会进入首领后的保留候选。',panel).className='hex-copy'
+      element('p','新海克斯要占一格。从当前的 '+Hex.MAX_ACTIVE+' 张里选 1 张替换掉，被替换掉的这张直接丢弃，不会进入首领后的保留候选；之后仍可能重新抽到。',panel).className='hex-copy'
       const chip=element('p','',panel)
       chip.className='hex-new t'+fresh.tier
       element('span','新',chip)
@@ -760,6 +760,7 @@
     if(next!==run&&!await persist(next,true))return
     failure(title)
   }
+  // 关卡里的「从头开始」要由宿主清掉本关临时海克斯再重新入关。
   async function restartStage(){
     if(!run)return
     const next=Adventure.retryHex(run)
@@ -887,6 +888,7 @@
       return
     }
     if(msg?.type==='exit')return home()
+    // 脚本或资源出错不是玩家失败，不能顺手把本关临时海克斯清掉。
     if(msg?.type==='error')return failure('关卡运行出错')
     if(msg?.type==='lose')return failRun('挑战失败')
     if(msg?.type==='restart')return restartStage()

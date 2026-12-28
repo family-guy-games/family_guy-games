@@ -450,9 +450,11 @@ try{
     hero.inv=0;hero.hp=1;damage(30,1);frame()
   })
   await p.mouse.click(box.x+496*box.width/1280, box.y+526*box.height/720)
-  await p.locator('.loading').waitFor({state:'visible',timeout:3000})
-  await p.locator('.loading').waitFor({state:'detached',timeout:8000})
-  await p.waitForSelector('iframe')
+  // 「从头开始」交给宿主重开这一关，旧沙盒会整个换掉。
+  for(const until=Date.now()+8000;!p.frames()[1]||p.frames()[1]===farm;){
+    if(Date.now()>until)throw Error('restart did not reload the stage')
+    await p.waitForTimeout(30)
+  }
   farm=p.frames()[1]
   await assetsReady(farm)
   await ready(farm)

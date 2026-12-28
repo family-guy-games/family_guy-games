@@ -1482,16 +1482,14 @@ function activate(k){
   }else if(k==='levels'&&mode!=='play'&&!practice){
     clearInput();send('exit');return
   }else if(k==='reset'){
+    // 「从头开始」交给宿主，先清掉本关临时海克斯再重新加载这一关。
     clearInput();send('restart')
   }else if(k==='accept'&&(mode==='won'||mode==='lost')){
     clearInput()
     if(mode==='lost'&&feed&&feed.phase==='fail')retryFeed()
-    else if(mode==='lost'&&quest&&boss){
-      if(k==='reset')startCarrot()
-      else startRabbit(true)
-    }
+    else if(mode==='lost'&&quest&&boss)startRabbit(true)
     else if(mode==='lost'&&quest)startCarrot()
-    else if(mode==='won'&&k==='accept'&&!practice)send('win',kills,hero.hp)
+    else if(mode==='won'&&!practice)send('win',kills,hero.hp)
     else reset()
   }else if(mode==='pause'&&(k==='pause'||k==='accept')){
     mode='play';clearInput()
