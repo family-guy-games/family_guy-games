@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>翻滚方阵 · 试玩（固定关 + 随机）</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:#17112a;color:#fff8e8;font:14px/1.4 system-ui,sans-serif}
+#bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;background:#241a44;border-bottom:1px solid #4a3a7a}
+#bar b{font-size:13px;color:#b8a9e0}
+#bar button{font:inherit;font-weight:800;color:#fff8e8;background:#3d2f6b;border:0;border-radius:10px;cursor:pointer;min-height:38px;padding:6px 12px}
+#bar button.on{background:#ffe047;color:#19112b}
+#bar button:disabled{opacity:.4;cursor:default}
+#bar input{font:inherit;font-weight:800;color:#19112b;background:#fff8e8;border:0;border-radius:10px;padding:6px 10px;min-height:38px;width:120px}
+#bar input:disabled{opacity:.4}
+#bar .note{font-size:12px;color:#b8a9e0}
+#sol{color:#72f1c7;font-weight:800;letter-spacing:2px}
+iframe{flex:1;width:100%;min-height:0;border:0;background:#17112a}
+</style>
+<header id="bar">
+  <b>固定关卡</b>
+  <button type="button" data-i="0">1 · 入门 · 双格柱</button>
+  <button type="button" data-i="1">2 · 进阶 · 拐角</button>
+  <button type="button" data-i="2">3 · 高阶 · 方板</button>
+  <button type="button" data-i="run">连闯三关</button>
+  <b>随机</b>
+  <button type="button" data-i="random">随机一局（换种子）</button>
+  <span class="note">种子</span>
+  <input id="seed" type="text" inputmode="numeric" autocomplete="off" placeholder="随机">
+  <button type="button" id="loadSeed">按种子载入</button>
+  <button type="button" id="solBtn">显示解法</button>
+  <span id="sol" hidden></span>
+  <span class="note" id="note"></span>
+</header>
+<iframe id="frame" title="翻滚方阵"></iframe>
+<script>
+// 固定关卡数据（由 index.html 的 RollBlocks.generate 生成后固化），仅本测试页使用；宿主不会打包本文件。
+const LEVELS=[{"seed":303,"tier":0,"shapeId":"pillar","width":6,"height":6,"floor":[[0,2],[0,3],[0,4],[1,1],[1,2],[1,3],[1,4],[1,5],[2,1],[2,2],[2,3],[2,4],[2,5],[3,2],[3,3],[3,4]],"goal":[[3,2]],"start":{"cells":[[0,4,0],[1,4,0]]},"fragile":[],"solutionMoves":6,"solutionCells":[[0,2],[0,3],[0,4],[1,2],[1,3],[1,4],[2,2],[2,3],[2,4],[3,2],[3,3],[3,4]],"attempts":1,"fallback":false},{"seed":47,"tier":1,"shapeId":"corner","width":7,"height":6,"floor":[[0,0],[0,1],[0,2],[0,3],[0,4],[0,5],[1,0],[1,1],[1,2],[1,3],[1,4],[1,5],[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[3,4],[3,5],[4,0],[4,3]],"goal":[[3,2],[3,3],[4,3]],"start":{"cells":[[1,1,0],[1,1,1],[1,2,1]]},"fragile":[[0,1],[3,4]],"solutionMoves":9,"solutionCells":[[0,0],[0,2],[0,3],[0,4],[1,0],[1,1],[1,2],[1,3],[1,4],[1,5],[2,0],[2,1],[2,2],[2,3],[2,4],[2,5],[3,0],[3,1],[3,2],[3,3],[4,3]],"attempts":1,"fallback":false},{"seed":35,"tier":2,"shapeId":"plate","width":8,"height":8,"floor":[[1,0],[1,1],[1,3],[2,0],[2,1],[2,2],[2,3],[2,4],[3,0],[3,1],[3,2],[3,3],[4,0],[4,1],[4,2],[4,3],[4,4],[4,5],[5,0],[5,2],[5,3],[5,4],[5,5],[6,2],[6,3],[6,4],[6,5],[6,6],[6,7],[7,6],[7,7]],"goal":[[1,0],[1,1],[2,0],[2,1]],"start":{"cells":[[4,3,0],[4,3,1],[4,4,0],[4,4,1]]},"fragile":[[6,6],[7,6]],"solutionMoves":11,"solutionCells":[[1,0],[1,1],[2,0],[2,1],[2,2],[2,3],[3,0],[3,1],[3,2],[3,3],[4,1],[4,2],[4,3],[4,4],[4,5],[5,2],[5,3],[5,4],[5,5],[6,2],[6,3],[6,4],[6,5]],"attempts":3,"fallback":false}]
+const SOLS=["↑ ↑ → ↓ → ↑","→ ↑ ← ↓ ↓ ↓ → ↑ →","↑ ← ↓ → ↓ → ↑ ← ← ↑ ←"]
+const frame=document.getElementById('frame'),solEl=document.getElementById('sol'),solBtn=document.getElementById('solBtn')
+const seedInput=document.getElementById('seed'),loadSeedBtn=document.getElementById('loadSeed'),noteEl=document.getElementById('note')
+function randomSeed(){
+  try{if(globalThis.crypto&&crypto.getRandomValues){const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]>>>0}}catch(e){}
+  return ((Date.now()^(Math.random()*0x100000000))>>>0)
+}
+function shownSeed(){
+  const t=seedInput.value.trim()
+  if(!/^\d+$/.test(t))return null
+  const n=Number(t)
+  return n<=4294967295?n:null
+}
+function load(i,fresh){
+  const fixed=i!=='random'
+  document.querySelectorAll('#bar button[data-i]').forEach(b=>b.classList.toggle('on',b.dataset.i===String(i)))
+  solBtn.disabled=!fixed
+  seedInput.disabled=fixed
+  if(fixed){
+    const list=i==='run'?LEVELS:[LEVELS[i]]
+    solEl.textContent=i==='run'?SOLS.map((s,k)=>'第'+(k+1)+'关：'+s).join('　'):SOLS[i]
+    noteEl.textContent=''
+    frame.src='index.html?t='+Date.now()+'#fixed='+encodeURIComponent(JSON.stringify(list))
+  }else{
+    let s=fresh?null:shownSeed()
+    if(s===null)s=randomSeed()
+    seedInput.value=s
+    solEl.hidden=true
+    solBtn.textContent='显示解法'
+    noteEl.textContent='当前种子 '+s+'：同种子同一局，改输入框后点「按种子载入」重开'
+    frame.src='index.html?t='+Date.now()+'#seed='+s
+  }
+}
+document.querySelectorAll('#bar button[data-i]').forEach(b=>{
+  const i=b.dataset.i
+  b.addEventListener('click',()=>load(i==='random'?'random':i==='run'?'run':+i,i==='random'))
+})
+loadSeedBtn.addEventListener('click',()=>load('random',false))
+seedInput.addEventListener('keydown',e=>{if(e.key==='Enter')load('random',false)})
+solBtn.addEventListener('click',()=>{solEl.hidden=!solEl.hidden;solBtn.textContent=solEl.hidden?'显示解法':'隐藏解法'})
+frame.addEventListener('load',()=>{try{frame.contentWindow.focus()}catch(e){}})
+load(0,false)
+</script>
+</html>
