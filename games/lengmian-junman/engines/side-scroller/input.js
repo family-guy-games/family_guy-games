@@ -19,8 +19,11 @@ function activate(k){
   if(k==='mute'){
     muted=!muted
     if(!muted&&mode==='play')unlockSound()
-  }else if(k==='reset'||k==='accept'&&(mode==='won'||mode==='lost')){
-    clearInput();reset(k==='accept'&&mode==='lost'&&!!boss)
+  }else if(k==='reset'){
+    // 「从头开始」交给宿主，先清掉本关临时海克斯再重新加载这一关。
+    clearInput();send('restart')
+  }else if(k==='accept'&&(mode==='won'||mode==='lost')){
+    clearInput();reset(mode==='lost'&&!!boss)
   }else if(mode==='pause'&&(k==='pause'||k==='accept')){
     mode='play';clearInput()
   }else if(k==='pause'&&mode==='play'){

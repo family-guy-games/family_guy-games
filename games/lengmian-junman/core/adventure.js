@@ -22,7 +22,13 @@ function createAdventure(roster,hex=null){
     if(run.pending||run.done||run.completed.includes(run.stage)||
       !Number.isSafeInteger(report?.kills)||report.kills<0||report.kills>limit||
       !Number.isInteger(report.hp)||report.hp<1||report.hp>stats(run,report.kills).maxHp)return null
-    return {...run,hp:report.hp,xp:run.xp+report.kills*10,pending:true}
+    const next={...run,hp:report.hp,xp:run.xp+report.kills*10,pending:true}
+    // Only the host can choose the stage key. Absence means no recorded outcome.
+    if(report.bossEscaped!==undefined){
+      if(typeof report.bossEscaped!=='boolean')return null
+      next.bossEscaped={...run.bossEscaped,[run.stage]:report.bossEscaped}
+    }
+    return next
   }
   function resume(run,list){
     let out=run.revivesLeft===undefined?{...run,revivesLeft:MAX_REVIVES}:run
@@ -108,6 +114,9 @@ function createAdventure(roster,hex=null){
       typeof run.done==='boolean'&&typeof run.pending==='boolean'&&!(run.pending&&run.done)&&
       (run.completed===undefined||Array.isArray(run.completed)&&run.completed.every(id=>typeof id==='string')&&
         new Set(run.completed).size===run.completed.length&&run.completed.includes(run.stage)===run.done)&&
+      (run.bossEscaped===undefined||run.bossEscaped!==null&&typeof run.bossEscaped==='object'&&
+        !Array.isArray(run.bossEscaped)&&Object.entries(run.bossEscaped).every(([id,value])=>
+          typeof value==='boolean'&&(run.completed?.includes(id)||run.pending&&id===run.stage)))&&
       (!hex||run.hex===undefined||hex.valid(run.hex)&&(!run.hex.pending||run.hex.pending.stage===run.stage))
   }
   return {roster,MAX_REVIVES,reviveText,upgrades,stats,begin,clear,choose,grant,offerHex,pickHex,replaceHex,discardHex,rerollHex,addHexDice,keepHex,retryHex,valid,resume,hex}

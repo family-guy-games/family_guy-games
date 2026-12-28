@@ -31,6 +31,8 @@ try{
     const fifth=Adventure.pickHex(fullOffer,fullOffer.hex.pending.offer[0])
     const fifthPick=fifth.hex.pending.pick
     const replaced=Adventure.replaceHex(fifth,full.hex.active[0])
+    const keptDiscarded=Adventure.keepHex({...replaced,pending:true},full.hex.active[0],list)
+    const keptFresh=Adventure.keepHex({...replaced,pending:true},fifthPick,list)
     const discarded=Adventure.discardHex(fifth)
     let keptRun={...Adventure.begin('qiao-bu-re','upside-down-street'),
       hp:120,hex:{active:['meat','fist','skin','shoes'],kept:['fruit'],pending:null}}
@@ -104,6 +106,9 @@ try{
       fifthReroll:H.reroll(fifth.hex,1,()=>.1)===null,
       replaceOk:JSON.stringify(replaced.hex.active)===JSON.stringify(full.hex.active.map((id,i)=>i===0?fifthPick:id)),
       replaceSettled:replaced.hex.pending===null,
+      fifthPick,
+      keepDiscarded:keptDiscarded,
+      keepFresh:keptFresh?.hex.kept,
       discardOk:discarded.hex.pending===null&&JSON.stringify(discarded.hex.active)===JSON.stringify(full.hex.active),
       retryReplace:Adventure.retryHex(fifth).hex,
       settled:{active:settled.hex.active,kept:settled.hex.kept,stage:settled.stage,
@@ -156,6 +161,8 @@ try{
   assert.equal(rules.fullOffer,3)
   assert(rules.fifthAwaiting&&rules.fifthValid&&rules.fifthReroll)
   assert(rules.replaceOk&&rules.replaceSettled&&rules.discardOk)
+  assert.equal(rules.keepDiscarded,null)
+  assert(rules.keepFresh&&rules.keepFresh.length===1&&rules.keepFresh[0]===rules.fifthPick,'Boss 后只能保留当前持有的 4 张')
   assert.deepEqual(rules.retryReplace,{active:[],kept:[],pending:null,luck:0,dice:0})
   assert.deepEqual(rules.settled,{active:[],kept:['fruit','fist'],
     stage:'carrot-rescue',completed:['upside-down-street'],done:false})
@@ -274,6 +281,28 @@ try{
   await page.waitForSelector('.hex-layer')
   const frameInert=()=>page.evaluate(()=>document.querySelector('iframe')?.inert)
   assert.equal(await frameInert(),true)
+  // The popup is a compact centred card, and double clicks on it never resize
+  // or zoom the page: only a deliberate pick leaves it.
+  const compact=await page.evaluate(()=>{
+    const layer=document.querySelector('.hex-layer'),panel=document.querySelector('.hex-panel')
+    return {width:panel.offsetWidth,height:panel.offsetHeight,viewport:innerWidth,
+      rootTouch:getComputedStyle(document.documentElement).touchAction,
+      layerTouch:getComputedStyle(layer).touchAction}
+  })
+  assert(compact.width<=680&&compact.width<compact.viewport-100,'弹层应是居中的小卡片')
+  assert.equal(compact.rootTouch,'manipulation')
+  assert.equal(compact.layerTouch,'manipulation')
+  const title=page.locator('#hex-title')
+  const titleBefore=await title.boundingBox()
+  await title.dblclick()
+  await page.waitForTimeout(80)
+  assert.deepEqual(await title.boundingBox(),titleBefore,'双击标题不应放大弹层')
+  assert.equal(await page.locator('.hex-layer').count(),1)
+  assert.equal(await page.evaluate(()=>{
+    const event=new MouseEvent('dblclick',{bubbles:true,cancelable:true})
+    document.querySelector('.hex-layer').dispatchEvent(event)
+    return event.defaultPrevented
+  }),true)
   const offerBefore=await page.locator('.hex-choice strong').allTextContents()
   assert.equal(offerBefore.length,3)
   await page.waitForTimeout(100)
@@ -284,9 +313,7 @@ try{
   assert.equal(pending.hex.pending.stage,'upside-down-street')
   assert.equal(pending.hex.pending.offer.length,3)
   assert.deepEqual(pending.hex.active,[])
-  const firstOdds=await page.locator('.hex-odds').textContent()
-  assert(firstOdds.includes('本抽品质权重')&&firstOdds.includes('普通 60% · 黄金 30% · 棱彩 10%')&&
-    firstOdds.includes('不足 3 张时向下顺延补位')&&!firstOdds.includes('暂无可抽卡'))
+  assert.equal(await page.locator('.hex-odds,.hex-eyebrow,.hex-copy').count(),0,'三选一只保留标题、三张卡和底部提示')
 
   await page.reload()
   await page.waitForSelector('iframe')
@@ -297,7 +324,7 @@ try{
   assert.deepEqual(await page.locator('.hex-choice strong').allTextContents(),offerBefore)
   assert.equal(await level.evaluate(()=>hexPaused),true)
 
-  // Pick a non-prism card first so all three tiers stay drawable for the odds check below.
+  // Pick a non-prism card first so the prism tier stays in the pool for later draws.
   const firstIndex=pending.hex.pending.offer.findIndex(id=>id!=='reckless')
   assert(firstIndex>=0)
   await page.keyboard.press('Digit'+(firstIndex+1))
@@ -431,20 +458,6 @@ try{
     assert.equal(offered.length,3)
     if(count===2){
       assert.equal(await page.locator('.hex-reroll').count(),1)
-      // If the first pick happened to be the only prism card, its tier is
-      // correctly dropped and the remaining weights are renormalized.
-      const oddsState=await savedHex()
-      const expectedOdds=await page.evaluate(state=>{
-        const H=Adventure.hex
-        const available=H.availableTiers(state,1)
-        return {chances:H.tierChances(state.luck,available).map(n=>Math.round(n*100)),
-          locked:H.tiers.filter((name,tier)=>!available[tier])}
-      },oddsState)
-      const odds=await page.locator('.hex-odds').textContent()
-      assert(odds.includes('本抽品质权重')&&
-        odds.includes('普通 '+expectedOdds.chances[0]+'% · 黄金 '+expectedOdds.chances[1]+'% · 棱彩 '+expectedOdds.chances[2]+'%')&&
-        odds.includes('不足 3 张时向下顺延补位')&&
-        expectedOdds.locked.every(name=>odds.includes(name+'暂无可抽卡')))
       await clickHex('reroll',()=>page.locator('.hex-reroll').click({timeout:8000}),
         ()=>page.waitForFunction(old=>{
           const names=[...document.querySelectorAll('.hex-choice strong')].map(n=>n.textContent)
@@ -470,10 +483,7 @@ try{
   const beforeNames=await page.evaluate(ids=>ids.map(id=>Adventure.hex.card(id).name),beforeIds)
   assert.equal(await level.evaluate(()=>{const opened=Hex.open();if(opened)hexPaused=true;return opened}),true)
   await page.waitForSelector('.hex-layer')
-  const fullOdds=await page.locator('.hex-odds').textContent()
-  assert(fullOdds.includes('本抽品质权重')&&/普通 \d+% · 黄金 \d+% · 棱彩 \d+%/.test(fullOdds))
-  assert.equal(await page.locator('.hex-tier').count(),0)
-  assert(!/\d\s*\/\s*\d/.test(await page.locator('.hex-eyebrow').textContent()))
+  assert.equal(await page.locator('.hex-tier,.hex-odds,.hex-eyebrow,.hex-copy').count(),0)
   const offeredTiers=await page.locator('.hex-choice').evaluateAll(els=>els.map(e=>[...e.classList].find(c=>/^t\d$/.test(c))))
   assert(offeredTiers.every(Boolean))
   const fifthName=(await page.locator('.hex-choice strong').allTextContents())[0]
@@ -482,7 +492,7 @@ try{
   await clickHex('fifth pick',()=>page.locator('.hex-choice[data-hex-id="'+fifthChoice+'"]').click({timeout:8000}),
     ()=>page.waitForSelector('.hex-swap',{timeout:8000}))
   assert.equal(await frameInert(),true)
-  assert.equal(await page.locator('.hex-odds').count(),0)
+  assert.equal(await page.locator('.hex-odds,.hex-eyebrow').count(),0)
   const fifthId=(await savedHex()).pending.pick
   assert(fifthId)
   assert.equal(await page.locator('.hex-new strong').textContent(),fifthName)
@@ -577,6 +587,11 @@ try{
   await page.getByText(/通关成功/).waitFor()
   const rewardButtons=page.locator('.hex-reward button')
   assert.equal(await rewardButtons.count(),5)
+  const rewardNames=await rewardButtons.evaluateAll(els=>els.slice(0,4).map(el=>el.textContent.split('｜')[0]))
+  const activeNames=await page.evaluate(ids=>ids.map(id=>Adventure.hex.card(id).name),beforeBoss.active)
+  assert.deepEqual(rewardNames,activeNames,'Boss 保留候选就是当前持有的 4 张')
+  const discardedName=await page.evaluate(id=>Adventure.hex.card(id).name,beforeIds[1])
+  assert(!rewardNames.includes(discardedName),'被第 5 张替换掉的海克斯已丢弃，不能进入保留候选')
   const keepId=beforeBoss.active.find(id=>id!=='reckless')
   assert(keepId)
   const keepName=await page.evaluate(id=>Adventure.hex.card(id).name,keepId)
@@ -596,9 +611,6 @@ try{
 
   assert.equal(await level.evaluate(()=>{const opened=Hex.open();if(opened)hexPaused=true;return opened}),true)
   await page.waitForSelector('.hex-layer')
-  const stage2Odds=await page.locator('.hex-odds').textContent()
-  assert(stage2Odds.includes('本抽品质权重')&&stage2Odds.includes('普通 52%')&&
-    stage2Odds.includes('黄金 35%')&&stage2Odds.includes('棱彩 13%'))
   await page.keyboard.press('Digit1')
   await level.waitForFunction(()=>Hex.activeCount()===1)
   await page.waitForSelector('.hex-layer',{state:'detached'})
@@ -783,6 +795,24 @@ try{
     step(.01)
   })
   await phone.waitForSelector('.hex-layer')
+  const portraitView=await phone.evaluate(()=>{
+    const layer=document.querySelector('.hex-layer'),panel=document.querySelector('.hex-panel')
+    return {width:panel.offsetWidth,height:panel.offsetHeight,long:Math.max(innerWidth,innerHeight),
+      rootTouch:getComputedStyle(document.documentElement).touchAction,
+      layerTouch:getComputedStyle(layer).touchAction}
+  })
+  assert(portraitView.width<=680&&portraitView.width<=portraitView.long-100,'竖屏弹层应留出边距')
+  assert.equal(portraitView.rootTouch,'manipulation')
+  assert.equal(portraitView.layerTouch,'manipulation')
+  // A double tap on the dialog text must neither zoom the page nor pick a card.
+  const phoneTitle=await phone.locator('#hex-title').boundingBox()
+  for(const wait of [70,120]){
+    await phone.touchscreen.tap(phoneTitle.x+phoneTitle.width/2,phoneTitle.y+phoneTitle.height/2)
+    await phone.waitForTimeout(wait)
+  }
+  assert.equal(await phone.evaluate(()=>visualViewport.scale),1,'双击弹层不应缩放页面')
+  assert.equal(await phone.locator('.hex-layer').count(),1)
+  assert.equal(await phoneLevel.evaluate(()=>Hex.activeCount()),0)
   const portraitBox=await phone.locator('.hex-choice').first().boundingBox()
   assert(portraitBox.x>=0&&portraitBox.y>=0&&portraitBox.x+portraitBox.width<=390)
   const phoneTap=(label,locator,ready)=>clickHex(label,()=>locator.tap({timeout:8000}),ready,
@@ -808,6 +838,12 @@ try{
   await phone.waitForSelector('.hex-layer')
   const landscapeBox=await phone.locator('.hex-choice').first().boundingBox()
   assert(landscapeBox.x>=0&&landscapeBox.y>=0&&landscapeBox.x+landscapeBox.width<=844)
+  const landscapeView=await phone.evaluate(()=>{
+    const panel=document.querySelector('.hex-panel')
+    return {width:panel.offsetWidth,height:panel.offsetHeight,viewport:innerWidth,room:innerHeight}
+  })
+  assert(landscapeView.width<=680&&landscapeView.width<landscapeView.viewport-100,'横屏弹层应是小卡片')
+  assert(landscapeView.height>0&&landscapeView.height<landscapeView.room-40,'横屏弹层应给游戏留出画面')
   await phoneTap('tap',
     phone.locator('.hex-choice').last(),
     async()=>{
@@ -854,9 +890,6 @@ try{
   await prismLevel.evaluate(()=>Promise.all(assets))
   assert.equal(await prismLevel.evaluate(()=>{const opened=Hex.open();if(opened)hexPaused=true;return opened}),true)
   await prismPage.waitForSelector('.hex-layer')
-  const prismOdds=await prismPage.locator('.hex-odds').textContent()
-  assert(prismOdds.includes('普通 67%')&&prismOdds.includes('黄金 33%')&&prismOdds.includes('棱彩 0%')&&
-    prismOdds.includes('棱彩暂无可抽卡'))
   assert.equal(await prismPage.locator('.hex-choice.t2').count(),0)
   await clickHex('prism pick',()=>prismPage.locator('.hex-choice').first().click({timeout:8000}),
     ()=>prismLevel.waitForFunction(()=>Hex.activeCount()===2,null,{timeout:8000}),

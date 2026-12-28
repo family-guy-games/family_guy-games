@@ -2,6 +2,7 @@ const {run:initialRun,practice,preview,debug,canPlayMini}=/* session */
 function freezeRun(state){
   Object.freeze(state.boons)
   Object.freeze(state.completed)
+  if(state.bossEscaped)Object.freeze(state.bossEscaped)
   if(state.hex){
     Object.freeze(state.hex.active)
     Object.freeze(state.hex.kept)
@@ -27,8 +28,8 @@ addEventListener('message',e=>{
   resumeLevel=null
   resume()
 })
-function send(type,kills,hp){
-  parent.postMessage({type,kills,hp},'*')
+function send(type,kills,hp,bossEscaped){
+  parent.postMessage({type,kills,hp,bossEscaped},'*')
 }
 addEventListener('error',()=>send('error'))
 addEventListener('unhandledrejection',()=>send('error'))

@@ -38,6 +38,10 @@ output/        自动生成的试玩文件、发布包和测试截图
 3. 平台校验结果并结算一次。领取强化后按关卡 ID 记录进度，跳过已领奖的关卡。进入下一关时能量清零。重试从入关状态恢复，开发调试、单关试玩和练习均不写正式存档。其他标签页已更新存档时，旧页面停止写入并提示重新加载。
 4. 每轮冒险共享 5 次满血复活机会，剩余次数存入 `run.revivesLeft`。失败后可玩小游戏，通关选强化时由 `Adventure.grant` 追加奖励、扣 1 次并回满生命。小游戏失败或退出不扣次数。三关都保留原战斗节点，前两关通过 `openMini` 进入小游戏，热量城通过 `level.lose(复活回调)` 暂停战斗。练习或次数用完时隐藏入口。宿主只向小游戏传角色展示信息和关卡背景。小游戏经 `window.registerMiniGame` 注册，打包为 `mini-<id>.<hash>.js`。
 
+通关时可用 `level.win({bossEscaped: true})` 记录首领逃脱，击杀时传 `false`。后续关卡按关卡 ID 读取 `level.run.bossEscaped?.['gold-coast']`。旧档或未上报时为 `undefined`。
+
+整关重开使用 `level.restart()`。宿主调用 `Adventure.retryHex()` 后重建关卡，保持存档与游戏中的临时卡一致。局部首领重战可保留本关进度。
+
 ## 开发与提交
 
 关卡开发分支固定为 `level/<关卡代号>`，例如 `level/gravity-factory` 对应 `levels/gravity-factory/`。推送该分支会公开调试页面。其他任务的分支命名不受此规则约束。
