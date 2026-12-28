@@ -146,7 +146,8 @@ function modal(){
     text(title,x,y,26,ink)
     hit(x-120,y-35,240,70,key)
   }
-  const bonus=mode==='lost'&&canPlayMini
+  if(mode==='lost'&&canPlayMini)text(Adventure.reviveText(run),640,463,22,ink)
+  const bonus=mode==='lost'&&canRevive()
   if(bonus)choice(496,'mini',touch?'玩小游戏变强':'玩小游戏变强 [G]',mint)
   if(!practice)choice(bonus?775:640,'levels',preview?'返回调试 [L]':'返回菜单 [L]',yellow)
   const retry=boss&&!won

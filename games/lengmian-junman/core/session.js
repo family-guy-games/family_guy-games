@@ -14,8 +14,9 @@ function freezeRun(state){
 let run=freezeRun(initialRun)
 Hex.attach(run.hex)
 let resumeLevel=null
+const canRevive=()=>canPlayMini&&run.revivesLeft>0
 function openMini(background,onRevive,remainingHp=0){
-  if(!canPlayMini||resumeLevel)return
+  if(!canRevive()||resumeLevel)return
   resumeLevel=onRevive
   parent.postMessage({type:'mini',remainingHp,background:background.getAttribute('src'),resume:!!onRevive},'*')
 }

@@ -1430,7 +1430,8 @@ function modal(){
     text(title,x,y,26,ink)
     hit(x-120,y-35,240,70,key)
   }
-  const bonus=mode==='lost'&&canPlayMini
+  if(mode==='lost'&&canPlayMini)text(Adventure.reviveText(run),640,463,22,ink)
+  const bonus=mode==='lost'&&canRevive()
   if(bonus)choice(496,'mini',touch?'玩小游戏变强':'玩小游戏变强 [G]',mint)
   if(!practice)choice(bonus?775:640,'levels',preview?'返回调试 [L]':'返回菜单 [L]',yellow)
   const retry=boss&&!won
@@ -1456,7 +1457,7 @@ function activate(k){
   if(hexPaused)return
   if(k==='book'){deck.toggleBook();frame();return}
   if(!k)return
-  if(k==='mini'&&mode==='lost'&&canPlayMini){
+  if(k==='mini'&&mode==='lost'&&canRevive()){
     clearInput()
     openMini(art.farm,()=>{
       if(feed?.phase==='fail'){
@@ -1559,7 +1560,7 @@ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=endPointer
 onkeydown=e=>{
   if(!playable)return
   if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&deckKey(e))return
-  const k=e.code==='KeyG'&&mode==='lost'&&canPlayMini?'mini':
+  const k=e.code==='KeyG'&&mode==='lost'&&canRevive()?'mini':
     e.code==='KeyL'&&mode!=='play'&&!practice?'levels':keys[e.code]
   if(!k||e.metaKey||e.ctrlKey||e.altKey)return
   e.preventDefault()

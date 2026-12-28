@@ -1200,7 +1200,7 @@ async function main() {
     expect(s1.shapeId === hChosen[0], 'C1 宿主内第 1 层 shapeId 与 chooseShapes 一致', {expected: hChosen[0], actual: s1.shapeId})
   })
 
-  await block('C2 roll-blocks 连过 3 层 → 小游戏强化选择器 → 选「体魄」run.boons+1、以 50 点生命重新挑战', async () => {
+  await block('C2 roll-blocks 连过 3 层 → 小游戏强化选择器 → 选「体魄」run.boons+1、满血重新挑战', async () => {
     const mf = await childFrame(hp, () => !!(window.miniGame && window.miniGame.debug && window.RollBlocks), 'roll-blocks iframe')
     for (let layer = 1; layer <= 3; layer++) {
       const lv = hLayers[layer - 1]
@@ -1224,7 +1224,7 @@ async function main() {
     const revived = await childFrame(hp, () => typeof level === 'object' && !!level.player, '体魄强化后自动复活')
     const st1 = await hostStatus(hp)
     expect(st1.boons.length === boons0 + 1 && st1.boons.includes('life'), 'C2 强化后 run.boons 增加 1 并含 life', {before: st0.boons, after: st1.boons})
-    expect(st1.hp === 50, 'C2 选体魄后生命为 50', {after: st1.hp})
+    expect(st1.hp === 125 && st1.revivesLeft === 4, 'C2 体魄后满血，剩 4 次复活', {after: st1.hp})
     afterGrantStatus = st1
     const life = await revived.evaluate(() => level.player.hp)
     expect(st1.stage === st0.stage && life === st1.hp, 'C2 自动回到本关并应用强化后的生命值', {life, st1})
@@ -1262,7 +1262,7 @@ async function main() {
     await childFrame(hp, () => typeof level === 'object' && !!level.player, '强攻强化后自动复活')
     const st1 = await hostStatus(hp)
     expect(st1.boons.length === st0.boons.length + 1 && st1.boons.includes('power') && st1.boons.includes('life'), 'C4 选强攻后 boons +1 并含 power', {before: st0.boons, after: st1.boons})
-    expect(st1.hp === 25, 'C4 再次失败选强攻后生命为 25', {before: st0.hp, after: st1.hp})
+    expect(st1.hp === 125 && st1.revivesLeft === 3, 'C4 再次失败选强攻后满血，剩 3 次复活', {before: st0.hp, after: st1.hp})
   })
 
   await block('C5 宿主页面零 pageerror / console.error / 外部请求', async () => {

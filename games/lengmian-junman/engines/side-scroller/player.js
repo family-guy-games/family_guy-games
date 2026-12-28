@@ -85,7 +85,8 @@ function press(k){
 }
 function revive(){
   clearInput()
-  Object.assign(hero,Adventure.stats(run,kills),{hp:run.hp,stun:0,knock:0,vy:0,inv:2})
+  Combat.revive(hero,kills)
+  Object.assign(hero,{stun:0,knock:0,vy:0,inv:2})
   cooldown=Combat.cooldown(hero)
   mode='play'
   syncSound()

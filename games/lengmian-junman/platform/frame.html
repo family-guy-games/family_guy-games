@@ -49,7 +49,18 @@ const level=(()=>{
       return true
     },
     ultimate:()=>Combat.ultimate(player),
-    win:()=>finish('win'),lose:()=>finish('lose'),exit:()=>finish('exit')
+    lose(onRevive){
+      if(ended)return
+      if(typeof onRevive!=='function'||!canRevive())return finish('lose')
+      ended=true
+      resumeLevel=()=>{
+        Combat.revive(player,kills)
+        ended=false
+        onRevive()
+      }
+      parent.postMessage({type:'lose',resume:true},'*')
+    },
+    win:()=>finish('win'),exit:()=>finish('exit')
   })
 })()
 </script>

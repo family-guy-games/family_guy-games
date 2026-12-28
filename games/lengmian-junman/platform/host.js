@@ -223,6 +223,7 @@
     screen(preview?(single?'单关试玩 · ':'单关调试 · ')+list[0].title:'冷面俊男历险记')
     if(!preview)element('p','选一位冒险者，连闯 '+list.length+' 关 · 拾取海克斯发球三选一 · 每关首领后永久保留 1 张 · 途中不能换人')
     else element('p',single?'1 级满血开局 · 无前关强化 · 不影响冒险存档':'选择冒险者 · 本轮途中不能更换')
+    if(minis.length)element('p','每轮冒险共可满血复活 '+Adventure.MAX_REVIVES+' 次，各关共享')
     let lv,energy,invincible,infinite
     if(preview&&!single){
       const tools=element('section','')
@@ -274,6 +275,7 @@
     if(run.pending)return reward()
     screen(run.done?'冒险完成':'继续冒险')
     summary()
+    if(minis.length&&!run.done)element('p',Adventure.reviveText(run))
     if(run.boons.length)element('p',run.boons.map(id=>Adventure.upgrades[id].split(' · ')[0]).join(' / '))
     if(run.hex?.kept.length)element('p','永久海克斯 · '+run.hex.kept.map(id=>Hex.card(id).name).join(' / '))
     if(run.hex?.active.length)element('p','本关海克斯 · '+run.hex.active.map(id=>Hex.card(id).name).join(' / '))
@@ -331,9 +333,9 @@
   }
   function miniReward(){
     const action=suspended?(remainingHp?'继续当前挑战':'原地复活'):'重新挑战本关'
-    const note='强化持续本轮冒险。选择后回复 25 点生命，选体魄共回复 50 点，自动'+action+'。'
+    const note='强化持续本轮冒险。选择后回满生命并'+action+'，本轮还剩 '+(run.revivesLeft-1)+' 次复活。'
     pickUpgrade('小游戏通关 · 选择一项强化',note,id=>{
-      const next=Adventure.grant(run,id,remainingHp)
+      const next=Adventure.grant(run,id)
       if(!next)return
       save(next,()=>{
         if(!suspended)return play()
@@ -635,9 +637,18 @@
   }
   function failure(title){
     screen(title)
-    button('重试本关',play).focus()
-    if(miniChance&&minis.length)button('玩小游戏变强',chooseMini)
-    button(preview&&!single?'返回调试':'返回菜单',home)
+    // A suspended battle keeps its cards until the player abandons it.
+    function leave(next){
+      const state=suspended?Adventure.retryHex(run):run
+      if(state===run)return next()
+      save(state,next)
+    }
+    button('重试本关',()=>leave(play)).focus()
+    if(miniChance&&minis.length){
+      element('p',Adventure.reviveText(run))
+      if(run.revivesLeft>0)button('玩小游戏变强',chooseMini)
+    }
+    button(preview&&!single?'返回调试':'返回菜单',()=>leave(home))
   }
   function chooseMini(){
     if(minis.length===1)return playMini(minis[0])
@@ -790,7 +801,7 @@
       if(msg?.type==='lose'||msg?.type==='exit'||msg?.type==='error')return failure('挑战失败')
       return
     }
-    if(msg?.type==='mini'&&!practice&&minis.length){
+    if((msg?.type==='mini'||msg?.type==='lose'&&msg.resume)&&!practice&&minis.length&&run.revivesLeft>0){
       // The street uses a hashed local atlas online. Offline scenes carry inline images.
       const src=msg.background
       miniBackground=typeof src==='string'&&(/^\.\/sky\.[a-f0-9]{10}\.webp$/.test(src)||
@@ -801,7 +812,7 @@
         suspended.hidden=true
       }
       miniChance=true
-      return chooseMini()
+      return msg.type==='lose'?failure('挑战失败'):chooseMini()
     }
     if(msg?.type==='progress'){
       if(!active)return

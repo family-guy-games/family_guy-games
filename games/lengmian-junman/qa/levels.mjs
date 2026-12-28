@@ -75,6 +75,7 @@ try{
     const name=await game.evaluate(([id,stage])=>{
       const state=Adventure.begin(id,stage)
       if(stage==='carrot-rescue')state.completed=['upside-down-street']
+      if(id==='maigei')state.revivesLeft=1
       if(id==='lengmian-junman'||id==='xiao-cheng-xu'){
         state.hp=5
         state.hex.active=['fruit']
@@ -165,14 +166,22 @@ try{
     if(touch)await choice.tap()
     else await choice.click()
     await scene.waitForFunction(()=>mode==='play')
-    const hp=feeding?65:life?50:25
+    const hp=life?125:100
+    const left=heroId==='maigei'?0:4
     const boons=[life?'life':'power']
-    assert.deepEqual(await scene.evaluate(()=>[run.hero,run.stage,run.boons,hero.hp]),[heroId,stage,boons,hp])
+    assert.deepEqual(await scene.evaluate(()=>[run.hero,run.stage,run.boons,hero.hp,hero.maxHp,run.revivesLeft]),
+      [heroId,stage,boons,hp+5,hp+5,left])
     assert.deepEqual(await progress(),atDeath)
     assert(await scene.evaluate(life=>hero.level===2&&hero.attack===(life?1.04:1.19)&&hero.inv>0,life))
     if(heroId==='qiao-bu-re')assert(await scene.evaluate(()=>feed.phase==='play'&&feed.full===1&&feed.time>0&&carrots===feed.bank))
     const saved=await game.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)))
-    assert.deepEqual([saved.hero,saved.stage,saved.boons,saved.hp],[heroId,stage,boons,hp])
+    assert.deepEqual([saved.hero,saved.stage,saved.boons,saved.hp,saved.revivesLeft],[heroId,stage,boons,hp,left])
+    if(!left){
+      await scene.evaluate(()=>{hero.inv=0;damage(999,1);frame()})
+      assert(await scene.evaluate(()=>mode==='lost'&&!buttons.some(b=>b.key==='mini')))
+      await game.keyboard.press('g')
+      assert.equal(await scene.evaluate(()=>resumeLevel),null)
+    }
     assert.equal(await game.getByText('玩小游戏变强').count(),0)
     if(life||heroId==='lengmian-junman'){
       assert.deepEqual(await scene.evaluate(()=>run.hex.active),['fruit'])
@@ -181,11 +190,11 @@ try{
       await game.reload()
       await game.getByText(/继续 ·/).waitFor()
       const loaded=await game.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)))
-      assert.deepEqual([loaded.hp,loaded.boons],[hp,boons])
+      assert.deepEqual([loaded.hp,loaded.boons,loaded.revivesLeft],[hp,boons,4])
     }
     await game.close()
   }
-  // Heat City ends the old level on defeat and starts a new one after the reward.
+  // Heat City must resume the same arena for all five rewards.
   {
     const game=await browser.newPage()
     game.setDefaultTimeout(10000)
@@ -201,14 +210,31 @@ try{
     await canvas.waitFor()
     await game.locator('.loading').waitFor({state:'detached'})
     const old=game.frames()[1]
-    await old.evaluate(()=>{level.player.hp=0;level.lose()})
-    await game.getByText('玩小游戏变强').click()
-    await game.frameLocator('iframe').locator('#start').waitFor()
-    await game.frames()[1].evaluate(()=>miniGame.win())
-    await game.getByRole('button',{name:/专注/}).click()
-    await canvas.waitFor()
-    assert(old.isDetached())
-    assert.deepEqual(await game.frames()[1].evaluate(()=>[level.player.hp,level.kills,run.boons]),[25,0,['focus']])
+    await game.keyboard.press('d')
+    await old.evaluate(()=>{level.player.energy=37})
+    for(let left=5;left>=0;left--){
+      await old.evaluate(()=>{level.player.hp=0})
+      await game.getByText('挑战失败').waitFor()
+      if(!left)break
+      await game.getByText('玩小游戏变强').click()
+      await game.frameLocator('iframe:visible').locator('#start').waitFor()
+      const mini=game.frames().find(f=>f!==old&&f!==game.mainFrame())
+      await mini.evaluate(()=>miniGame.win())
+      await game.getByRole('button',{name:/体魄/}).click()
+      await old.waitForFunction(n=>run.revivesLeft===n,left-1)
+      const hp=100+25*(6-left)
+      assert.deepEqual(await old.evaluate(()=>[level.player.hp,level.player.maxHp,level.player.energy,run.boons.length]),
+        [hp,hp,37,6-left])
+    }
+    assert.equal(await game.getByText('玩小游戏变强').count(),0)
+    await game.getByText('本轮复活次数已用完').waitFor()
+    await game.reload()
+    await game.getByText('本轮复活次数已用完').waitFor()
+    await game.getByText('新冒险',{exact:true}).click()
+    await game.getByText('重新选人').click()
+    await game.getByText('冷面俊男',{exact:true}).click()
+    await game.locator('iframe').waitFor()
+    await game.frames()[1].waitForFunction(()=>run.revivesLeft===5&&run.boons.length===0)
     await game.close()
   }
   // Simulate a previous offline installation and verify migration is one-way.
@@ -379,7 +405,7 @@ try{
     const saveKey='junman.v1:/toy/sub/test.html'
     const status=()=>mp.evaluate(key=>{
       const s=JSON.parse(localStorage.getItem(key))
-      return {hp:s.hp,boons:s.boons,pending:s.pending,done:s.done,completed:s.completed,stage:s.stage}
+      return {hp:s.hp,revivesLeft:s.revivesLeft,boons:s.boons,pending:s.pending,done:s.done,completed:s.completed,stage:s.stage}
     },saveKey)
     const topFrame=()=>mp.frames().find(f=>f!==mp.mainFrame())
     async function enterMini(){
@@ -427,13 +453,13 @@ try{
     await mp.getByText(/强攻/).tap()
     // Choosing a boon immediately restarts the same level with it applied.
     await mp.frameLocator('iframe').getByText(/矿虫/).waitFor()
-    assert.deepEqual(await status(),{...initial,hp:25,boons:['power']})
+    assert.deepEqual(await status(),{...initial,hp:100,revivesLeft:4,boons:['power']})
     assert(Math.abs(await topFrame().evaluate(()=>level.player.attack)-1.15)<1e-9)
-    // Failing again restores the chance, without limit.
+    // Failing again still allows a revival while charges remain.
     await topFrame().evaluate(()=>level.lose())
     await mp.getByText('挑战失败').waitFor()
     await mp.getByText('玩小游戏变强').waitFor()
-    // Boons survive a reload; chance is memory-only and resets.
+    // Both the reward and the remaining count survive a reload.
     await mp.reload()
     await mp.getByText('继续 · 回声矿井').waitFor()
     assert.deepEqual((await status()).boons,['power'])
@@ -481,10 +507,25 @@ try{
     })
     assert.equal(grant.unknown,null)
     assert.deepEqual(grant.seed,[0,true])
-    assert.deepEqual(grant.power,[['power'],25,true,false,[],'a',true])
-    assert.deepEqual(grant.life,[['life'],50,125,true])
-    assert.deepEqual(grant.focus,[['focus'],25,false,true,['a'],'a',true])
+    assert.deepEqual(grant.power,[['power'],100,true,false,[],'a',true])
+    assert.deepEqual(grant.life,[['life'],125,125,true])
+    assert.deepEqual(grant.focus,[['focus'],100,false,true,['a'],'a',true])
     assert.equal(grant.doneRun,0)
+    const limits=await mp.evaluate(()=>{
+      const list=[{id:'a'},{id:'b'}]
+      const legacy=Adventure.begin('qiao-bu-re','a')
+      delete legacy.revivesLeft
+      let state=Adventure.resume(legacy,list)
+      const initial=state.revivesLeft
+      state=Adventure.grant(state,'power')
+      state=Adventure.keepHex(Adventure.clear(state,{kills:0,hp:70},0),null,list)
+      const next=[state.stage,state.revivesLeft]
+      for(let i=0;i<4;i++)state=Adventure.grant(state,'life')
+      const loaded=Adventure.resume(JSON.parse(JSON.stringify(state)),list)
+      return [initial,next,loaded.revivesLeft,Adventure.grant(loaded,'power'),loaded.boons.length,
+        [-1,1.5,6,null].every(revivesLeft=>!Adventure.valid({...loaded,revivesLeft},list))]
+    })
+    assert.deepEqual(limits,[5,['b',4],0,null,5,true])
     assert.deepEqual(miniErrors,[])
     await miniCtx.close()
   }
