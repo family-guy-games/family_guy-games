@@ -62,7 +62,9 @@ let me,boss,foes,cans,shots,waves,bits,fx,labels,effects
 let mode,paused,clock,shake,banner,bannerT,intro,flash
 let skills,marriage,train,strong,poseT,openT,spawned,bride,crackT
 let deck,bladeView,engaged=false,audio
-const canEquip=()=>preview&&knight&&!engaged&&mode==='play'&&!paused
+let hexOrbs=[],pickups=[],hexPaused=!!Hex.pending()
+let playable=false,running=false,assetsReady=false
+const canEquip=()=>preview&&knight&&!engaged&&mode==='play'&&!paused&&playable&&!hexPaused
 function resetInputs(){
   heldKeys.clear();pointers.clear();down.clear();cancelCharge()
 }
@@ -176,6 +178,9 @@ function resetFight(){
   fx=[]
   labels=[]
   effects=[]
+  hexOrbs=[]
+  pickups=[]
+  hexPaused=!!Hex.pending()
   marriage=null
   bride=null
   crackT=0
@@ -214,6 +219,7 @@ function spawnHelpers(){
 function bindSkills(){
   skills=level.skills.realtime({
     level,me,has,
+    walkSpeed:()=>Hex.speed(368),
     axis:()=>+heldKeys.has('right')-+heldKeys.has('left'),
     held:key=>heldKeys.has(key),
     lift,hit:onHit,stagger:(e,t)=>{e.stun=max(e.stun||0,t)},
@@ -286,6 +292,7 @@ function onHit(enemy,move){
   if(enemy.hp<=0){
     burst(enemy.x,FLOOR-40,'#f2c14e',22)
     pop(enemy.x,FLOOR-150,'击破','#ffe047')
+    maybeDropHex(enemy)
     if(enemy===bride)endMarriage(false)
     foes=foes.filter(e=>e.hp>0)
   }
@@ -295,7 +302,10 @@ function hitBoss(move){
     if(!skills.connect(move,bride))return
     bride.flash=.12
     pop(bride.x,FLOOR-150,'挡住了','#ffd0dc')
-    if(bride.hp<=0)endMarriage(false)
+    if(bride.hp<=0){
+      maybeDropHex(bride)
+      endMarriage(false)
+    }
     return
   }
   const nearAbs=me.z<150&&abs(me.x-boss.x)<150
@@ -362,6 +372,10 @@ function beginForm(early){
       me.immune=max(me.immune,.9)
     }
   }
+  if(boss.bar===2&&!boss.bigDropped){
+    boss.bigDropped=true
+    pickups.push({kind:'big',x:clamp(boss.x,90,W-90),z:46,phase:boss.x*.013})
+  }
   spawnHelpers()
   if(i===1){
     if(!foes.some(e=>e.hp>0&&e.female)){
@@ -385,6 +399,22 @@ function stealCan(can){
   pop(me.x,FLOOR-150,'抢走蛋白粉','#9ad0ff')
   missProtein()
 }
+function maybeDropHex(e){
+  if(!e||e.hexRolled||e.kind==='can'||e===boss)return
+  e.hexRolled=true
+  if(!Hex.shouldDrop(!!e.elite))return
+  hexOrbs.push({x:clamp(e.x,72,W-72),z:55,phase:e.x*.013})
+}
+function applyHex(event){
+  if(event.cancelled){hexPaused=false;frame();return}
+  Object.assign(level.player,Adventure.stats(level.run,level.kills))
+  level.player.hp=Math.min(level.player.maxHp,level.player.hp+(event.card?.heal||0))
+  hexPaused=false
+  resetInputs()
+  pop(me.x,FLOOR-185,event.card?.name||'海克斯生效',mint)
+  frame()
+}
+Hex.onChange(applyHex)
 function missProtein(){
   if(!boss||boss.phase==='defeated')return
   boss.open=true
@@ -401,9 +431,9 @@ function drinkCan(can){
   say(boss,'protein',1.3)
   pop(boss.x,FLOOR-boss.h-10,'+'+PROTEIN_HEAL,'#63ffcb')
 }
-function hurt(amount,dir,source){
-  if(mode!=='play'||me.immune>0||debug?.invincible)return
-  const dealt=skills.defend(amount)
+function hurt(amount,dir,source,kind='melee'){
+  if(mode!=='play'||!playable||hexPaused||me.immune>0||debug?.invincible)return
+  const dealt=Hex.taken(skills.defend(amount),kind)
   level.player.hp=max(0,level.player.hp-dealt)
   me.stun=.28;me.immune=.7
   let nx=clamp(me.x-dir*36,80,1200)
@@ -631,7 +661,7 @@ function chooseAttack(){
   b.dir=sign(me.x-b.x)||-1
 }
 function tickWorld(dt){
-  if(mode!=='play'||paused)return
+  if(!playable||mode!=='play'||paused||hexPaused)return
   clock+=dt
   intro=max(0,intro-dt)
   bannerT=max(0,bannerT-dt)
@@ -652,18 +682,37 @@ function tickWorld(dt){
           can.hp=0
           burst(can.x,FLOOR+20,'#9ad0ff',10)
         }else{
-          if(abs(can.x-me.x)<40&&me.z<40)hurt(SHOT_ATK,sign(me.x-can.x)||1,boss)
+          if(abs(can.x-me.x)<Hex.pickupRadius(40)&&me.z<40)hurt(SHOT_ATK,sign(me.x-can.x)||1,boss,'ranged')
           burst(can.x,FLOOR-8,'#9ad0ff',10)
         }
       }
     }
-    if(!can.fall&&abs(can.x-me.x)<34&&me.z<30)stealCan(can)
+    if(!can.fall&&abs(can.x-me.x)<Hex.pickupRadius(34)&&me.z<30)stealCan(can)
   }
   cans=cans.filter(c=>c.hp>0)
+  for(const orb of hexOrbs){
+    if(abs(orb.x-me.x)<Hex.pickupRadius(52)&&me.z<125){
+      if(Hex.open()){
+        orb.used=true;hexPaused=true;resetInputs()
+        break
+      }
+    }
+  }
+  hexOrbs=hexOrbs.filter(orb=>!orb.used)
+  for(const item of pickups){
+    if(item.used||abs(item.x-me.x)>=Hex.pickupRadius(52)||me.z>=Hex.pickupRadius(125))continue
+    item.used=true
+    const heal=40+Hex.fruitHeal()
+    level.player.hp=Math.min(level.player.maxHp,level.player.hp+heal)
+    pop(me.x,FLOOR-170,'生命 +'+heal,gold)
+  }
+  pickups=pickups.filter(item=>!item.used)
   for(const e of foes){
     tickMinion(e,dt)
     lift(e,dt)
   }
+  for(const e of foes)if(e.hp<=0)maybeDropHex(e)
+  if(bride&&bride.hp<=0)maybeDropHex(bride)
   foes=foes.filter(e=>e.hp>0)
   tickBride(dt)
   if(bride&&bride.hp>0)lift(bride,dt)
@@ -675,7 +724,7 @@ function tickWorld(dt){
     s.x+=s.vx*dt
     s.z+=s.vz*dt
     if(s.life>0&&s.z<36&&abs(s.x-me.x)<36&&me.z<50){
-      hurt(SHOT_ATK,sign(s.vx),boss)
+      hurt(SHOT_ATK,sign(s.vx),boss,'ranged')
       s.life=0
     }else if(s.z<=0)s.life=0
   }
@@ -686,7 +735,7 @@ function tickWorld(dt){
     if(!solid(w.x))w.life=0
     else if(!w.hit&&abs(w.x-me.x)<40&&me.z<36){
       w.hit=true
-      hurt(HEAVY_ATK,w.dir,boss)
+      hurt(HEAVY_ATK,w.dir,boss,'ranged')
     }
   }
   waves=waves.filter(w=>w.life>0)
@@ -874,6 +923,33 @@ function drawCan(can){
     text('落下的蛋白粉',can.x,y-78,13,'#fff4c8')
   }
 }
+function drawHexOrbs(){
+  for(const orb of hexOrbs){
+    const x=orb.x,y=FLOOR-orb.z-sin(clock*4+orb.phase)*7
+    ctx.save()
+    ctx.shadowColor=mint;ctx.shadowBlur=24
+    oval(x,y,43,43,'#63ffcb33',mint,3)
+    ctx.shadowBlur=0
+    poly([x,y-29,x+25,y-15,x+25,y+15,x,y+29,x-25,y+15,x-25,y-15],cream,ink,4)
+    poly([x,y-19,x+16,y-10,x+16,y+10,x,y+19,x-16,y+10,x-16,y-10],mint,ink,2)
+    label('?',x,y+1,24,ink)
+    ctx.restore()
+  }
+}
+function drawPickups(){
+  for(const item of pickups){
+    const x=item.x,y=FLOOR-item.z-sin(clock*4+item.phase)*7
+    ctx.save()
+    ctx.shadowColor=gold;ctx.shadowBlur=26
+    oval(x,y,46,46,'#ffe36a33',gold,3)
+    ctx.shadowBlur=0
+    oval(x-8,y+2,17,21,'#ff4265',ink,3)
+    oval(x+8,y+2,17,21,'#ff4265',ink,3)
+    rect(x-11,y-2,22,32,'#ff4265',8)
+    label('+',x,y+8,26,cream)
+    ctx.restore()
+  }
+}
 function drawDumbbell(s){
   const y=FLOOR-s.z
   ctx.save()
@@ -1041,6 +1117,10 @@ function drawHud(){
     if(train)rect(x+78,y+66,250*train/100,10,'#ff9a33',5)
     if(marriage?.active)label('联姻中',x+w-20,y+72,14,'#ffd0dc','right')
   }
+  label('海克斯 '+Hex.activeCount()+
+    (Hex.keptCount()?'　永久 '+Hex.keptCount():'')+
+    (Hex.luck()?'　幸运 '+Hex.luck():'')+
+    (Hex.dice()?'　重抽 '+Hex.dice():''),640,103,17,mint)
   oval(1230,51,29,29,'#0e142eee','#827894',2)
   for(const x of [1221,1235])rect(x,40,6,22,cream,2)
   hit(1194,16,72,72,'pause')
@@ -1189,6 +1269,8 @@ function frame(){
   if(bride&&bride.hp>0)shadow(bride.x,bride.z,46)
   shadow(me.x,me.z,42)
   for(const can of cans)drawCan(can)
+  drawHexOrbs()
+  drawPickups()
   for(const e of foes)drawMinion(e)
   if(boss)drawBoss()
   drawTell()
@@ -1216,8 +1298,8 @@ function frame(){
   ctx.restore()
   if(flash)rect(0,0,W,H,'rgba('+(skills?.field?'165,111,255,':'255,70,65,')+flash+')')
   drawHud()
-  if(mode==='play'&&!paused)controls()
-  else modal()
+  if(mode==='play'&&!paused&&!hexPaused)controls()
+  else if(!hexPaused)modal()
 }
 function point(e){
   const r=canvas.getBoundingClientRect()
@@ -1237,6 +1319,7 @@ function retryAttempt(){
   location.reload()
 }
 function press(key){
+  if(!playable||hexPaused)return
   unlockAudio()
   if(audio?.state==='suspended')audio.resume()
   if(key==='pause'&&mode==='play'){
@@ -1264,11 +1347,13 @@ function press(key){
 }
 function release(key){
   heldKeys.delete(key)
+  if(!playable||hexPaused)return
   if(key!=='kick'||mode!=='play')return
   if(paused){cancelCharge();return}
   skills.release()
 }
 canvas.onpointerdown=e=>{
+  if(!playable||hexPaused)return
   unlockAudio()
   if(audio?.state==='suspended')audio.resume()
   if(deck?.book){
@@ -1296,6 +1381,7 @@ canvas.onpointerup=canvas.onpointercancel=e=>{
   release(k)
 }
 onkeydown=e=>{
+  if(!playable||hexPaused)return
   if(deck?.book||e.code==='KeyH'&&knight){
     e.preventDefault()
     if(!e.repeat)deck.book?deck.bookKey(e.code):deck.toggleBook()
@@ -1316,7 +1402,7 @@ onkeyup=e=>{
   if(k==='left'||k==='right'||k==='jab')heldKeys.delete(k)
   release(k)
 }
-onblur=()=>{if(mode==='play'){paused=true;cancelCharge()}heldKeys.clear();pointers.clear();down.clear()}
+onblur=()=>{if(playable&&!hexPaused&&mode==='play'){paused=true;cancelCharge()}heldKeys.clear();pointers.clear();down.clear()}
 document.onvisibilitychange=()=>{if(document.hidden)onblur()}
 function resize(){
   const z=clamp(max(innerWidth,innerHeight)*devicePixelRatio/1280,1,2)
@@ -1324,22 +1410,38 @@ function resize(){
 }
 let previous
 function loop(now){
+  if(!running)return
   const dt=min(.067,(now-(previous||now))/1000);previous=now
   const count=Math.ceil(dt*120)
   for(let i=0;i<count;i++)tickWorld(dt/count)
   frame()
   requestAnimationFrame(loop)
 }
+function runGame(){
+  if(running||!assetsReady)return
+  running=playable=true
+  onresize=resize;resize();frame();requestAnimationFrame(loop)
+}
+function failLoad(err){
+  console.error(err)
+  assetsReady=false
+  playable=running=false
+  onresize=resize;resize()
+  rect(0,0,W,H,'#17112a')
+  label('关卡加载失败',640,340,32,gold)
+  label('请返回后重试本关',640,384,22,cream)
+  if(parent!==window)parent.postMessage({type:'error'},'*')
+}
+addEventListener('message',e=>{if(e.data?.type==='go')runGame()})
+const resumed=performance.getEntriesByType('navigation')[0]?.type==='reload'
 
 resetFight()
-for(const name of ['me','boss','foes','cans','shots','mode','paused','train','marriage','bride','skills','resetFight','tickWorld','tickBoss','tickMinion','hurt','frame','press','living','startMarriage','hitBoss','beginForm','makeMinion','makeCan','endMarriage','solid','deckSpans','crackT','clock','MINION_HP','MINION_ATK','BARS','art','kit','deck']){
+for(const name of ['me','boss','foes','cans','shots','mode','paused','train','marriage','bride','skills','resetFight','tickWorld','tickBoss','tickMinion','hurt','frame','press','living','startMarriage','hitBoss','beginForm','makeMinion','makeCan','endMarriage','solid','deckSpans','crackT','clock','MINION_HP','MINION_ATK','BARS','art','kit','deck','playable','hexOrbs','hexPaused','pickups','maybeDropHex','applyHex']){
   Object.defineProperty(window,name,{configurable:true,get:()=>eval(name),set:value=>{eval(name+'=value')}})
 }
 Promise.all(assets).then(()=>{
+  assetsReady=true
+  onresize=resize;resize();frame()
   if(parent!==window)parent.postMessage({type:'ready'},'*')
-  onresize=resize;resize();frame();requestAnimationFrame(loop)
-}).catch(err=>{
-  console.error(err)
-  if(parent!==window)parent.postMessage({type:'ready'},'*')
-  onresize=resize;resize();frame();requestAnimationFrame(loop)
-})
+  if(parent===window||resumed)runGame()
+}).catch(failLoad)
