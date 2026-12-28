@@ -129,6 +129,9 @@ try{
  // Boss bar transition after revive, final bar counts once.
  await ev(()=>{fixture.hit(10000);fixture.advance(2.9);fixture.prepareGuard();fixture.hit(10000)})
  s=await snap();check(s.kills===11&&s.boss.hp===0,'lethal hit through guard settles exactly eleven kills')
+ check(s.boss.sprite.phase===2&&s.boss.sprite.pose==='dead'&&s.boss.sprite.asset==='boss-p2','final fallen sprite uses phase two atlas')
+ await p.waitForTimeout(90);await p.screenshot({path:join(evidence,'face-p2-dead.png')})
+ const fallenAudit={name:'face-p2-dead',sprite:s.boss.sprite,x:s.boss.x,z:s.boss.z,h:s.boss.h}
  await ev(()=>fixture.advance(2));await p.getByText(/通关成功|挑战完成/).first().waitFor({timeout:5000})
  // Independently verify the shared sword counters on another normal selection.
  const q=await browser.newPage({viewport:{width:1280,height:720}})
@@ -154,9 +157,17 @@ try{
  const vf=v.frames()[1];await vf.waitForFunction(()=>window.fixture);await vf.locator('canvas').click({position:{x:205,y:635}})
  const vv=fn=>vf.evaluate(fn),vs=()=>vv(()=>mushroomDebug.snapshot())
  const captures=[]
+ const facePoses=new Set()
  const shot=async(name)=>{
    await v.waitForTimeout(75);await v.screenshot({path:join(evidence,name+'.png')})
-   const timing=await vv(()=>fixture.measure(24));captures.push({name,timing})
+   const timing=await vv(()=>fixture.measure(24)),s=await vs()
+   if(s.boss?.bar===2&&s.film<=1.05){
+     const src=s.boss.sprite
+     assert.equal(src.phase,2,name+' phase');assert.equal(src.asset,'boss-p2',name+' source atlas')
+     assert.equal(src.dir,s.boss.dir,name+' facing source selector');assert.equal(src.flipX,-src.dir,name+' left-source mirror')
+     facePoses.add(src.pose)
+   }
+   captures.push({name,timing,pose:s.boss?.sprite?.pose,sprite:s.boss?.sprite,x:s.boss?.x,z:s.boss?.z,h:s.boss?.h})
  }
  await vv(()=>{fixture.street();fixture.start();fixture.cast('slash',120);fixture.advance(.66)})
  check((await vs()).fx.includes('boss-slash'),'P1 short blade sweep effect at actual release');await shot('vfx-p1-slash')
@@ -168,12 +179,20 @@ try{
  check((await vs()).boss.venom>0&&(await vs()).fx.includes('boss-poison'),'P1 blade coat FX on actual poison release');await shot('vfx-p1-poison')
  await vv(()=>{fixture.hit(10000);fixture.advance(1.86)})
  check((await vs()).fx.includes('boss-growth'),'P2 transformation aura follows actual growth');await shot('vfx-transform')
- await vv(()=>{fixture.advance(1.05);fixture.cast('slash',200);fixture.advance(.78)})
+ await vv(()=>fixture.advance(1.05));await shot('face-p2-idle')
+ await vv(()=>{fixture.setBoss({x:320,z:0,state:'walk',cd:90});fixture.setPlayer({x:760,z:0,vz:0,dx:0});fixture.advance(.1)})
+ check((await vs()).boss.sprite.dir===1&&(await vs()).boss.sprite.flipX===-1,'phase two mirrors correctly when player crosses to the right')
+ await shot('face-p2-idle-facing-right')
+ await vv(()=>{fixture.cast('slash',200);fixture.advance(.28)});await shot('face-p2-attack-windup')
+ await vv(()=>fixture.advance(.50))
  check((await vs()).fx.includes('boss-slash'),'P2 long sword release FX');await shot('vfx-p2-slash')
  await vv(()=>{fixture.cast('block',150);fixture.advance(.38);fixture.hit(40);fixture.advance(.09)})
  check((await vs()).fx.includes('guard-spark'),'P2 guard collision impact FX');await shot('vfx-p2-guard')
- await vv(()=>{fixture.cast('thrust',220);fixture.advance(.92)})
+ await vv(()=>{fixture.cast('thrust',220);fixture.advance(.35)});await shot('face-p2-thrust-windup')
+ await vv(()=>fixture.advance(.57))
  check((await vs()).boss.state==='thrust','P2 thrust trail while moving');await shot('vfx-p2-thrust')
+ await vv(()=>{fixture.setBoss({state:'walk',cd:90,z:0});fixture.hit(10);fixture.advance(.06)})
+ check((await vs()).boss.sprite.pose==='hurt','actual damage uses phase two hurt sprite');await shot('face-p2-hurt')
  await vv(()=>{fixture.cast('chain',455);fixture.advance(.7)});await shot('vfx-chain-wind')
  await vv(()=>fixture.advance(.64))
  check((await vs()).boss.state==='chain','chain head/links while traveling');await shot('vfx-chain-release')
@@ -194,7 +213,12 @@ try{
  await vv(()=>fixture.advance(.68))
  check((await vs()).boss.state==='executeSlash'&&(await vs()).fx.includes('execution-blast'),'execution slash FX exactly at release');await shot('vfx-execute-slash')
  check((await vs()).vfx.active<=28,'visual event budget bounded')
- console.log('VISUAL CPU timings (ms, draw submission only)',JSON.stringify(captures))
+ for(const name of ['idle','attackWindup','attack','thrustWindup','thrust','block','chainWindup','chain','groundSword','executePoint','executeRaise','executeSlash','hurt']){
+   assert.ok(facePoses.has(name),'actual rendered phase2 pose not visited: '+name)
+ }
+ check(facePoses.size>=13,'all 13 live phase two poses rendered from phase two atlas, plus fallen pose above')
+ fs.writeFileSync(join(evidence,'visual-audit.json'),JSON.stringify([...captures,fallenAudit],null,2))
+ console.log('VISUAL CPU timings (ms, draw submission only)',JSON.stringify(captures.map(({name,timing,pose})=>({name,timing,pose}))))
  if(process.env.RECORD==='1'){
    // Deterministic screen capture of the actual Canvas at 24fps. No new animation,
    // image synthesis or altered game timing; only the visual fixture selects moves.
@@ -209,6 +233,7 @@ try{
    try{
      await vv(()=>{fixture.start();fixture.setPlayer({x:460,z:0,vz:0,dx:0,immune:0});fixture.hit(10000)})
      await record(68)
+     await vv(()=>fixture.cast('slash',200));await record(26)
      await vv(()=>fixture.setMercy({sins:5,value:0,poisoned:true}))
      await record(48)
      const dest=join(evidence,'菌街审判者VFX2_实际画布演出.mp4')

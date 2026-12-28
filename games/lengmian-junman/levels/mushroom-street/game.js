@@ -1176,20 +1176,26 @@ function bossStageAura(){
  }
 }
 
+function bossSpriteSpec(e){
+ // phase one is visible only during the explicitly authored pre-growth segment;
+ // every later action takes its pose from phase two's actual atlas. The same
+ // selector is used by the renderer and the isolated browser audit.
+ const phase=film>1.05?1:e.bar,atlas=bossAtlas[phase],requested=bossPose(e),pose=atlas[requested]?requested:'idle'
+ return {phase,pose,asset:'boss-p'+phase,frame:atlas[pose],sc:e.h/atlas.idle.anchorY,dir:e.dir,flipX:-e.dir}
+}
 function bossBody(e){
- const pose=bossPose(e),phase=film>1.05?1:e.bar,atlas=bossAtlas[phase],img=art['boss-p'+phase]
+ const {phase,asset,frame,sc,flipX}=bossSpriteSpec(e),img=art[asset]
  const y=floor-e.z,bob=e.state==='walk'?Math.sin(time*7)*2:0
- const frame=atlas[pose]||atlas.idle,sc=e.h/atlas.idle.anchorY
  if(e.state==='thrust'){
    const progress=1-e.left/e.duration
    for(let i=3;i>=1;i--){
-     ctx.save();ctx.translate(e.x-e.dir*i*30*Math.min(1,progress*4),y);ctx.scale(-e.dir,1)
+     ctx.save();ctx.translate(e.x-e.dir*i*30*Math.min(1,progress*4),y);ctx.scale(flipX,1)
      ctx.globalAlpha=.12+(3-i)*.065
      ctx.drawImage(img,frame.x,frame.y,frame.w,frame.h,-frame.anchorX*sc,-frame.anchorY*sc,frame.w*sc,frame.h*sc);ctx.restore()
    }
  }
  oval(e.x,floor+3,phase===1?55:103,11,'#081d1999')
- ctx.save();ctx.translate(e.x,y+bob);ctx.scale(-e.dir,1)
+ ctx.save();ctx.translate(e.x,y+bob);ctx.scale(flipX,1)
  if(e.state==='dead')ctx.globalAlpha=Math.max(.1,(between||0)/1.9)
  if(e.blink)ctx.filter='brightness(1.5)'
  ctx.drawImage(img,frame.x,frame.y,frame.w,frame.h,-frame.anchorX*sc,-frame.anchorY*sc,frame.w*sc,frame.h*sc)
@@ -1834,7 +1840,7 @@ let running=false
 function frame(now){const dt=clamp((now-last)/1000,0,.075);last=now;const n=Math.max(1,Math.ceil(dt*120));for(let i=0;i<n&&!ended;i++)update(dt/n);render();if(!ended)requestAnimationFrame(frame)}
 function runGame(){if(running)return;running=playable=true;last=performance.now();requestAnimationFrame(frame)}
 // Debug-only introspection, no formal-save mutation. The local test uses actual controls.
-if(preview)Object.defineProperty(window,'mushroomDebug',{value:Object.freeze({snapshot:()=>({wave,started,paused,ended,confused,x:me.x,z:me.z,hp:p.hp,kills:level.kills,hexPaused,mercy:{...mercy},attack:p.attack,energy:p.energy,pool,puddles:puddles.map(z=>({...z})),movementScale:movementScale(),film,immune:me.immune,maxHP:p.maxHp,dir:me.dir,cd:{...p.cd},move:skills.move?.type,boss:boss&&{hp:boss.hp,max:boss.max,bar:boss.bar,state:boss.state,attack:boss.attack,left:boss.left,duration:boss.duration,dir:boss.dir,x:boss.x,z:boss.z,h:boss.h,chainX:boss.chainX,target:boss.target,chainCount:boss.chainCount,chainDodges:boss.chainDodges,chainHits:boss.chainHits,guardHits:boss.guardHits,lastGuardDamage:boss.lastGuardDamage,stun:boss.stun,venom:boss.venom,barrageHits:boss.barrageHits,pose:bossPose(boss)},orbs:orbs.map(o=>({x:o.x})),foes:foes.map(e=>({id:e.id,kind:e.kind,hp:e.hp,x:e.x,state:e.state,attack:e.attack,left:e.left,duration:e.duration,gait:e.gait||0,z:e.z,travelling:!!e.travelling,pose:e===boss?bossPose(e):monsterPose(e)})),fx:fx.map(f=>f.kind),vfx:{active:fx.filter(f=>bossFxKind(f.kind)).length,kick:impactCam.left,pose:boss&&bossPose(boss)},hazards:hazards.map(h=>({type:h.type,left:h.left})),shots:shots.map(s=>({type:s.type,x:s.x,z:s.z}))})})})
+if(preview)Object.defineProperty(window,'mushroomDebug',{value:Object.freeze({snapshot:()=>({wave,started,paused,ended,confused,x:me.x,z:me.z,hp:p.hp,kills:level.kills,hexPaused,mercy:{...mercy},attack:p.attack,energy:p.energy,pool,puddles:puddles.map(z=>({...z})),movementScale:movementScale(),film,immune:me.immune,maxHP:p.maxHp,dir:me.dir,cd:{...p.cd},move:skills.move?.type,boss:boss&&{hp:boss.hp,max:boss.max,bar:boss.bar,state:boss.state,attack:boss.attack,left:boss.left,duration:boss.duration,dir:boss.dir,x:boss.x,z:boss.z,h:boss.h,chainX:boss.chainX,target:boss.target,chainCount:boss.chainCount,chainDodges:boss.chainDodges,chainHits:boss.chainHits,guardHits:boss.guardHits,lastGuardDamage:boss.lastGuardDamage,stun:boss.stun,venom:boss.venom,barrageHits:boss.barrageHits,pose:bossPose(boss),sprite:(()=>{const f=bossSpriteSpec(boss);return {phase:f.phase,pose:f.pose,asset:f.asset,dir:f.dir,flipX:f.flipX,frame:{...f.frame}}})()},orbs:orbs.map(o=>({x:o.x})),foes:foes.map(e=>({id:e.id,kind:e.kind,hp:e.hp,x:e.x,state:e.state,attack:e.attack,left:e.left,duration:e.duration,gait:e.gait||0,z:e.z,travelling:!!e.travelling,pose:e===boss?bossPose(e):monsterPose(e)})),fx:fx.map(f=>f.kind),vfx:{active:fx.filter(f=>bossFxKind(f.kind)).length,kick:impactCam.left,pose:boss&&bossPose(boss)},hazards:hazards.map(h=>({type:h.type,left:h.left})),shots:shots.map(s=>({type:s.type,x:s.x,z:s.z}))})})})
 addEventListener('message',e=>{if(e.source===parent&&e.data?.type==='go'&&artNames.every(name=>art[name]))runGame()})
 rect(0,0,W,H,'#15352a');label('菌街  ·  美术资源加载中',640,360,30,gold)
 loadArt().then(()=>{
