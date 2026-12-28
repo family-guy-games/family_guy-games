@@ -292,7 +292,7 @@ function bossStatus(){
   text(b.hp+' / '+b.max,586,23,20)
   if(b.rage){
     text('暴走 · 破甲',369,22,20,'#ff7996')
-    if(b.hp>0&&b.hp<b.max)text('回血中',465,22,20,mint)
+    if(mode==='play'&&b.hp>0&&b.hp<b.max)text('回血中',465,22,20,mint)
   }else text('第一形态',402,22,20,yellow)
   rect(24,46,621,18,'#52334a')
   rect(24,46,621*b.hp/b.max,18,b.rage?'#ff3454':'#ff943d')
