@@ -15,6 +15,26 @@ if(heat)heat.bundle=heat.bundle.replace('// 热量城 · 夜市码头',
 const scenes=[wrap(meta,offline),levels.find(l=>l.id==='carrot-rescue')]
 scenes[1].bundle=scenes[1].bundle.replace('let blade,bladeView,deck','window.getDeck=()=>deck;let blade,bladeView,deck')
 if(heat)scenes.push(heat)
+// Test-only closure hook: carrot is wrapped inside the shared level frame.
+function captureHud(){
+  const saved={level:hero.level,hp:hero.hp,maxHp:hero.maxHp}
+  const original=text,calls=[]
+  Object.assign(hero,{level:7,hp:90,maxHp:150})
+  text=(...args)=>{
+    const [value,x,y,size,fill,stroke,limit,align]=args
+    if([fighter.name,'Lv.7','90 / 150'].includes(value))
+      calls.push({value,x,y,limit,align})
+    return original(...args)
+  }
+  try{status()}finally{text=original;Object.assign(hero,saved)}
+  return calls
+}
+for(const scene of scenes.slice(0,2)){
+  const anchor='function status(){'
+  assert(scene.bundle.includes(anchor),'HUD function not found: '+scene.id)
+  const hook=JSON.stringify('window.hudQA=('+captureHud.toString()+');').slice(1,-1)
+  scene.bundle=scene.bundle.replace(anchor,()=>hook+anchor)
+}
 mkdirSync(screenshotDir,{recursive:true})
 const browser=await chromium.launch({channel:'chrome'})
 try{
@@ -188,19 +208,7 @@ try{
         // Capture the real HUD draw calls with the reported Lv.7 / 90-of-150
         // state. The horizontal max-width boxes must not overlap and HP must
         // render separately inside the green health bar.
-        const layout=await frame.evaluate(()=>{
-          const saved={level:hero.level,hp:hero.hp,maxHp:hero.maxHp}
-          const original=text,calls=[]
-          Object.assign(hero,{level:7,hp:90,maxHp:150})
-          text=(...args)=>{
-            const [value,x,y,size,fill,stroke,limit,align]=args
-            if([fighter.name,'Lv.7','90 / 150'].includes(value))
-              calls.push({value,x,y,limit,align})
-            return original(...args)
-          }
-          try{status()}finally{text=original;Object.assign(hero,saved)}
-          return calls
-        })
+        const layout=await frame.evaluate(()=>window.hudQA())
         const [nameBox,levelBox,hpBox]=layout
         assert.equal(layout.length,3)
         assert.deepEqual(layout.map(b=>b.value),[name,'Lv.7','90 / 150'])
