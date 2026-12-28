@@ -15,6 +15,7 @@ try{
   await p.addInitScript(()=>{window.requestAnimationFrame=()=>0})
   const street=await enterScene(p,pathToFileURL(offlineFile).href+'?practice=1')
   const result=await street.evaluate(()=>{
+    Hex.open=()=>false
     function check(test,key){if(!test)throw Error(key)}
     function advance(time){for(let i=0;i<Math.round(time*120);i++)step(1/120)}
     reset();started=true
@@ -72,6 +73,7 @@ try{
   await farmPage.locator('.loading').waitFor({state:'detached',timeout:8000})
   await farm.waitForFunction(()=>playable,null,{polling:30,timeout:4000})
   const farmResult=await farm.evaluate(()=>{
+    Hex.open=()=>false
     function check(test,key){if(!test)throw Error(key)}
     function advance(time){for(let i=0;i<Math.round(time*120);i++)step(1/120)}
     startCarrot();started=true

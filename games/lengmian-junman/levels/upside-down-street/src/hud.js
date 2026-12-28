@@ -45,6 +45,10 @@ function status(){
     const msg=cleared?(stage===3?'挑战首领  ›':'跳过断桥  ›'):enemies.some(e=>e.buff)?'摇旗鼓舞  伤害 +50%':'清除小怪  '+(roads[stage][4].length-enemies.length)+' / '+roads[stage][4].length
     text(msg,1045,111,20,cleared?mint:yellow,6)
   }
+  if(started)text('海克斯 '+Hex.activeCount()+
+    (Hex.keptCount()?'　永久 '+Hex.keptCount():'')+
+    (Hex.luck()?'　幸运 '+Hex.luck():'')+
+    (Hex.dice()?'　重抽 '+Hex.dice():''),632,91,18,mint,5)
 }
 function skill(key,x,y,w,binding,name,col){
   if(key==='back'&&canEquip()){key='book';binding='H';name='海克斯'}
