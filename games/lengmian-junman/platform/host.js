@@ -287,7 +287,7 @@
     if(run.hex){
       screen('通关成功 · 保留一个海克斯')
       summary()
-      element('p','本关临时海克斯将在下一关重置；可选择 1 张永久保留到整轮结束。之前保留的能力不占本关 4 格。')
+      element('p','本关临时海克斯将在下一关重置；只能从当前持有的海克斯里选 1 张永久保留到整轮结束，被替换掉的海克斯已经丢弃。之前保留的能力不占本关 4 格。')
       if(!run.hex.active.length)element('p','本关没有获得海克斯，可以直接继续冒险。')
       const row=element('section','')
       row.className='hex-reward'
@@ -432,7 +432,7 @@
     let onKey,focusTarget
     if(pending.pick){
       const fresh=Hex.card(pending.pick)
-      element('p','新海克斯要占一格。从下面已拥有的 '+Hex.MAX_ACTIVE+' 张里选 1 张替换掉，被替换的这张本关失效。',panel).className='hex-copy'
+      element('p','新海克斯要占一格。从当前的 '+Hex.MAX_ACTIVE+' 张里选 1 张替换掉，被替换掉的这张直接丢弃，不会进入首领后的保留候选。',panel).className='hex-copy'
       const chip=element('p','',panel)
       chip.className='hex-new t'+fresh.tier
       element('span','新',chip)

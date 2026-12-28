@@ -31,6 +31,8 @@ try{
     const fifth=Adventure.pickHex(fullOffer,fullOffer.hex.pending.offer[0])
     const fifthPick=fifth.hex.pending.pick
     const replaced=Adventure.replaceHex(fifth,full.hex.active[0])
+    const keptDiscarded=Adventure.keepHex({...replaced,pending:true},full.hex.active[0],list)
+    const keptFresh=Adventure.keepHex({...replaced,pending:true},fifthPick,list)
     const discarded=Adventure.discardHex(fifth)
     let keptRun={...Adventure.begin('qiao-bu-re','upside-down-street'),
       hp:120,hex:{active:['meat','fist','skin','shoes'],kept:['fruit'],pending:null}}
@@ -104,6 +106,9 @@ try{
       fifthReroll:H.reroll(fifth.hex,1,()=>.1)===null,
       replaceOk:JSON.stringify(replaced.hex.active)===JSON.stringify(full.hex.active.map((id,i)=>i===0?fifthPick:id)),
       replaceSettled:replaced.hex.pending===null,
+      fifthPick,
+      keepDiscarded:keptDiscarded,
+      keepFresh:keptFresh?.hex.kept,
       discardOk:discarded.hex.pending===null&&JSON.stringify(discarded.hex.active)===JSON.stringify(full.hex.active),
       retryReplace:Adventure.retryHex(fifth).hex,
       settled:{active:settled.hex.active,kept:settled.hex.kept,stage:settled.stage,
@@ -156,6 +161,8 @@ try{
   assert.equal(rules.fullOffer,3)
   assert(rules.fifthAwaiting&&rules.fifthValid&&rules.fifthReroll)
   assert(rules.replaceOk&&rules.replaceSettled&&rules.discardOk)
+  assert.equal(rules.keepDiscarded,null)
+  assert(rules.keepFresh&&rules.keepFresh.length===1&&rules.keepFresh[0]===rules.fifthPick,'Boss 后只能保留当前持有的 4 张')
   assert.deepEqual(rules.retryReplace,{active:[],kept:[],pending:null,luck:0,dice:0})
   assert.deepEqual(rules.settled,{active:[],kept:['fruit','fist'],
     stage:'carrot-rescue',completed:['upside-down-street'],done:false})
@@ -580,6 +587,11 @@ try{
   await page.getByText(/通关成功/).waitFor()
   const rewardButtons=page.locator('.hex-reward button')
   assert.equal(await rewardButtons.count(),5)
+  const rewardNames=await rewardButtons.evaluateAll(els=>els.slice(0,4).map(el=>el.textContent.split('｜')[0]))
+  const activeNames=await page.evaluate(ids=>ids.map(id=>Adventure.hex.card(id).name),beforeBoss.active)
+  assert.deepEqual(rewardNames,activeNames,'Boss 保留候选就是当前持有的 4 张')
+  const discardedName=await page.evaluate(id=>Adventure.hex.card(id).name,beforeIds[1])
+  assert(!rewardNames.includes(discardedName),'被第 5 张替换掉的海克斯已丢弃，不能进入保留候选')
   const keepId=beforeBoss.active.find(id=>id!=='reckless')
   assert(keepId)
   const keepName=await page.evaluate(id=>Adventure.hex.card(id).name,keepId)
