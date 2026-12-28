@@ -70,40 +70,92 @@ try{
     reset(true);started=true
     hero.x=boss.x;hero.y=boss.y
     attack();strike(hero.act);check(boss.hp===520,'immune on entry')
-    for(const phase of ['fly','aim','dive']){
+    for(const phase of ['fly','aim','dive','burrow','tunnel','lock','burst','land','escape']){
       boss.phase=phase;attack();strike(hero.act)
       check(boss.hp===boss.max&&hero.energy===0,'immune in '+phase)
     }
+    // Seconds the current phase lasts, stopping early when the fight ends.
+    function span(phase){
+      let n=0
+      for(;n<1200&&boss.phase===phase&&mode==='play';n++)step(1/120)
+      frame();return n/120
+    }
+    function until(phase){
+      for(let n=0;n<1200&&boss.phase!==phase&&mode==='play';n++)step(1/120)
+      frame();check(boss.phase===phase,'reach '+phase+' from '+boss.phase)
+    }
+    const near=(spans,base,rate)=>spans.every((s,i)=>abs(s-base[i]/rate)<.02)
     boss.phase='rest';boss.hp=280
     action('hit',8,.2,0,122,25);strike(hero.act)
     check(boss.hp===260&&!boss.rage,'first phase continues at half hp')
     boss.hp=1
     action('hit',8,.2,0,122,25);strike(hero.act);strike(hero.act)
-    check(boss.hp===520&&boss.rage&&boss.rate>1&&boss.speed>1,'full second bar without overkill')
-    check(!kills&&mode==='play'&&boss.phase==='reveal','first bar does not count as a kill')
+    check(boss.hp===0&&!boss.rage&&boss.phase==='burrow','first bar starts the burrow')
+    check(!kills&&mode==='play','first bar does not count as a kill')
+    // The killing blow's hit-stop pauses the fight. Clear it so the spans time the burrow alone.
+    freeze=0;const firstSpans=['burrow','tunnel','lock','burst','land'].map(span)
+    check(boss.hp===520&&boss.rage&&boss.rate>1&&boss.speed>1,'full second bar underground without overkill')
+    check(near(firstSpans,[.6,1.4,.75,.35,.4],1),'first burrow timing '+firstSpans)
+    check(hero.hp===82&&fx.some(f=>f.text==='正中屁股！')&&!kills,'burrow pecks a hero who stands still')
+    check(boss.phase==='needles','lands into the opening needles')
+    hero.x=boss.x-100;hero.dir=1
     action('hit',8,.2,0,122,25);strike(hero.act);strike(hero.act)
-    check(boss.hp===495,'defense and single hit')
-    advance(1.08);check(boss.phase==='needles','opening volley')
+    check(boss.hp===495,'defense and single hit after landing')
     const locked=boss.lane
-    hero.x=locked-102;advance(1.43)
-    check(hero.hp===100&&boss.lane===locked,'dodge needles between lanes')
+    hero.x=locked-102;hero.inv=0;until('stalk')
+    check(hero.hp===82&&boss.lane===locked,'dodge the opening needles between lanes')
     function duel(phase,offset){
       reset(true);started=true;boss.phase=phase;hero.x=boss.x-offset
     }
+    // Empty a bar with the hero 100px in front of the boss, then wait for the red ring.
+    function burrow(rage){
+      duel('rest',100);hero.dir=1
+      if(rage)Object.assign(boss,{rage:true,rate:1.4,speed:1.35,defense:0})
+      boss.hp=1;action('hit',8,.2,0,122,25);strike(hero.act)
+      until('lock')
+    }
+    burrow(false);activate('right');until('land');release('right')
+    check(hero.hp===100,'walk out of the ring')
+    burrow(false);activate('left');until('land');release('left')
+    check(hero.hp===100,'walk back over the mound')
+    burrow(false);activate('step');until('land')
+    check(hero.hp===100,'dash out of the ring')
+    burrow(false);advance(.3);activate('jump');until('land')
+    check(hero.hp===100,'jump over the burst')
+    burrow(false);activate('jump');advance(.3);held.delete('jump');activate('jump');until('land')
+    check(hero.hp===100,'double jump over the burst')
+    burrow(false);const lockAt=boss.t;activate('pause');advance(1)
+    check(boss.t===lockAt&&boss.phase==='lock','pause holds the burrow')
+    activate('accept');field=6
+    check(abs(span('lock')-.75/.2)<.02,'force field slows the burrow')
+    duel('rest',100);hero.dir=1;hero.hp=5
+    Object.assign(boss,{rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
+    action('hit',8,.2,0,122,25);strike(hero.act)
+    check(boss.finale&&boss.phase==='burrow'&&boss.hp===0&&kills===1,'second bar counts one kill when it empties')
+    freeze=0;const rageSpans=['burrow','tunnel','lock','burst'].map(span)
+    check(near(rageSpans,[.6,1.4,.75,.35],1.4),'rage burrow timing '+rageSpans)
+    check(boss.phase==='escape'&&hero.hp===1&&mode==='play','final peck leaves 1 hp')
+    const fled=span('escape')
+    check(abs(fled-.8)<.02&&mode==='won'&&kills===1&&hero.hp===1&&boss.hp===0,'boss flees, then the hero wins '+fled)
     duel('rest',100);boss.hp=20;advance(.5)
     check(boss.hp===20&&!boss.rage,'no healing before rage')
     action('hit',8,.2,0,122,25);strike(hero.act)
-    check(boss.rage&&boss.hp===520,'exact lethal hit starts second bar')
-    boss.hp=260;advance(1.05)
-    hero.x=boss.lane-102;advance(1)
+    check(boss.phase==='burrow'&&boss.hp===0&&!boss.rage,'exact lethal hit starts the burrow')
+    until('tunnel');check(boss.rage&&boss.hp===520,'second bar fills underground')
+    until('needles')
+    // The hero was pecked underground. Refill so the boss loop below cannot end the fight.
+    hero.hp=hero.maxHp;hero.x=boss.lane-102;boss.hp=260;advance(2.05)
     check(boss.rage&&boss.hp===265,'regenerate past half without reverting')
     activate('pause');advance(1);check(boss.hp===265,'pause stops healing')
     activate('accept');hero.energy=100;activate('field');advance(2)
     check(boss.hp===266,'field slows regeneration')
     boss.hp=boss.max-1;advance(3)
     check(boss.hp===boss.max,'healing capped at max')
-    hero.x=boss.x;boss.hp=1;attack();strike(hero.act);advance(1)
-    check(boss.hp===0&&mode==='won'&&kills===1,'second bar counts as one kill and stops healing')
+    field=0;Object.assign(boss,{phase:'rest',t:0,y:arenaY,bombs:[]})
+    hero.x=boss.x;boss.hp=1;attack();strike(hero.act)
+    check(boss.hp===0&&kills===1&&mode==='play'&&boss.phase==='burrow','second bar counts as one kill')
+    until('escape');span('escape')
+    check(boss.hp===0&&mode==='won'&&kills===1,'second bar stops healing and wins once')
     duel('needles',200);boss.lane=hero.x;advance(1.34)
     check(hero.hp===100,'needle warning')
     advance(.18);check(hero.hp===86,'needle hit')
@@ -253,6 +305,7 @@ try{
           if(abs(hero.x-boss.tx)<200)keysAt(boss.tx>cam+640?'left':'right')
           else keysAt()
         }else if(boss.phase==='charge'&&boss.t>.68&&hero.ground)keysAt('jump')
+        else if(boss.phase==='lock'&&boss.t*boss.dig>.2&&hero.ground)keysAt('jump')
         else if(boss.phase==='beam'||!hero.ground)keysAt()
         else if(!airborne()&&abs(dx)>152)keysAt(forward)
         else if(!airborne())keysAt(forward,'attack')
@@ -283,7 +336,8 @@ try{
     frame()
     return {mode,kills,hp:hero.hp,elapsed,phases:[...phases],log:progress.slice(-4)}
   })
-  console.log(run);assert.equal(run.mode,'won');assert.equal(run.kills,15);assert(run.phases.includes('beam'))
+  console.log(run);assert.equal(run.mode,'won');assert.equal(run.kills,15)
+  for(const phase of ['beam','lock','burst','land','escape'])assert(run.phases.includes(phase),phase)
   levelPage=await enterScene(p,url+'?practice=6')
   assert.deepEqual(await levelPage.evaluate(()=>{
     const first=()=>[enemies[0].hp,enemies[0].power]
@@ -865,6 +919,28 @@ try{
   await p.getByText(/通关成功/).waitFor()
   await p.getByText(/经验 200/).waitFor()
   await p.getByText(/生命 59\/125/).waitFor()
+
+  // The real first-level finale: the last burst leaves 1 HP and the host accepts one win.
+  await p.goto(adventure)
+  await p.evaluate(()=>localStorage.removeItem('junman.v1:'+location.pathname))
+  await p.reload()
+  await p.evaluate(()=>{window.wins=[];addEventListener('message',e=>{if(e.data?.type==='win')wins.push(e.data)})})
+  await p.getByText('翘不惹',{exact:true}).click()
+  await p.waitForSelector('iframe')
+  const street=p.frames()[1]
+  await street.evaluate(()=>Promise.all(assets))
+  const finale=await street.evaluate(()=>{
+    startBoss();started=true
+    Object.assign(boss,{phase:'rest',rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
+    hero.x=boss.x-100;hero.dir=1;hero.hp=5
+    action('hit',8,.2,0,122,25);strike(hero.act)
+    for(let j=0;j<720&&mode==='play';j++)step(1/120)
+    for(let j=0;j<240;j++)step(1/120)
+    return {mode,kills,hp:hero.hp}
+  })
+  assert.deepEqual(finale,{mode:'won',kills:1,hp:1})
+  await p.getByText(/通关成功/).waitFor()
+  assert.deepEqual(await p.evaluate(()=>wins),[{type:'win',kills:1,hp:1}])
 
   await p.goto(adventure)
   await p.evaluate(()=>{

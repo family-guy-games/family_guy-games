@@ -1,5 +1,13 @@
 const arenaLeft=roads[3][1]-1280,arenaY=roads[3][2]
 const blastRadius=101,impactRadius=132
+// 我们的羁绊在背后: first-use durations in seconds. The second use divides them by boss.dig.
+const dig={burrow:.6,tunnel:1.4,lock:.75,burst:.35,land:.4,escape:.8}
+const digging=Object.keys(dig)
+// The mound moves at 70% of the hero's 365 walk speed. The burst rises butt pixels for every
+// behind pixels forward, so a hero standing behind px ahead of the mound is pecked at butt height.
+// Only the beak counts, and only up to beakCap above the floor.
+const digSpeed=255,butt=58,behind=48,beakCap=96,beakReach=42,burstTop=250
+const digRadius=beakCap*behind/butt/2+beakReach,beakTip=143,dust='#c99a68'
 let boss
 
 function startBoss(){
@@ -11,10 +19,34 @@ function startBoss(){
     act:null,charge:0,stun:0,inv:0,chain:0,steps:2,cd:{punch:0,kick:0,step:0}})
   resetSkills()
   boss={x:cam+995,y:arenaY,dir:-1,hp:520,max:520,phase:'intro',t:0,lastSpecial:'',
-    rage:false,regen:0,flash:0,bombs:[],speed:1,rate:1,defense:.2}
+    rage:false,regen:0,flash:0,bombs:[],speed:1,rate:1,defense:.2,
+    finale:false,dig:1,cut:1,hole:0,lx:0,k:-1,sx:0,sy:0,tx:0,rumble:0,cracked:false,pecked:false}
 }
 function airborne(){
-  return ['intro','fly','aim','dive'].includes(boss.phase)
+  // Immune in the air and for the whole burrow skill.
+  return ['intro','fly','aim','dive',...digging].includes(boss.phase)
+}
+// Beak tip after rising h pixels along the locked burst line.
+function beak(h){return [boss.lx+boss.k*h*behind/butt,arenaY-h]}
+// The dive frame's beak tip sits 143px from its anchor, 42.2° below horizontal facing right, 137.8° facing left.
+function beakTurn(angle,dir){return angle-(dir>0?.737:2.405)}
+function burrowPose(f,dir){
+  if(f<.45){
+    const g=f/.45
+    return [arenaY-110-130*sin(g*PI/2),g*(beakTurn(PI/2,dir)+dir*2*PI)]
+  }
+  const g=(f-.45)/.55
+  return [arenaY-240+400*g*g,beakTurn(PI/2,dir)]
+}
+function peck(){
+  // The final burst always leaves 1 HP. A defeat would void the win, and the host rejects HP below 1.
+  const b=boss,p=hero,d=b.finale?min(18,p.hp-1):18
+  if(b.pecked||d<1)return
+  const before=p.hp
+  damage(d,b.k)
+  if(p.hp===before)return
+  b.pecked=true;sfx('heavy',.9)
+  label(p.x,p.y-178,'正中屁股！',yellow,34)
 }
 function hitBoss(a){
   const b=boss,p=hero
@@ -30,20 +62,22 @@ function hitBoss(a){
   burst(b.x-sign(b.x-p.x)*65,b.y-97,yellow,44)
   label(b.x,b.y-230,String(amount),b.rage?yellow:white,32)
   if(b.hp>0){stunSurvivor(a,b);return}
-  if(!b.rage){
-    b.hp=b.max;b.stun=0;b.rage=true;b.rate=1.4;b.speed=1.35;b.defense=0
-    // End a pending attack before the reveal so the cut-in cannot hide a hit.
-    b.phase='reveal';b.t=0;shake=9
-    sfx('crow')
-    burst(b.x,b.y-70,red,88)
-    fruit.push({x:clamp(b.x,cam+150,cam+1130),y:arenaY-49,kind:'big'})
-  }else{
-    b.phase='defeated';b.t=0;b.bombs=[];defeated();shake=14
+  // Both empty bars start the burrow, which also ends any pending attack or stun. The first bar
+  // refills underground and drops the big fruit. The second counts the only kill, then it flees.
+  b.finale=b.rage;b.dig=b.rate;b.bombs=[];b.stun=0
+  b.hole=b.x;b.dir=sign(p.x-b.x);b.cracked=b.pecked=false
+  b.phase='burrow';b.t=0
+  if(b.finale){
+    defeated();shake=14
     sfx('boom',.8);sfx('crow',.72,.7)
     burst(b.x,b.y-115,yellow,140)
+  }else{
+    shake=9;sfx('swing',.6)
+    burst(b.x,b.y-70,red,88)
+    fruit.push({x:clamp(b.x,cam+150,cam+1130),y:arenaY-49,kind:'big'})
   }
 }
-function tickBoss(dt){
+function tickBoss(dt,real=dt){
   const b=boss,p=hero
   if(b.stun>0){b.stun=max(0,b.stun-dt);return}
   const next=phase=>{
@@ -53,13 +87,11 @@ function tickBoss(dt){
     if(phase==='dive'||phase==='kick')sfx('swing',.77)
   }
   const target=()=>clamp(p.x,cam+119,cam+1161)
-  b.t+=dt*(airborne()||b.phase==='defeated'||b.phase==='reveal'?1:b.rate)
+  b.t+=dt*(airborne()?1:b.rate)
   b.flash=max(0,b.flash-dt)
-  if(b.phase==='defeated'){
-    if(b.t>.85){mode='won';syncSound();if(!practice)send('win',kills,hero.hp)}
-    return
-  }
-  if(b.rage&&b.hp<b.max){
+  // The rage cut-in keeps real time while the force field slows the burrow.
+  b.cut+=real
+  if(b.rage&&b.hp>0&&b.hp<b.max){
     b.regen+=b.max*.005*dt
     const heal=Math.floor(b.regen)
     b.hp=min(b.max,b.hp+heal)
@@ -154,11 +186,68 @@ function tickBoss(dt){
       if(b.t>(b.rage?3.95:2.55))next('recover')
       break
     }
-    case 'reveal':
-      if(b.t>.95){
+    case 'burrow': {
+      const f=b.t*b.dig/dig.burrow
+      // burrowPose puts the beak tip on the floor at 72% of the dive.
+      if(!b.cracked&&f>=.72){
+        b.cracked=true;shake=8;sfx('heavy',.62)
+        burst(b.hole,arenaY-12,dust,74)
+      }
+      if(f>=1){
+        if(!b.finale){
+          // Underground: the second bar fills and the rage cut-in plays during the chase.
+          b.hp=b.max;b.rage=true;b.rate=1.4;b.speed=1.35;b.defense=0
+          b.cut=0;shake=9;sfx('crow')
+          burst(b.hole,arenaY-40,red,88)
+        }
+        b.x=b.hole;b.rumble=0;next('tunnel')
+      }
+      break
+    }
+    case 'tunnel': {
+      const goal=clamp(p.x-p.dir*behind,cam+90,cam+1190),reach=digSpeed*dt
+      b.x+=clamp(goal-b.x,-reach,reach)
+      shake=max(shake,2)
+      if((b.rumble-=dt)<=0){b.rumble=.3;sfx('boom',.5,.3)}
+      if(b.t*b.dig>=dig.tunnel){
+        b.lx=b.x;b.k=abs(p.x-b.x)>4?sign(p.x-b.x):p.dir
+        sfx('charge',1.52*b.dig,.8);next('lock')
+      }
+      break
+    }
+    case 'lock':
+      shake=max(shake,1.5+2.5*b.t*b.dig/dig.lock)
+      if(b.t*b.dig>=dig.lock){
+        sfx('dash',.8);sfx('boom',1.2,.7);shake=10
+        burst(b.lx,arenaY-20,dust,95);next('burst')
+      }
+      break
+    case 'burst': {
+      const f=min(1,b.t*b.dig/dig.burst),h=f*burstTop,[x,y]=beak(h)
+      b.x=x
+      if(h<=beakCap&&abs(p.x-x)<beakReach&&y>p.y-130&&y<p.y+8)peck()
+      if(f>=1){
+        b.sx=x;b.sy=y;b.tx=clamp(b.lx+b.k*260,cam+150,cam+1130)
+        if(b.finale){sfx('crow',.9);next('escape')}
+        else next('land')
+      }
+      break
+    }
+    case 'land': {
+      const f=min(1,b.t*b.dig/dig.land)
+      b.x=b.sx+(b.tx-b.sx)*f
+      if(f>=1){
+        b.x=b.tx;b.y=arenaY;shake=9;sfx('heavy',.69)
+        burst(b.x,arenaY-16,yellow,90)
+        // The needle volley still opens the second phase, then the usual loop resumes at stalk.
         face();b.lane=clamp(p.x,cam+62,cam+1218)
         next('needles')
       }
+      break
+    }
+    case 'escape':
+      // The kill was counted when the bar emptied. Leaving play mode stops ticking, so win is sent once.
+      if(b.t>=dig.escape){mode='won';syncSound();if(!practice)send('win',kills,hero.hp)}
       break
     case 'needles': {
       const tip=needleTip(b.t)
@@ -214,13 +303,16 @@ function bossStatus(){
     aim:'俯冲锁定  ·  离开红圈',dive:'俯冲！',rest:'落地了  ·  趁现在反击！',
     stalk:'小心追击！',peck:'小鸡啄米  ·  连啄两下，跳起或绕后',
     kick:'鸡爪飞踹  ·  起跳躲开',sweep:b.rage?'双重甩发  ·  连躲两道发刃':'中分大回旋  ·  跳过发刃',
-    reveal:'满血暴走！  攻速↑  移速↑  防御↓  持续回血',needles:'天降发针  ·  走到红线之间',
-    charge:'激光蓄力  ·  跳起或绕后',beam:'灼热激光！',recover:'力竭  ·  反击！',defeated:'击败抖动的凶鸡！'
+    needles:'天降发针  ·  走到红线之间',
+    charge:'激光蓄力  ·  跳起或绕后',beam:'灼热激光！',recover:'力竭  ·  反击！',
+    burrow:b.finale?'最后的反扑  ·  它钻进地里了':'钻进地里了  ·  地下无敌',
+    tunnel:'地底有动静  ·  别站着不动',lock:'我们的羁绊在背后  ·  离开红圈或跳起',
+    burst:'我们的羁绊在背后！',land:'暴走落地  ·  准备躲发针',escape:'击败抖动的凶鸡！它落荒而逃'
   }
-  const safe=['rest','recover','defeated'].includes(b.phase)
+  const safe=['rest','recover','escape'].includes(b.phase)
   text(hint[b.phase],806,123,23,safe?mint:yellow,6)
-  if(b.phase==='reveal'){
-    const offset=1-min(1,b.t*9,(.95-b.t)*9)
+  if(b.cut<.95){
+    const offset=1-min(1,b.cut*9,(.95-b.cut)*9)
     move(640-1280*offset*offset,235,-.045)
     poly([-568,-68,584,-89,537,72,-603,49],ink,white,7)
     c.clip()
@@ -229,7 +321,8 @@ function bossStatus(){
       poly([-600,y,-70+sin(j*9+clock*14)*210,y+9,-600,y+18],j%2?red:'#8c1448')
     }
     c.drawImage(art.fury,1408,53,247,179,-427,-244,523,378)
-    text('看！得！见！了！',307,-9,47,yellow,9,417)
+    text('看！得！见！了！',307,-14,47,yellow,9,417)
+    text('满血暴走  攻速↑ 移速↑ 防御↓ 持续回血',307,38,20,white,5,417)
     end()
   }
 }
@@ -338,12 +431,9 @@ function drawBoss(){
     end()
     if(f>.58)text('!',egg.x,arenaY-48,32,yellow,5)
   }
+  if(digging.includes(phase))return drawDig(b)
   oval(b.x,arenaY,air?52:91,10,'#28102b70')
   hairStrike(b)
-  if(phase==='defeated'){
-    bossFrame(3,x,y-120*sin(PI*b.t/.85),max(0,254*(1-b.t/.85)),b.dir,b.t*11)
-    return
-  }
   c.save()
   if(b.rage){
     c.shadowBlur=19;c.shadowColor='#ff2348'
@@ -394,5 +484,72 @@ function drawBoss(){
       star(r*cos(a),r*sin(a),8,4,yellow,red,1)
     }
     end()
+  }
+}
+// Draws only the part above the floor, so the boss sinks into and rises out of the road.
+function aboveGround(draw){
+  c.save();c.beginPath();c.rect(cam-200,-600,1680,arenaY+604);c.clip()
+  draw()
+  c.restore()
+}
+function crack(x){
+  oval(x,arenaY+3,46,9,'#1a0c1ccc')
+  line([x-58,arenaY+4,x-36,arenaY-5,x-18,arenaY+6,x+4,arenaY-4,x+24,arenaY+7,x+44,arenaY-3,x+62,arenaY+4],ink,5)
+  for(const i of [-1,1])line([x+i*30,arenaY,x+i*48,arenaY+14],ink,4)
+}
+function mound(x,moving){
+  const swell=moving?sin(clock*38)*3:0
+  oval(x,arenaY+3,76,11,'#28102b70')
+  c.beginPath();c.ellipse(x,arenaY+2,64,32+swell,0,PI,2*PI);c.closePath();paint('#8a5a3c',ink,4)
+  c.beginPath();c.ellipse(x-10,arenaY-6,38,15+swell/2,0,PI,2*PI);c.closePath();paint('#a87250')
+  // The comb peeking out shows where the boss is under the road.
+  poly([x-16,arenaY-28-swell,x-10,arenaY-52-swell,x-1,arenaY-36-swell,x+7,arenaY-58-swell,x+13,arenaY-37-swell,x+22,arenaY-48-swell,x+20,arenaY-26-swell],red,ink,3)
+  for(let i=0;i<6;i++){
+    const lift=moving?abs(sin(clock*11+i*1.9))*(26+i*5):0
+    const rx=x+(i-2.5)*21+(moving?sin(clock*7+i)*6:0),ry=arenaY-6-lift
+    poly([rx-7,ry,rx-3,ry-9,rx+6,ry-7,rx+8,ry+1,rx,ry+5],i%2?'#6d4a37':'#b78d63',ink,2)
+  }
+}
+function drawDig(b){
+  const phase=b.phase,f=min(1,b.t*b.dig/(dig[phase]||1))
+  const angle=Math.atan2(-butt,b.k*behind)
+  const from=(x,y)=>[x-cos(angle)*beakTip,y-sin(angle)*beakTip]
+  if(b.cracked&&['burrow','tunnel','lock'].includes(phase))crack(b.hole)
+  if(phase==='burrow'){
+    const [y,turn]=burrowPose(f,b.dir)
+    oval(b.hole,arenaY,40+30*f,8,'#28102b70')
+    aboveGround(()=>bossFrame(2,b.hole,y,272,b.dir,turn))
+  }
+  if(phase==='tunnel'||phase==='lock')mound(b.x,phase==='tunnel')
+  if(phase==='lock'){
+    const [cx]=beak(beakCap/2),[sx,sy]=beak(beakCap),[ex,ey]=beak(burstTop)
+    poly([b.lx-b.k*beakReach,arenaY,b.lx+b.k*beakReach,arenaY,sx+b.k*beakReach,sy,sx-b.k*beakReach,sy],'#ff20554a')
+    c.setLineDash([12,10]);line([b.lx,arenaY,ex,ey],red,4);c.setLineDash([])
+    chevron(ex,ey,yellow,b.k)
+    targetRing(cx,digRadius,f)
+    text('!',cx,arenaY-150,57,yellow,7)
+  }
+  if(phase==='burst'){
+    const [bx,by]=beak(f*burstTop),[ax,ay]=from(bx,by)
+    crack(b.lx)
+    for(let i=1;i<5;i++){
+      const [lx,ly]=beak(max(0,f*burstTop-i*34))
+      star(lx,ly,24-i*4,6,i%2?dust:white,ink,2)
+    }
+    aboveGround(()=>bossFrame(2,ax,ay,272,b.k,beakTurn(angle,b.k)))
+  }
+  if(phase==='land'){
+    const [ax,ay]=from(b.sx,b.sy)
+    const x=ax+(b.tx-ax)*f,y=ay+(arenaY-110-ay)*f*f-70*sin(PI*f)
+    oval(x,arenaY,52+39*f,10,'#28102b70')
+    bossFrame(2,x,y,272,b.k,beakTurn(angle,b.k)*(1-f))
+  }
+  if(phase==='escape'){
+    // Keeps going along the burst line, curving up and out of the top of the screen.
+    const t=b.t,n=Math.hypot(behind,butt)
+    const bx=b.sx+b.k*behind/n*900*t,by=b.sy-butt/n*900*t-700*t*t
+    const [ax,ay]=from(bx,by)
+    for(let i=1;i<4;i++)star(ax-b.k*i*38,ay+i*52,20-i*4,5,yellow,ink,2)
+    bossFrame(2,ax,ay,272,b.k,beakTurn(angle,b.k)+b.k*t*9)
   }
 }

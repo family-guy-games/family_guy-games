@@ -95,7 +95,9 @@ try{
     for(let i=0;i<4;i++)defeated()
     startBoss();started=true;boss.phase='rest';boss.rage=true;boss.hp=1
     hero.x=boss.x-85;attack();strike(hero.act)
-    tickBoss(1)
+    // Play out the burrow and escape. Invulnerability keeps the final peck from changing the reported HP.
+    hero.inv=99
+    for(let i=0;i<1200&&mode==='play';i++)step(1/120)
     send('win',13,100)
   })
   await page.getByText(/通关成功/).waitFor()
