@@ -1,12 +1,14 @@
 ;(()=>{
   const {list,preview,single,runtime}=/* config */
+  const Hex=Adventure.hex
+  const HEX_BAN={'next-stop':['sugar']}
   const pages=new Map()
   window.registerLevel=(id,page)=>pages.set(id,page)
   const root=document.querySelector('main')
   const param=new URL(location.href).searchParams.get('practice')
   const practice=!preview&&/^(boss|[1-6])$/.test(param)?param:null
   const key='junman.v1:'+location.pathname
-  let run,active,frame,debug,storage=true,snapshot=null
+  let run,active,frame,debug,storage=true,snapshot=null,hexOpen=null,hexBusy=false
   function restore(){
     snapshot=localStorage.getItem(key)
     if(snapshot!==null)return JSON.parse(snapshot)
@@ -18,11 +20,11 @@
     else return null
     return JSON.parse(localStorage.getItem('junman.v1:'+url.pathname))
   }
-  async function save(state,proceed){
+  async function persist(state,keepFrame=false){
     run=state
-    if(preview||practice||!storage)return proceed()
-    // Detach the old frame/buttons before waiting for another tab's write.
-    screen('正在保存…')
+    if(preview||practice||!storage)return true
+    // Normal transitions detach the old frame before waiting for another tab.
+    if(!keepFrame)screen('正在保存…')
     function write(){
       if(localStorage.getItem(key)!==snapshot)return false
       // Even a new adventure with the same hero must have a distinct revision.
@@ -38,10 +40,13 @@
         screen('其他页面已更新存档')
         element('p','已停止保存，重新加载可读取最新进度。')
         button('重新加载',()=>location.reload()).focus()
-        return
+        return false
       }
     }catch{storage=false}
-    proceed()
+    return true
+  }
+  async function save(state,proceed){
+    if(await persist(state))proceed()
   }
   function element(tag,text,parent=root){
     const node=document.createElement(tag)
@@ -50,10 +55,152 @@
     return node
   }
   function screen(title){
+    closeLoader()
+    closeHex()
     frame=active=null
     root.replaceChildren()
     element('h1',title)
     if(!storage)element('p','浏览器未开放存储，进度仅保留到本页关闭')
+  }
+  let loader=null
+  const loadingQuips=[
+    '碳水正在加餐增胖 · NO CAP',
+    '水水水水正在喝茶 · STAY CHILL',
+    '俊男正在四处找厕所 · BRB',
+    '凶鸡正在赢之 · LET’S GO',
+    '麦给正在擦拭鞭子 · HOLD UP',
+    '翘不惹正在偷偷练背 · LOW KEY',
+    '蓝莓派正在发起离职申请 · I QUIT',
+    '兔老大正在清点胡萝卜 · CHECK IT',
+    '街灯正在努力倒立 · OFF THE WALL',
+    '胡萝卜正在排队下锅 · COOKIN’',
+    '血条正在热身 · WARM UP',
+    '冒险者正在系鞋带 · ONE SEC',
+    '存档小精灵正在搬砖 · ON THE GRIND',
+    '前方高能正在装可爱 · ACT NATURAL'
+  ]
+  let lastQuip=''
+  function nextLoadingQuip(){
+    let quip=lastQuip
+    while(loadingQuips.length>1&&quip===lastQuip)quip=loadingQuips[Math.floor(Math.random()*loadingQuips.length)]
+    lastQuip=quip
+    return quip
+  }
+  function closeLoader(){
+    if(!loader)return
+    loader.close()
+    loader=null
+  }
+  function createLoader(title,onCancel,onArm,onReveal){
+    closeLoader()
+    const box=document.createElement('div')
+    box.className='loading'
+    box.tabIndex=-1
+    box.setAttribute('role','dialog')
+    box.setAttribute('aria-modal','true')
+    box.setAttribute('aria-label','正在加载 '+title)
+    const card=document.createElement('section')
+    const head=document.createElement('h1')
+    head.textContent=title
+    const quip=document.createElement('p')
+    quip.className='load-quip'
+    quip.textContent=nextLoadingQuip()
+    const stage=document.createElement('p')
+    stage.className='load-stage'
+    stage.textContent='街区开场中…'
+    const bar=document.createElement('div')
+    bar.className='load-bar'
+    bar.setAttribute('role','progressbar')
+    bar.setAttribute('aria-label',title+' 加载进度')
+    bar.setAttribute('aria-valuemin','0')
+    bar.setAttribute('aria-valuemax','100')
+    bar.setAttribute('aria-valuenow','0')
+    const fill=document.createElement('i')
+    bar.append(fill)
+    const foot=document.createElement('div')
+    foot.className='load-foot'
+    const pct=document.createElement('span')
+    pct.className='load-pct'
+    pct.textContent='0%'
+    const cancel=document.createElement('button')
+    cancel.type='button'
+    cancel.textContent='取消加载'
+    foot.append(pct,cancel)
+    card.append(head,quip,stage,bar,foot)
+    box.append(card)
+    document.body.append(box)
+    root.inert=true
+    box.focus({preventScroll:true})
+    const started=performance.now()
+    let value=0,crawl=0,timer=0,closed=false,done=false
+    const ui={closed:false}
+    function trap(event){
+      if(closed)return
+      if(event.code==='Tab'||event.target===cancel)return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    document.addEventListener('keydown',trap,true)
+    document.addEventListener('keyup',trap,true)
+    function paint(){
+      const rounded=Math.round(value)
+      fill.style.width=value+'%'
+      pct.textContent=rounded+'%'
+      bar.setAttribute('aria-valuenow',String(rounded))
+    }
+    function settle(){
+      if(crawl){clearInterval(crawl);crawl=0}
+    }
+    ui.set=(next,text)=>{
+      if(closed||done)return
+      const number=Number(next)
+      if(Number.isFinite(number))value=Math.max(value,Math.min(100,number))
+      if(text)stage.textContent=text
+      paint()
+    }
+    ui.crawl=text=>{
+      if(closed||done)return
+      if(text)stage.textContent=text
+      if(crawl)return
+      crawl=setInterval(()=>{
+        if(closed||done)return
+        value=Math.min(46,value+(46-value)*.05+.15)
+        paint()
+      },64)
+    }
+    ui.settle=settle
+    ui.finish=()=>{
+      if(closed||done)return
+      done=true;settle();cancel.disabled=true
+      value=100;paint()
+      stage.textContent='灯光就位 · 开街！'
+      box.classList.add('ready')
+      const hold=Math.max(0,320-(performance.now()-started))
+      timer=setTimeout(()=>{
+        box.classList.add('done')
+        root.inert=false
+        onArm?.()
+        timer=setTimeout(()=>{
+          if(closed)return
+          ui.close()
+          onReveal?.()
+        },260)
+      },hold)
+    }
+    ui.close=()=>{
+      if(closed)return
+      closed=ui.closed=true;settle()
+      clearTimeout(timer)
+      document.removeEventListener('keydown',trap,true)
+      document.removeEventListener('keyup',trap,true)
+      box.remove()
+      if(loader===ui){
+        loader=null
+        root.inert=false
+      }
+    }
+    cancel.onclick=()=>{if(!closed&&!done)onCancel()}
+    return ui
   }
   function button(text,fn,parent){
     const b=element('button',text,parent)
@@ -63,10 +210,12 @@
   function summary(){
     const s=Adventure.stats(run)
     element('p',Adventure.roster[run.hero].name+' · Lv.'+s.level+' · 生命 '+run.hp+'/'+s.maxHp+' · 经验 '+run.xp)
+    if(run.hex)element('p','本关海克斯 '+run.hex.active.length+' / '+Hex.MAX_ACTIVE+' · 本轮永久保留 '+run.hex.kept.length+' · 幸运 '+(run.hex.luck||0))
   }
   function select(){
     screen(preview?(single?'单关试玩 · ':'单关调试 · ')+list[0].title:'冷面俊男历险记')
-    element('p',single?'1 级满血开局 · 无前关强化 · 不影响冒险存档':'选择冒险者 · 本轮途中不能更换')
+    if(!preview)element('p','选一位冒险者，连闯 '+list.length+' 关 · 拾取海克斯发球三选一 · 每关首领后永久保留 1 张 · 途中不能换人')
+    else element('p',single?'1 级满血开局 · 无前关强化 · 不影响冒险存档':'选择冒险者 · 本轮途中不能更换')
     let lv,energy,invincible,infinite
     if(preview&&!single){
       const tools=element('section','')
@@ -108,15 +257,18 @@
       element('small','专属 · '+f.trait,b)
       element('small',f.desc,b)
     }
-    element('p','J 普攻　U 冲拳　I 蓄踢　O 顺身　K 动漫力场')
+    element('p','J 普攻　U / I / O 主动技能　F 回牙 / 捆绑　K 大招')
     row.firstChild.focus({preventScroll:true})
   }
   function home(){
     if(!run||preview)return select()
+    if(run.hex?.pending)return play()
     if(run.pending)return reward()
     screen(run.done?'冒险完成':'继续冒险')
     summary()
     if(run.boons.length)element('p',run.boons.map(id=>Adventure.upgrades[id].split(' · ')[0]).join(' / '))
+    if(run.hex?.kept.length)element('p','永久海克斯 · '+run.hex.kept.map(id=>Hex.card(id).name).join(' / '))
+    if(run.hex?.active.length)element('p','本关海克斯 · '+run.hex.active.map(id=>Hex.card(id).name).join(' / '))
     if(!run.done)button('继续 · '+list.find(l=>l.id===run.stage).title,play).focus()
     button('新冒险',()=>{
       screen('开始新冒险？')
@@ -132,6 +284,28 @@
       button('重新选人',home).focus()
       return
     }
+    if(run.hex){
+      screen('通关成功 · 保留一个海克斯')
+      summary()
+      element('p','本关临时海克斯将在下一关重置；只能从当前持有的海克斯里选 1 张永久保留到整轮结束，被替换掉的海克斯已经丢弃。之前保留的能力不占本关 4 格。')
+      if(!run.hex.active.length)element('p','本关没有获得海克斯，可以直接继续冒险。')
+      const row=element('section','')
+      row.className='hex-reward'
+      function settle(id){
+        const next=Adventure.keepHex(run,id,list)
+        if(!next)return
+        save(next,next.done?home:play)
+      }
+      for(const id of run.hex.active){
+        const card=Hex.card(id)
+        const b=button(card.name+'｜'+card.effect,()=>settle(id),row)
+        b.className='t'+card.tier
+      }
+      const skip=button(run.hex.active.length?'全部放生 · 继续冒险':'继续冒险',()=>settle(null),row)
+      skip.className='hex-skip'
+      row.firstChild.focus()
+      return
+    }
     screen('通关成功 · 选择一项强化')
     summary()
     element('p','强化持续本轮冒险，结算后回复 25 点生命')
@@ -144,46 +318,419 @@
     }
     row.firstChild.focus()
   }
+  function closeHex(){
+    if(!hexOpen)return
+    document.removeEventListener('keydown',hexOpen.onKey,true)
+    hexOpen.layer.remove()
+    hexOpen=null
+    sealGame(false)
+  }
+  const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
+  const beat=ms=>new Promise(done=>setTimeout(done,calm()?0:ms))
+  // The game iframe spans the viewport under the popup: hand focus and pointer
+  // input to the dialog while it is up, and give it back once the layer is gone.
+  function sealGame(sealed){
+    if(frame)frame.inert=sealed
+  }
+  const trace=line=>{if(Array.isArray(window.__hexTrace))window.__hexTrace.push(Math.round(performance.now())+' '+line)}
+  async function dismissHex(){
+    if(!hexOpen)return
+    trace('dismiss start')
+    const layer=hexOpen.layer
+    document.removeEventListener('keydown',hexOpen.onKey,true)
+    hexOpen=null
+    layer.classList.add('hex-closing')
+    await beat(230)
+    layer.remove()
+    sealGame(false)
+    trace('dismiss gone')
+  }
+  function markChoice(id,label){
+    if(!hexOpen)return
+    const layer=hexOpen.layer
+    layer.classList.add('hex-locking')
+    const target=layer.querySelector('.hex-choice[data-hex-id="'+id+'"]')
+    if(!target)return
+    target.classList.add('hex-picked')
+    const stamp=element('b',label,target)
+    stamp.className='hex-stamp'
+    stamp.setAttribute('aria-hidden','true')
+  }
+  function announceHex(cardId,tag){
+    const card=Hex.card(cardId)
+    if(!card)return
+    for(const old of document.querySelectorAll('.hex-toast-wrap'))old.remove()
+    const wrap=element('div','',document.body)
+    wrap.className='hex-toast-wrap'
+    const node=element('div','',wrap)
+    node.className='hex-toast t'+card.tier
+    node.setAttribute('role','status')
+    element('span',tag,node)
+    element('strong',card.name,node)
+    setTimeout(()=>wrap.remove(),calm()?1400:1750)
+  }
+  function sparkle(card,parent){
+    if(card.tier!==2)return
+    for(const [cls,glyph] of [['s1','✦'],['s2','✧']]){
+      const spark=element('i',glyph,parent)
+      spark.className='hex-spark '+cls
+      spark.setAttribute('aria-hidden','true')
+    }
+  }
+  function hexChoice(id,onPick,parent){
+    const card=Hex.card(id)
+    const choice=button('',onPick,parent)
+    choice.className='hex-choice t'+card.tier
+    choice.dataset.hexId=id
+    choice.setAttribute('aria-label',card.name+'：'+card.effect)
+    element('strong',card.name,choice)
+    element('small',card.kind+' · '+card.effect,choice)
+    sparkle(card,choice)
+    return choice
+  }
+  // Hit testing follows the last frame the compositor committed: a dialog built
+  // in the same frame as the seal can still lose its first press to the iframe
+  // underneath. Seal first, let that frame land, then build the dialog.
+  const sealedPaint=()=>new Promise(done=>{
+    const from=performance.now()
+    let finished=false
+    const end=()=>{if(finished)return;finished=true;clearTimeout(cap);done()}
+    const cap=setTimeout(end,160)
+    requestAnimationFrame(function tick(){
+      if(performance.now()-from>=34)return end()
+      requestAnimationFrame(tick)
+    })
+  })
+  let hexOpening=false
+  async function showHex(){
+    if(hexOpen||hexOpening||!run?.hex?.pending)return
+    hexOpening=true
+    const owner=frame,state=run
+    try{
+      sealGame(true)
+      await sealedPaint()
+      if(hexOpen||frame!==owner||run!==state)return
+      if(!run?.hex?.pending){sealGame(false);return}
+      mountHex()
+    }finally{hexOpening=false}
+  }
+  function mountHex(){
+    hexBusy=false
+    const pending=run.hex.pending
+    trace('show '+pending.offer.join('/')+(pending.pick?' pick='+pending.pick:''))
+    const layer=element('div','',document.body)
+    layer.className='hex-layer'
+    // A double click on the dialog must not select text or zoom the page.
+    layer.addEventListener('dblclick',event=>event.preventDefault())
+    layer.setAttribute('role','dialog')
+    layer.setAttribute('aria-modal','true')
+    layer.setAttribute('aria-labelledby','hex-title')
+    const panel=element('section','',layer)
+    panel.className='hex-panel'
+    const title=element('h1',pending.pick?'满 '+Hex.MAX_ACTIVE+' 格了，换哪一张？':'海克斯发球拆开了！',panel)
+    title.id='hex-title'
+    let onKey,focusTarget
+    if(pending.pick){
+      const fresh=Hex.card(pending.pick)
+      element('p','新海克斯要占一格。从当前的 '+Hex.MAX_ACTIVE+' 张里选 1 张替换掉，被替换掉的这张直接丢弃，不会进入首领后的保留候选。',panel).className='hex-copy'
+      const chip=element('p','',panel)
+      chip.className='hex-new t'+fresh.tier
+      element('span','新',chip)
+      element('strong',fresh.name,chip)
+      element('small',fresh.kind+' · '+fresh.effect,chip)
+      sparkle(fresh,chip)
+      const grid=element('div','',panel)
+      grid.className='hex-grid hex-swap'
+      for(const id of run.hex.active)hexChoice(id,()=>replaceHex(id),grid)
+      const drop=button('放弃这张 · 不替换',()=>discardPick(),panel)
+      drop.className='hex-discard'
+      element('p','键盘按 1 - 4 选择要替换掉的海克斯；Esc 放弃这张',panel).className='hex-hint'
+      onKey=event=>{
+        if(event.repeat||event.metaKey||event.ctrlKey||event.altKey)return
+        if(event.code==='Escape'){
+          event.preventDefault()
+          event.stopPropagation()
+          discardPick()
+          return
+        }
+        const index=['Digit1','Digit2','Digit3','Digit4'].indexOf(event.code)
+        if(index<0||!run.hex.active[index])return
+        event.preventDefault()
+        event.stopPropagation()
+        replaceHex(run.hex.active[index])
+      }
+      focusTarget=grid.firstChild
+    }else{
+      const grid=element('div','',panel)
+      grid.className='hex-grid'
+      for(const id of pending.offer)hexChoice(id,()=>takeHex(id),grid)
+      if(run.hex.dice>0){
+        const again=button('重抽三张 · 消耗 1 颗重抽骰（剩 '+run.hex.dice+'）',()=>rerollHex(),panel)
+        again.className='hex-reroll'
+      }
+      element('p','键盘按 1 / 2 / 3，也可点击或触摸选择'+(run.hex.dice>0?'；按 R 重抽':''),panel).className='hex-hint'
+      onKey=event=>{
+        if(event.repeat||event.metaKey||event.ctrlKey||event.altKey)return
+        if(event.code==='KeyR'&&run.hex.dice>0){
+          event.preventDefault()
+          event.stopPropagation()
+          rerollHex()
+          return
+        }
+        const index=['Digit1','Digit2','Digit3'].indexOf(event.code)
+        if(index<0||!pending.offer[index])return
+        event.preventDefault()
+        event.stopPropagation()
+        takeHex(pending.offer[index])
+      }
+      focusTarget=grid.firstChild
+    }
+    document.addEventListener('keydown',onKey,true)
+    hexOpen={layer,onKey}
+    focusTarget.focus()
+  }
+  async function rerollHex(){
+    trace('reroll busy='+hexBusy+' dice='+run?.hex?.dice)
+    if(!hexOpen||hexBusy||!run?.hex?.pending||run.hex.dice<=0)return
+    const stage=Math.max(1,list.findIndex(item=>item.id===run.stage)+1)
+    const next=Adventure.rerollHex(run,stage,undefined,HEX_BAN[run.stage])
+    if(!next)return
+    hexBusy=true
+    try{
+      hexOpen.layer.classList.add('hex-rerolling')
+      const [saved]=await Promise.all([persist(next,true),beat(200)])
+      if(!saved){
+        closeHex()
+        return
+      }
+      if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-sync',hex:next.hex},'*')
+      closeHex()
+      showHex()
+    }finally{hexBusy=false}
+  }
+  async function takeHex(id){
+    trace('take '+id+' open='+!!hexOpen+' busy='+hexBusy)
+    if(!hexOpen||hexBusy||run?.hex?.pending?.pick)return
+    const next=Adventure.pickHex(run,id)
+    trace('take next='+!!next+' active='+(next?.hex.active.length))
+    if(!next)return
+    hexBusy=true
+    try{
+      markChoice(id,next.hex.pending?.pick?'到手！':'拿下！')
+      const [saved]=await Promise.all([persist(next,true),beat(430)])
+      trace('take saved='+saved)
+      if(!saved){
+        closeHex()
+        return
+      }
+      if(next.hex.pending?.pick){
+        await dismissHex()
+        showHex()
+        return
+      }
+      await dismissHex()
+      announceHex(id,'海克斯生效')
+      if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-apply',hex:next.hex,cardId:id},'*')
+      trace('apply posted '+id)
+      frame?.contentWindow?.focus()
+    }finally{hexBusy=false}
+  }
+  async function replaceHex(removeId){
+    trace('replace '+removeId+' busy='+hexBusy)
+    if(!hexOpen||hexBusy||!run?.hex?.pending?.pick)return
+    const cardId=run.hex.pending.pick
+    const next=Adventure.replaceHex(run,removeId)
+    if(!next)return
+    hexBusy=true
+    try{
+      markChoice(removeId,'换掉！')
+      const [saved]=await Promise.all([persist(next,true),beat(430)])
+      if(!saved){
+        closeHex()
+        return
+      }
+      await dismissHex()
+      announceHex(cardId,'海克斯生效')
+      if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-apply',hex:next.hex,cardId},'*')
+      frame?.contentWindow?.focus()
+    }finally{hexBusy=false}
+  }
+  async function discardPick(){
+    trace('discard busy='+hexBusy)
+    if(!hexOpen||hexBusy||!run?.hex?.pending?.pick)return
+    const next=Adventure.discardHex(run)
+    if(!next)return
+    hexBusy=true
+    try{
+      if(!await persist(next,true)){
+        closeHex()
+        return
+      }
+      await dismissHex()
+      cancelHex()
+    }finally{hexBusy=false}
+  }
+  function cancelHex(){
+    if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-cancel'},'*')
+    frame?.contentWindow?.focus()
+  }
+  async function requestHex(){
+    trace('request open='+hexOpen+' pending='+!!run?.hex?.pending)
+    if(hexOpen)return
+    if(run?.hex?.pending)return showHex()
+    const stage=Math.max(1,list.findIndex(item=>item.id===run?.stage)+1)
+    const next=run?Adventure.offerHex(run,stage,undefined,HEX_BAN[run?.stage]):null
+    trace('request offer='+(next?next.hex.pending?.offer.join('/'):'none'))
+    if(!next)return cancelHex()
+    if(!await persist(next,true))return closeHex()
+    trace('request saved')
+    showHex()
+  }
+  async function pickupHex(msg){
+    if(msg.item!=='dice'||!run?.hex)return
+    const next=Adventure.addHexDice(run)
+    if(!next)return
+    if(!await persist(next,true))return
+    frame?.contentWindow?.postMessage({type:'hex-sync',hex:next.hex},'*')
+  }
   function failure(title){
     screen(title)
     button('重试本关',play).focus()
     button(preview&&!single?'返回调试':'返回菜单',home)
   }
+  async function failRun(title){
+    const next=Adventure.retryHex(run)
+    if(next!==run&&!await persist(next,true))return
+    failure(title)
+  }
   function play(){
     const item=list.find(l=>l.id===run.stage)
     screen(item.title)
-    button('取消加载',home)
     const session=active={}
+    const abort=typeof AbortController==='function'?new AbortController():null
+    const ui=loader=createLoader(item.title,()=>{
+      abort?.abort()
+      if(active===session){active=null;frame=null}
+      closeLoader()
+      home()
+    },()=>{
+      if(active!==session||!frame||hexOpen||hexOpening)return
+      frame.inert=false
+      frame.focus({preventScroll:true})
+    },()=>{
+      if(active!==session||!frame)return
+      try{frame.contentWindow?.postMessage({type:'go'},'*')}catch{}
+      if(run.hex?.pending)showHex()
+      else if(!hexOpen)frame.contentWindow.focus()
+    })
     function start(){
       if(session!==active)return
       if(!pages.has(item.id))return failure('关卡加载失败')
-      frame=document.createElement('iframe')
-      frame.title=item.title
-      frame.sandbox='allow-scripts'
+      ui.settle()
+      ui.set(62,'灯光音响就位…')
+      const node=frame=document.createElement('iframe')
+      node.title=item.title
+      node.sandbox='allow-scripts'
+      node.inert=true
       const init=JSON.stringify({run,debug,practice,preview:preview&&!single}).replaceAll('<','\\u003c')
-      frame.srcdoc=pages.get(item.id).replace('/* runtime */',()=>{
-        const shared='const Adventure=('+createAdventure.toString()+')('+JSON.stringify(Adventure.roster)+')'
-        return shared+';\n'+runtime.replace('/* session */',()=>init)
+      node.srcdoc=pages.get(item.id).replace('/* runtime */',()=>{
+        const shared='const Hex=('+createHex.toString()+')();\n'+
+          'const Adventure=('+createAdventure.toString()+')('+JSON.stringify(Adventure.roster)+',Hex)'
+        return shared+';\n'+runtime.replace('/* session */',()=>init+'\nHex.attach(run.hex)')
       })
-      frame.onload=()=>{if(active===session)frame.contentWindow.focus()}
-      root.replaceChildren(frame)
-      frame.focus()
+      node.onload=()=>{
+        if(active!==session||frame!==node)return
+        // Levels without async assets never report progress; finish for them.
+        setTimeout(()=>{
+          if(active===session&&frame===node&&loader===ui&&!session.loading&&!session.ready)ui.finish()
+        },180)
+      }
+      root.replaceChildren(node)
     }
     if(pages.has(item.id))return start()
-    const script=document.createElement('script')
-    script.src='./'+item.file
-    script.onload=script.onerror=()=>{script.remove();start()}
-    document.head.append(script)
+    const url='./'+item.file
+    function fallback(){
+      if(session!==active)return
+      ui.crawl('街区素材进场中…')
+      const script=document.createElement('script')
+      script.src=url
+      script.onload=()=>{
+        script.remove()
+        if(session!==active)return
+        ui.settle();ui.set(58,'灯光音响就位…');start()
+      }
+      script.onerror=()=>{
+        script.remove()
+        if(session===active)failure('关卡加载失败')
+      }
+      document.head.append(script)
+    }
+    if(!window.fetch||!abort)return fallback()
+    ui.crawl('街区素材进场中…')
+    ;(async()=>{
+      let code=null
+      try{
+        const res=await fetch(url,{signal:abort.signal})
+        if(!res.ok)throw Error('关卡加载失败')
+        const total=Number(res.headers.get('content-length'))||0
+        if(res.body?.getReader){
+          const reader=res.body.getReader(),chunks=[]
+          let loaded=0
+          for(;;){
+            const {done,value}=await reader.read()
+            if(done)break
+            chunks.push(value);loaded+=value.length
+            if(total){
+              const ratio=Math.min(1,loaded/total)
+              ui.set(4+44*ratio,'街区素材进场 '+Math.round(ratio*100)+'%')
+            }
+          }
+          code=await new Blob(chunks).text()
+        }else code=await res.text()
+      }catch{
+        if(abort.signal.aborted||session!==active)return
+        return fallback()
+      }
+      if(session!==active)return
+      ui.settle();ui.set(58,'灯光音响就位…')
+      try{
+        const inline=document.createElement('script')
+        inline.textContent=code
+        document.head.append(inline);inline.remove()
+      }catch{
+        if(session===active)failure('关卡加载失败')
+        return
+      }
+      if(session===active)start()
+    })()
   }
   addEventListener('message',e=>{
     if(!frame||e.source!==frame.contentWindow)return
     const msg=e.data
+    if(msg?.type==='progress'){
+      if(!active)return
+      active.loading=true
+      if(loader){
+        const value=Number(msg.value)
+        const ratio=Number.isFinite(value)?Math.min(1,Math.max(0,value)):0
+        const rounded=Math.round(ratio*100)
+        loader.set(62+ratio*36,'街区布景就位 '+rounded+'%')
+      }
+      return
+    }
+    if(msg?.type==='ready'){
+      if(active)active.ready=true
+      if(loader)loader.finish()
+      return
+    }
     if(msg?.type==='exit')return home()
-    if(msg?.type==='error')return failure('关卡运行出错')
-    if(msg?.type==='lose')return failure('挑战失败')
+    if(msg?.type==='error')return failRun('关卡运行出错')
+    if(msg?.type==='lose')return failRun('挑战失败')
+    if(msg?.type==='hex-open')return requestHex()
+    if(msg?.type==='hex-pickup')return pickupHex(msg)
     if(msg?.type!=='win'||practice)return
     const next=Adventure.clear(run,msg,list.find(l=>l.id===run.stage).maxKills)
-    if(!next)return failure('关卡结算数据无效')
+    if(!next)return failRun('关卡结算数据无效')
     save(next,reward)
   })
   addEventListener('DOMContentLoaded',()=>{
