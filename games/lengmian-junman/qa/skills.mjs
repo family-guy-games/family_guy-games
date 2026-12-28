@@ -184,6 +184,33 @@ try{
       else await frame.evaluate(()=>Promise.all(assets))
       await page.locator('.loading').waitFor({state:'detached',timeout:8000})
       await frame.waitForFunction(()=>{try{return playable}catch{return true}},null,{polling:30,timeout:6000})
+      if(level!==heat){
+        // Capture the real HUD draw calls with the reported Lv.7 / 90-of-150
+        // state. The horizontal max-width boxes must not overlap and HP must
+        // render separately inside the green health bar.
+        const layout=await frame.evaluate(()=>{
+          const saved={level:hero.level,hp:hero.hp,maxHp:hero.maxHp}
+          const original=text,calls=[]
+          Object.assign(hero,{level:7,hp:90,maxHp:150})
+          text=(...args)=>{
+            const [value,x,y,size,fill,stroke,limit,align]=args
+            if([fighter.name,'Lv.7','90 / 150'].includes(value))
+              calls.push({value,x,y,limit,align})
+            return original(...args)
+          }
+          try{status()}finally{text=original;Object.assign(hero,saved)}
+          return calls
+        })
+        const [nameBox,levelBox,hpBox]=layout
+        assert.equal(layout.length,3)
+        assert.deepEqual(layout.map(b=>b.value),[name,'Lv.7','90 / 150'])
+        assert.equal(nameBox.align,'left')
+        assert.equal(levelBox.align,'right')
+        assert(nameBox.x+nameBox.limit<levelBox.x-levelBox.limit)
+        assert.equal(nameBox.y,levelBox.y)
+        assert.equal(hpBox.align,'center')
+        assert(hpBox.y>=39&&hpBox.y<=61&&hpBox.y>nameBox.y)
+      }
       const stats=await frame.evaluate(()=>{
         const city=window.arenaQA?.()
         const s=city?.skills,p=city?.p||hero
