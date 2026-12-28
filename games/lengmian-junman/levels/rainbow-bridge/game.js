@@ -1316,8 +1316,9 @@ function cancelCharge(){
   heldKeys.delete('kick')
 }
 function retryAttempt(){
-  if(parent!==window)parent.postMessage({type:'restart'},'*')
-  else location.reload()
+  if(parent===window)return location.reload()
+  if(level.restart)level.restart()
+  else parent.postMessage({type:'restart'},'*')
 }
 function press(key){
   if(!playable||hexPaused)return
