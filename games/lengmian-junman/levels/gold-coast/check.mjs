@@ -1,0 +1,786 @@
+// Run from games/lengmian-junman with node levels/gold-coast/check.mjs.
+import {launcher,pack,skillImages} from '../../platform/levels.mjs'
+import {chromium} from 'playwright-core'
+import {execFileSync} from 'node:child_process'
+import {createServer} from 'node:http'
+import {mkdirSync,readFileSync} from 'node:fs'
+import {pathToFileURL} from 'node:url'
+import assert from 'node:assert/strict'
+
+// 可独立执行，不依赖已有 output 目录或上次试玩留下的页面。
+const compareFirst=process.argv.includes('--compare-ui')
+for(const id of compareFirst?['gold-coast','upside-down-street']:['gold-coast'])
+  execFileSync(process.execPath,['platform/levels.mjs','preview',id],{stdio:'inherit'})
+const level=pack('gold-coast'),next=pack('after-coast','platform/template')
+const dir='output/screenshots/gold-coast'
+mkdirSync(dir,{recursive:true})
+// Install a deterministic clock only in test copies of the level.
+const probe=`
+window.test={
+  get state(){
+    return {mode,stage,started,book:!!deck?.book,x:Math.round(hero.x),y:Math.round(hero.y),hp:hero.hp,energy:hero.energy,
+      kills,phase:boss?.phase,t:boss?.t,hpBoss:boss?.hp,maxBoss:boss?.max,
+      chain:boss?.chain,count:boss?.count,bx:boss?.x,aim:boss?.target,gap:boss?.rain?.gap,
+      volley:boss?.volley,bubbles:shots.filter(s=>s.kind==='bubble').length,bossEscaped,choosing:hexPaused,
+      training:typeof Training!=='undefined'&&Training.paused(),elapsed,field,
+      act:hero.act?.type,charge:hero.charge,shotCount:shots.length,level:hero.level,ground:hero.ground,
+      enemies:enemies.map(e=>[e.type,Math.round(e.x),Math.round(e.y),e.hp])}
+  },
+  advance(t){
+    for(let i=0;i<Math.round(t*120);i++)step(1/120)
+    frame();return this.state
+  },
+  arena(){reset(true);started=true;frame()},
+  until(phase){
+    for(let i=0;i<1200&&boss?.phase!==phase;i++)step(1/120)
+    if(boss?.phase!==phase)throw Error('未进入 '+phase)
+    frame();return this.state
+  },
+  returnBall(){
+    const e=enemies[0]
+    started=true;e.spawn=0;e.x=hero.x+181;serve(e)
+    press('attack')
+    this.advance(.17)
+    return [e.hp,hero.energy]
+  },
+  hit(n){
+    const a=Object.assign(level.attack(n),{range:2000,area:true})
+    strike(a);strike(a)
+    return [boss.hp,hero.energy,kills]
+  },
+  power(){hero.energy=100;press('field')},
+  move(name,n=1){
+    this.arena()
+    const b=boss
+    if(name==='bubble'){
+      changeSuit()
+      this.advance(1.31)
+    }else{
+      b.index=rallies.indexOf(name);nextPlay()
+    }
+    b.count=n;frame()
+  },
+  patterns(){
+    this.arena()
+    const rng=Math.random
+    try{
+      let rests=0
+      boss.chain=boss.count=2
+      for(let i=0;i<100;i++){
+        Math.random=()=>i/100
+        finishMove()
+        if(boss.phase==='rest')rests++
+      }
+      const counts=[]
+      for(const name of ['smash','sprint'])for(const [hp,p] of [[720,0],[719,.349],[719,.35]]){
+        Math.random=()=>p
+        boss.hp=hp;boss.index=rallies.indexOf(name)
+        nextPlay()
+        counts.push(boss.count)
+      }
+      return [rests,counts]
+    }finally{Math.random=rng}
+  },
+  prepareDrop(stage,index){
+    reset();enter(stage);fruit=[]
+    const e=enemies[index]
+    enemies=[e]
+    // 留 25 血，让剑斩第三段或连刺第四段击杀。保留本关生成的类型和精英标记。
+    e.spawn=0;e.hp=25
+    hero.x=e.x-90;hero.y=e.floor
+  },
+  finishDrop(roll){
+    const e=enemies[0],rng=Math.random
+    try{
+      Math.random=()=>roll
+      const move=sword()?hero.act?.skill?.type:hero.act?.type
+      // 只推进真实招式和碰撞，避免角色在统计前自动拾取掉落。
+      let hits=0
+      for(let i=0;i<180&&e.hp>0;i++){
+        const hp=e.hp
+        stepSkills(1/120)
+        if(e.hp<hp)hits++
+      }
+      if(!e.hp)contact(hero.act,e) // 重复提交最后一次碰撞
+      return {move,hits,type:e.type,elite:e.elite,hp:e.hp,kills,orbs:hexOrbs.length,fruit:fruit.map(f=>f.kind)}
+    }finally{Math.random=rng}
+  },
+  drops(roll){
+    const rng=Math.random
+    try{
+      reset();fruit=[];Math.random=()=>roll
+      for(let i=0;i<roads.length;i++){
+        enter(i)
+        for(const e of enemies){
+          e.spawn=0
+          const a=level.attack(200)
+          contact(a,e);contact(a,e);contact(level.attack(200),e)
+        }
+      }
+      return [kills,hexOrbs.length,...['heal','dice','energy'].map(k=>fruit.filter(f=>f.kind===k).length)]
+    }finally{Math.random=rng}
+  },
+  pickAtDistance(){
+    // 隔 90 像素击倒一个精英，只有带“外卖送到”才会自动拾取。
+    started=true
+    enter(1)
+    hero.x=roads[1][0]+180;hero.y=roads[1][2]
+    const e=enemies[0]
+    Object.assign(e,{x:hero.x+90,spawn:0})
+    const rng=Math.random
+    try{
+      Math.random=()=>.95
+      contact(level.attack(200),e)
+    }finally{Math.random=rng}
+    clearWave()
+    this.advance(.18)
+    return [hexOrbs.length,hexPaused]
+  },
+  labels(){
+    const original=c.fillText, out=[]
+    try{
+      c.fillText=function(s,...args){out.push(s);return original.call(this,s,...args)}
+      frame()
+      return out
+    }finally{c.fillText=original}
+  },
+  // 两种形态下从边角和场内不同位置出发，跟着预警移动，不能被首领身体挡住。
+  rainAccess(){
+    const risks=[]
+    for(const suited of [false,true])for(const bx of (suited?[806]:[151,207,316,432,564,709,765])){
+      for(let x=48;x<=(suited?708:873);x+=30){
+        if(!suited&&abs(x-bx)<98)continue
+        this.arena()
+        if(suited){boss.bar=2;boss.hp=boss.max=520}
+        boss.x=cam+bx;hero.x=cam+x;boss.chain=boss.count=1;beginMove('rain')
+        const g1=boss.rain.gap
+        let g2
+        for(let i=0;i<410&&boss.phase==='rain';i++){
+          const safe=cam+column*(boss.rain.gap+1)-hero.x
+          if(boss.volley===2)g2=boss.rain.gap
+          held.clear();if(abs(safe)>14)held.add(safe>0?'right':'left')
+          step(1/120)
+        }
+        held.clear()
+        if(hero.hp!==100)risks.push([bx,x,g1,g2,Math.round(hero.x-cam),hero.hp])
+      }
+    }
+    return risks
+  },
+  ram(senior){
+    reset(false);started=true
+    if(senior){
+      startBoss();boss.index=2;nextPlay()
+      boss.t=.72
+    }else{
+      enter(1);enemies.length=1
+      Object.assign(enemies[0],{spawn:0,dir:1,prep:.001})
+    }
+    const ram=senior?boss:enemies[0]
+    this.power()
+    const hp=hero.hp
+    // 故意保持重叠，持续时间超过两次受伤保护，冲刺仍然只能命中一次。
+    for(let i=0;i<360;i++){
+      hero.x=ram.x;hero.y=ram.y
+      step(1/120)
+    }
+    return hp-hero.hp
+  },
+  killPlayer(){hero.inv=0;damage(999,-1,false,boss);frame()},
+  go(attack,stopAtBoss=false){
+    // 整关测试按距离与预警操作，不修改生命、能量、伤害、敌人或坐标。
+    const hold=(k,value)=>{
+      if(!value)held.delete(k)
+      else if(!held.has(k)){held.add(k);press(k)}
+    }
+    for(let i=0;i<2400&&mode==='play'&&!hexPaused&&
+      !(typeof Training!=='undefined'&&Training.paused())&&bossEscaped===undefined;i++){
+      if(stopAtBoss&&boss||!attack&&boss?.phase==='dive'){clearInput();break}
+      if(boss?.rain){
+        const safe=cam+column*(boss.rain.gap+1)-hero.x
+        hold('attack',false);hold('left',safe< -19);hold('right',safe>19)
+        for(let j=0;j<6;j++)step(1/120)
+        continue
+      }
+      const e=boss||enemies.slice().sort((u,v)=>Math.abs(u.x-hero.x)-Math.abs(v.x-hero.x))[0]
+      const dx=(e?.x??roads[stage][1]+256)-hero.x
+      const gap=roads[stage][1]-hero.x
+      const higher=e&&e.y<hero.y-147
+      const jumping=hero.ground&&(!e&&stage<3&&gap<91&&gap>0||higher&&Math.abs(dx)<145)
+      const faceEnemy=e&&dx*hero.dir<0
+      const run=!e||Math.abs(dx)>98||faceEnemy
+      hold('right',run&&dx>0);hold('left',run&&dx<0)
+      const land=boss?.phase==='smash'?1.28:boss?.phase==='sprint'?.73:0
+      const until=land?(land-boss.t)/(field?.2:1):Infinity
+      if(jumping||hero.ground&&until<.24&&until>0)press('jump')
+      hold('attack',!!e&&Math.abs(dx)<120&&!higher&&!faceEnemy&&(!boss||!airborne()))
+      if(held.has('attack')&&hero.energy>=100&&boss?.bar!==2)press('field')
+      for(let j=0;j<6;j++)step(1/120)
+    }
+    frame();return this.state
+  }
+}
+`
+const instrument={...level,bundle:level.bundle.replace('Promise.all(assets)',JSON.stringify(probe).slice(1,-1)+'Promise.all(assets)')}
+
+function parity(){
+  canvas.width=1280
+  canvas.height=720
+  c.lineJoin=c.lineCap='round'
+  buttons=[]
+  status()
+  controls()
+  // 两关的关名、序号和暂停提示各有不同。
+  c.clearRect(915,0,261,140)
+  const hud=canvas.toDataURL()
+  const zones=[...buttons]
+  c.clearRect(0,0,1280,720)
+  for(let n=0;n<16;n++)boy(155+n%4*300,173+Math.floor(n/4)*180,n)
+  const poses=canvas.toDataURL()
+  c.clearRect(0,0,1280,720)
+  buttons=[]
+  mode='pause'
+  modal()
+  c.clearRect(317,422,641,35)
+  mode='play'
+  return {hud,zones,poses,pause:canvas.toDataURL(),choices:buttons}
+}
+async function compareUI(browser,hasTouch){
+  const page=await browser.newPage({viewport:{width:1280,height:720},hasTouch})
+  try{
+    await page.addInitScript(()=>{if(window!==top)window.requestAnimationFrame=()=>0})
+    const samples=[]
+    for(const id of ['upside-down-street','gold-coast']){
+      const file='output/preview/'+id+'.html'
+      const url=pathToFileURL(file).href
+      const hook=JSON.stringify('window.testParity='+parity+';\n').slice(1,-1)
+      const source=readFileSync(file,'utf8').replace('Promise.all(assets)',()=>hook+'Promise.all(assets)')
+      await page.route(url,r=>r.fulfill({status:200,contentType:'text/html; charset=utf-8',body:source}))
+      await page.goto(url)
+      await page.locator('.card').first().click()
+      await page.frameLocator('iframe').locator('canvas').waitFor()
+      await page.locator('.loading').waitFor({state:'detached'})
+      samples.push(await page.frames()[1].evaluate(()=>window.testParity()))
+    }
+    for(const key of ['hud','poses','pause'])assert(samples[0][key]===samples[1][key],key)
+    for(const key of ['zones','choices'])assert.deepEqual(samples[0][key],samples[1][key])
+    console.log(hasTouch?'触屏':'键盘','第一关 HUD、16 帧动作、暂停和热区一致')
+  }finally{await page.close()}
+}
+
+async function offlineSmoke(browser,errors){
+  const file='output/preview/gold-coast.html'
+  assert(readFileSync(file,'utf8')===launcher([level],true,true),'请先运行 npm run dev -- gold-coast')
+  const live=await browser.newPage({viewport:{width:1280,height:720}})
+  live.on('pageerror',e=>errors.push(e.message))
+  try{
+    await live.goto(pathToFileURL(file).href)
+    await live.locator('.card').first().click()
+    await live.frameLocator('iframe').locator('canvas').waitFor()
+    await live.locator('.loading').waitFor({state:'detached'})
+    const child=live.frames()[1]
+    await child.waitForFunction(()=>level.player.x===210)
+    await live.waitForTimeout(800)
+    await live.screenshot({path:dir+'/court.png'})
+    await live.keyboard.down('d')
+    await child.waitForFunction(()=>level.player.x>=268)
+    await live.keyboard.up('d')
+    await live.keyboard.press('Escape')
+    const x=await child.evaluate(()=>level.player.x)
+    await live.screenshot({path:dir+'/pause.png'})
+    assert.equal(await child.evaluate(()=>level.player.x),x)
+    await live.keyboard.press('Enter')
+    await live.keyboard.press('Space')
+    await child.waitForFunction(()=>level.player.y<500)
+    assert.equal(await child.evaluate(()=>typeof window.test),'undefined')
+  }finally{await live.close()}
+}
+
+const server=createServer((req,res)=>{
+  const path=req.url.split('/').at(-1)
+  res.setHeader('Content-Type',path.endsWith('.js')?'text/javascript':path.endsWith('.webp')?'image/webp':'text/html')
+  if(path===level.file)return res.end(instrument.bundle)
+  if(path===next.file)return res.end(next.bundle)
+  if(skillImages.has(path))return res.end(skillImages.get(path))
+  res.end(launcher([instrument,next],path==='offline.html',path==='debug.html'))
+})
+await new Promise(r=>server.listen(0,'127.0.0.1',r))
+const base='http://127.0.0.1:'+server.address().port+'/toy/sub/'
+const browser=await chromium.launch({channel:'chrome'})
+try{
+  const page=await browser.newPage({viewport:{width:1280,height:720},hasTouch:true})
+  page.setDefaultTimeout(12000)
+  const errors=[]
+  await offlineSmoke(browser,errors)
+  if(compareFirst)for(const touch of [false,true])await compareUI(browser,touch)
+  page.on('pageerror',e=>{console.error(e);errors.push(e.message)})
+  await page.addInitScript(()=>{
+    if(window!==top){
+      window.requestAnimationFrame=()=>0
+      let seed=51
+      Math.random=()=>((seed=seed*16807%2147483647)/2147483647)
+    }else{
+      // 让平台在每次测试中提供相同的海克斯选项。
+      let seed=519
+      Math.random=()=>((seed=seed*16807%2147483647)/2147483647)
+      window.wins=[]
+      addEventListener('message',e=>{if(e.data?.type==='win')window.wins.push(e.data)})
+    }
+  })
+  const child=()=>page.frames()[1]
+  const screen=name=>page.screenshot({path:dir+'/'+name+'.png'})
+  const run=(fn,arg)=>child().evaluate(fn,arg)
+  const tick=t=>run(t=>test.advance(t),t)
+  async function waitForGame(){
+    await page.frameLocator('iframe').locator('canvas').waitFor()
+    await page.locator('.loading').waitFor({state:'detached'})
+    await child().waitForFunction(()=>!!window.test&&document.querySelector('canvas')?.width>=1280,null,{polling:30})
+  }
+  async function start(url,index=0){
+    await page.goto(url)
+    await page.locator('.card').nth(index).click()
+    await waitForGame()
+  }
+  async function takeCard(){
+    const full=await run(()=>Hex.activeCount()===Hex.MAX_ACTIVE)
+    await page.locator('.hex-choice').first().click()
+    if(full)await page.locator('.hex-swap .hex-choice').first().click()
+    await child().waitForFunction(()=>!test.state.choosing,null,{polling:25})
+  }
+  await start(base+'debug.html')
+  await tick(1.12);await screen('touch')
+  assert.deepEqual(await run(()=>test.returnBall()),[20,10])
+  await start(base+'debug.html')
+  await tick(.85)
+  await page.keyboard.press('j')
+  assert.equal((await tick(.28)).energy,0)
+  await page.keyboard.down('d');assert((await tick(.3)).x>260);await page.keyboard.up('d')
+  await page.keyboard.press('Space');assert((await tick(.2)).y<500)
+  await page.keyboard.press('Escape')
+  const paused=await tick(0)
+  assert.equal(paused.mode,'pause');assert.deepEqual(await tick(1),paused)
+  await page.keyboard.press('Enter')
+  assert.equal((await tick(0)).mode,'play')
+  await run(()=>test.arena())
+  assert.deepEqual(await run(()=>test.hit(1500)),[1200,0,0])
+  for(const [dt,file] of [[.32,'boss'],[2,'ready'],[.26,'volley']]){
+    const s=await tick(dt)
+    if(file==='volley')assert.equal(s.shotCount,1)
+    await screen(file)
+  }
+  await run(()=>test.until('smash'))
+  await tick(.27);await screen('smash')
+  assert.equal((await tick(.35)).phase,'smash')
+  await screen('smash2')
+  // 空中不回能，每次命中只记一次，换装时不继承伤害。
+  assert.deepEqual(await run(()=>test.hit(1500)),[1200,0,0])
+  await tick(.39);await screen('shuttle')
+  const smash2=await tick(.98)
+  assert.equal(smash2.phase,'smash');assert.equal(smash2.chain,2)
+  assert(smash2.bx>4400)
+  await screen('smash-return')
+  await run(()=>test.until('rally'))
+  assert.deepEqual(await run(()=>test.hit(10)),[1190,5,0])
+  assert.deepEqual(await run(()=>test.hit(1500)),[520,15,0])
+  assert.deepEqual(await run(()=>test.hit(1500)),[520,15,0])
+  assert.equal((await tick(.4)).phase,'reveal');await screen('reveal')
+  assert.equal((await tick(1.1)).phase,'bubble')
+  const active=await tick(1.64)
+  assert.equal(active.bubbles,3);assert.equal(active.hpBoss,520);await screen('bubbles')
+  assert.deepEqual(await run(()=>test.hit(415)),[105,25,0])
+  assert.equal((await tick(0)).phase,'bubble')
+  assert(!(await run(()=>test.labels())).includes('他要逃跑！快阻止他'))
+  assert.deepEqual(await run(()=>test.hit(1)),[104,30,0])
+  const warning=await tick(.4)
+  assert.equal(warning.phase,'dive');assert.equal(warning.maxBoss,520);assert.equal(warning.shotCount,0)
+  const callout=await run(()=>test.labels())
+  assert(callout.includes('他要逃跑！快阻止他')&&callout.includes('先潜为敬！'))
+  await screen('escape-warning')
+  await page.keyboard.press('p')
+  const timer=await tick(0)
+  assert.equal(timer.mode,'pause');assert.deepEqual(await tick(5),timer)
+  await page.keyboard.press('p')
+  await run(()=>test.power())
+  assert.equal((await tick(0)).energy,0)
+  assert.deepEqual(await run(()=>test.hit(103)),[1,0,0])
+  const aim=await tick(2.65)
+  assert(aim.field>3&&aim.t>3.04&&aim.t<3.06)
+  await screen('dive')
+  assert.equal((await tick(.52)).bossEscaped,undefined)
+  const escaped=await tick(.28)
+  assert.equal(escaped.bossEscaped,true)
+  assert.equal(escaped.kills,0)
+  assert.deepEqual(await run(()=>test.hit(1500)),[1,0,0])
+  await screen('jump')
+  await tick(.33);await screen('entry')
+  await tick(.55);await screen('escaped')
+  // 超额伤害停在最后两格，最后几帧仍能击杀，重叠或重复攻击不重复计数。
+  await run(()=>test.arena())
+  await tick(1.6)
+  await run(()=>test.hit(1500))
+  await tick(1.5)
+  assert.deepEqual(await run(()=>test.hit(1500)),[104,20,0])
+  await tick(.4);await screen('gate')
+  assert.equal((await tick(3.15)).phase,'dive')
+  assert.deepEqual(await run(()=>test.hit(104)),[0,30,1])
+  assert.equal((await tick(.3)).bossEscaped,false)
+  assert.deepEqual(await run(()=>test.hit(99)),[0,30,1])
+  // 扣杀、折返冲刺按整组抽一次喘气，跨过六成血线后可打第三段。
+  assert.deepEqual(await run(()=>test.rainAccess()),[])
+  assert.deepEqual(await run(()=>test.patterns()),[50,[2,3,2,2,3,2]])
+  await run(()=>test.move('sprint',2))
+  const out=await tick(.9)
+  assert.equal(out.chain,1);await screen('sprint')
+  const back=await tick(.65)
+  assert.equal(back.phase,'sprint');assert.equal(back.chain,2);assert(back.bx<out.bx)
+  await screen('sprint-return')
+  const finish=await tick(1.2)
+  assert(finish.bx>out.bx&&['rest','rally'].includes(finish.phase))
+  // 同一波金币全中只扣一次，两波空隙都能靠正常移动到达。
+  await run(()=>test.move('rain'))
+  const forecast=await tick(.25)
+  assert.equal(forecast.gap,3);assert.equal(forecast.shotCount,24)
+  await screen('rain-warning')
+  assert.equal((await tick(.75)).hp,100);await screen('money-rain')
+  const rain2=await tick(1.65)
+  assert.equal(rain2.gap,5);assert.equal(rain2.hp,87);assert.equal(rain2.shotCount,24)
+  await screen('money-rain2')
+  assert.equal((await tick(.63)).hp,74)
+  await run(()=>test.move('rain'))
+  for(const wait of [1.16,1.21]){
+    await page.keyboard.down('d');await tick(.49);await page.keyboard.up('d')
+    assert.equal((await tick(wait)).hp,100)
+  }
+  await run(()=>test.move('fan'))
+  await tick(.38);await screen('spin-wind')
+  assert.equal((await tick(.77)).shotCount,1);await screen('spin-out')
+  const spin=await tick(1.07)
+  assert.equal(spin.hp,88);assert.equal(spin.shotCount,1);await screen('spin-back')
+  assert.equal((await tick(.82)).shotCount,0)
+  // 用普通攻击戳破泡泡，只有金色的反弹伤害为英雄回能。
+  await run(()=>test.move('bubble'))
+  await page.keyboard.down('d');await tick(.83);await page.keyboard.up('d')
+  await page.keyboard.down('j');await tick(.4);await screen('bubble-counter')
+  const refund=await tick(.55)
+  await page.keyboard.up('j')
+  assert.deepEqual([refund.hp,refund.hpBoss,refund.energy],[100,494,10])
+  await run(()=>test.move('bubble'))
+  assert.equal((await tick(1.9)).bubbles,3)
+  assert.equal((await tick(.76)).hp,91);await screen('bubbles2')
+  // 强制跳过喘气，气泡不应遗留在下一轮金雨的绿色空隙里。
+  const immediate=await run(()=>{
+    const rng=Math.random
+    try{
+      Math.random=()=>.5
+      return test.until('rain')
+    }finally{Math.random=rng}
+  })
+  assert.equal(immediate.bubbles,0);assert.equal(immediate.shotCount,24)
+  const pool=await tick(1.04)
+  assert.equal(pool.maxBoss,520);assert.equal(pool.shotCount,24)
+  await screen('dive-money')
+  assert.deepEqual(await run(()=>test.hit(599)),[104,10,0])
+  assert.equal((await tick(.1)).shotCount,0)
+  console.log('扣杀、折返、喘气概率、两波金币、回旋钞、泡泡反击和潜逃边界通过')
+  assert.equal(await run(()=>test.ram(true)),14)
+  assert.equal(await run(()=>test.ram(false)),12)
+  await start(base+'debug.html',3)
+  await run(()=>{test.arena();test.killPlayer()})
+  assert.equal((await tick(0)).mode,'lost')
+  await page.keyboard.press('Enter')
+  const retry=await tick(0)
+  assert.equal(retry.phase,'intro');assert.equal(retry.hp,100);assert.equal(retry.energy,0)
+  assert.equal(retry.bossEscaped,undefined)
+  assert.equal(await page.evaluate(()=>localStorage.getItem('junman.v1:'+location.pathname)),null)
+  for(const [width,height] of [[844,390],[390,844]]){
+    await page.setViewportSize({width,height})
+    await start(base+'debug.html')
+    await tick(.85)
+    const r=await page.frameLocator('iframe').locator('canvas').boundingBox()
+    const xy=(x,y)=>({x:r.x+r.width*(width>height?x/1280:1-y/720),y:r.y+r.height*(width>height?y/720:x/1280)})
+    const tap=(x,y)=>page.touchscreen.tap(xy(x,y).x,xy(x,y).y)
+    await tap(1197,638);assert((await tick(.2)).y<500)
+    await tap(1059,638);assert.equal((await tick(.04)).act,'hit')
+    await screen(width>height?'landscape':'portrait')
+    await tap(1220,55);assert.equal((await tick(.2)).mode,'pause')
+    await tap(775,526);assert.equal((await tick(0)).mode,'play')
+    await tap(1220,55);await tap(496,526)
+    assert.equal((await tick(.85)).started,false)
+    // 被系统取消的蓄力触点不应在松开时踢出。
+    const cdp=await page.context().newCDPSession(page)
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[xy(790,638)]})
+    assert((await tick(.1)).charge>0)
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]})
+    await cdp.detach()
+    const cancel=await tick(.05)
+    assert.equal(cancel.charge,0)
+    assert.equal(cancel.act,undefined)
+  }
+  await page.setViewportSize({width:1280,height:720})
+  console.log('键盘、横竖屏触控、暂停、重试、回球、命中去重和最后一击边界通过')
+  await start(base+'debug.html')
+  await tick(.85)
+  await page.keyboard.press('u')
+  assert.equal((await tick(.045)).act,'punch')
+  await page.keyboard.press('i')
+  assert.equal((await tick(.03)).act,'air')
+  await start(base+'debug.html')
+  await tick(.85)
+  await page.keyboard.down('i')
+  assert((await tick(.2)).charge>0)
+  await page.keyboard.press('u')
+  await page.keyboard.up('i')
+  assert.equal((await tick(.035)).act,'blast')
+  await start(base+'debug.html')
+  await tick(.85)
+  await page.keyboard.press('o')
+  assert.equal((await tick(.035)).act,'step')
+  await run(()=>test.arena())
+  const struck=await tick(3.55)
+  assert(struck.hp<100)
+  await page.keyboard.press('f')
+  assert.equal((await tick(.05)).act,'upper')
+  await start(base+'debug.html',3)
+  await tick(.85)
+  await page.keyboard.press('h')
+  assert(await run(()=>test.state.book))
+  await page.keyboard.press('h')
+  await page.keyboard.press('u')
+  assert.equal((await tick(.06)).act,'thrust')
+  await tick(.78)
+  await page.keyboard.down('i')
+  assert((await tick(.09)).charge>0)
+  await page.keyboard.press('o')
+  await page.keyboard.up('i')
+  assert.equal((await tick(.03)).act,'flash')
+  await run(()=>test.arena())
+  await tick(1.55)
+  await run(()=>test.power())
+  assert.equal((await tick(.08)).act,'dragon')
+  await tick(1.45)
+  await start(base+'debug.html',3)
+  await tick(.95)
+  await run(()=>test.power())
+  const boost=await tick(1.25)
+  assert.deepEqual(await run(()=>test.returnBall()),[boost.enemies[0][3]-36,0])
+  console.log('冲拳接飞踢、蓄力冲击拳、顺身、回牙、麦给试装、连刺、穿身斩和大招通过')
+  const saves=await page.evaluate(()=>{
+    const r=Adventure.begin('qiao-bu-re','gold-coast'),list=[{id:r.stage},{id:'after-coast'}]
+    const report={hp:100,kills:8,bossEscaped:true}
+    const won=Adventure.clear(r,report,9)
+    const next=Adventure.keepHex(won,null,list)
+    const again=Adventure.clear(next,{...report,bossEscaped:false},9)
+    const done=Adventure.keepHex(again,null,list)
+    const resumed=Adventure.resume(done,[...list,{id:'easter-egg'}])
+    return [Adventure.valid(r,list),Adventure.clear(r,{...report,bossEscaped:'true'},9),
+      Adventure.clear(won,report,9),Adventure.valid({...r,bossEscaped:{'after-coast':true}},list),
+      Adventure.valid({...won,bossEscaped:{'gold-coast':1}},list),Adventure.valid(won,list),
+      Adventure.valid(done,list),Adventure.clear(next,{hp:100,kills:1},9).bossEscaped,
+      resumed.stage,resumed.bossEscaped]
+  })
+  assert.deepEqual(saves,[true,null,null,false,false,true,true,{'gold-coast':true},
+    'easter-egg',{'gold-coast':true,'after-coast':false}])
+  // 普通模板 level.win()、横版 send() 都能记录结果。模板重复上报不会覆盖第一次。
+  await start(base+'contract.html')
+  await run(()=>{level.win({bossEscaped:false});level.win({bossEscaped:true})})
+  await page.locator('.hex-skip').click()
+  await page.frameLocator('iframe').getByText(/矿虫/).waitFor()
+  assert.deepEqual(await run(()=>level.run.bossEscaped),{'gold-coast':false})
+  assert.equal(await page.evaluate(()=>wins.length),1)
+  const save=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)))
+  // 用真实的宿主和选卡界面重开，保留入口值，连同之前关卡的结局一起校验。
+  async function enterSaved(){
+    await page.reload()
+    await page.getByText('继续 · 黄金海岸俱乐部',{exact:true}).click()
+    await waitForGame()
+  }
+  async function fixture(name,active=[]){
+    await page.goto(base+name+'.html')
+    await page.evaluate(cards=>{
+      const s=Adventure.begin('lengmian-junman','gold-coast')
+      Object.assign(s,{xp:80,hp:67,completed:['before-coast'],bossEscaped:{'before-coast':true}})
+      s.skillBase=Adventure.stats(s).level
+      Object.assign(s.hex,{active:cards,kept:['meat'],luck:2,dice:2})
+      localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(s))
+    },active)
+    await enterSaved()
+    await tick(.85)
+  }
+  async function checkEntry(dice){
+    const expected={active:[],kept:['meat'],pending:null,luck:2,dice,stacks:{}}
+    const saved=await save()
+    assert.deepEqual(saved.hex,expected)
+    assert.deepEqual(saved.bossEscaped,{'before-coast':true})
+    assert.deepEqual([saved.hp,saved.xp,saved.pending],[67,80,false])
+    const state=await run(()=>[level.run.hex,Hex.state(),level.run.bossEscaped,level.run.xp,level.player.hp,
+      level.player.maxHp,level.player.energy,test.state.stage,test.state.kills,test.state.choosing])
+    assert.deepEqual(state,[expected,expected,saved.bossEscaped,80,67,130,0,0,0,false])
+  }
+  async function restart(click){
+    const old=child()
+    await Promise.all([page.waitForEvent('framedetached',frame=>frame===old),click()])
+    await waitForGame()
+  }
+  await fixture('restart')
+  assert.equal((await run(()=>test.go(true))).choosing,true)
+  await page.locator('.hex-reroll').click()
+  await page.locator('.hex-reroll').filter({hasText:'剩 1）'}).waitFor()
+  await takeCard()
+  assert.equal((await save()).hex.active.length,1)
+  await page.keyboard.press('Escape')
+  assert.equal((await tick(0)).mode,'pause')
+  await restart(()=>page.mouse.click(496,526))
+  await checkEntry(1)
+  await enterSaved()
+  await checkEntry(1)
+  await tick(.85)
+  // 同一个接口也能清掉已经写入存档、还没选定的三张候选。
+  assert.equal((await run(()=>test.go(true))).choosing,true)
+  await page.locator('.hex-choice').first().waitFor()
+  assert.equal((await save()).hex.pending.offer.length,3)
+  await restart(()=>run(()=>level.restart()))
+  await checkEntry(1)
+  assert.equal(await page.locator('.hex-layer').count(),0)
+  await fixture('loss',['fist'])
+  await run(()=>test.killPlayer())
+  assert.equal((await tick(0)).mode,'lost')
+  await restart(()=>page.keyboard.press('Enter'))
+  await checkEntry(2)
+  await enterSaved()
+  await checkEntry(2)
+  // 不带“外卖送到”时差 90 像素够不到发球。有拾取增益且已满四张时仍应弹出替换。
+  assert.deepEqual(await run(()=>test.pickAtDistance()),[1,false])
+  const four=['delivery','skin','saver','battery']
+  await fixture('replace',four)
+  assert.deepEqual(await run(()=>test.pickAtDistance()),[0,true])
+  const fresh=await page.locator('.hex-choice').first().getAttribute('data-hex-id')
+  await page.locator('.hex-choice').first().click()
+  await page.locator('.hex-swap').waitFor()
+  assert.equal((await save()).hex.pending.pick,fresh)
+  await page.reload()
+  await page.locator('.hex-swap .hex-choice').nth(2).click()
+  await child().waitForFunction(()=>!test.state.choosing,null,{polling:25})
+  const replaced={active:[four[0],four[1],fresh,four[3]],kept:['meat'],pending:null,luck:2,dice:2,stacks:{}}
+  assert.deepEqual(await run(()=>Hex.state()),replaced)
+  assert.deepEqual((await save()).hex,replaced)
+  // 临时卡满格后，仍然要对每个敌人分别判定一次。检查公共概率在边界的两侧。
+  for(const [roll,counts] of [[.119,[8,8,3,3,3]],[.12,[8,8,3,3,0]],[.159,[8,8,3,3,0]],
+      [.16,[8,3,3,3,0]],[.2,[8,3,3,0,0]]])
+    assert.deepEqual(await run(p=>test.drops(p),roll),counts)
+  console.log('整关重开、临时卡清理、入口存档、掉落边界、拾取增益和满格换卡通过')
+  // 同为 type 0 的拳手只有第三段是精英。0.18 高于普通发球概率、低于骰子概率。
+  const targets=[[0,1,0,false],[1,0,2,true],[2,0,0,true],[3,0,2,true],[3,1,0,false]]
+  for(let hero=0;hero<4;hero++){
+    await start(base+'debug.html',hero)
+    await tick(.85)
+    for(const key of hero===3?['j','u']:['j']){
+      const move=hero!==3?'hit':key==='j'?'jab':'thrust'
+      for(const [stage,index,type,elite] of targets)for(const roll of [.18,.95]){
+        await run(([n,i])=>test.prepareDrop(n,i),[stage,index])
+        await page.keyboard.down(key)
+        const result=await run(p=>test.finishDrop(p),roll)
+        await page.keyboard.up(key)
+        const fruit=elite?(roll===.18?['heal','dice']:['heal']):[]
+        assert.deepEqual(result,{move,hits:key==='u'?4:3,type,elite,hp:0,kills:1,orbs:elite?1:0,fruit},
+          JSON.stringify({hero,key,stage:stage+1,index,roll,result}))
+      }
+      console.log('掉落验证',hero,move,'三名精英、两名普通拳手、骰子和重复命中通过')
+    }
+  }
+  const nextState=()=>run(()=>[level.run.bossEscaped['gold-coast'],level.run.xp,
+    Object.isFrozen(level.run.bossEscaped),level.player.energy,level.run.completed,level.run.hero])
+  // 真正的宿主与下一关页面。两条路径走同一个结算入口，离线内嵌和 Toy 子目录都验证。
+  for(const attack of [true,false])for(let index=0;index<4;index++){
+    const name=attack?'kill':'escape'
+    const url=index===0&&attack?'offline.html':name+index+'.html'
+    await start(base+url,index)
+    await tick(.85)
+    if(attack)await screen('hero-'+index)
+    const retry=!attack&&index===0
+    let picked=0
+    async function play(){
+      let result=await run(([k,stop])=>test.go(k,stop),[attack,retry])
+      for(;;){
+        if(result.training){
+          // 升级后的技能三选一会锁住关卡输入，选完再继续自动通关。
+          await page.locator('.skill-layer .skill-choice').first().click()
+          await page.locator('.skill-layer').waitFor({state:'detached'})
+          result=await run(([k,stop])=>test.go(k,stop),[attack,retry])
+          continue
+        }
+        if(result.choosing){
+          assert(++picked<=8,'每个小怪最多掉落一个发球')
+          await takeCard()
+          result=await run(([k,stop])=>test.go(k,stop),[attack,retry])
+          continue
+        }
+        return result
+      }
+    }
+    let result=await play()
+    assert(picked>0)
+    if(retry){
+      assert.equal(result.kills,8)
+      const before=await run(()=>Hex.state())
+      assert(before.active.length>0)
+      await run(()=>test.killPlayer())
+      await page.keyboard.press('Enter')
+      const checkpoint=await tick(0)
+      assert.equal(checkpoint.kills,8)
+      assert.equal(checkpoint.phase,'intro')
+      assert.equal(checkpoint.level,3)
+      assert.equal(checkpoint.hp,await run(()=>level.player.maxHp))
+      assert.equal(checkpoint.energy,0)
+      assert.deepEqual(await run(()=>Hex.state()),before)
+      assert.deepEqual((await save()).hex,before)
+      result=await run(()=>test.go(false))
+      while(result.training){
+        await page.locator('.skill-layer .skill-choice').first().click()
+        await page.locator('.skill-layer').waitFor({state:'detached'})
+        result=await run(()=>test.go(false))
+      }
+    }
+    if(!attack&&result.phase==='dive')result=await tick(3.82)
+    console.log(name,index,result.phase,result.kills,'HP',result.hp)
+    assert.equal(result.bossEscaped,!attack,JSON.stringify(result))
+    assert.equal(result.kills,attack?9:8)
+    if(attack||index===0){
+      await tick(.96)
+      await page.locator('.hex-toast-wrap').waitFor({state:'detached'})
+      if(attack)await screen('end-'+index)
+      if(index===0)await screen(attack?'victory':'escape-result')
+    }
+    await tick(2.5)
+    await page.getByText(/通关成功/).waitFor()
+    const pending=await save()
+    assert.equal(pending.pending,true)
+    assert.equal(pending.hp,result.hp)
+    assert.deepEqual(pending.bossEscaped,{'gold-coast':!attack})
+    assert.equal(pending.xp,attack?90:80)
+    assert.equal(await page.evaluate(()=>wins.length),1)
+    await page.reload()
+    await page.locator('.hex-skip').waitFor()
+    const restored=await save()
+    assert.equal(restored.pending,true)
+    assert.deepEqual(restored.bossEscaped,pending.bossEscaped)
+    assert.equal(restored.xp,pending.xp)
+    await page.locator('.hex-skip').click()
+    await page.frameLocator('iframe').getByText(/矿虫/).waitFor()
+    const expected=[!attack,attack?90:80,true,0,['gold-coast'],pending.hero]
+    assert.deepEqual(await nextState(),expected)
+    await page.reload()
+    await page.getByText(/继续 · 回声矿井/).click()
+    await page.frameLocator('iframe').getByText(/矿虫/).waitFor()
+    assert.deepEqual(await nextState(),expected)
+    assert.equal((await save()).stage,'after-coast')
+  }
+  await page.reload()
+  await page.getByText('新冒险',{exact:true}).click()
+  await page.getByText('重新选人',{exact:true}).click()
+  await page.locator('.card').first().click()
+  await waitForGame()
+  assert.equal((await save()).bossEscaped,undefined)
+  assert.equal(await run(()=>level.run.bossEscaped),undefined)
+  assert.deepEqual(errors,[])
+  console.log('gold-coast OK')
+}finally{await browser.close();server.close()}
