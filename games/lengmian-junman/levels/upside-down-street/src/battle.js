@@ -137,13 +137,10 @@ function burstBerry(e){
   const p=hero
   if(Math.hypot(p.x-e.x,p.y-62-(e.y-44))>=e.radius)return
   if(e.form){
-    p.poison=berryPoison;p.slime=berryPoison;p.poisonTick=berryPoisonTick;p.poisonLeft=berryPoisonTicks
+    p.poison=berryPoison;p.poisonTick=berryPoisonTick;p.poisonLeft=berryPoisonTicks
     p.poisonDamage=Math.round(berryPoisonDamage*(e.buff?1.5:1))
     label(p.x,p.y-190,'中毒！','#9be15d',34)
-  }else{
-    p.slime=berrySlime
-    damage(Math.round(e.blast*(e.buff?1.5:1)),sign(p.x-e.x))
-  }
+  }else damage(Math.round(e.blast*(e.buff?1.5:1)),sign(p.x-e.x))
 }
 function poison(p,dt){
   if(!p.poison)return
@@ -156,11 +153,11 @@ function poison(p,dt){
     burst(p.x,p.y-70,'#65b941',22)
     sfx('hit',.35)
     if(p.poisonLeft<=0||!p.hp){
-      p.poison=p.slime=p.poisonTick=p.poisonLeft=0
+      p.poison=p.poisonTick=p.poisonLeft=0
     }
     if(!p.hp){mode='lost';syncSound()}
   }
-  if(p.poison){p.poison=max(0,p.poison-dt);p.slime=max(p.slime-dt,0)}
+  if(p.poison)p.poison=max(0,p.poison-dt)
 }
 function enemyTick(dt){
   const p=hero,road=roads[stage]
@@ -266,7 +263,6 @@ function step(dt){
     else if(stage<3&&p.ground&&p.x>=roads[stage+1][0])enter(stage+1)
   }
   p.haste=max(0,p.haste-dt)
-  if(p.slime&&!p.poison)p.slime=max(0,p.slime-dt)
   poison(p,dt)
   for(const f of fruit){
     if(f.used||abs(f.x-p.x)>=Hex.pickupRadius(56)||abs(f.y-p.y+63)>=Hex.pickupRadius(85))continue

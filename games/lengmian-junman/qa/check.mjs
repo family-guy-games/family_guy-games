@@ -251,24 +251,24 @@ try{
     hero.x=e.x-80;advance(.3)
     check(e.x===x&&e.dying>0&&!kills,'berry stands still while the ring shows')
     advance(.3)
-    check(!enemies.length&&kills===1&&hero.hp===86&&cleared&&hero.slime>0,'burst hurts nearby player, splashes and counts once')
-    advance(1);check(kills===1&&!hero.slime,'no double count and normal slime disappears')
+    check(!enemies.length&&kills===1&&hero.hp===86&&cleared,'burst hurts nearby player and counts once')
+    advance(1);check(kills===1,'no double count')
     e=lone();e.hp=0;e.dying=.1;hero.x=e.x-200;advance(.2)
-    check(kills===1&&hero.hp===100&&!hero.slime,'burst misses players outside the radius')
-    // Poopy form: no instant hit; seven visible poison ticks and slime leave together.
+    check(kills===1&&hero.hp===100,'burst misses players outside the radius')
+    // Poopy form: no instant hit; seven visible poison ticks before the effect ends.
     e=lone();e.form=1;e.hp=0;e.dying=.1;hero.x=e.x-80;advance(.2)
-    check(kills===1&&hero.hp===100&&hero.poison>0&&hero.poison<=berryPoison&&hero.slime===hero.poison,'poison starts without an instant hit')
+    check(kills===1&&hero.hp===100&&hero.poison>0&&hero.poison<=berryPoison,'poison starts without an instant hit')
     for(let i=1;i<=berryPoisonTicks;i++){
       advance(berryPoisonTick)
       check(hero.hp===100-i*berryPoisonDamage,'poison tick '+i+' hp '+hero.hp)
-      if(i<berryPoisonTicks)check(hero.poison>0&&hero.slime>0&&abs(hero.slime-hero.poison)<.03,'poison slime stays while poison lasts')
+      if(i<berryPoisonTicks)check(hero.poison>0,'poison lasts until the final tick')
     }
-    check(hero.hp===86&&!hero.poison&&!hero.slime,'poison and slime end together')
+    check(hero.hp===86&&!hero.poison,'poison ends after the final tick')
     // Slow only while poison is active, and it is a small multiplier on walking speed.
     e=lone();e.form=1
-    hero.poison=berryPoison;hero.slime=berryPoison;hero.poisonTick=99;hero.poisonLeft=berryPoisonTicks;hero.poisonDamage=berryPoisonDamage
+    hero.poison=berryPoison;hero.poisonTick=99;hero.poisonLeft=berryPoisonTicks;hero.poisonDamage=berryPoisonDamage
     hero.x=1600;activate('right');const slowStart=hero.x;advance(.5);const slowDistance=hero.x-slowStart
-    release('right');hero.poison=0;hero.slime=0
+    release('right');hero.poison=0
     hero.x=1600;activate('right');const freeStart=hero.x;advance(.5);const freeDistance=hero.x-freeStart
     check(abs(slowDistance/freeDistance-berrySlow)<.01&&berrySlow>.6&&berrySlow<1,'poison slightly slows movement')
     reset();enter(1);started=true;hero.y=roads[1][2]
@@ -281,7 +281,7 @@ try{
     advance(2.5)
     check(kills===1&&cleared,'field does not stall the burst')
     reset();enter(1)
-    check(enemies.some(m=>m.type===berryType&&!m.dying&&m.hp===50)&&!kills&&!hero.slime&&!hero.poison,'retry restores berries')
+    check(enemies.some(m=>m.type===berryType&&!m.dying&&m.hp===50)&&!kills&&!hero.poison,'retry restores berries')
     return 'Blueberry states OK'
   }))
   const run=await levelPage.evaluate(()=>{

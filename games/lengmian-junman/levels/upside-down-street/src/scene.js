@@ -240,22 +240,6 @@ function mahjong(n,w,h){
   }else if(n===33)slab(w*.62,h*.68,3,null,'#2b5fd9',2.5)
   else text(honors[n-27],0,1,h*.5,n===31?'#e0263f':n===32?'#169a4a':'#1d2a6b')
 }
-// Player slime: a brief berry splash, or poison goo that stays for the whole poison duration.
-function drawSlime(p){
-  const poison=!!p.poison
-  move(p.x,p.y,0,1,1)
-  c.globalAlpha=p.poison?1:min(1,p.slime*4)
-  const col=poison?'#75bb35':'#3349c9',dark=poison?'#3f6d21':'#1d2970'
-  for(const [sx,sy,r] of [[-24,-112,20],[22,-140,15],[-8,-68,24],[30,-72,13],[-32,-38,10]]){
-    oval(sx,sy,r,r*.72,col,dark,2)
-    oval(sx-r*.25,sy-r*.22,r*.28,r*.2,poison?'#c4ed73':'#9fb3ff')
-  }
-  for(const [dx,len] of [[-26,26],[4,34],[28,20]]){
-    line([dx,-104,dx,-104+len+sin(clock*7+dx)*5],col,7)
-    oval(dx,-104+len+sin(clock*7+dx)*5,5,7,col)
-  }
-  c.globalAlpha=1;end()
-}
 // Living berries scowl, dying ones look sweet, then turn furious for the last berryWarn seconds.
 function berry(e){
   const {x,y,dir}=e,warn=e.dying&&e.dying<=berryWarn?1-e.dying/berryWarn:0
@@ -488,7 +472,6 @@ function drawFighter(){
   if(p.charge===1)c.filter='sepia(1) saturate(4) brightness(1.4)'
   if(p.inv&&sin(clock*37)>0)c.globalAlpha=.57
   boy(p.x,p.y,pose,p.dir)
-  if(p.slime)drawSlime(p)
   c.restore()
   if(field>5.72){
     move(p.x+26*p.dir,p.y-105)

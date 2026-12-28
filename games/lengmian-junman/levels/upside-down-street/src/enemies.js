@@ -15,7 +15,7 @@ const species=[
 // The blueberry stays on the road for a fixed time after its health runs out, then bursts.
 const berryType=10,berryDying=3,berryWarn=.6,berryRush=1.4,mahjongTiles=34
 // Half the berries are the poopy form. Its burst applies seven poison ticks instead.
-const berryPoison=3.5,berryPoisonTicks=7,berryPoisonTick=.5,berryPoisonDamage=2,berrySlime=.45,berrySlow=.8
+const berryPoison=3.5,berryPoisonTicks=7,berryPoisonTick=.5,berryPoisonDamage=2,berrySlow=.8
 
 // A chapter spans every district before its boss. Always scale from the base stats.
 const healthPercent=[100,120,145,175,210,250]
