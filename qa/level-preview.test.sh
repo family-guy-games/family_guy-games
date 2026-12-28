@@ -9,7 +9,7 @@ prefix=refs/remotes/origin/level/
 git init -q "$tmp"
 cd "$tmp"
 mkdir -p "$game/levels"
-for dir in core platform characters engines; do
+for dir in core platform characters engines mini-games; do
   ln -s "$root/$game/$dir" "$game/$dir"
 done
 snapshot() {
@@ -70,3 +70,8 @@ cmp site/preview/main/upside-down-street/index.html site/preview/upside-down-str
 grep -q '"preview":true,"single":false' site/preview/alpha/index.html
 grep -q '"preview":true,"single":true' site/preview/main/alpha/index.html
 grep -q '"preview":false,"single":false' site/game/index.html
+# Both preview modes inline the main branch's published mini-game.
+for page in site/preview/alpha/index.html site/preview/main/alpha/index.html; do
+  grep -q 'registerMiniGame("roll-blocks"' "$page"
+done
+grep -q 'mini-roll-blocks\.' site/game/index.html

@@ -20,7 +20,7 @@ def build(commit, level, destination):
     relative = Path("levels") / level
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        for folder in ("core", "platform", "characters", "engines"):
+        for folder in ("core", "platform", "characters", "engines", "mini-games"):
             shutil.copytree(GAME / folder, root / folder)
 
         # Only read regular files from the selected level. Never import branch

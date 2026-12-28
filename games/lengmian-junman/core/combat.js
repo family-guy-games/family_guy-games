@@ -20,6 +20,11 @@ const Combat=(()=>{
     if(!ultimate)p.energy=Math.min(100,p.energy+(hard?kit.heavyEnergy:5)+bonus)
     return true
   }
+  function revive(p,kills){
+    // The save only knows entry XP. Include this battle's kills in the live cap.
+    Object.assign(p,Adventure.stats(run,kills))
+    p.hp=p.maxHp
+  }
   function reward(p,kills){
     const before=p.maxHp
     Object.assign(p,Adventure.stats(run,kills))
@@ -34,5 +39,5 @@ const Combat=(()=>{
   function cooldown(p){
     return {punch:kit.punch.cd*p.cooldown,kick:kit.kick.cd*p.cooldown,step:kit.step.cd*p.cooldown}
   }
-  return {player,damage,hit,reward,ultimate,cooldown}
+  return {player,damage,hit,revive,reward,ultimate,cooldown}
 })()
