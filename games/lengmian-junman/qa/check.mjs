@@ -1007,7 +1007,7 @@ try{
   assert.deepEqual(finale,{mode:'won',kills:1,hp:finale.hp})
   assert(finale.hp>0&&finale.hp<30)
   await p.getByText(/通关成功/).waitFor()
-  assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,hp}))),[{type:'win',kills:1,hp:finale.hp}])
+assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,hp}))),[{type:'win',kills:1,hp:finale.hp}])
 
   // Lethal final peck: the player loses, the boss keeps 1 HP and no win is sent.
   await p.goto(adventure)
