@@ -261,15 +261,16 @@ function berry(e){
   const {x,y,dir}=e,warn=e.dying&&e.dying<=berryWarn?1-e.dying/berryWarn:0
   const cute=e.dying>berryWarn,angry=e.dying>0&&!cute,poop=e.form===1
   const smash=warn>.72?(warn-.72)/.28:0,lift=angry?min(1,warn/.5):0
-  const stride=angry?0:sin(clock*(field?2:11)+x*.01)
+  const stride=angry?0:sin(clock*(field?2:11)+x*.01),holding=poop&&!e.dying
   oval(x,e.floor,46,7,'#100d316b')
-  move(x,y-abs(stride)*3,0,dir,1)
+  move(x,y-abs(stride)*3+(holding?sin(clock*18)*1.5:0),0,dir,1)
   if(e.flash)c.filter='brightness(3)'
   if(e.buff){c.shadowColor=yellow;c.shadowBlur=15}
-  for(const side of [-1,1])oval(side*16+stride*side*4,-6,13,7,'#1c1f4f',ink,3)
+  // Holding it: feet turn inward and the knees press together.
+  for(const side of [-1,1])oval(side*(holding?8:16)+stride*side*4,-6,13,7,'#1c1f4f',ink,3)
   const g=c.createRadialGradient(-12,-62,6,0,-46,48)
-  g.addColorStop(0,poop?(angry?'#9cba3c':'#79a84d'):(angry?'#b46cff':'#7189ff'))
-  g.addColorStop(1,poop?(angry?'#4b5a14':'#3d5c20'):(angry?'#43106e':'#26308e'))
+  g.addColorStop(0,angry?'#b46cff':'#7189ff')
+  g.addColorStop(1,angry?'#43106e':'#26308e')
   oval(0,-46+smash*8,42+smash*9,40-smash*11,g,ink,5)
   oval(-16,-64,12,7,'#ffffff3d')
   star(0,-84+smash*14,13,5,'#1b1f57',ink,3)
@@ -277,6 +278,12 @@ function berry(e){
     for(const ex of [-4,20]){oval(ex,-52,9,10,ink);oval(ex-3,-56,3.5,3.5,white);oval(ex+3,-48,1.8,1.8,white)}
     oval(-16,-36,8,4.5,'#ff8fc4aa');oval(34,-36,8,4.5,'#ff8fc4aa')
     c.beginPath();c.arc(4,-34,4,0,PI);c.moveTo(16,-34);c.arc(12,-34,4,0,PI);paint(null,ink,3)
+  }else if(holding){
+    // Watery eyes, raised inner brows and a bitten lip.
+    for(const ex of [-4,20]){oval(ex,-49,9,10,white,ink,2.5);oval(ex+1,-47,4.5,5.5,ink);oval(ex-1,-51,2,2,white)}
+    line([-16,-58,4,-68],ink,5);line([32,-58,12,-68],ink,5)
+    c.beginPath();c.arc(8,-22,10,PI*1.05,PI*1.95);paint(null,ink,4)
+    oval(-16,-35,9,5,'#ff8fc488');oval(34,-35,9,5,'#ff8fc488')
   }else{
     const lid=angry?6:5
     for(const ex of [-4,20]){oval(ex,-49,8,7,white,ink,2.5);oval(ex+2,-48,angry?2.2:3.5,angry?2.2:4,ink)}
@@ -287,19 +294,20 @@ function berry(e){
     }else{c.beginPath();c.arc(8,-24,9,PI*1.15,PI*1.85);paint(null,ink,4)}
   }
   if(poop){
-    c.globalAlpha=.55
-    for(let i=0;i<3;i++){
-      const sy=-38-i*30-clock*22%22
-      line([-62,sy,-52,sy-12,-62,sy-24], '#a5d65c',4)
-      line([58,sy,48,sy-12,58,sy-24], '#a5d65c',4)
+    // Sweat, a trembling pose and the same thought bubble explain the form.
+    for(const side of [-1,1]){
+      oval(side*37,-82,6,10,'#b9ecff',ink,2);oval(side*37,-74,4,5,'#b9ecff')
+      line([side*54,-54,side*44,-66,side*54,-78], '#c99b63',3)
     }
-    c.globalAlpha=1
-    for(const side of [-1,1]){oval(side*37,-82,6,10,'#b9ecff',ink,2);oval(side*37,-74,4,5,'#b9ecff')}
+    for(const side of [-1,1])line([side*27,-73,side*27+5,-73],ink,3)
   }
   const tileY=angry?-100-68*lift+118*smash*smash:-100
   if(angry)for(const side of [-1,1])line([side*34,-58,side*20,tileY+20],ink,7)
   else if(cute)for(const side of [-1,1])line([side*36,-46,side*54,-62+sin(clock*8+side)*6],ink,7)
-  else{
+  else if(holding){
+    line([36,-44,24,-28],ink,7);line([-36,-46,-24,-28],ink,7)
+    oval(26,-26,7,7,'#1c1f4f');oval(-26,-26,7,7,'#1c1f4f')
+  }else{
     line([36,-44,e.swing?60:50,e.swing?-62:-30],ink,7)
     line([-36,-46,e.prep?-44:-50,e.prep?-88:-30],ink,7)
     if(e.prep){move(-46,-96,clock*4);slab(18,24,4,'#2f9e57',ink,3);end()}
@@ -309,9 +317,9 @@ function berry(e){
   if(poop){
     // The thought bubble makes the form readable before it explodes.
     const bx=x+dir*56
-    oval(bx,y-150,51,20,'#fff3fbee','#6c9c3c',3)
-    oval(x+dir*20,y-132,6,6,'#fff3fbee','#6c9c3c',2)
-    text('想拉屎',bx,y-149,16,'#4d7030')
+    oval(bx,y-150,54,20,'#fff3fbee','#9a6a4a',3)
+    oval(x+dir*20,y-132,6,6,'#fff3fbee','#9a6a4a',2)
+    text('想拉屎',bx,y-149,16,'#7a4a2a')
   }
   if(cute){
     for(let i=0;i<2;i++){
