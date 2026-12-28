@@ -338,7 +338,21 @@ try{
   }
   async function start(url,index=0){
     await page.goto(url)
-    await page.locator('.card').nth(index).click()
+    const card=page.locator('.card').nth(index)
+    if(!url.endsWith('debug.html')&&(index===1||index===2)){
+      // The public build now locks these two roles; preserve four-role
+      // cross-stage coverage through the supported existing-save path.
+      assert(await card.isDisabled())
+      await page.evaluate(i=>{
+        const hero=Object.keys(Adventure.roster)[i]
+        localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(Adventure.begin(hero,'gold-coast')))
+      },index)
+      await page.reload()
+      await page.getByText('继续 · 黄金海岸俱乐部',{exact:true}).click()
+    }else{
+      assert(await card.isEnabled())
+      await card.click()
+    }
     await waitForGame()
   }
   async function takeCard(){

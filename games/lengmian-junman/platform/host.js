@@ -250,7 +250,11 @@
     }
     const row=element('section','')
     for(const [id,f] of Object.entries(Adventure.roster)){
+      // Public release and single-level trial share availability. Old saves
+      // and developer previews keep every registered character intact.
+      const selectable=(preview&&!single)||f.published!==false
       const b=button('',()=>{
+        if(!selectable)return
         const start=Adventure.begin(id,list[0].id)
         if(preview&&!single){
           start.xp=(Number(lv.value)-1)*40
@@ -261,17 +265,23 @@
         save(start,play)
       },row)
       b.className='card';b.style.setProperty('--accent',f.color)
+      b.disabled=!selectable
       const pic=element('span','',b)
       const [x,y,w]=f.crop
       pic.style.backgroundImage='url('+f.image+')'
       pic.style.backgroundSize=360/w*100+'%'
       pic.style.backgroundPosition=x/(360-w)*100+'% '+y/(240-w)*100+'%'
       element('strong',f.name,b)
-      element('small','专属 · '+f.trait,b)
-      element('small',f.desc,b)
+      if(selectable){
+        element('small','专属 · '+f.trait,b)
+        element('small',f.desc,b)
+      }else{
+        element('small','待发布',b).className='coming-soon'
+        element('small','暂不可选择',b)
+      }
     }
     element('p','J 普攻　U / I / O 主动技能　F 回牙 / 捆绑　K 大招')
-    row.firstChild.focus({preventScroll:true})
+    row.querySelector('button:not(:disabled)')?.focus({preventScroll:true})
   }
   function home(){
     if(!run||preview)return select()

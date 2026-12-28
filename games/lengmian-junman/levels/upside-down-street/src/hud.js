@@ -13,8 +13,10 @@ function status(){
   if(p.hp)ribbon(61,39,267*p.hp/p.maxHp,22,p.hp<30?red:mint,null)
   ribbon(62,67,242,12,'#4b3852')
   if(field||p.energy)ribbon(62,67,242*(field?field/Combat.ultimateDuration(p,kit.ultimate.duration):p.energy/100),12,field?'#73eaff':yellow,null)
-  text(fighter.name+' Lv.'+p.level,110,21,20,white,0,121,'left')
-  text(p.hp+' / '+p.maxHp,309,21,18,white,0,98,'right')
+  // Keep the name and level in separate top-row slots; HP belongs on its bar.
+  text(fighter.name,110,21,20,white,0,112,'left')
+  text('Lv.'+p.level,309,21,18,yellow,0,77,'right')
+  text(p.hp+' / '+p.maxHp,211,50,16,white,3,160,'center')
   star(56,47,66,13,yellow,ink,4)
   oval(56,47,50,50,'#ff9a33',ink,5);c.clip()
   const [x,y,w]=fighter.crop
