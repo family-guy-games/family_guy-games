@@ -195,10 +195,26 @@ function mahjong(n,w,h){
   }else if(n===33)slab(w*.62,h*.68,3,null,'#2b5fd9',2.5)
   else text(honors[n-27],0,1,h*.5,n===31?'#e0263f':n===32?'#169a4a':'#1d2a6b')
 }
+// Player slime: a brief berry splash, or poison goo that stays for the whole poison duration.
+function drawSlime(p){
+  const poison=!!p.poison
+  move(p.x,p.y,0,1,1)
+  c.globalAlpha=p.poison?1:min(1,p.slime*4)
+  const col=poison?'#75bb35':'#3349c9',dark=poison?'#3f6d21':'#1d2970'
+  for(const [sx,sy,r] of [[-24,-112,20],[22,-140,15],[-8,-68,24],[30,-72,13],[-32,-38,10]]){
+    oval(sx,sy,r,r*.72,col,dark,2)
+    oval(sx-r*.25,sy-r*.22,r*.28,r*.2,poison?'#c4ed73':'#9fb3ff')
+  }
+  for(const [dx,len] of [[-26,26],[4,34],[28,20]]){
+    line([dx,-104,dx,-104+len+sin(clock*7+dx)*5],col,7)
+    oval(dx,-104+len+sin(clock*7+dx)*5,5,7,col)
+  }
+  c.globalAlpha=1;end()
+}
 // Living berries scowl, dying ones look sweet, then turn furious for the last berryWarn seconds.
 function berry(e){
   const {x,y,dir}=e,warn=e.dying&&e.dying<=berryWarn?1-e.dying/berryWarn:0
-  const cute=e.dying>berryWarn,angry=e.dying>0&&!cute
+  const cute=e.dying>berryWarn,angry=e.dying>0&&!cute,poop=e.form===1
   const smash=warn>.72?(warn-.72)/.28:0,lift=angry?min(1,warn/.5):0
   const stride=angry?0:sin(clock*(field?2:11)+x*.01)
   oval(x,e.floor,46,7,'#100d316b')
@@ -207,7 +223,8 @@ function berry(e){
   if(e.buff){c.shadowColor=yellow;c.shadowBlur=15}
   for(const side of [-1,1])oval(side*16+stride*side*4,-6,13,7,'#1c1f4f',ink,3)
   const g=c.createRadialGradient(-12,-62,6,0,-46,48)
-  g.addColorStop(0,angry?'#b46cff':'#7189ff');g.addColorStop(1,angry?'#43106e':'#26308e')
+  g.addColorStop(0,poop?(angry?'#9cba3c':'#79a84d'):(angry?'#b46cff':'#7189ff'))
+  g.addColorStop(1,poop?(angry?'#4b5a14':'#3d5c20'):(angry?'#43106e':'#26308e'))
   oval(0,-46+smash*8,42+smash*9,40-smash*11,g,ink,5)
   oval(-16,-64,12,7,'#ffffff3d')
   star(0,-84+smash*14,13,5,'#1b1f57',ink,3)
@@ -223,6 +240,20 @@ function berry(e){
       oval(8,-27,11,8,'#5a0b23',ink,3);rect(1,-34,14,4,white)
       for(const [a,b] of [[-1,-1],[1,-1],[-1,1],[1,1]])line([-26+a*3,-74+b*8,-26+a*3,-74+b*3,-26+a*8,-74+b*3],red,3.5)
     }else{c.beginPath();c.arc(8,-24,9,PI*1.15,PI*1.85);paint(null,ink,4)}
+  }
+  if(poop){
+    c.globalAlpha=.55
+    for(let i=0;i<3;i++){
+      const sy=-38-i*30-clock*22%22
+      line([-62,sy,-52,sy-12,-62,sy-24], '#a5d65c',4)
+      line([58,sy,-48,sy-12,-58,sy-24], '#a5d65c',4)
+    }
+    c.globalAlpha=1
+    for(const side of [-1,1]){oval(side*37,-82,6,10,'#b9ecff',ink,2);oval(side*37,-74,4,5,'#b9ecff')}
+    // The thought bubble makes the form readable before it explodes.
+    oval(x+56,y-150,51,20,'#fff3fbee','#6c9c3c',3)
+    oval(x+20,y-132,6,6,'#fff3fbee','#6c9c3c',2)
+    text('想拉屎',x+56,y-149,16,'#4d7030')
   }
   const tileY=angry?-100-68*lift+118*smash*smash:-100
   if(angry)for(const side of [-1,1])line([side*34,-58,side*20,tileY+20],ink,7)
@@ -246,7 +277,7 @@ function berry(e){
   if(e.dying)return
   const top=y-e.h-21
   rect(x-43,top-3,86,11,ink);rect(x-41,top,82*e.hp/e.max,5,red)
-  text(e.name+(e.buff?' ↑':''),x,top-19,17,e.buff?yellow:white,5)
+  text(e.name+(poop?' · 想拉屎':'')+(e.buff?' ↑':''),x,top-19,17,e.buff?yellow:white,5)
   if(e.prep)text('!',x,top-52,38,yellow,6)
 }
 function monsters(){
@@ -338,6 +369,7 @@ function drawFighter(){
   if(p.charge===1)c.filter='sepia(1) saturate(4) brightness(1.4)'
   if(p.inv&&sin(clock*37)>0)c.globalAlpha=.57
   boy(p.x,p.y,pose,p.dir)
+  if(p.slime)drawSlime(p)
   c.restore()
   if(field>5.72){
     move(p.x+26*p.dir,p.y-105)

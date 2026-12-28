@@ -19,6 +19,7 @@ function status(){
   const [x,y,w]=fighter.crop
   c.drawImage(art.portrait,x,y,w,w,5,-3,102,102);end()
   if(field||p.haste)text(field?'力场  '+field.toFixed(1)+'s':'加速  '+hero.haste.toFixed(1)+'s',234,127,22,field?mint:yellow,6)
+  if(p.poison)text('中毒  '+p.poison.toFixed(1)+'s',234,154,22,'#9be15d',6)
   if(boss)bossStatus()
   else{
     move(928,24)
