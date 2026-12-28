@@ -953,7 +953,7 @@ try{
   await p.evaluate(()=>localStorage.removeItem('junman.v1:'+location.pathname))
   await p.reload()
   await p.evaluate(()=>{window.wins=[];addEventListener('message',e=>{if(e.data?.type==='win')wins.push(e.data)})})
-  await p.getByText('翘不惹',{exact:true}).click()
+  await p.getByText('冷面俊男',{exact:true}).click()
   await p.waitForSelector('iframe')
   const street=p.frames()[1]
   await street.evaluate(()=>Promise.all(assets))
@@ -969,13 +969,13 @@ try{
   assert.deepEqual(finale,{mode:'won',kills:1,hp:finale.hp})
   assert(finale.hp>0&&finale.hp<30)
   await p.getByText(/通关成功/).waitFor()
-  assert.deepEqual(await p.evaluate(()=>wins),[{type:'win',kills:1,hp:finale.hp}])
+  assert.deepEqual(await p.evaluate(()=>wins),[{type:'win',kills:1,hp:finale.hp,bossEscaped:undefined}])
 
   // Lethal final peck: the player loses, the boss keeps 1 HP and no win is sent.
   await p.goto(adventure)
   await p.evaluate(()=>localStorage.removeItem('junman.v1:'+location.pathname))
   await p.reload()
-  await p.getByText('翘不惹',{exact:true}).click()
+  await p.getByText('冷面俊男',{exact:true}).click()
   await p.waitForSelector('iframe')
   const lost=await p.frames()[1].evaluate(()=>{
     startBoss();started=true
