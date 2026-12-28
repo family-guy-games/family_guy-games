@@ -1243,7 +1243,15 @@ function clearInput(){
 function activate(k){
   if(!k)return
   if(k==='mini'&&mode==='lost'&&canPlayMini){
-    clearInput();openMini(art.farm);return
+    clearInput()
+    openMini(art.farm,()=>{
+      if(feed?.phase==='fail'){
+        carrots=feed.bank
+        Object.assign(feed,{phase:'play',time:FEED_TIME,shots:[]})
+      }
+      revive()
+    })
+    return
   }
   if(k==='mute'){
     muted=!muted

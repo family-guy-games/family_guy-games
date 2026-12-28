@@ -83,15 +83,42 @@ try{
     await scene.waitForFunction(()=>typeof damage==='function')
     const point=await scene.evaluate(async()=>{
       await Promise.all(assets)
-      started=true;damage(999,1);frame()
+      started=true
+      if(run.hero==='maigei'){
+        startBoss()
+        boss.rage=true;boss.phase='rest';boss.hp=123
+      }else if(run.hero==='xiao-cheng-xu'){
+        startRabbit()
+        boss.hp=234
+      }else if(run.hero==='qiao-bu-re'){
+        enter(2)
+        feed.full=1;feed.time=0;carrots=0
+        tickFeed(0)
+      }else{
+        enter(1)
+        hero.x=1570;hero.y=530
+        enemies.shift()
+      }
+      kills=4;hero.energy=55
+      if(mode==='play')damage(999,1)
+      frame()
       const {x,y,w,h}=buttons.find(b=>b.key==='mini')
       const r=canvas.getBoundingClientRect(),u=(x+w/2)/1280,v=(y+h/2)/720
       return r.height>r.width?[r.left+(1-v)*r.width,r.top+u*r.height]:[r.left+u*r.width,r.top+v*r.height]
     })
+    const progress=()=>scene.evaluate(()=>[stage,hero.x,kills,hero.energy,enemies.length,boss?.hp,boss?.rage])
+    const atDeath=await progress()
     if(touch)await game.touchscreen.tap(...point)
     else await game.keyboard.press('g')
-    await game.frameLocator('iframe').locator('#start').waitFor()
-    const mini=game.frames()[1]
+    await game.frameLocator('iframe:visible').locator('#start').waitFor()
+    const miniFrame=()=>game.frames().find(f=>f!==game.mainFrame()&&f!==scene)
+    if(heroId==='maigei'){
+      await miniFrame().locator('#exit').tap()
+      await game.getByText('玩小游戏变强').tap()
+      await game.frameLocator('iframe:visible').locator('#start').waitFor()
+      assert.deepEqual(await progress(),atDeath)
+    }
+    const mini=miniFrame()
     await mini.waitForFunction(()=>document.getElementById('scenery').naturalWidth>0)
     assert.equal(await mini.locator('#player').textContent(),name)
     assert(await mini.evaluate(stage=>document.body.classList.contains(stage==='carrot-rescue'?'farm':'street'),stage))
@@ -109,7 +136,11 @@ try{
     await game.screenshot({path:screenshotDir+'/roll-'+heroId+'.png'})
     await mini.evaluate(()=>miniGame.win())
     await game.getByText(/强攻/).click()
-    await game.getByText('重试本关').waitFor()
+    await scene.waitForFunction(()=>mode==='play')
+    assert.deepEqual(await scene.evaluate(()=>[run.hero,run.stage,run.boons,hero.hp]),[heroId,stage,['power'],100])
+    assert.deepEqual(await progress(),atDeath)
+    assert(await scene.evaluate(()=>hero.level===2&&hero.attack===1.19&&hero.inv>0))
+    if(heroId==='qiao-bu-re')assert(await scene.evaluate(()=>feed.phase==='play'&&feed.full===1&&feed.time>0&&carrots===feed.bank))
     const saved=await game.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)))
     assert.deepEqual([saved.hero,saved.stage,saved.boons],[heroId,stage,['power']])
     assert.equal(await game.getByText('玩小游戏变强').count(),0)
@@ -319,13 +350,9 @@ try{
     assert((await mp.evaluate(()=>document.activeElement.textContent)).startsWith('强攻'))
     assert.deepEqual(await status(),initial)
     await mp.getByText(/强攻/).tap()
-    await mp.getByText('挑战失败').waitFor()
-    assert.deepEqual(await status(),{...initial,boons:['power']})
-    assert.deepEqual(await mp.locator('main button').allTextContents(),['重试本关','返回菜单'])
-    assert.equal(await mp.evaluate(()=>document.activeElement.textContent),'重试本关')
-    // Retry loads the level with the granted 1.15 attack multiplier.
-    await mp.getByText('重试本关').tap()
+    // Choosing a boon immediately restarts the same level with it applied.
     await mp.frameLocator('iframe').getByText(/矿虫/).waitFor()
+    assert.deepEqual(await status(),{...initial,boons:['power']})
     assert(Math.abs(await topFrame().evaluate(()=>level.player.attack)-1.15)<1e-9)
     // Failing again restores the chance, without limit.
     await topFrame().evaluate(()=>level.lose())
@@ -403,7 +430,8 @@ try{
     await df.waitForSelector('#start')
     await df.evaluate(()=>window.miniGame.win())
     await dp.getByText(/强攻/).click()
-    await dp.getByText('挑战失败').waitFor()
+    await dp.frameLocator('iframe').getByText(/矿虫/).waitFor()
+    assert.deepEqual(await dp.frames()[1].evaluate(()=>level.run.boons),['power'])
     assert.equal(await dp.evaluate(()=>localStorage.length),0)
     assert.equal(await dp.getByText('玩小游戏变强').count(),0)
     assert.deepEqual(debugErrors,[])

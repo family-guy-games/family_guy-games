@@ -1200,7 +1200,7 @@ async function main() {
     expect(s1.shapeId === hChosen[0], 'C1 宿主内第 1 层 shapeId 与 chooseShapes 一致', {expected: hChosen[0], actual: s1.shapeId})
   })
 
-  await block('C2 roll-blocks 连过 3 层 → 小游戏强化选择器 → 选「体魄」run.boons+1、生命+25、机会被消耗', async () => {
+  await block('C2 roll-blocks 连过 3 层 → 小游戏强化选择器 → 选「体魄」run.boons+1、生命+25、自动复活', async () => {
     const mf = await childFrame(hp, () => !!(window.miniGame && window.miniGame.debug && window.RollBlocks), 'roll-blocks iframe')
     for (let layer = 1; layer <= 3; layer++) {
       const lv = hLayers[layer - 1]
@@ -1222,17 +1222,16 @@ async function main() {
     const buttons = await hostButtons(hp)
     expect(buttons.length === 3 && buttons.some(b => b.includes('强攻')) && buttons.some(b => b.includes('体魄')) && buttons.some(b => b.includes('专注')), 'C2 出现强化选择器 3 个选项', {buttons})
     await hp.getByRole('button', {name: '体魄 · 生命上限 +25'}).click()
-    await hp.getByText('挑战失败').waitFor()
+    const revived = await childFrame(hp, () => typeof level === 'object' && !!level.player, '体魄强化后自动复活')
     const st1 = await hostStatus(hp)
     expect(st1.boons.length === boons0 + 1 && st1.boons.includes('life'), 'C2 强化后 run.boons 增加 1 并含 life', {before: st0.boons, after: st1.boons})
     expect(st1.hp === hp0 + 25, 'C2 选体魄后生命 +25', {before: hp0, after: st1.hp})
     afterGrantStatus = st1
-    const fb = await hostButtons(hp)
-    expect(JSON.stringify(fb) === JSON.stringify(['重试本关', '返回菜单']), 'C2 小游戏机会已消耗：失败界面不再显示「玩小游戏变强」', {buttons: fb})
+    const life = await revived.evaluate(() => level.player.hp)
+    expect(st1.stage === st0.stage && life === st1.hp, 'C2 自动回到本关并应用强化后的生命值', {life, st1})
   })
 
   await block('C3 再失败一次 → roll-blocks 说明页退出 → 回到失败界面、机会未消耗', async () => {
-    await hp.getByRole('button', {name: '重试本关'}).click()
     const lf = await childFrame(hp, () => typeof level === 'object' && typeof level.lose === 'function', 'qa-sample level 2')
     await lf.evaluate(() => level.lose())
     await hp.getByText('挑战失败').waitFor()
@@ -1261,7 +1260,7 @@ async function main() {
     const buttons = await hostButtons(hp)
     expect(buttons.length === 3 && buttons.some(b => b.includes('强攻')), 'C4 第二个入口通关触发同一强化选择器（3 选项）', {buttons})
     await hp.getByRole('button', {name: '强攻 · 伤害 +15%'}).click()
-    await hp.getByText('挑战失败').waitFor()
+    await childFrame(hp, () => typeof level === 'object' && !!level.player, '强攻强化后自动复活')
     const st1 = await hostStatus(hp)
     expect(st1.boons.length === st0.boons.length + 1 && st1.boons.includes('power') && st1.boons.includes('life'), 'C4 选强攻后 boons +1 并含 power', {before: st0.boons, after: st1.boons})
     expect(st1.hp === st0.hp, 'C4 选强攻不改生命', {before: st0.hp, after: st1.hp})

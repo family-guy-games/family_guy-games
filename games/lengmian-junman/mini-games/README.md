@@ -1,6 +1,6 @@
 # 小游戏插件 · 设计思路与接入逻辑
 
-有已发布的小游戏时，挑战失败后可获得一次翻盘机会：在失败界面玩一款小游戏，通关后选一项强化，再回去重试本关。
+有已发布的小游戏时，挑战失败后可获得一次翻盘机会：在失败界面玩一款小游戏，通关后选一项强化，自动返回当前战斗节点。
 本文记录**为什么这样设计**（思路）以及**宿主如何与小游戏对接**（接入逻辑）。操作细则与协作规范见[小游戏插件](../docs/关卡协作.md#小游戏插件)；单款小游戏的设计见各自目录（如[翻滚方阵](roll-blocks/DESIGN.md)）。
 
 ## 一、设计思路
@@ -28,7 +28,7 @@
 ### 一次完整流程
 
 ```text
-关卡内失败 → postMessage({type:'lose'})
+关卡内失败 → 自带失败页调用 openMini(背景图, 复活回调)，普通模板发送 lose
         ↓（非练习）
    miniChance = true，显示失败界面
         ↓ 点「玩小游戏变强」
@@ -41,22 +41,22 @@
    miniReward()          回到失败界面，miniChance 仍在
         ↓ 三选一强化（pickUpgrade）
    Adventure.grant(run, id) → run.boons+1，生命回复 25
-   miniChance = false，存档，回到「挑战失败」界面
+   存档后清空机会，恢复原战斗。未提供复活回调的关卡调用 play() 重开
 ```
 
 要点（`platform/host.js`）：
 
 - **入口**：`failure()` 只有在 `miniChance && minis.length` 时加「玩小游戏变强」按钮，排在「重试本关」之后。
-- **机会**：`miniChance` 是宿主内存变量。关卡 `lose` 时置 `true`（`practice` 除外）；`play()`（重试本关）开头清零；`miniReward()` 选完奖励后清零。
+- **机会**：`miniChance` 是宿主内存变量。关卡发送 `mini` 或 `lose` 时置为 `true`（练习除外），复活或重试时清零。
 - **加载**：`playMini()` 用 `srcdoc` 建 iframe，`sandbox="allow-scripts"`；只有 `published: true` 的小游戏才进宿主列表，未内联的才去加载 `mini-<id>.<hash>.js`（离线版、内联版已注册，直接进）。
 - **接收**：宿主 `addEventListener('message')` 只接受 `e.source === frame.contentWindow` 的消息；`mini` 状态下只认 `win / lose / exit / error`，其余忽略。
-- **结算**：`win → miniReward()` 显示「小游戏通关 · 选择一项强化」，选完调 `Adventure.grant(run, id)`（`core/adventure.js`），写存档后回到失败界面；`grant` 不检查 `pending/done`，也不写 `completed`，因此不会推进关卡。
+- **结算**：`win → miniReward()` 显示「小游戏通关 · 选择一项强化」，选完调 `Adventure.grant(run, id)`（`core/adventure.js`），写存档后恢复关卡。`grant` 不检查 `pending/done`，也不写 `completed`，因此不会推进关卡。
 - **放弃**：任意时刻 `lose / exit / error` 回到「挑战失败」界面，机会仍可再次「玩小游戏变强」；「重试本关」也会清掉机会。`error` 由页面自己用全局错误处理上报（见翻滚方阵）。
 - **练习与预览**：`?practice=` 走独立的 `play()`，`lose` 不给机会；开发预览可试玩小游戏（`lose` 同样给机会），但预览、练习、无存储时 `save()` 直接跳过写盘。
 
 ### 关卡内的失败画面与角色贴图
 
-倒悬街区和胡萝卜营救保留各自的重试与重战按钮。失败时，点「玩小游戏变强」或按 G 会调用 `openMini`，通过 `mini` 消息直接打开小游戏。进入后离开原战斗，失败、退出或领奖后回到宿主失败页，可从本关起点重试。普通模板仍通过 `lose` 进入宿主失败页。
+倒悬街区和胡萝卜营救保留各自的重试与重战按钮。失败时，点「玩小游戏变强」或按 G 会调用 `openMini`，通过 `mini` 消息直接打开小游戏。宿主隐藏原关卡，小游戏失败或退出后可再次尝试。领奖后宿主只向原关卡发送 `revive` 和更新后的冒险状态，关卡执行一次复活回调。普通模板通过 `lose` 结束关卡，领奖后重开本关。
 
 宿主把页面中的 `/* mini-skin */null` 替换为角色名称、全身贴图、关卡代号和场景图。每名角色的 `characters/<id>/sticker.webp` 从设定原图裁出，保留全身与配饰。各个可见面都铺满角色全身图。连续格子共用一张主图，边缘用半透明的重叠贴图补齐。场景图来自街区的天空或农场原图，离线版使用内嵌资源。独立打开小游戏时无冒险上下文，沿用默认紫色背景与纯色方块。
 

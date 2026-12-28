@@ -1,11 +1,23 @@
-const {run,practice,preview,debug,canPlayMini}=/* session */
-Object.freeze(run.boons)
-Object.freeze(run.completed)
-Object.freeze(run)
-// Custom defeat screens keep their local retries until the player chooses the bonus.
-function openMini(background){
-  if(canPlayMini)parent.postMessage({type:'mini',background:background.getAttribute('src')},'*')
+const {run:initialRun,practice,preview,debug,canPlayMini}=/* session */
+function freezeRun(state){
+  Object.freeze(state.boons)
+  Object.freeze(state.completed)
+  return Object.freeze(state)
 }
+let run=freezeRun(initialRun)
+let resumeLevel=null
+function openMini(background,onRevive){
+  if(!canPlayMini||resumeLevel)return
+  resumeLevel=onRevive
+  parent.postMessage({type:'mini',background:background.getAttribute('src'),resume:!!onRevive},'*')
+}
+addEventListener('message',e=>{
+  if(e.source!==parent||!resumeLevel||e.data?.type!=='revive')return
+  run=freezeRun(e.data.run)
+  const resume=resumeLevel
+  resumeLevel=null
+  resume()
+})
 function send(type,kills,hp){
   parent.postMessage({type,kills,hp},'*')
 }

@@ -7,7 +7,7 @@
   const param=new URL(location.href).searchParams.get('practice')
   const practice=!preview&&/^(boss|[1-6])$/.test(param)?param:null
   const key='junman.v1:'+location.pathname
-  let miniBackground=null
+  let miniBackground=null,suspended=null
   let run,active,frame,debug,storage=true,snapshot=null,miniChance=false,mini=false
   function restore(){
     snapshot=localStorage.getItem(key)
@@ -51,10 +51,14 @@
     parent.append(node)
     return node
   }
+  // Removing the suspended iframe would discard the live level and its enemies.
+  function clearScreen(keep=suspended){
+    for(const node of [...root.children])if(node!==keep)node.remove()
+  }
   function screen(title){
     frame=active=null
     mini=false
-    root.replaceChildren()
+    clearScreen()
     element('h1',title)
     if(!storage)element('p','浏览器未开放存储，进度仅保留到本页关闭')
   }
@@ -115,6 +119,7 @@
     row.firstChild.focus({preventScroll:true})
   }
   function home(){
+    suspended=null
     if(!run||preview)return select()
     if(run.pending)return reward()
     screen(run.done?'冒险完成':'继续冒险')
@@ -151,11 +156,21 @@
     })
   }
   function miniReward(){
-    pickUpgrade('小游戏通关 · 选择一项强化','强化持续本轮冒险，选择后回复 25 点生命',id=>{
+    const action=suspended?'在当前节点复活':'重新挑战本关'
+    pickUpgrade('小游戏通关 · 选择一项强化','强化持续本轮冒险。选择后回复 25 点生命，自动'+action+'。',id=>{
       const next=Adventure.grant(run,id)
       if(!next)return
-      miniChance=false
-      save(next,()=>failure('挑战失败'))
+      save(next,()=>{
+        if(!suspended)return play()
+        miniChance=false
+        miniBackground=null
+        frame=suspended
+        suspended=null
+        clearScreen(frame)
+        frame.hidden=false
+        frame.contentWindow.postMessage({type:'revive',run},'*')
+        frame.contentWindow.focus()
+      })
     })
   }
   function failure(title){
@@ -188,7 +203,8 @@
       const skin=JSON.stringify({name,sticker:stickers[run.hero],stage:run.stage,background:miniBackground}).replaceAll('<','\\u003c')
       frame.srcdoc=miniPages.get(item.id).replace('/* mini-skin */null',()=>skin)
       frame.onload=()=>{if(active===session)frame.contentWindow.focus()}
-      root.replaceChildren(frame)
+      clearScreen()
+      root.prepend(frame)
     }
     if(miniPages.has(item.id))return start()
     const script=document.createElement('script')
@@ -197,6 +213,7 @@
     document.head.append(script)
   }
   function play(){
+    suspended=null
     miniChance=false
     miniBackground=null
     const item=list.find(l=>l.id===run.stage)
@@ -237,6 +254,10 @@
       const src=msg.background
       miniBackground=typeof src==='string'&&(/^\.\/sky\.[a-f0-9]{10}\.webp$/.test(src)||
         /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/]+=*$/.test(src))?src:null
+      if(msg.resume===true){
+        suspended=frame
+        suspended.hidden=true
+      }
       miniChance=true
       return chooseMini()
     }

@@ -10,7 +10,7 @@ function clearInput(){
 function activate(k){
   if(!k)return
   if(k==='mini'&&mode==='lost'&&canPlayMini){
-    clearInput();openMini(art.sky);return
+    clearInput();openMini(art.sky,revive);return
   }
   if(k==='levels'&&mode!=='play'&&!practice){
     clearInput();send('exit');return
