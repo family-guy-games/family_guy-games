@@ -9,8 +9,11 @@ import {Script} from 'node:vm'
 const read=path=>readFileSync(path,'utf8')
 const json=value=>JSON.stringify(value).replaceAll('<','\\u003c')
 const roster={}
+const stickers={}
 for(const id of ['lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei']){
   const dir='characters/'+id
+  const sticker=dir+'/sticker.webp'
+  if(existsSync(sticker))stickers[id]='data:image/webp;base64,'+readFileSync(sticker).toString('base64')
   const skills=JSON.parse(read(dir+'/skills.json'))
   if(skills.style==='fist')Object.assign(skills,JSON.parse(read('characters/fist.json')))
   const profile=JSON.parse(read(dir+'/character.json'))
@@ -32,11 +35,30 @@ for(const file of readdirSync('characters/maigei/assets').filter(f=>f.endsWith('
   embedded[id]='data:image/webp;base64,'+data.toString('base64')
 }
 const adventure=read('core/adventure.js').replace('/* roster */',()=>json(roster))
+const validId=id=>/^[a-z][a-z0-9-]{0,39}$/.test(id??'')
 const trainingCode=read('core/training.js')
 const hexCode=read('core/hex.js')
 function folder(id){
-  if(!/^[a-z][a-z0-9-]{0,39}$/.test(id??''))throw Error('关卡 ID 请用小写字母开头，最多 40 位，可带数字和短横线')
+  if(!validId(id))throw Error('关卡 ID 请用小写字母开头，最多 40 位，可带数字和短横线')
   return 'levels/'+id
+}
+
+export function packMiniGame(id,dir='mini-games/'+id){
+  if(!validId(id))throw Error('小游戏 ID 请用小写字母开头，最多 40 位，可带数字和短横线')
+  const {title,published,order}=JSON.parse(read(dir+'/mini.json'))
+  if(typeof title!=='string'||!title.trim()||typeof published!=='boolean'||!Number.isSafeInteger(order)||order<0)
+    throw Error(dir+'/mini.json 需要标题 title、布尔值 published 和非负整数 order')
+  const html=read(dir+'/index.html')
+  if(!/<html[\s>]/i.test(html)||!/<\/html>/i.test(html))throw Error(dir+'/index.html 需要完整 HTML 文档')
+  const bundle='window.registerMiniGame('+json(id)+','+json(html)+')'
+  const hash=createHash('sha256').update(bundle).digest('hex').slice(0,10)
+  return {id,title,published,order,bundle,file:'mini-'+id+'.'+hash+'.js'}
+}
+
+export function miniCatalog(){
+  if(!existsSync('mini-games'))return []
+  return readdirSync('mini-games',{withFileTypes:true}).filter(d=>d.isDirectory()&&!d.name.startsWith('.'))
+    .map(d=>packMiniGame(d.name)).sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id,'en'))
 }
 
 export function pack(id,dir=folder(id)){
@@ -77,14 +99,15 @@ export function catalog(){
     .map(d=>pack(d.name)).sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id,'en'))
 }
 
-export function launcher(levels,offline,preview=false,single=false){
+export function launcher(levels,offline,preview=false,single=false,minis=miniCatalog()){
   const list=levels.map(({id,title,file,maxKills})=>({id,title,file,maxKills}))
+  const released=minis.filter(m=>m.published)
   const runtime=read('core/session.js')+'\n'+read('core/combat.js')+'\n'+read('core/skills.js')+'\n'+read('core/turns.js')+
     '\nconst skillArt=kit.style==="blade"?'+json(offline?embedded:art)+':{}\n'+
     read('characters/maigei/cards.js')+'\n'+read('characters/maigei/view.js')
   new Script(runtime.replace('/* session */','{}'),{filename:'shared-runtime.js'})
-  const host=read('platform/host.js').replace('/* config */',()=>json({list,preview,single,runtime}))
-  const source=[trainingCode,hexCode,adventure,host,...(offline?levels:[]).map(l=>l.bundle)].join(';\n')
+  const host=read('platform/host.js').replace('/* config */',()=>json({list,preview,single,runtime,stickers:released.length?stickers:{},minis:released.map(({id,title,file})=>({id,title,file}))}))
+  const source=[trainingCode,hexCode,adventure,host,...(offline?levels:[]).map(l=>l.bundle),...(offline?released:[]).map(m=>m.bundle)].join(';\n')
   return read('platform/index.html').replace('/* source */',()=>source)
 }
 

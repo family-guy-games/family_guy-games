@@ -976,7 +976,17 @@ function update(dt){
   }
   updateShots(dt*slow)
   updateHazards(dt)
-  if(p.hp<=0){ended=true;level.lose();return}
+  if(p.hp<=0){
+    ended=true
+    resetInputs()
+    level.lose(()=>{
+      Object.assign(me,{dx:0,vz:0,stun:0,immune:2})
+      ended=false
+      last=performance.now()
+      requestAnimationFrame(frame)
+    })
+    return
+  }
   if(!foes.length&&!hazards.length){
     sticky=0
     shots=[]

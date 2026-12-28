@@ -103,6 +103,14 @@ function applyHex(event){
   frame()
 }
 Hex.onChange(applyHex)
+Training.onChange(event=>{
+  if(event.cancelled){clearInput();frame();return}
+  Object.assign(hero,Adventure.stats(run,kills))
+  cooldown=Combat.cooldown(hero)
+  clearInput()
+  label(hero.x,hero.y-176,'技能升级',mint,32)
+  frame()
+})
 
 function enter(n){
   stage=n;cleared=false
@@ -190,7 +198,7 @@ function contact(a,e){
   const boostedReturn=!a.skill&&sword()&&(blade.sword.boost>0||blade.move?.type==='dragon')
   if(!(boostedReturn?Combat.hit(hero,a,e,true):connect(a,e)))return
   // 麦给的连刺、拔刀和大招已由公共 connect 逐段扣血。
-  const amount=a.amount??Combat.damage(a.damage,hero.attack)
+  const amount=a.amount??Combat.damage(a.damage,hero.attack,0,Combat.skillScale(hero,a.slot))
   if(!a.skill)e.hp=max(0,e.hp-amount)
   const hard=a.damage>=22,dir=sign(e.x-hero.x)
   e.flash=.115
@@ -590,7 +598,7 @@ function arenaBounds(p,dt){
   p.x=clamp(p.x,cam+48,shore-(shore-lip+98)*retreat)
 }
 function step(dt){
-  if(mode!=='play'||hexPaused||deck?.book)return
+  if(mode!=='play'||hexPaused||Training.paused()||deck?.book)return
   clock+=dt
   for(const e of enemies)if(e.spawn>0&&e.x<cam+1360)e.spawn=max(0,e.spawn-dt)
   if(!started)return
@@ -652,10 +660,12 @@ function step(dt){
   for(const orb of hexOrbs){
     if(orb.used)continue
     orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
+    // 发球落地前只下坠，不累计长按进度。
+    const landed=orb.y>=orb.floor
     const near=abs(orb.x-p.x)<Hex.pickupRadius(56)&&abs(orb.y-p.y+66)<Hex.pickupRadius(92)
-    if(near&&held.has('attack')&&!hexPaused)orb.hold=(orb.hold||0)+dt
+    if(landed&&near&&held.has('attack')&&!hexPaused)orb.hold=(orb.hold||0)+dt
     else orb.hold=0
-    if(near&&orb.hold>=Hex.HOLD_TIME&&!hexPaused&&Hex.open()){
+    if(landed&&near&&orb.hold>=Hex.HOLD_TIME&&!hexPaused&&Hex.open()){
       orb.used=true;hexPaused=true;clearInput();syncSound()
     }
   }
@@ -1194,7 +1204,7 @@ function scene(){
     poly([-20,-10,-5,-22,14,-16,21,3,5,20,-14,14],'#fff6dc',ink,3)
     star(0,0,13,6,orb.x>hero.x?yellow:mint,ink,2)
     text('?',0,1,18,ink)
-    if(abs(orb.x-hero.x)<Hex.pickupRadius(56)&&abs(orb.y-hero.y+66)<Hex.pickupRadius(92)){
+    if(orb.y>=orb.floor&&abs(orb.x-hero.x)<Hex.pickupRadius(56)&&abs(orb.y-hero.y+66)<Hex.pickupRadius(92)){
       c.beginPath();c.arc(0,0,46,0,PI*2);paint(null,'#fff6df66',4)
       if(orb.hold>0){c.beginPath();c.arc(0,0,46,-PI/2,PI*2*min(1,orb.hold/Hex.HOLD_TIME)-PI/2);paint(null,yellow,6)}
       text('长按普攻拾取',0,-74,20,white,5)
@@ -1283,7 +1293,7 @@ function clearInput(){
   pointers.clear();down.clear();held.clear()
 }
 function activate(k){
-  if(bossEscaped!==undefined&&mode==='play'||hexPaused)return
+  if(bossEscaped!==undefined&&mode==='play'||hexPaused||Training.paused())return
   if(k==='book'){deck.toggleBook();frame();return}
   if(!k)return
   if(k==='levels'&&mode!=='play'&&!practice){

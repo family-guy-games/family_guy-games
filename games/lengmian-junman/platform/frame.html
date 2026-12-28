@@ -37,7 +37,7 @@ const level=(()=>{
   }
   return Object.freeze({
     root:document.getElementById('game'),assets:Object.freeze(/* assets */),
-    player,character:fighter,run,skills:Skills,
+    player,character:fighter,get run(){return run},skills:Skills,
     get kills(){return kills},
     boss(...bars){
       if(!bars.length||!bars.every(hp=>Number.isSafeInteger(hp)&&hp>0))throw Error('每条血量须为正整数')
@@ -70,7 +70,18 @@ const level=(()=>{
     },
     defeat,
     ultimate:()=>Combat.ultimate(player),
-    win:result=>finish('win',result),lose:()=>finish('lose'),exit:()=>finish('exit'),
+    lose(onRevive){
+      if(ended)return
+      if(typeof onRevive!=='function'||!canRevive())return finish('lose')
+      ended=true
+      resumeLevel=()=>{
+        Combat.revive(player,kills)
+        ended=false
+        onRevive()
+      }
+      parent.postMessage({type:'lose',resume:true},'*')
+    },
+    win:result=>finish('win',result),exit:()=>finish('exit'),
     restart:()=>finish('restart')
   })
 })()

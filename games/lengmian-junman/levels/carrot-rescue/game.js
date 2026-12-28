@@ -406,10 +406,12 @@ function step(dt){
   for(const orb of hexOrbs){
     if(orb.used)continue
     orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
+    // 发球落地前只下坠，不累计长按进度。
+    const landed=orb.y>=orb.floor
     const near=abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92
-    if(near&&held.has('attack')&&!hexPaused)orb.hold=(orb.hold||0)+dt
+    if(landed&&near&&held.has('attack')&&!hexPaused)orb.hold=(orb.hold||0)+dt
     else orb.hold=0
-    if(near&&orb.hold>=Hex.HOLD_TIME&&!hexPaused&&Hex.open()){
+    if(landed&&near&&orb.hold>=Hex.HOLD_TIME&&!hexPaused&&Hex.open()){
       orb.used=true;hexPaused=true;clearInput();syncSound()
     }
   }
@@ -1271,7 +1273,7 @@ function scene(){
     poly([-20,-10,-5,-22,14,-16,21,3,5,20,-14,14],'#fff6dc',ink,3)
     star(0,0,13,6,orb.x>hero.x?yellow:mint,ink,2)
     text('?',0,1,18,ink)
-    if(abs(orb.x-hero.x)<56&&abs(orb.y-hero.y+66)<92){
+    if(orb.y>=orb.floor&&abs(orb.x-hero.x)<56&&abs(orb.y-hero.y+66)<92){
       c.beginPath();c.arc(0,0,46,0,PI*2);paint(null,'#fff6df66',4)
       if(orb.hold>0){c.beginPath();c.arc(0,0,46,-PI/2,PI*2*min(1,orb.hold/Hex.HOLD_TIME)-PI/2);paint(null,yellow,6)}
       text('长按普攻拾取',0,-74,20,white,5)
@@ -1456,12 +1458,15 @@ function modal(){
     text((quest?'胡萝卜营救':'倒悬街区')+'　 /　击败 '+kills+' 个敌人　 /　用时 '+Math.floor(elapsed)+' 秒',640,422,24,ink)
   }
   function choice(x,key,title,color){
-    const y=key==='levels'?640:526
+    const y=key==='levels'||key==='mini'?640:526
     ribbon(x-120,y-33,240,65,color)
     text(title,x,y,26,ink)
     hit(x-120,y-35,240,70,key)
   }
-  if(!practice)choice(640,'levels',preview?'返回调试 [L]':'返回菜单 [L]',yellow)
+  if(mode==='lost'&&canPlayMini)text(Adventure.reviveText(run),640,463,22,ink)
+  const bonus=mode==='lost'&&canRevive()
+  if(bonus)choice(496,'mini',touch?'玩小游戏变强':'玩小游戏变强 [G]',mint)
+  if(!practice)choice(bonus?775:640,'levels',preview?'返回调试 [L]':'返回菜单 [L]',yellow)
   const retry=boss&&!won
   if(pause||retry)choice(496,'reset','从头开始','#ddd5f0')
   const next=won&&!quest
@@ -1485,6 +1490,17 @@ function activate(k){
   if(hexPaused||Training.paused())return
   if(k==='book'){deck.toggleBook();frame();return}
   if(!k)return
+  if(k==='mini'&&mode==='lost'&&canRevive()){
+    clearInput()
+    openMini(art.farm,()=>{
+      if(feed?.phase==='fail'){
+        carrots=feed.bank
+        Object.assign(feed,{phase:'play',time:FEED_TIME,shots:[]})
+      }
+      revive()
+    },hero.hp)
+    return
+  }
   if(k==='mute'){
     muted=!muted
     if(!muted&&mode==='play')unlockSound()
@@ -1577,7 +1593,8 @@ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=endPointer
 onkeydown=e=>{
   if(!playable)return
   if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&deckKey(e))return
-  const k=e.code==='KeyL'&&mode!=='play'&&!practice?'levels':keys[e.code]
+  const k=e.code==='KeyG'&&mode==='lost'&&canRevive()?'mini':
+    e.code==='KeyL'&&mode!=='play'&&!practice?'levels':keys[e.code]
   if(!k||e.metaKey||e.ctrlKey||e.altKey)return
   e.preventDefault()
   if(e.repeat)return

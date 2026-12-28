@@ -412,6 +412,100 @@ try{
   assert.equal(beforeBoss.active.length,4)
   assert.equal(beforeBoss.kept.length,0)
 
+  // 真实键盘长按 J：落地前不累计，离开/松手清零，弹层驻留时冻结且不会误选。
+  const orbState=()=>level.evaluate(()=>({paused:hexPaused,mode,active:Hex.activeCount(),
+    orb:hexOrbs[0]?{x:hexOrbs[0].x,y:hexOrbs[0].y,floor:hexOrbs[0].floor,hold:hexOrbs[0].hold}:null,
+    x:hero.x,y:hero.y,dir:hero.dir,clock,elapsed,hp:hero.hp,held:[...held],
+    enemies:enemies.map(e=>[e.x,e.y,e.hp]),shots:shots.map(s=>[s.x,s.y])}))
+  const setupOrb=air=>level.evaluate(air=>{
+    boss=null;enemies=[];shots=[];fruit=[];hexOrbs=[];hexPaused=false;started=true
+    hero.x=300;hero.y=roads[0][2];hero.dir=1;hero.vy=0;hero.ground=true;hero.inv=999
+    hero.act=null;hero.charge=0;hero.stun=0
+    const floor=hero.y-66
+    hexOrbs=[{x:hero.x,y:air?floor-40:floor,vy:air?-250:0,floor,phase:0,hold:0}]
+  },air)
+  async function discardExtra(){
+    await page.locator('.hex-choice').first().dispatchEvent('click')
+    await page.waitForSelector('.hex-swap')
+    await page.locator('.hex-discard').dispatchEvent('click')
+    await page.waitForSelector('.hex-layer',{state:'detached'})
+    await level.waitForFunction(()=>!hexPaused&&Hex.activeCount()===4)
+    assert.equal((await savedHex()).pending,null)
+  }
+  const focusGame=()=>page.frameLocator('iframe').locator('canvas').click({position:{x:640,y:300}})
+  await focusGame()
+  await setupOrb(true)
+  await page.keyboard.down('KeyJ')
+  await page.waitForTimeout(260)
+  const air=await orbState()
+  assert(air.orb&&air.orb.y<air.orb.floor,'发球落地前仍在空中')
+  assert.equal(air.orb.hold,0,'落地前不得累计长按')
+  assert.equal(air.paused,false)
+  assert(air.held.includes('attack'),'真实 J 键应进入 held: '+JSON.stringify(air))
+  assert.equal(air.mode,'play','真实 J 键测试应处于战斗状态: '+JSON.stringify(air))
+  await page.keyboard.up('KeyJ')
+  await level.waitForFunction(()=>hexOrbs[0]&&hexOrbs[0].y>=hexOrbs[0].floor,
+    null,{polling:20,timeout:3000})
+  assert.equal((await orbState()).orb.hold,0)
+  await level.evaluate(()=>{
+    hero.x=hexOrbs[0].x-20;hero.dir=1;hero.act=null;hero.charge=0
+  })
+  await focusGame()
+  await page.keyboard.down('KeyJ')
+  await level.waitForFunction(()=>hexOrbs[0]&&hexOrbs[0].hold>.05,null,{polling:20,timeout:3000})
+  assert.equal((await orbState()).paused,false)
+  await level.waitForFunction(()=>hexPaused,null,{polling:20,timeout:3000})
+  await page.waitForSelector('.hex-layer')
+  await page.keyboard.up('KeyJ')
+  const frozen=await orbState()
+  assert.equal(frozen.paused,true)
+  assert.equal(frozen.active,4)
+  await page.waitForTimeout(900)
+  const frozenAgain=await orbState()
+  assert.deepEqual(frozenAgain,frozen,'海克斯弹层驻留时游戏应冻结')
+  assert.equal(await page.locator('.hex-layer').count(),1,'按住普攻触发弹层后不得误选')
+  assert.equal(await level.evaluate(()=>Hex.activeCount()),4)
+  await discardExtra()
+
+  // 按住 J 穿过拾取区：离开后进度清零，重新靠近继续长按才弹出。
+  await focusGame()
+  await setupOrb(false)
+  await page.keyboard.down('KeyJ')
+  await level.waitForFunction(()=>hexOrbs[0]&&hexOrbs[0].hold>.15,null,{polling:20,timeout:3000})
+  await page.keyboard.down('KeyD')
+  await level.waitForFunction(()=>hexOrbs[0]&&Math.abs(hero.x-hexOrbs[0].x)>120&&hexOrbs[0].hold===0,
+    null,{polling:20,timeout:3000})
+  assert.equal((await orbState()).paused,false)
+  assert.equal(await page.locator('.hex-layer').count(),0)
+  await page.keyboard.up('KeyD')
+  await page.keyboard.down('KeyA')
+  await level.waitForFunction(()=>hexPaused,null,{polling:20,timeout:3000})
+  await page.keyboard.up('KeyA')
+  await page.waitForSelector('.hex-layer')
+  await page.keyboard.up('KeyJ')
+  await discardExtra()
+
+  // 松手后重新按住必须重新累计，不能在旧进度上瞬间弹出。
+  await focusGame()
+  await setupOrb(false)
+  await page.keyboard.down('KeyJ')
+  await level.waitForFunction(()=>hexOrbs[0]&&hexOrbs[0].hold>.2,null,{polling:20,timeout:3000})
+  await page.keyboard.up('KeyJ')
+  await level.waitForFunction(()=>hexOrbs[0]&&hexOrbs[0].hold===0,null,{polling:20,timeout:3000})
+  assert.equal((await orbState()).paused,false)
+  await level.evaluate(()=>{
+    hero.x=hexOrbs[0].x-20;hero.dir=1;hero.act=null;hero.charge=0
+  })
+  await focusGame()
+  await page.keyboard.down('KeyJ')
+  await page.waitForTimeout(180)
+  assert.equal((await orbState()).paused,false,'重新按住后应重新计时')
+  await level.waitForFunction(()=>hexPaused,null,{polling:20,timeout:3000})
+  await page.waitForSelector('.hex-layer')
+  await page.keyboard.up('KeyJ')
+  await discardExtra()
+  await level.evaluate(()=>{enemies=[];hexOrbs=[];hexPaused=false;started=true})
+
   await level.evaluate(()=>send('win',0,100))
   await page.getByText(/通关成功/).waitFor()
   assert.equal(await page.locator('.hex-reward button').count(),5)
@@ -804,14 +898,33 @@ try{
   let phoneLevel=phone.frames()[1]
   await phoneLevel.waitForFunction(()=>typeof assets!=='undefined')
   await phoneLevel.evaluate(()=>Promise.all(assets))
+  await phoneLevel.waitForFunction(()=>playable,null,{timeout:4000})
   await phoneLevel.evaluate(()=>{
-    started=true
+    boss=null;enemies=[];shots=[];fruit=[];hexOrbs=[];hexPaused=false;started=true
+    hero.x=300;hero.y=roads[0][2];hero.vy=0;hero.ground=true;hero.inv=999
+    hero.act=null;hero.charge=0;hero.stun=0
     hexOrbs=[{x:hero.x,y:hero.y-66,vy:0,floor:hero.y-66,phase:0,hold:0}]
-    step(.01)
-    held.add('attack')
-    for(let i=0;i<Math.ceil(Hex.HOLD_TIME*120)+4;i++)step(1/120)
+    frame()
   })
+  const attackPoint=await phoneLevel.evaluate(()=>{
+    const b=buttons.find(b=>b.key==='attack'),r=canvas.getBoundingClientRect()
+    const rotated=r.height>r.width,lx=b.x+b.w/2,ly=b.y+b.h/2
+    const u=rotated?1-ly/720:lx/1280,v=rotated?lx/1280:ly/720
+    return {x:r.left+u*r.width,y:r.top+v*r.height}
+  })
+  const cdp=await mobile.newCDPSession(phone)
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',
+    touchPoints:[{x:attackPoint.x,y:attackPoint.y,id:1,radiusX:5,radiusY:5,force:1}]})
+  await phoneLevel.waitForFunction(()=>hexPaused,null,{polling:20,timeout:4000})
   await phone.waitForSelector('.hex-layer')
+  // 手指仍按在普攻键上时弹层不能被这一按误选。
+  await phone.waitForTimeout(650)
+  assert.equal(await phone.locator('.hex-layer').count(),1)
+  assert.equal(await phoneLevel.evaluate(()=>Hex.activeCount()),0)
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+  await phone.waitForTimeout(250)
+  assert.equal(await phone.locator('.hex-layer').count(),1)
+  assert.equal(await phoneLevel.evaluate(()=>Hex.activeCount()),0)
   const portraitView=await phone.evaluate(()=>{
     const layer=document.querySelector('.hex-layer'),panel=document.querySelector('.hex-panel')
     return {width:panel.offsetWidth,height:panel.offsetHeight,long:Math.max(innerWidth,innerHeight),

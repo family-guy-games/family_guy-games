@@ -91,6 +91,15 @@ function press(k){
     if(Hex.has('canying'))p.afterimage=1.5
   }
 }
+function revive(){
+  clearInput()
+  Combat.revive(hero,kills)
+  Object.assign(hero,{stun:0,knock:0,vy:0,inv:2})
+  cooldown=Combat.cooldown(hero)
+  mode='play'
+  syncSound()
+  frame()
+}
 function damage(d,dir,fall=false,source=null,kind='melee'){
   const p=hero
   if(debug?.invincible||!fall&&(p.inv>0||mode!=='play'))return false
