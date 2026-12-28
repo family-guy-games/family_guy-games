@@ -9,9 +9,10 @@ const read=name=>readFileSync(path(name),'utf8')
 
 // Compile the original scene into the same sandbox contract as other levels.
 export function buildEntry(){
-  const {title,published,order,characters}=JSON.parse(read('level.json'))
+  const {title,published,order,characters,maxKills=13}=JSON.parse(read('level.json'))
   checkCharacters('levels/upside-down-street',characters)
   if(!published||order!==0||!title)throw Error('倒悬街区是固定入口，必须发布且 order 为 0')
+  if(!Number.isSafeInteger(maxKills)||maxKills<0||maxKills>1000)throw Error('level.json 的 maxKills 须在 0 到 1000 之间')
   const code=['src/sound','src/enemies','src/battle','../../engines/side-scroller/player',
     'src/scene','src/boss','../../engines/side-scroller/input','src/hud'].map(n=>read(n+'.js')).join('\n')
   let html=read('src/index.html').replace('/* game */',()=>code)
@@ -27,5 +28,5 @@ export function buildEntry(){
   for(const [name,data] of images){
     offline=offline.replace('./'+name,'data:image/webp;base64,'+data.toString('base64'))
   }
-  return {meta:{id:'upside-down-street',title,order,published,maxKills:15},html,images,offline}
+  return {meta:{id:'upside-down-street',title,order,published,maxKills},html,images,offline}
 }
