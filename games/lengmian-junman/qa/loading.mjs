@@ -16,7 +16,7 @@ const slow=page=>page.addInitScript(()=>{
     const decodeAudio=Audio.prototype.decodeAudioData
     Audio.prototype.decodeAudioData=function(...args){
       const pending=decodeAudio.apply(this,args)
-      return new Promise((resolve,reject)=>setTimeout(()=>pending.then(resolve,reject),900))
+      return new Promise((resolve,reject)=>setTimeout(()=>pending.then(resolve,reject),1500))
     }
   }
 })
