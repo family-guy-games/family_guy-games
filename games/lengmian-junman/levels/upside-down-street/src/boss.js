@@ -1,7 +1,7 @@
 const arenaLeft=roads[3][1]-1280,arenaY=roads[3][2]
 const blastRadius=101,impactRadius=132
 // 我们的羁绊在背后: first-use durations in seconds. The second use divides them by boss.dig.
-const dig={burrow:.6,tunnel:1.4,lock:.75,burst:.35,land:.4,escape:.8}
+const dig={burrow:.6,tunnel:1.4,lock:.75,burst:.35,land:.4,escape:1.15}
 const digging=Object.keys(dig)
 // The mound moves at 70% of the hero's 365 walk speed. The burst rises butt pixels for every
 // behind pixels forward, so a hero standing behind px ahead of the mound is pecked at butt height.
@@ -39,14 +39,15 @@ function burrowPose(f,dir){
   return [arenaY-240+400*g*g,beakTurn(PI/2,dir)]
 }
 function peck(){
-  // The final burst always leaves 1 HP. A defeat would void the win, and the host rejects HP below 1.
-  const b=boss,p=hero,d=b.finale?min(18,p.hp-1):18
-  if(b.pecked||d<1)return
+  const b=boss,p=hero,d=18
+  if(b.pecked)return
   const before=p.hp
   damage(d,b.k)
   if(p.hp===before)return
   b.pecked=true;sfx('heavy',.9)
   label(p.x,p.y-178,'正中屁股！',yellow,34)
+  // A lethal final peck means the player loses and the rooster survives with 1 HP.
+  if(b.finale&&p.hp===0)b.hp=1
 }
 function hitBoss(a){
   const b=boss,p=hero
@@ -307,7 +308,7 @@ function bossStatus(){
     charge:'激光蓄力  ·  跳起或绕后',beam:'灼热激光！',recover:'力竭  ·  反击！',
     burrow:b.finale?'最后的反扑  ·  它钻进地里了':'钻进地里了  ·  地下无敌',
     tunnel:'地底有动静  ·  别站着不动',lock:'我们的羁绊在背后  ·  离开红圈或跳起',
-    burst:'我们的羁绊在背后！',land:'暴走落地  ·  准备躲发针',escape:'击败抖动的凶鸡！它落荒而逃'
+    burst:'我们的羁绊在背后！',land:'暴走落地  ·  准备躲发针',escape:b.hp?'凶鸡带着 1 点生命逃跑了':'击败抖动的凶鸡！它落荒而逃'
   }
   const safe=['rest','recover','escape'].includes(b.phase)
   text(hint[b.phase],806,123,23,safe?mint:yellow,6)
@@ -545,11 +546,12 @@ function drawDig(b){
     bossFrame(2,x,y,272,b.k,beakTurn(angle,b.k)*(1-f))
   }
   if(phase==='escape'){
-    // Keeps going along the burst line, curving up and out of the top of the screen.
-    const t=b.t,n=Math.hypot(behind,butt)
-    const bx=b.sx+b.k*behind/n*900*t,by=b.sy-butt/n*900*t-700*t*t
+    // A smooth arc: slide forward out of the ground, then curve up and off the top of the screen.
+    const t=b.t/dig.escape,n=Math.hypot(behind,butt)
+    const bx=b.sx+b.k*behind/n*240*t
+    const by=b.sy-butt/n*240*t-460*t*t
     const [ax,ay]=from(bx,by)
     for(let i=1;i<4;i++)star(ax-b.k*i*38,ay+i*52,20-i*4,5,yellow,ink,2)
-    bossFrame(2,ax,ay,272,b.k,beakTurn(angle,b.k)+b.k*t*9)
+    bossFrame(2,ax,ay,272,b.k,beakTurn(angle,b.k)+b.k*t*3)
   }
 }

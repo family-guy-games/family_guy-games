@@ -10,11 +10,11 @@ try{
   const scene=await enterScene(page,pathToFileURL(offlineFile).href+'?practice=boss')
   // The recover shot empties the first bar, so the burrow phases follow it. The escape shot empties the second.
   for(const [phase,time] of [['intro',0],['fly',1.94],['aim',.51],['dive',.25],['kick',.85],['charge',1.12],['beam',.1],['recover',.35],
-    ['burrow',.12],['tunnel',.25],['lock',.45],['burst',.17],['land',.2],['needles',1.02],['peck',.45],['sweep',1.06],['escape',.18]]){
+    ['burrow',.12],['tunnel',.25],['lock',.45],['burst',.17],['land',.2],['needles',1.02],['peck',.45],['sweep',1.06],['escape',.55]]){
     await scene.evaluate(([phase,time])=>{
       started=true
       if(phase==='escape'){
-        Object.assign(boss,{phase:'rest',t:0,y:arenaY,bombs:[],hp:1})
+        Object.assign(boss,{phase:'rest',t:0,y:arenaY,bombs:[],hp:1,rage:true,rate:1.4,speed:1.35,defense:0})
         hero.x=boss.x-100;hero.dir=1
         action('hit',8,.2,0,122,25);strike(hero.act)
       }

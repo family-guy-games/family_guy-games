@@ -127,15 +127,16 @@ try{
     check(boss.t===lockAt&&boss.phase==='lock','pause holds the burrow')
     activate('accept');field=6
     check(abs(span('lock')-.75/.2)<.02,'force field slows the burrow')
-    duel('rest',100);hero.dir=1;hero.hp=5
+    duel('rest',100);hero.dir=1;hero.hp=5;hero.inv=0
     Object.assign(boss,{rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
     action('hit',8,.2,0,122,25);strike(hero.act)
     check(boss.finale&&boss.phase==='burrow'&&boss.hp===0&&kills===1,'second bar counts one kill when it empties')
-    freeze=0;const rageSpans=['burrow','tunnel','lock','burst'].map(span)
-    check(near(rageSpans,[.6,1.4,.75,.35],1.4),'rage burrow timing '+rageSpans)
-    check(boss.phase==='escape'&&hero.hp===1&&mode==='play','final peck leaves 1 hp')
-    const fled=span('escape')
-    check(abs(fled-.8)<.02&&mode==='won'&&kills===1&&hero.hp===1&&boss.hp===0,'boss flees, then the hero wins '+fled)
+    freeze=0;const rageSpans=['burrow','tunnel','lock'].map(span)
+    check(near(rageSpans,[.6,1.4,.75],1.4),'rage burrow timing '+rageSpans)
+    // The lethal final peck stops the fight immediately. The boss survives with 1 HP.
+    // Step into the burst: the lethal peck lands and the fight stops immediately.
+    step(1/120)
+    check(boss.phase==='burst'&&hero.hp===0&&boss.hp===1&&mode==='lost','lethal final peck defeats the hero and leaves the boss at 1 hp')
     duel('rest',100);boss.hp=20;advance(.5)
     check(boss.hp===20&&!boss.rage,'no healing before rage')
     action('hit',8,.2,0,122,25);strike(hero.act)
@@ -155,6 +156,14 @@ try{
     check(boss.hp===0&&kills===1&&mode==='play'&&boss.phase==='burrow','second bar counts as one kill')
     until('escape');span('escape')
     check(boss.hp===0&&mode==='won'&&kills===1,'second bar stops healing and wins once')
+    // Non-lethal final peck: the boss flees at 0 HP and the hero wins with the remaining HP.
+    duel('rest',100);hero.dir=1;hero.hp=30
+    Object.assign(boss,{rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
+    action('hit',8,.2,0,122,25);strike(hero.act)
+    until('escape')
+    check(boss.hp===0&&kills===1,'boss flees at 0 hp when the final peck is not lethal')
+    const escaped=span('escape')
+    check(abs(escaped-dig.escape)<.02&&mode==='won'&&hero.hp>0&&hero.hp<30&&kills===1,'boss flies out, then the hero wins '+escaped)
     duel('needles',200);boss.lane=hero.x;advance(1.34)
     check(hero.hp===100,'needle warning')
     advance(.18);check(hero.hp===86,'needle hit')
@@ -819,7 +828,7 @@ try{
   await p.getByText(/经验 200/).waitFor()
   await p.getByText(/生命 59\/125/).waitFor()
 
-  // The real first-level finale: the last burst leaves 1 HP and the host accepts one win.
+  // The real first-level finale: a non-lethal final peck leaves the hero alive and the host accepts one win.
   await p.goto(adventure)
   await p.evaluate(()=>localStorage.removeItem('junman.v1:'+location.pathname))
   await p.reload()
@@ -831,15 +840,34 @@ try{
   const finale=await street.evaluate(()=>{
     startBoss();started=true
     Object.assign(boss,{phase:'rest',rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
-    hero.x=boss.x-100;hero.dir=1;hero.hp=5
+    hero.x=boss.x-100;hero.dir=1;hero.hp=30
     action('hit',8,.2,0,122,25);strike(hero.act)
     for(let j=0;j<720&&mode==='play';j++)step(1/120)
     for(let j=0;j<240;j++)step(1/120)
     return {mode,kills,hp:hero.hp}
   })
-  assert.deepEqual(finale,{mode:'won',kills:1,hp:1})
+  assert.deepEqual(finale,{mode:'won',kills:1,hp:finale.hp})
+  assert(finale.hp>0&&finale.hp<30)
   await p.getByText(/通关成功/).waitFor()
-  assert.deepEqual(await p.evaluate(()=>wins),[{type:'win',kills:1,hp:1}])
+  assert.deepEqual(await p.evaluate(()=>wins),[{type:'win',kills:1,hp:finale.hp}])
+
+  // Lethal final peck: the player loses, the boss keeps 1 HP and no win is sent.
+  await p.goto(adventure)
+  await p.evaluate(()=>localStorage.removeItem('junman.v1:'+location.pathname))
+  await p.reload()
+  await p.getByText('翘不惹',{exact:true}).click()
+  await p.waitForSelector('iframe')
+  const lost=await p.frames()[1].evaluate(()=>{
+    startBoss();started=true
+    Object.assign(boss,{phase:'rest',rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
+    hero.x=boss.x-100;hero.dir=1;hero.hp=10
+    action('hit',8,.2,0,122,25);strike(hero.act)
+    for(let j=0;j<720;j++)step(1/120)
+    return {mode,kills,hp:hero.hp,bossHp:boss.hp,phase:boss.phase}
+  })
+  assert.deepEqual(lost,{mode:'lost',kills:1,hp:0,bossHp:1,phase:'burst'})
+  // The fresh page has no win listener, and a loss never sends a win.
+  assert.deepEqual(await p.evaluate(()=>{const seen=[];addEventListener('message',e=>{if(e.data?.type==='win')seen.push(e.data)});return seen}),[])
 
   await p.goto(adventure)
   await p.evaluate(()=>{
