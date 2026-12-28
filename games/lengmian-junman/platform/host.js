@@ -1,14 +1,16 @@
 ;(()=>{
-  const {list,preview,single,runtime}=/* config */
+  const {list,preview,single,runtime,minis,stickers}=/* config */
+  const pages=new Map(),miniPages=new Map()
   const Hex=Adventure.hex
   const HEX_BAN={'next-stop':['sugar']}
-  const pages=new Map()
   window.registerLevel=(id,page)=>pages.set(id,page)
+  window.registerMiniGame=(id,page)=>miniPages.set(id,page)
   const root=document.querySelector('main')
   const param=new URL(location.href).searchParams.get('practice')
   const practice=!preview&&/^(boss|[1-6])$/.test(param)?param:null
   const key='junman.v1:'+location.pathname
-  let run,active,frame,debug,storage=true,snapshot=null,hexOpen=null,hexBusy=false
+  let miniBackground=null,suspended=null,remainingHp=0
+  let run,active,frame,debug,storage=true,snapshot=null,miniChance=false,mini=false,hexOpen=null,hexBusy=false
   function restore(){
     snapshot=localStorage.getItem(key)
     if(snapshot!==null)return JSON.parse(snapshot)
@@ -54,11 +56,16 @@
     parent.append(node)
     return node
   }
+  // Removing the suspended iframe would discard the live level and its enemies.
+  function clearScreen(keep=suspended){
+    for(const node of [...root.children])if(node!==keep)node.remove()
+  }
   function screen(title){
     closeLoader()
     closeHex()
     frame=active=null
-    root.replaceChildren()
+    mini=false
+    clearScreen()
     element('h1',title)
     if(!storage)element('p','浏览器未开放存储，进度仅保留到本页关闭')
   }
@@ -207,15 +214,16 @@
     b.onclick=()=>{if(b.isConnected)fn()}
     return b
   }
-  function summary(){
+  function summary(hp=run.hp){
     const s=Adventure.stats(run)
-    element('p',Adventure.roster[run.hero].name+' · Lv.'+s.level+' · 生命 '+run.hp+'/'+s.maxHp+' · 经验 '+run.xp)
+    element('p',Adventure.roster[run.hero].name+' · Lv.'+s.level+' · 生命 '+hp+'/'+s.maxHp+' · 经验 '+run.xp)
     if(run.hex)element('p','本关海克斯 '+run.hex.active.length+' / '+Hex.MAX_ACTIVE+' · 本轮永久保留 '+run.hex.kept.length+' · 幸运 '+(run.hex.luck||0))
   }
   function select(){
     screen(preview?(single?'单关试玩 · ':'单关调试 · ')+list[0].title:'冷面俊男历险记')
     if(!preview)element('p','选一位冒险者，连闯 '+list.length+' 关 · 拾取海克斯发球三选一 · 每关首领后永久保留 1 张 · 途中不能换人')
     else element('p',single?'1 级满血开局 · 无前关强化 · 不影响冒险存档':'选择冒险者 · 本轮途中不能更换')
+    if(minis.length)element('p','每轮冒险共可满血复活 '+Adventure.MAX_REVIVES+' 次，各关共享')
     let lv,energy,invincible,infinite
     if(preview&&!single){
       const tools=element('section','')
@@ -238,7 +246,11 @@
     }
     const row=element('section','')
     for(const [id,f] of Object.entries(Adventure.roster)){
+      // Public release and single-level trial share availability. Old saves
+      // and developer previews keep every registered character intact.
+      const selectable=(preview&&!single)||f.published!==false
       const b=button('',()=>{
+        if(!selectable)return
         const start=Adventure.begin(id,list[0].id)
         if(preview&&!single){
           start.xp=(Number(lv.value)-1)*40
@@ -248,24 +260,32 @@
         save(start,play)
       },row)
       b.className='card';b.style.setProperty('--accent',f.color)
+      b.disabled=!selectable
       const pic=element('span','',b)
       const [x,y,w]=f.crop
       pic.style.backgroundImage='url('+f.image+')'
       pic.style.backgroundSize=360/w*100+'%'
       pic.style.backgroundPosition=x/(360-w)*100+'% '+y/(240-w)*100+'%'
       element('strong',f.name,b)
-      element('small','专属 · '+f.trait,b)
-      element('small',f.desc,b)
+      if(selectable){
+        element('small','专属 · '+f.trait,b)
+        element('small',f.desc,b)
+      }else{
+        element('small','待发布',b).className='coming-soon'
+        element('small','暂不可选择',b)
+      }
     }
     element('p','J 普攻　U / I / O 主动技能　F 回牙 / 捆绑　K 大招')
-    row.firstChild.focus({preventScroll:true})
+    row.querySelector('button:not(:disabled)')?.focus({preventScroll:true})
   }
   function home(){
+    suspended=null
     if(!run||preview)return select()
     if(run.hex?.pending)return play()
     if(run.pending)return reward()
     screen(run.done?'冒险完成':'继续冒险')
     summary()
+    if(minis.length&&!run.done)element('p',Adventure.reviveText(run))
     if(run.boons.length)element('p',run.boons.map(id=>Adventure.upgrades[id].split(' · ')[0]).join(' / '))
     if(run.hex?.kept.length)element('p','永久海克斯 · '+run.hex.kept.map(id=>Hex.card(id).name).join(' / '))
     if(run.hex?.active.length)element('p','本关海克斯 · '+run.hex.active.map(id=>Hex.card(id).name).join(' / '))
@@ -276,6 +296,16 @@
       button('重新选人',select)
       button('返回',home)
     })
+  }
+  function pickUpgrade(title,note,done,hp){
+    screen(title)
+    summary(hp)
+    element('p',note)
+    const row=element('section','')
+    for(const [id,label] of Object.entries(Adventure.upgrades)){
+      button(label,()=>done(id),row)
+    }
+    row.firstChild.focus()
   }
   function reward(){
     if(single){
@@ -306,17 +336,29 @@
       row.firstChild.focus()
       return
     }
-    screen('通关成功 · 选择一项强化')
-    summary()
-    element('p','强化持续本轮冒险，结算后回复 25 点生命')
-    const row=element('section','')
-    for(const [id,label] of Object.entries(Adventure.upgrades)){
-      button(label,()=>{
-        const next=Adventure.choose(run,id,list)
-        save(next,next.done?home:play)
-      },row)
-    }
-    row.firstChild.focus()
+    pickUpgrade('通关成功 · 选择一项强化','强化持续本轮冒险，结算后回复 25 点生命',id=>{
+      const next=Adventure.choose(run,id,list)
+      save(next,next.done?home:play)
+    })
+  }
+  function miniReward(){
+    const action=suspended?(remainingHp?'继续当前挑战':'原地复活'):'重新挑战本关'
+    const note='强化持续本轮冒险。选择后回满生命并'+action+'，本轮还剩 '+(run.revivesLeft-1)+' 次复活。'
+    pickUpgrade('小游戏通关 · 选择一项强化',note,id=>{
+      const next=Adventure.grant(run,id)
+      if(!next)return
+      save(next,()=>{
+        if(!suspended)return play()
+        miniChance=false
+        miniBackground=null
+        frame=suspended
+        suspended=null
+        clearScreen(frame)
+        frame.hidden=false
+        frame.contentWindow.postMessage({type:'revive',run},'*')
+        frame.contentWindow.focus()
+      })
+    },remainingHp)
   }
   function closeHex(){
     if(!hexOpen)return
@@ -595,8 +637,51 @@
   }
   function failure(title){
     screen(title)
-    button('重试本关',play).focus()
-    button(preview&&!single?'返回调试':'返回菜单',home)
+    // A suspended battle keeps its cards until the player abandons it.
+    function leave(next){
+      const state=suspended?Adventure.retryHex(run):run
+      if(state===run)return next()
+      save(state,next)
+    }
+    button('重试本关',()=>leave(play)).focus()
+    if(miniChance&&minis.length){
+      element('p',Adventure.reviveText(run))
+      if(run.revivesLeft>0)button('玩小游戏变强',chooseMini)
+    }
+    button(preview&&!single?'返回调试':'返回菜单',()=>leave(home))
+  }
+  function chooseMini(){
+    if(minis.length===1)return playMini(minis[0])
+    screen('选择小游戏')
+    const first=button(minis[0].title,()=>playMini(minis[0]))
+    for(const item of minis.slice(1))button(item.title,()=>playMini(item))
+    button('返回',()=>failure('挑战失败'))
+    first.focus()
+  }
+  function playMini(item){
+    screen(item.title)
+    button('取消加载',()=>failure('挑战失败'))
+    const session=active={}
+    function start(){
+      if(session!==active)return
+      if(!miniPages.has(item.id))return failure('小游戏加载失败')
+      mini=true
+      frame=document.createElement('iframe')
+      frame.title=item.title
+      frame.sandbox='allow-scripts'
+      // Only cosmetic data goes into the sandbox, never the save or roster.
+      const {name}=Adventure.roster[run.hero]
+      const skin=JSON.stringify({name,sticker:stickers[run.hero],stage:run.stage,background:miniBackground}).replaceAll('<','\\u003c')
+      frame.srcdoc=miniPages.get(item.id).replace('/* mini-skin */null',()=>skin)
+      frame.onload=()=>{if(active===session)frame.contentWindow.focus()}
+      clearScreen()
+      root.prepend(frame)
+    }
+    if(miniPages.has(item.id))return start()
+    const script=document.createElement('script')
+    script.src='./'+item.file
+    script.onload=script.onerror=()=>{script.remove();start()}
+    document.head.append(script)
   }
   async function failRun(title){
     const next=Adventure.retryHex(run)
@@ -611,6 +696,10 @@
     play()
   }
   function play(){
+    suspended=null
+    remainingHp=0
+    miniChance=false
+    miniBackground=null
     const item=list.find(l=>l.id===run.stage)
     screen(item.title)
     const session=active={}
@@ -639,11 +728,11 @@
       node.title=item.title
       node.sandbox='allow-scripts'
       node.inert=true
-      const init=JSON.stringify({run,debug,practice,preview:preview&&!single}).replaceAll('<','\\u003c')
+      const init=JSON.stringify({run,debug,practice,canPlayMini:!practice&&minis.length>0,preview:preview&&!single}).replaceAll('<','\\u003c')
       node.srcdoc=pages.get(item.id).replace('/* runtime */',()=>{
         const shared='const Hex=('+createHex.toString()+')();\n'+
           'const Adventure=('+createAdventure.toString()+')('+JSON.stringify(Adventure.roster)+',Hex)'
-        return shared+';\n'+runtime.replace('/* session */',()=>init+'\nHex.attach(run.hex)')
+        return shared+';\n'+runtime.replace('/* session */',()=>init)
       })
       node.onload=()=>{
         if(active!==session||frame!==node)return
@@ -714,6 +803,24 @@
   addEventListener('message',e=>{
     if(!frame||e.source!==frame.contentWindow)return
     const msg=e.data
+    if(mini){
+      if(msg?.type==='win')return miniReward()
+      if(msg?.type==='lose'||msg?.type==='exit'||msg?.type==='error')return failure('挑战失败')
+      return
+    }
+    if((msg?.type==='mini'||msg?.type==='lose'&&msg.resume)&&!practice&&minis.length&&run.revivesLeft>0){
+      // The street uses a hashed local atlas online. Offline scenes carry inline images.
+      const src=msg.background
+      miniBackground=typeof src==='string'&&(/^\.\/sky\.[a-f0-9]{10}\.webp$/.test(src)||
+        /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/]+=*$/.test(src))?src:null
+      remainingHp=Number.isSafeInteger(msg.remainingHp)&&msg.remainingHp>0?msg.remainingHp:0
+      if(msg.resume===true){
+        suspended=frame
+        suspended.hidden=true
+      }
+      miniChance=true
+      return msg.type==='lose'?failure('挑战失败'):chooseMini()
+    }
     if(msg?.type==='progress'){
       if(!active)return
       active.loading=true
@@ -733,7 +840,7 @@
     if(msg?.type==='exit')return home()
     // 脚本或资源出错不是玩家失败，不能顺手把本关临时海克斯清掉。
     if(msg?.type==='error')return failure('关卡运行出错')
-    if(msg?.type==='lose')return failRun('挑战失败')
+    if(msg?.type==='lose'){miniChance=!practice;return failRun('挑战失败')}
     if(msg?.type==='restart')return restartStage()
     if(msg?.type==='hex-open')return requestHex()
     if(msg?.type==='hex-pickup')return pickupHex(msg)

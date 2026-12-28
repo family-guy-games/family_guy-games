@@ -83,6 +83,15 @@ function press(k){
     action('step',...kit.scroll.step)
   }
 }
+function revive(){
+  clearInput()
+  Combat.revive(hero,kills)
+  Object.assign(hero,{stun:0,knock:0,vy:0,inv:2})
+  cooldown=Combat.cooldown(hero)
+  mode='play'
+  syncSound()
+  frame()
+}
 function damage(d,dir,fall=false,source=null,kind='melee'){
   const p=hero
   if(debug?.invincible||!fall&&(p.inv>0||mode!=='play'))return false
@@ -107,7 +116,8 @@ function connect(a,target){
   if(a.skill){
     if(a.type==='dragon'&&(target.x-hero.x)*a.skill.dir< -a.rear)return false
     if(a.target&&target!==a.target)return false
-    target.elite=target===boss||[2,4,8,9].includes(target.type)
+    // 同一类型在不同路段可以有不同身份。只有旧关卡未标注时才按类型推断。
+    target.elite??=target===boss||[2,4,8,9].includes(target.type)
     if(!blade.connect(a.skill,target))return false
     a.damage=a.skill.attack.damage
     a.amount=a.skill.attack.amount
