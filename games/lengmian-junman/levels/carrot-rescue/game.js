@@ -1464,7 +1464,7 @@ function activate(k){
         Object.assign(feed,{phase:'play',time:FEED_TIME,shots:[]})
       }
       revive()
-    })
+    },hero.hp)
     return
   }
   if(k==='mute'){

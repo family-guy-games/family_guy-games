@@ -65,7 +65,7 @@ try{
     ['lengmian-junman',entryId,false,1060,660],
     ['qiao-bu-re','carrot-rescue',true,390,844],
     ['maigei',entryId,true,844,390],
-    ['xiao-cheng-xu','carrot-rescue',false,1060,660]
+    ['xiao-cheng-xu','carrot-rescue',true,390,844]
   ]){
     const touch=offlineMode
     const game=await browser.newPage({hasTouch:touch,viewport:{width,height}})
@@ -75,6 +75,10 @@ try{
     const name=await game.evaluate(([id,stage])=>{
       const state=Adventure.begin(id,stage)
       if(stage==='carrot-rescue')state.completed=['upside-down-street']
+      if(id==='lengmian-junman'||id==='xiao-cheng-xu'){
+        state.hp=5
+        state.hex.active=['fruit']
+      }
       localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(state))
       return Adventure.roster[id].name
     },[heroId,stage])
@@ -84,7 +88,7 @@ try{
     const scene=game.frames()[1]
     await scene.waitForFunction(()=>typeof damage==='function')
     await game.locator('.loading').waitFor({state:'detached'})
-    const point=await scene.evaluate(async()=>{
+    await scene.evaluate(async()=>{
       await Promise.all(assets)
       started=true
       if(run.hero==='maigei'){
@@ -92,18 +96,23 @@ try{
         boss.rage=true;boss.phase='rest';boss.hp=123
       }else if(run.hero==='xiao-cheng-xu'){
         startRabbit()
-        boss.hp=234
+        boss.hp=234;boss.x=hero.x+120
       }else if(run.hero==='qiao-bu-re'){
         enter(2)
+        hero.hp=40
         feed.full=1;feed.time=0;carrots=0
         tickFeed(0)
       }else{
         enter(1)
-        hero.x=1570;hero.y=530
         enemies.shift()
+        hero.x=enemies[0].x-45;hero.y=530
       }
       kills=4;hero.energy=55
-      if(mode==='play')damage(999,1)
+      if(run.hero==='maigei')damage(999,1)
+    })
+    // Low-HP fixtures let an enemy or the rabbit boss land the lethal hit.
+    await scene.waitForFunction(()=>mode==='lost',null,{timeout:15000})
+    const point=await scene.evaluate(()=>{
       frame()
       const {x,y,w,h}=buttons.find(b=>b.key==='mini')
       const r=canvas.getBoundingClientRect(),u=(x+w/2)/1280,v=(y+h/2)/720
@@ -137,16 +146,69 @@ try{
     await mini.locator('#start').click()
     await mini.waitForFunction(()=>window.paintedHero)
     await game.screenshot({path:screenshotDir+'/roll-'+heroId+'.png'})
-    await mini.evaluate(()=>miniGame.win())
-    await game.getByText(/强攻/).click()
+    const life=heroId==='xiao-cheng-xu'
+    const feeding=heroId==='qiao-bu-re'
+    if(life||heroId==='lengmian-junman'){
+      for(let layer=1;layer<=3;layer++){
+        await mini.waitForFunction(n=>miniGame.debug.snapshot().layer===n,layer)
+        const path=await mini.evaluate(()=>RollBlocks.solvePath(miniGame.debug.snapshot().level))
+        for(const [i,dir] of path.entries()){
+          if(touch)await mini.locator('#dir-'+dir).tap()
+          else await game.keyboard.press('Arrow'+dir[0].toUpperCase()+dir.slice(1))
+          if(i+1<path.length)await mini.waitForFunction(n=>miniGame.debug.snapshot().moves===n,i+1)
+        }
+      }
+    }else await mini.evaluate(()=>miniGame.win())
+    await game.getByText('小游戏通关 · 选择一项强化').waitFor()
+    assert.match(await game.locator('main').innerText(),feeding?/生命 40\//:/生命 0\//)
+    const choice=game.getByRole('button',{name:life?/体魄/:/强攻/})
+    if(touch)await choice.tap()
+    else await choice.click()
     await scene.waitForFunction(()=>mode==='play')
-    assert.deepEqual(await scene.evaluate(()=>[run.hero,run.stage,run.boons,hero.hp]),[heroId,stage,['power'],100])
+    const hp=feeding?65:life?50:25
+    const boons=[life?'life':'power']
+    assert.deepEqual(await scene.evaluate(()=>[run.hero,run.stage,run.boons,hero.hp]),[heroId,stage,boons,hp])
     assert.deepEqual(await progress(),atDeath)
-    assert(await scene.evaluate(()=>hero.level===2&&hero.attack===1.19&&hero.inv>0))
+    assert(await scene.evaluate(life=>hero.level===2&&hero.attack===(life?1.04:1.19)&&hero.inv>0,life))
     if(heroId==='qiao-bu-re')assert(await scene.evaluate(()=>feed.phase==='play'&&feed.full===1&&feed.time>0&&carrots===feed.bank))
     const saved=await game.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)))
-    assert.deepEqual([saved.hero,saved.stage,saved.boons],[heroId,stage,['power']])
+    assert.deepEqual([saved.hero,saved.stage,saved.boons,saved.hp],[heroId,stage,boons,hp])
     assert.equal(await game.getByText('玩小游戏变强').count(),0)
+    if(life||heroId==='lengmian-junman'){
+      assert.deepEqual(await scene.evaluate(()=>run.hex.active),['fruit'])
+      await scene.evaluate(()=>{hero.inv=0;damage(999,1);frame()})
+      await scene.waitForFunction(()=>mode==='lost'&&buttons.some(b=>b.key==='mini'))
+      await game.reload()
+      await game.getByText(/继续 ·/).waitFor()
+      const loaded=await game.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)))
+      assert.deepEqual([loaded.hp,loaded.boons],[hp,boons])
+    }
+    await game.close()
+  }
+  // Heat City ends the old level on defeat and starts a new one after the reward.
+  {
+    const game=await browser.newPage()
+    game.setDefaultTimeout(10000)
+    await game.goto(base+'index.html')
+    await game.evaluate(()=>{
+      const state=Adventure.begin('lengmian-junman','next-stop')
+      state.completed=['upside-down-street','carrot-rescue']
+      localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(state))
+    })
+    await game.reload()
+    await game.getByText('继续 · 热量城').click()
+    const canvas=game.frameLocator('iframe').locator('canvas[aria-label^="热量城"]')
+    await canvas.waitFor()
+    await game.locator('.loading').waitFor({state:'detached'})
+    const old=game.frames()[1]
+    await old.evaluate(()=>{level.player.hp=0;level.lose()})
+    await game.getByText('玩小游戏变强').click()
+    await game.frameLocator('iframe').locator('#start').waitFor()
+    await game.frames()[1].evaluate(()=>miniGame.win())
+    await game.getByRole('button',{name:/专注/}).click()
+    await canvas.waitFor()
+    assert(old.isDetached())
+    assert.deepEqual(await game.frames()[1].evaluate(()=>[level.player.hp,level.kills,run.boons]),[25,0,['focus']])
     await game.close()
   }
   // Simulate a previous offline installation and verify migration is one-way.
@@ -365,7 +427,7 @@ try{
     await mp.getByText(/强攻/).tap()
     // Choosing a boon immediately restarts the same level with it applied.
     await mp.frameLocator('iframe').getByText(/矿虫/).waitFor()
-    assert.deepEqual(await status(),{...initial,boons:['power']})
+    assert.deepEqual(await status(),{...initial,hp:25,boons:['power']})
     assert(Math.abs(await topFrame().evaluate(()=>level.player.attack)-1.15)<1e-9)
     // Failing again restores the chance, without limit.
     await topFrame().evaluate(()=>level.lose())
@@ -419,9 +481,9 @@ try{
     })
     assert.equal(grant.unknown,null)
     assert.deepEqual(grant.seed,[0,true])
-    assert.deepEqual(grant.power,[['power'],100,true,false,[],'a',true])
-    assert.deepEqual(grant.life,[['life'],125,125,true])
-    assert.deepEqual(grant.focus,[['focus'],100,false,true,['a'],'a',true])
+    assert.deepEqual(grant.power,[['power'],25,true,false,[],'a',true])
+    assert.deepEqual(grant.life,[['life'],50,125,true])
+    assert.deepEqual(grant.focus,[['focus'],25,false,true,['a'],'a',true])
     assert.equal(grant.doneRun,0)
     assert.deepEqual(miniErrors,[])
     await miniCtx.close()

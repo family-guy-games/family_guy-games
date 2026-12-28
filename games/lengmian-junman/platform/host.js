@@ -9,7 +9,7 @@
   const param=new URL(location.href).searchParams.get('practice')
   const practice=!preview&&/^(boss|[1-6])$/.test(param)?param:null
   const key='junman.v1:'+location.pathname
-  let miniBackground=null,suspended=null
+  let miniBackground=null,suspended=null,remainingHp=0
   let run,active,frame,debug,storage=true,snapshot=null,miniChance=false,mini=false,hexOpen=null,hexBusy=false
   function restore(){
     snapshot=localStorage.getItem(key)
@@ -214,9 +214,9 @@
     b.onclick=()=>{if(b.isConnected)fn()}
     return b
   }
-  function summary(){
+  function summary(hp=run.hp){
     const s=Adventure.stats(run)
-    element('p',Adventure.roster[run.hero].name+' · Lv.'+s.level+' · 生命 '+run.hp+'/'+s.maxHp+' · 经验 '+run.xp)
+    element('p',Adventure.roster[run.hero].name+' · Lv.'+s.level+' · 生命 '+hp+'/'+s.maxHp+' · 经验 '+run.xp)
     if(run.hex)element('p','本关海克斯 '+run.hex.active.length+' / '+Hex.MAX_ACTIVE+' · 本轮永久保留 '+run.hex.kept.length+' · 幸运 '+(run.hex.luck||0))
   }
   function select(){
@@ -285,9 +285,9 @@
       button('返回',home)
     })
   }
-  function pickUpgrade(title,note,done){
+  function pickUpgrade(title,note,done,hp){
     screen(title)
-    summary()
+    summary(hp)
     element('p',note)
     const row=element('section','')
     for(const [id,label] of Object.entries(Adventure.upgrades)){
@@ -330,9 +330,10 @@
     })
   }
   function miniReward(){
-    const action=suspended?'在当前节点复活':'重新挑战本关'
-    pickUpgrade('小游戏通关 · 选择一项强化','强化持续本轮冒险。选择后回复 25 点生命，自动'+action+'。',id=>{
-      const next=Adventure.grant(run,id)
+    const action=suspended?(remainingHp?'继续当前挑战':'原地复活'):'重新挑战本关'
+    const note='强化持续本轮冒险。选择后回复 25 点生命，选体魄共回复 50 点，自动'+action+'。'
+    pickUpgrade('小游戏通关 · 选择一项强化',note,id=>{
+      const next=Adventure.grant(run,id,remainingHp)
       if(!next)return
       save(next,()=>{
         if(!suspended)return play()
@@ -345,7 +346,7 @@
         frame.contentWindow.postMessage({type:'revive',run},'*')
         frame.contentWindow.focus()
       })
-    })
+    },remainingHp)
   }
   function closeHex(){
     if(!hexOpen)return
@@ -678,6 +679,7 @@
   }
   function play(){
     suspended=null
+    remainingHp=0
     miniChance=false
     miniBackground=null
     const item=list.find(l=>l.id===run.stage)
@@ -793,6 +795,7 @@
       const src=msg.background
       miniBackground=typeof src==='string'&&(/^\.\/sky\.[a-f0-9]{10}\.webp$/.test(src)||
         /^data:image\/(?:webp|png);base64,[A-Za-z0-9+/]+=*$/.test(src))?src:null
+      remainingHp=Number.isSafeInteger(msg.remainingHp)&&msg.remainingHp>0?msg.remainingHp:0
       if(msg.resume===true){
         suspended=frame
         suspended.hidden=true

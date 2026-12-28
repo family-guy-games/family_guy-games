@@ -14,10 +14,10 @@ function freezeRun(state){
 let run=freezeRun(initialRun)
 Hex.attach(run.hex)
 let resumeLevel=null
-function openMini(background,onRevive){
+function openMini(background,onRevive,remainingHp=0){
   if(!canPlayMini||resumeLevel)return
   resumeLevel=onRevive
-  parent.postMessage({type:'mini',background:background.getAttribute('src'),resume:!!onRevive},'*')
+  parent.postMessage({type:'mini',remainingHp,background:background.getAttribute('src'),resume:!!onRevive},'*')
 }
 addEventListener('message',e=>{
   if(e.source!==parent||!resumeLevel||e.data?.type!=='revive')return

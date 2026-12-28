@@ -41,10 +41,12 @@ function createAdventure(roster,hex=null){
     out.hp=Math.min(stats(out).maxHp,run.hp+25+(id==='life'?25:0))
     return resume(out,list)
   }
-  function grant(run,id){
+  function grant(run,id,remainingHp=0){
     if(!Object.hasOwn(upgrades,id))return null
     const out={...run,boons:[...run.boons,id]}
-    out.hp=Math.min(stats(out).maxHp,run.hp+25+(id==='life'?25:0))
+    // Combat deaths start at zero. A failed feeding challenge can leave HP.
+    if(!Number.isSafeInteger(remainingHp)||remainingHp<0)return null
+    out.hp=Math.min(stats(out).maxHp,remainingHp+(id==='life'?50:25))
     return out
   }
   function offerHex(run,stage,random,ban){

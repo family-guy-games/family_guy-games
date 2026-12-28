@@ -18,7 +18,7 @@
 | 每次失败 1 次机会 | 这个机会只存内存（`miniChance`），不写存档 | 防止囤积与刷取；刷新即清，重新挑战再次失败后重新给 |
 | 机会在选完奖励才消耗 | 小游戏里失败、退出、崩溃都不消耗，可以重玩；选完强化才 `miniChance=false` | 不惩罚"玩不好"，只结算真正的收益 |
 | 奖励复用强化的同一条路 | 通关后弹出与关卡通关相同的三选一（强攻/体魄/专注），走 `Adventure.grant` | 不新增一套货币或数值；强化可叠加，跨关保留 |
-| 奖励不推进进度 | `grant` 只写 `run.boons` 和生命（+25，体魄另 +25），不动 `pending / completed / done`，不记已完成关卡 | 不跳关、不重复领奖、不破坏结算门槛 |
+| 奖励不推进进度 | `grant` 只写 `run.boons` 和生命（死亡后 25，体魄 50），不动 `pending / completed / done`，不记已完成关卡 | 不跳关、不重复领奖、不破坏结算门槛 |
 | 小游戏是纯玩法页 | 不注入 `Adventure` 和本轮存档，只通过一条消息回报结果 | 玩法与主流程解耦，小游戏可以完全独立实现和测试 |
 | 集成做重一点、小游戏做轻一点 | 每款小游戏就是 `mini-games/<id>/` 下的一个自包含 `index.html` | 不依赖构建、不共享运行时，谁都能单独写一款 |
 | 练习与开发预览不占正式存档 | `practice` 不提供入口；开发预览可试玩但不写存档 | 调试不污染正式进度 |
@@ -40,7 +40,7 @@
         ↓ win                  ↓ lose / exit / error（页面自己上报）
    miniReward()          回到失败界面，miniChance 仍在
         ↓ 三选一强化（pickUpgrade）
-   Adventure.grant(run, id) → run.boons+1，生命回复 25
+   Adventure.grant(run, id, remainingHp) → 追加强化，失败时的生命加 25，选体魄加 50
    存档后清空机会，恢复原战斗。未提供复活回调的关卡调用 play() 重开
 ```
 
@@ -50,7 +50,7 @@
 - **机会**：`miniChance` 是宿主内存变量。关卡发送 `mini` 或 `lose` 时置为 `true`（练习除外），复活或重试时清零。
 - **加载**：`playMini()` 用 `srcdoc` 建 iframe，`sandbox="allow-scripts"`；只有 `published: true` 的小游戏才进宿主列表，未内联的才去加载 `mini-<id>.<hash>.js`（离线版、内联版已注册，直接进）。
 - **接收**：宿主 `addEventListener('message')` 只接受 `e.source === frame.contentWindow` 的消息；`mini` 状态下只认 `win / lose / exit / error`，其余忽略。
-- **结算**：`win → miniReward()` 显示「小游戏通关 · 选择一项强化」，选完调 `Adventure.grant(run, id)`（`core/adventure.js`），写存档后恢复关卡。`grant` 不检查 `pending/done`，也不写 `completed`，因此不会推进关卡。
+- **结算**：`win → miniReward()` 显示「小游戏通关 · 选择一项强化」，选完调 `Adventure.grant(run, id, remainingHp)`（`core/adventure.js`），写存档后恢复关卡。`grant` 不检查 `pending/done`，也不写 `completed`，因此不会推进关卡。
 - **放弃**：任意时刻 `lose / exit / error` 回到「挑战失败」界面，机会仍可再次「玩小游戏变强」；「重试本关」也会清掉机会。`error` 由页面自己用全局错误处理上报（见翻滚方阵）。
 - **练习与预览**：`?practice=` 走独立的 `play()`，`lose` 不给机会；开发预览可试玩小游戏（`lose` 同样给机会），但预览、练习、无存储时 `save()` 直接跳过写盘。
 
@@ -65,7 +65,7 @@
 | 数据 | 存放 | 小游戏能改吗 | 说明 |
 | --- | --- | --- | --- |
 | `run.boons`（强化） | `run` | 不能 | 只在宿主 `pickUpgrade` 选中后由 `Adventure.grant` 追加 |
-| 生命 `run.hp` | `run` | 不能 | 由 `grant` 计算（回复 25，体魄另 +25，上限封顶） |
+| 生命 `run.hp` | `run` | 不能 | 战斗死亡从 0 计算，投喂失败从剩余生命计算。加 25 点，选体魄加 50 点，最多回到生命上限 |
 | `pending / completed / done` | `run` | 不能 | 小游戏路径完全不碰，奖励后才 `miniChance=false` |
 | `miniChance`（剩余机会） | 宿主内存 | 不能 | 不写存档，刷新即清 |
 | 小游戏自己的分数 / 进度 | 页面内 | 是 | 每次重新加载页面，不跨局保留 |
