@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
+import {spawnSync} from 'node:child_process'
 const evidence=process.env.EVIDENCE_DIR||fs.mkdtempSync(join(tmpdir(),'mushroom-qa-'))
 fs.mkdirSync(evidence,{recursive:true})
 const {pack,launcher}=await import(pathToFileURL(process.cwd()+'/platform/levels.mjs').href)
@@ -37,6 +38,14 @@ Object.defineProperty(window,'fixture',{value:{
   prepareChain(){clearAction();Object.assign(boss,{x:950,z:0,dir:-1,bar:2,h:330,cd:0});Object.assign(me,{x:505,z:0,vz:0,immune:0,jumps:0});beginBossAttack(boss,'chain');attackRelease(boss)},
   prepareGuard(){state(boss,'block',2);Object.assign(me,{x:boss.x-145,z:0,dx:0,vz:0})},
   prepareCry(){state(boss,'cry',2)},
+  cast(kind,distance){
+    clearAction();fx=[];pool=0;puddles=[];impactCam.left=impactCam.power=0;shake=0;resetMercy()
+    Object.assign(boss,{x:960,z:0,dir:-1,cd:0,state:'walk',blink:0,stun:0,venom:0})
+    Object.assign(me,{x:960-distance,z:0,vz:0,dx:0,immune:0,stun:0,jumps:0,dir:1})
+    p.hp=p.maxHp;beginBossAttack(boss,kind);render()
+  },
+  measure(n=24){const times=[];for(let i=0;i<n;i++){const t=performance.now();render();times.push(performance.now()-t)}times.sort((a,b)=>a-b);return {median:times[Math.floor(n*.5)],p95:times[Math.floor(n*.95)],max:times[n-1]}},
+  exportFrame(){render();return canvas.toDataURL('image/jpeg',.85)},
   damagePlayer(n){me.immune=0;return hurt(n,1,boss)},
   render,
   press(key){press(key,key)},release(key){release(key)}
@@ -70,7 +79,7 @@ try{
  let attack=s.attack,before=s.boss.hp
  await ev(()=>fixture.hit(20));s=await snap();check(before-s.boss.hp===Math.round(20*attack*.85)&&s.attack===attack,'−15% scoped outgoing damage')
  const hp=s.hp;await ev(()=>fixture.advance(1.1));s=await snap();check(s.hp===hp-2&&s.mercy.sins===1,'poison ticks, no repeated sin count')
- await ev(()=>{fixture.setPaused(true);fixture.advance(2)});const paused=await snap();check(paused.hp===s.hp&&paused.mercy.weapon===s.mercy.weapon&&paused.mercy.value===s.mercy.value,'pause freezes DoT and mercy')
+ await ev(()=>{fixture.setPaused(true);fixture.advance(2)});const paused=await snap();check(paused.hp===s.hp&&paused.mercy.weapon===s.mercy.weapon&&paused.mercy.value===s.mercy.value&&paused.vfx.kick===s.vfx.kick&&paused.vfx.active===s.vfx.active,'pause freezes DoT, mercy and VFX')
  await ev(()=>{fixture.setPaused(false);fixture.advance(4)});s=await snap();check(!s.mercy.poisoned&&s.mercy.value>=30&&s.mercy.sins===1,'rest restores mercy and clears poison')
  await ev(()=>{fixture.setBoss({venom:9});fixture.damagePlayer(10)});s=await snap();check(s.mercy.weapon===5&&s.mercy.sins===1,'blade poison separate from sins')
  // Stage transition is via the real level.boss + level.hit, not mutation of stage.
@@ -115,7 +124,7 @@ try{
  await mini.evaluate(()=>miniGame.win())
  await p.getByRole('button',{name:/体魄/}).click()
  await f.waitForFunction(()=>mushroomDebug.snapshot().boss?.bar===1&&!mushroomDebug.snapshot().ended)
- s=await snap();check(s.boss.hp===340&&s.mercy.sins===0&&s.mercy.value===100&&s.hp===s.maxHP&&s.kills===10,'shared mini reward revives to full phase one, preserves ten kills and resets guilt')
+ s=await snap();check(s.boss.hp===340&&s.mercy.sins===0&&s.mercy.value===100&&s.hp===s.maxHP&&s.kills===10&&s.vfx.active===0&&s.vfx.kick===0,'shared mini reward revives to full phase one, preserves ten kills and resets guilt')
  check((await f.evaluate(()=>run.revivesLeft))===4,'exactly one shared revive consumed')
  // Boss bar transition after revive, final bar counts once.
  await ev(()=>{fixture.hit(10000);fixture.advance(2.9);fixture.prepareGuard();fixture.hit(10000)})
@@ -136,6 +145,119 @@ try{
  await mv(()=>{fixture.hit(10000);fixture.advance(2.9);fixture.prepareGuard();fixture.setPlayer({dir:1,z:0,vz:0,stun:0});fixture.setEnergy(100);fixture.press('field');fixture.release('field');fixture.advance(.85)})
  m=await ms();check(m.boss.state==='dizzy'&&m.boss.left>1&&m.boss.guardHits>0,'麦给大招穿过格挡并保留1.5秒眩晕')
  await q.close()
+ // Visual stage: actual attacks use real state/attackRelease and draw on the full
+ // game's Canvas. Fixture skips waiting for the AI rotation; no picture mockups.
+ const v=await browser.newPage({viewport:{width:1280,height:720}})
+ v.on('pageerror',e=>errors.push(e.message))
+ await v.goto(pathToFileURL(out).href);await v.locator('select').nth(0).selectOption('20')
+ await v.getByText('冷面俊男',{exact:true}).click();await v.locator('.loading').waitFor({state:'detached'})
+ const vf=v.frames()[1];await vf.waitForFunction(()=>window.fixture);await vf.locator('canvas').click({position:{x:205,y:635}})
+ const vv=fn=>vf.evaluate(fn),vs=()=>vv(()=>mushroomDebug.snapshot())
+ const captures=[]
+ const shot=async(name)=>{
+   await v.waitForTimeout(75);await v.screenshot({path:join(evidence,name+'.png')})
+   const timing=await vv(()=>fixture.measure(24));captures.push({name,timing})
+ }
+ await vv(()=>{fixture.street();fixture.start();fixture.cast('slash',120);fixture.advance(.66)})
+ check((await vs()).fx.includes('boss-slash'),'P1 short blade sweep effect at actual release');await shot('vfx-p1-slash')
+ await vv(()=>{fixture.cast('jump',250);fixture.advance(1.48)})
+ check((await vs()).fx.includes('boss-jump-impact'),'P1 jump impact FX at actual landing');await shot('vfx-p1-jump')
+ await vv(()=>{fixture.cast('cry',175);fixture.advance(.56)})
+ check((await vs()).boss.state==='cry','P1 cry/taunt visible after actual release');await shot('vfx-p1-cry')
+ await vv(()=>{fixture.cast('poison',195);fixture.advance(1.03)})
+ check((await vs()).boss.venom>0&&(await vs()).fx.includes('boss-poison'),'P1 blade coat FX on actual poison release');await shot('vfx-p1-poison')
+ await vv(()=>{fixture.hit(10000);fixture.advance(1.86)})
+ check((await vs()).fx.includes('boss-growth'),'P2 transformation aura follows actual growth');await shot('vfx-transform')
+ await vv(()=>{fixture.advance(1.05);fixture.cast('slash',200);fixture.advance(.78)})
+ check((await vs()).fx.includes('boss-slash'),'P2 long sword release FX');await shot('vfx-p2-slash')
+ await vv(()=>{fixture.cast('block',150);fixture.advance(.38);fixture.hit(40);fixture.advance(.09)})
+ check((await vs()).fx.includes('guard-spark'),'P2 guard collision impact FX');await shot('vfx-p2-guard')
+ await vv(()=>{fixture.cast('thrust',220);fixture.advance(.92)})
+ check((await vs()).boss.state==='thrust','P2 thrust trail while moving');await shot('vfx-p2-thrust')
+ await vv(()=>{fixture.cast('chain',455);fixture.advance(.7)});await shot('vfx-chain-wind')
+ await vv(()=>fixture.advance(.64))
+ check((await vs()).boss.state==='chain','chain head/links while traveling');await shot('vfx-chain-release')
+ await vv(()=>fixture.advance(.14))
+ check((await vs()).boss.state==='pull'&&(await vs()).fx.includes('boss-chain-hit'),'chain contact FX');await shot('vfx-chain-pull')
+ await vv(()=>fixture.advance(.84))
+ check((await vs()).boss.state==='barrage','all three barrage glyphs appear in actual captive state');await shot('vfx-barrage-ready')
+ await vv(()=>fixture.advance(.23));await shot('vfx-barrage-flight')
+ await vv(()=>fixture.advance(.34))
+ check((await vs()).fx.includes('boss-barrage-impact'),'barrage physical hit FX synchronized');await shot('vfx-barrage-hit')
+ await vv(()=>fixture.advance(2.5))
+ await vv(()=>{fixture.cast('soup',250);fixture.advance(1.3)})
+ check((await vs()).pool>0&&(await vs()).fx.includes('boss-soup-impact'),'soup front from actual sword impact');await shot('vfx-soup')
+ await vv(()=>{fixture.setMercy({sins:5,value:0,poisoned:true});fixture.advance(.25)})
+ check((await vs()).boss.state==='executePull','execution suction FX at actual pull');await shot('vfx-execute-pull')
+ await vv(()=>fixture.advance(.72))
+ check((await vs()).boss.state==='executeRaise','execution charged blade in raise state');await shot('vfx-execute-raise')
+ await vv(()=>fixture.advance(.68))
+ check((await vs()).boss.state==='executeSlash'&&(await vs()).fx.includes('execution-blast'),'execution slash FX exactly at release');await shot('vfx-execute-slash')
+ check((await vs()).vfx.active<=28,'visual event budget bounded')
+ console.log('VISUAL CPU timings (ms, draw submission only)',JSON.stringify(captures))
+ if(process.env.RECORD==='1'){
+   // Deterministic screen capture of the actual Canvas at 24fps. No new animation,
+   // image synthesis or altered game timing; only the visual fixture selects moves.
+   const frameDir=fs.mkdtempSync(join(tmpdir(),'mushroom-vfx-frames-'))
+   let index=0
+   const record=async count=>{
+     for(let i=0;i<count;i++){
+       const jpeg=await vv(()=>{fixture.advance(1/24);return fixture.exportFrame()})
+       fs.writeFileSync(join(frameDir,String(index++).padStart(4,'0')+'.jpg'),Buffer.from(jpeg.split(',')[1],'base64'))
+     }
+   }
+   try{
+     await vv(()=>{fixture.start();fixture.setPlayer({x:460,z:0,vz:0,dx:0,immune:0});fixture.hit(10000)})
+     await record(68)
+     await vv(()=>fixture.setMercy({sins:5,value:0,poisoned:true}))
+     await record(48)
+     const dest=join(evidence,'菌街审判者VFX2_实际画布演出.mp4')
+     const encoded=spawnSync('ffmpeg',['-v','error','-y','-framerate','24','-i',join(frameDir,'%04d.jpg'),'-c:v','libx264','-pix_fmt','yuv420p','-crf','20','-movflags','+faststart','-an',dest],{encoding:'utf8'})
+     assert.equal(encoded.status,0,encoded.stderr||'ffmpeg encoding failed')
+     console.log('ACTUAL CANVAS RECORDING',dest,index,'frames at 24fps')
+   }finally{fs.rmSync(frameDir,{recursive:true,force:true})}
+ }
+ await v.close()
+ // Mobile emulation: real pointer/touch events and the real rotated-canvas
+ // computation, including the film freeze and active chain rendering.
+ if(process.env.MOBILE==='1'){
+   for(const [layout,viewport,hero] of [['landscape',{width:844,height:390},'麦给'],['portrait',{width:390,height:844},'萧承煦']]){
+     const mobile=await browser.newPage({viewport,hasTouch:true,isMobile:true,deviceScaleFactor:1})
+     mobile.on('pageerror',e=>errors.push(e.message))
+     await mobile.goto(pathToFileURL(out).href)
+     await mobile.getByText(hero,{exact:true}).tap();await mobile.locator('.loading').waitFor({state:'detached'})
+     const mf=mobile.frames()[1];await mf.waitForFunction(()=>window.fixture)
+     const session=await mobile.context().newCDPSession(mobile)
+     const coord=async(x,y)=>{
+       const rect=await mf.locator('canvas').boundingBox()
+       return layout==='portrait'?{x:rect.x+(1-y/720)*rect.width,y:rect.y+x/1280*rect.height}:{x:rect.x+x/1280*rect.width,y:rect.y+y/720*rect.height}
+     }
+     const mv=fn=>mf.evaluate(fn),ms=()=>mv(()=>mushroomDebug.snapshot())
+     await mv(()=>fixture.start())
+     const before=await ms(),right=await coord(222,626)
+     await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[right]})
+     await mv(()=>fixture.advance(.3))
+     await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+     check((await ms()).x>before.x+40,layout+' real touch right pad moves')
+     await mv(()=>{fixture.hit(10000);fixture.advance(1.86)})
+     const pre=await ms(),pause=await coord(1220,55)
+     await mobile.touchscreen.tap(pause.x,pause.y);await mv(()=>fixture.advance(.38))
+     let m=await ms();check(m.paused&&m.film===pre.film&&m.vfx.kick===pre.vfx.kick,layout+' touch pause freezes cinematic/VFX')
+     await mobile.touchscreen.tap(pause.x,pause.y);await mv(()=>fixture.advance(1.06))
+     await mv(()=>{fixture.cast('chain',455);fixture.advance(1.34)})
+     m=await ms();check(!m.paused&&m.boss.state==='chain'&&m.vfx.active<=28,layout+' chain VFX resumes')
+     await mobile.waitForTimeout(90);await mobile.screenshot({path:join(evidence,'vfx-mobile-'+layout+'.png')})
+     const raf=await mv(()=>new Promise(resolve=>{
+       const samples=[];let last
+       function frameSample(t){if(last!==undefined)samples.push(t-last);last=t
+         if(samples.length<60)requestAnimationFrame(frameSample)
+         else{samples.sort((a,b)=>a-b);resolve({median:samples[30],p95:samples[57],max:samples[59]})}}
+       requestAnimationFrame(frameSample)
+     }))
+     console.log('MOBILE RAF (emulated, ms)',layout,JSON.stringify(raf))
+     await mobile.close()
+   }
+ }
  check(errors.length===0,'no page errors')
  console.log('ALL FIXTURE CHECKS',tests,'evidence:',evidence)
 }finally{console.log('FINAL',await snap().catch(()=>null),'BODY',await p.locator('body').innerText());await browser.close();fs.rmSync(out,{force:true})}
