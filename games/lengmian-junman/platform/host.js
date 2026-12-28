@@ -420,15 +420,13 @@
     trace('show '+pending.offer.join('/')+(pending.pick?' pick='+pending.pick:''))
     const layer=element('div','',document.body)
     layer.className='hex-layer'
+    // A double click on the dialog must not select text or zoom the page.
+    layer.addEventListener('dblclick',event=>event.preventDefault())
     layer.setAttribute('role','dialog')
     layer.setAttribute('aria-modal','true')
     layer.setAttribute('aria-labelledby','hex-title')
     const panel=element('section','',layer)
     panel.className='hex-panel'
-    const eyebrow=element('p',pending.pick?'街区空投 · 满格替换':
-      run.hex.active.length>=Hex.MAX_ACTIVE?'街区空投 · 已满 '+Hex.MAX_ACTIVE+' 格':
-      '街区空投 · 本关第 '+(run.hex.active.length+1)+' / '+Hex.MAX_ACTIVE+' 格',panel)
-    eyebrow.className='hex-eyebrow'
     const title=element('h1',pending.pick?'满 '+Hex.MAX_ACTIVE+' 格了，换哪一张？':'海克斯发球拆开了！',panel)
     title.id='hex-title'
     let onKey,focusTarget
@@ -463,14 +461,6 @@
       }
       focusTarget=grid.firstChild
     }else{
-      element('p','三选一，立刻生效；Boss 后本关未保留的能力会清空。',panel).className='hex-copy'
-      const stage=Math.max(1,list.findIndex(item=>item.id===run.stage)+1)
-      const available=Hex.availableTiers(run.hex,stage,HEX_BAN[run.stage])
-      const chances=Hex.tierChances(run.hex.luck,available).map(n=>Math.round(n*100))
-      const locked=Hex.tiers.filter((name,tier)=>!available[tier])
-      element('p','本抽品质权重　普通 '+chances[0]+'% · 黄金 '+chances[1]+'% · 棱彩 '+chances[2]+'%'+
-        (locked.length?'（'+locked.join('、')+'暂无可抽卡；':'（')+'该档可抽卡不足 3 张时向下顺延补位）'+
-        (run.hex.luck?'　幸运 '+run.hex.luck:''),panel).className='hex-odds'
       const grid=element('div','',panel)
       grid.className='hex-grid'
       for(const id of pending.offer)hexChoice(id,()=>takeHex(id),grid)
