@@ -80,6 +80,30 @@ window.test={
       return [rests,counts]
     }finally{Math.random=rng}
   },
+  prepareDrop(stage,index){
+    reset();enter(stage);fruit=[]
+    const e=enemies[index]
+    enemies=[e]
+    // 留 25 血，让剑斩第三段或连刺第四段击杀。保留本关生成的类型和精英标记。
+    e.spawn=0;e.hp=25
+    hero.x=e.x-90;hero.y=e.floor
+  },
+  finishDrop(roll){
+    const e=enemies[0],rng=Math.random
+    try{
+      Math.random=()=>roll
+      const move=sword()?hero.act?.skill?.type:hero.act?.type
+      // 只推进真实招式和碰撞，避免角色在统计前自动拾取掉落。
+      let hits=0
+      for(let i=0;i<180&&e.hp>0;i++){
+        const hp=e.hp
+        stepSkills(1/120)
+        if(e.hp<hp)hits++
+      }
+      if(!e.hp)contact(hero.act,e) // 重复提交最后一次碰撞
+      return {move,hits,type:e.type,elite:e.elite,hp:e.hp,kills,orbs:hexOrbs.length,fruit:fruit.map(f=>f.kind)}
+    }finally{Math.random=rng}
+  },
   drops(roll){
     const rng=Math.random
     try{
@@ -641,6 +665,25 @@ try{
       [.16,[8,3,3,3,0]],[.2,[8,3,3,0,0]]])
     assert.deepEqual(await run(p=>test.drops(p),roll),counts)
   console.log('整关重开、临时卡清理、入口存档、掉落边界、拾取增益和满格换卡通过')
+  // 同为 type 0 的拳手只有第三段是精英。0.18 高于普通发球概率、低于骰子概率。
+  const targets=[[0,1,0,false],[1,0,2,true],[2,0,0,true],[3,0,2,true],[3,1,0,false]]
+  for(let hero=0;hero<4;hero++){
+    await start(base+'debug.html',hero)
+    await tick(.85)
+    for(const key of hero===3?['j','u']:['j']){
+      const move=hero!==3?'hit':key==='j'?'jab':'thrust'
+      for(const [stage,index,type,elite] of targets)for(const roll of [.18,.95]){
+        await run(([n,i])=>test.prepareDrop(n,i),[stage,index])
+        await page.keyboard.down(key)
+        const result=await run(p=>test.finishDrop(p),roll)
+        await page.keyboard.up(key)
+        const fruit=elite?(roll===.18?['heal','dice']:['heal']):[]
+        assert.deepEqual(result,{move,hits:key==='u'?4:3,type,elite,hp:0,kills:1,orbs:elite?1:0,fruit},
+          JSON.stringify({hero,key,stage:stage+1,index,roll,result}))
+      }
+      console.log('掉落验证',hero,move,'三名精英、两名普通拳手、骰子和重复命中通过')
+    }
+  }
   const nextState=()=>run(()=>[level.run.bossEscaped['gold-coast'],level.run.xp,
     Object.isFrozen(level.run.bossEscaped),level.player.energy,level.run.completed,level.run.hero])
   // 真正的宿主与下一关页面。两条路径走同一个结算入口，离线内嵌和 Toy 子目录都验证。
