@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>冷面俊男历险记</title>
-<meta name="description" content="四位冒险者，三场漫画横版大乱斗！在倒悬街区迎战凶鸡，抢回胡萝卜，再闯热量城。击败敌人会掉落海克斯发球，拾取后三选一立即生效；每关首领战后可永久保留一张。">
+<meta name="description" content="选择冷面俊男或麦给，三场漫画横版大乱斗！在倒悬街区迎战凶鸡，抢回胡萝卜，再闯热量城。击败敌人会掉落海克斯发球，拾取后三选一立即生效；每关首领战后可永久保留一张。">
 <style>
 *{box-sizing:border-box}
 html{touch-action:manipulation}
@@ -19,6 +19,9 @@ section{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
 .card{width:clamp(172px,25vw,248px);display:grid;justify-items:center;gap:6px;font-size:21px;padding:12px;background:var(--accent)}
 .card span{display:block;width:clamp(76px,24vh,158px);aspect-ratio:1;border-radius:50%;border:3px solid #180f28;background-repeat:no-repeat}
 small{font-size:14px}
+.card:disabled{background:#b0adba;color:#4b455c;cursor:not-allowed;outline:none;box-shadow:0 4px #110a22}
+.card:disabled span{filter:grayscale(1);opacity:.7}
+.card .coming-soon{background:#383247;color:#fff8e8;padding:3px 12px;border-radius:8px;font-weight:900}
 @media(max-width:570px){section{flex-direction:column}.card{width:min(85vw,340px);grid-template-columns:78px 1fr}.card span{grid-row:span 3;width:74px}}
 .hex-layer{position:fixed;inset:0;z-index:20;display:grid;place-items:center;overflow:auto;padding:20px;background:radial-gradient(circle at 50% 35%,#783b8bbf,#161126eb 68%),repeating-linear-gradient(135deg,#ffffff0c 0 3px,transparent 3px 18px);backdrop-filter:blur(3px);touch-action:manipulation;animation:hex-layer-in .16s ease-out both}
 .hex-layer::before{content:"";position:fixed;inset:-35%;z-index:0;pointer-events:none;background:repeating-conic-gradient(from 0deg at 50% 50%,#ffffff12 0 5deg,transparent 5deg 16deg);-webkit-mask-image:radial-gradient(circle at 50% 50%,#000 0,transparent 62%);mask-image:radial-gradient(circle at 50% 50%,#000 0,transparent 62%);animation:hex-rays 22s linear infinite}

@@ -10,6 +10,9 @@ function clearInput(){
 function activate(k){
   if(k==='book'){deck.toggleBook();frame();return}
   if(!k)return
+  if(k==='mini'&&mode==='lost'&&canRevive()){
+    clearInput();openMini(art.sky,revive);return
+  }
   if(k==='levels'&&mode!=='play'&&!practice){
     clearInput();send('exit');return
   }
@@ -70,7 +73,8 @@ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
 onkeydown=e=>{
   if(!playable)return
   if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&deckKey(e))return
-  const k=e.code==='KeyL'&&mode!=='play'&&!practice?'levels':keys[e.code]
+  const k=e.code==='KeyG'&&mode==='lost'&&canRevive()?'mini':
+    e.code==='KeyL'&&mode!=='play'&&!practice?'levels':keys[e.code]
   if(!k||e.metaKey||e.ctrlKey||e.altKey)return
   e.preventDefault()
   if(e.repeat)return
