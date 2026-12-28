@@ -20,6 +20,12 @@ function status(){
   const [x,y,w]=fighter.crop
   c.drawImage(art.portrait,x,y,w,w,5,-3,102,102);end()
   if(field||p.haste)text(field?'力场  '+field.toFixed(1)+'s':'加速  '+hero.haste.toFixed(1)+'s',234,127,22,field?mint:yellow,6)
+  if(p.poison){
+    // Timed effects sit under the health and energy bars like the field/haste labels.
+    ribbon(61,136,242,44,ink)
+    ribbon(61,164,242*p.poison/berryPoison,10,'#9be15d',null)
+    text('中毒  '+p.poison.toFixed(1)+'s',72,153,20,'#9be15d',0,210,'left')
+  }
   if(boss)bossStatus()
   else{
     move(928,24)

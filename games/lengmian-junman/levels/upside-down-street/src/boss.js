@@ -327,11 +327,11 @@ function bossStatus(){
     end()
   }
 }
-function targetRing(x,r,f){
-  oval(x,arenaY-2,r,16,'#ff184b60',ink,6)
-  oval(x,arenaY-2,r,16,null,'#ff365c',4)
-  oval(x,arenaY-2,r*(1-f),16*(1-f),null,white,3)
-  for(const i of [-1,1])line([x+i*r,arenaY-6,x+i*r,arenaY-31],red,5)
+function targetRing(x,r,f,y=arenaY){
+  oval(x,y-2,r,16,'#ff184b60',ink,6)
+  oval(x,y-2,r,16,null,'#ff365c',4)
+  oval(x,y-2,r*(1-f),16*(1-f),null,white,3)
+  for(const i of [-1,1])line([x+i*r,y-6,x+i*r,y-31],red,5)
 }
 // Body anchors keep the feet planted as the beak, leg and hair extend.
 const roosterFrames=[

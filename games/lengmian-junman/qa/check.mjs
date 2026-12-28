@@ -44,9 +44,10 @@ try{
     reset();enter(2);started=true;enemyTick(0);check(enemies[0].buff&&enemies[1].buff,'buff')
     enemies.forEach(e=>e.spawn=0)
     const flag=enemies[2];hero.x=flag.x-16;flag.hp=1;attack();advance(.07)
-    check(enemies.length===2&&enemies.every(e=>!e.buff),'buff cleared')
+    check(enemies.length===3&&enemies.every(e=>!e.buff),'buff cleared')
     check(deaths.length===1&&deaths[0].type===3,'death anim plays')
-    advance(.3);check(deaths.length===1&&deaths[0].age>.3,'death anim advances')
+    const deathAge=deaths[0].age
+    advance(.3);check(deaths.length===1&&deaths[0].age>deathAge,'death anim advances')
     advance(.5);check(deaths.length===0&&kills===1,'death anim ends without extra kill')
     reset();activate('attack');advance(.06);activate('punch')
     check(hero.act?.type==='punch','cancel attack')
@@ -203,6 +204,95 @@ try{
     check(mode==='play'&&boss.hp===boss.max&&hero.hp===100&&hero.energy===0,'rematch')
     return 'Mechanics and boss thresholds OK'
   }))
+  console.log(await levelPage.evaluate(()=>{
+    function check(test,key){if(!test)throw Error(key)}
+    function advance(time){
+      for(let j=0;j<Math.round(time*120);j++)step(1/120)
+      frame()
+    }
+    // Zone 2 with only its blueberry, so no flag buff changes the numbers.
+    function lone(){
+      reset();enter(1);started=true;hero.y=roads[1][2]
+      enemies=enemies.filter(e=>e.type===berryType)
+      Object.assign(enemies[0],{form:0,spawn:0})
+      return enemies[0]
+    }
+    check(roads.map(r=>r[4].filter(([t])=>t===berryType).length).join()==='0,1,1,0','berry placement')
+    const random=Math.random
+    Math.random=()=>.49;enter(1);check(enemies.at(-1).form===1,'poopy form below half')
+    Math.random=()=>.5;enter(1);check(enemies.at(-1).form===0,'regular form at and above half')
+    Math.random=random
+    for(let n=0;n<mahjongTiles;n++){
+      Math.random=()=>(n+.5)/mahjongTiles
+      enter(1);check(enemies.at(-1).tile===n,'tile '+n)
+      frame()
+    }
+    Math.random=random
+    check(mahjongTiles===34,'34 tiles without flowers')
+    let e=lone()
+    check(e.hp===50&&e.power===8&&e.wind===.8&&e.speed===90&&e.blast===14&&e.radius===120,'berry stats')
+    hero.x=e.x-330;e.delay=0;advance(1.7)
+    check(hero.hp===92,'lob hits a player who stands still')
+    e=lone();hero.x=e.x-330;e.delay=0;advance(.82)
+    check(shots.length===1&&shots[0].g&&!e.prep,'lob released')
+    hero.x-=150;advance(1.2)
+    check(!shots.length&&hero.hp===100,'walking away dodges the lob')
+    e=lone();hero.x=e.x-330;e.delay=0;advance(.82)
+    const flight=(hero.x-shots[0].x)/shots[0].vx
+    advance(flight-.3);activate('jump');advance(.75)
+    check(!shots.length&&hero.hp===100,'jumping dodges the lob')
+    e=lone();e.delay=9;hero.x=e.x-60;hero.dir=1;e.hp=1
+    attack();strike(hero.act)
+    check(e.dying===berryDying&&!e.hp&&enemies.includes(e)&&!kills&&!cleared,'dying berry is not a kill yet')
+    const energy=hero.energy
+    action('hit',8,.2,0,122,25);strike(hero.act)
+    check(hero.energy===energy&&!e.push&&!e.hp,'dying berry ignores hits and knockback')
+    hero.act=null;hero.x=e.x-400
+    let x=e.x;advance(1)
+    // Hit stop from the killing blow pauses the countdown too, so measure speed against it.
+    check(abs((x-e.x)/(berryDying-e.dying)-e.speed*berryRush)<.5&&berryRush>1&&!shots.length&&hero.hp===100,
+      'dying berry rushes faster without attacking')
+    activate('pause');x=e.dying;advance(4);check(e.dying===x,'pause holds the countdown');activate('accept')
+    hero.x=e.x;advance(.5)
+    check(hero.hp===100,'touching a dying berry is harmless')
+    hero.x=e.x-200;advance(.96);x=e.x;frame()
+    check(e.dying<berryWarn&&e.dying>.5,'warning ring window')
+    hero.x=e.x-80;advance(.3)
+    check(e.x===x&&e.dying>0&&!kills,'berry stands still while the ring shows')
+    advance(.3)
+    check(!enemies.length&&kills===1&&hero.hp===86&&cleared,'burst hurts nearby player and counts once')
+    advance(1);check(kills===1,'no double count')
+    e=lone();e.hp=0;e.dying=.1;hero.x=e.x-200;advance(.2)
+    check(kills===1&&hero.hp===100,'burst misses players outside the radius')
+    // Poopy form: no instant hit; seven visible poison ticks before the effect ends.
+    e=lone();e.form=1;e.hp=0;e.dying=.1;hero.x=e.x-80;advance(.2)
+    check(kills===1&&hero.hp===100&&hero.poison>0&&hero.poison<=berryPoison,'poison starts without an instant hit')
+    for(let i=1;i<=berryPoisonTicks;i++){
+      advance(berryPoisonTick)
+      check(hero.hp===100-i*berryPoisonDamage,'poison tick '+i+' hp '+hero.hp)
+      if(i<berryPoisonTicks)check(hero.poison>0,'poison lasts until the final tick')
+    }
+    check(hero.hp===86&&!hero.poison,'poison ends after the final tick')
+    // Slow only while poison is active, and it is a small multiplier on walking speed.
+    e=lone();e.form=1
+    hero.poison=berryPoison;hero.poisonTick=99;hero.poisonLeft=berryPoisonTicks;hero.poisonDamage=berryPoisonDamage
+    hero.x=1600;activate('right');const slowStart=hero.x;advance(.5);const slowDistance=hero.x-slowStart
+    release('right');hero.poison=0
+    hero.x=1600;activate('right');const freeStart=hero.x;advance(.5);const freeDistance=hero.x-freeStart
+    check(abs(slowDistance/freeDistance-berrySlow)<.01&&berrySlow>.6&&berrySlow<1,'poison slightly slows movement')
+    reset();enter(1);started=true;hero.y=roads[1][2]
+    const guard=enemies.find(m=>m.type===0)
+    enemies=[guard,enemies.find(m=>m.type===berryType)];e=enemies[1]
+    guard.x=e.x-40;guard.delay=9;guard.spawn=e.spawn=0;e.hp=0;e.dying=.1;hero.x=e.x-500;advance(.2)
+    check(guard.hp===guard.max&&enemies.length===1&&!cleared,'burst spares other enemies and waits for the zone')
+    e=lone();e.hp=0;e.dying=berryDying;hero.x=e.x-900;field=6;advance(5.9)
+    check(e.dying>1&&!kills,'field slows the countdown')
+    advance(2.5)
+    check(kills===1&&cleared,'field does not stall the burst')
+    reset();enter(1)
+    check(enemies.some(m=>m.type===berryType&&!m.dying&&m.hp===50)&&!kills&&!hero.poison,'retry restores berries')
+    return 'Blueberry states OK'
+  }))
   const run=await levelPage.evaluate(()=>{
     Hex.open=()=>false
     reset()
@@ -233,8 +323,11 @@ try{
         const edge=roads[stage][1]
         if(stage<3&&hero.x>edge-60&&hero.ground&&hero.x<edge+10&&!hero.act)keysAt('right','jump')
         else keysAt('right')
-      }else{
-        const nearest=enemies.slice().sort((a,b)=>abs(a.x-hero.x)-abs(b.x-hero.x))[0]
+      }else if(enemies.some(e=>e.dying&&e.dying<.3&&abs(e.x-hero.x)<e.radius+40)&&hero.ground){
+        keysAt('jump')
+      }else if(enemies.every(e=>e.dying))keysAt()
+      else{
+        const nearest=enemies.filter(e=>!e.dying).sort((a,b)=>abs(a.x-hero.x)-abs(b.x-hero.x))[0]
         const d=nearest.x-hero.x,toward=d>0?'right':'left'
         if(stage>=2&&fieldUsed!==stage&&hero.energy>=100){keysAt('field');fieldUsed=stage}
         else if(teeth&&abs(teeth.x-nearest.x)<122)keysAt('back')
@@ -252,7 +345,7 @@ try{
     frame()
     return {mode,kills,hp:hero.hp,elapsed,phases:[...phases],log:progress.slice(-4)}
   })
-  console.log(run);assert.equal(run.mode,'won');assert.equal(run.kills,13)
+  console.log(run);assert.equal(run.mode,'won');assert.equal(run.kills,15)
   for(const phase of ['beam','lock','burst','land','escape'])assert(run.phases.includes(phase),phase)
   levelPage=await enterScene(p,url+'?practice=6')
   assert.deepEqual(await levelPage.evaluate(()=>{
@@ -291,8 +384,8 @@ try{
   const tap=(x,y)=>phone.touchscreen.tap(390-y*390/720,422+(x-640)*390/720)
   await tap(1220,55);assert.equal(await mobile.evaluate(()=>mode),'pause')
   await tap(775,526);assert.equal(await mobile.evaluate(()=>mode),'play')
-  await tap(1197,638);await phone.waitForTimeout(240)
-  assert(await mobile.evaluate(()=>hero.y<530))
+  await tap(1197,638)
+  await mobile.waitForFunction(()=>hero.y<530,null,{polling:30,timeout:2000})
   await mobile.waitForFunction(()=>ambient?.loop&&soundCtx.state==='running')
   assert(await mobile.evaluate(()=>ambient.buffer.duration>=ambient.loopEnd-.01))
   await tap(416,55)
@@ -513,6 +606,14 @@ try{
     hero.inv=0;hero.hp=1;damage(30,1);frame()
   })
   await p.mouse.click(box.x+496*box.width/1280, box.y+526*box.height/720)
+  // 「从头开始」交给宿主重开这一关，旧沙盒会整个换掉。
+  for(const until=Date.now()+8000;!p.frames()[1]||p.frames()[1]===farm;){
+    if(Date.now()>until)throw Error('restart did not reload the stage')
+    await p.waitForTimeout(30)
+  }
+  farm=p.frames()[1]
+  await assetsReady(farm)
+  await ready(farm)
   assert.equal(await farm.evaluate(()=>mode+' '+stage+' '+!boss+' '+hero.hp),'play 0 true '+await farm.evaluate(()=>hero.maxHp))
 
   const canvasPoint=async(page,x,y)=>{
