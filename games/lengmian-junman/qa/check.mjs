@@ -230,6 +230,13 @@ try{
     Math.random=random
     check(mahjongTiles===34,'34 tiles without flowers')
     let e=lone()
+    for(const form of [0,1]){
+      Object.assign(e,{form,prep:.4,swing:0})
+      check(berryThrowing(e),'form '+form+' windup pose')
+      e.prep=0;e.swing=.2
+      check(berryThrowing(e),'form '+form+' release pose')
+    }
+    e=lone()
     check(e.hp===50&&e.power===8&&e.wind===.8&&e.speed===90&&e.blast===14&&e.radius===120,'berry stats')
     hero.x=e.x-330;e.delay=0;advance(1.7)
     check(hero.hp===92,'lob hits a player who stands still')

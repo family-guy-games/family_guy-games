@@ -240,6 +240,7 @@ function mahjong(n,w,h){
   }else if(n===33)slab(w*.62,h*.68,3,null,'#2b5fd9',2.5)
   else text(honors[n-27],0,1,h*.5,n===31?'#e0263f':n===32?'#169a4a':'#1d2a6b')
 }
+function berryThrowing(e){return e.type===berryType&&(e.prep>0||e.swing>0)}
 // Living berries scowl, dying ones look sweet, then turn furious for the last berryWarn seconds.
 function berry(e){
   const {x,y,dir}=e,warn=e.dying&&e.dying<=berryWarn?1-e.dying/berryWarn:0
@@ -288,13 +289,26 @@ function berry(e){
   const tileY=angry?-100-68*lift+118*smash*smash:-100
   if(angry)for(const side of [-1,1])line([side*34,-58,side*20,tileY+20],ink,7)
   else if(cute)for(const side of [-1,1])line([side*36,-46,side*54,-62+sin(clock*8+side)*6],ink,7)
-  else if(holding){
+  else if(berryThrowing(e)){
+    // Wind up with the tile above the head, then swing the hand forward on release.
+    const prep=e.prep>0,hx=prep?-52:64,hy=prep?-100:-32
+    line([36,-44,hx,hy],ink,7)
+    oval(hx,hy,7,7,'#1c1f4f')
+    line([-36,-46,-48,prep?-38:-62],ink,7)
+    oval(-48,prep?-38:-62,7,7,'#1c1f4f')
+    if(prep){move(hx,hy-20,clock*4);slab(18,24,4,'#2f9e57',ink,3);end()}
+    else if(e.swing>.12){
+      c.globalAlpha=(e.swing-.12)/.18
+      line([12,-86,66,-38], '#b9ecff',3)
+      line([26,-96,72,-50], '#b9ecff',2)
+      c.globalAlpha=1
+    }
+  }else if(holding){
     line([36,-44,24,-28],ink,7);line([-36,-46,-24,-28],ink,7)
     oval(26,-26,7,7,'#1c1f4f');oval(-26,-26,7,7,'#1c1f4f')
   }else{
-    line([36,-44,e.swing?60:50,e.swing?-62:-30],ink,7)
-    line([-36,-46,e.prep?-44:-50,e.prep?-88:-30],ink,7)
-    if(e.prep){move(-46,-96,clock*4);slab(18,24,4,'#2f9e57',ink,3);end()}
+    line([36,-44,50,-30],ink,7)
+    line([-36,-46,-50,-30],ink,7)
   }
   move(0,tileY,angry?smash*2.4:-.15,dir,1);mahjong(e.tile,36,46);end()
   end()
