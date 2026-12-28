@@ -9,7 +9,7 @@ try{
   const scene=await enterScene(p,pathToFileURL(offlineFile).href+'?practice=1')
   await p.screenshot({path:screenshotDir+'/start.png'})
   for(let i=1;i<4;i++){
-    await scene.evaluate(i=>{started=true;enter(i);fx=[];hero.x=roads[i][0]+180;hero.y=roads[i][2];cam=roads[i][0]-90;enemyTick(0);frame()},i)
+    await scene.evaluate(i=>{started=true;enter(i);fx=[];hero.x=roads[i][0]+180;hero.y=roads[i][2];cam=roads[i][0]-90;enemies.forEach(e=>e.spawn=0);enemyTick(0);frame()},i)
     await p.screenshot({path:screenshotDir+'/zone'+i+'.png'})
   }
 }finally{await b.close()}

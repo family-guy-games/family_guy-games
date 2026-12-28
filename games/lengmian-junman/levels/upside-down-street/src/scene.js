@@ -1,4 +1,31 @@
 const c=ctx,ink='#18132b',white='#fff9e8',yellow='#ffe047',mint='#63ffcb',red='#ff4265'
+const SPAWN_TIME=.46,DEATH_TIME=.62
+function easeOutCubic(t){t=clamp(t,0,1);return 1-(1-t)**3}
+function easeOutBack(t){t=clamp(t,0,1);const k=2.70158;return 1+(k+1)*(t-1)**3+k*(t-1)**2}
+function spawnPose(spawn){
+  const t=clamp(1-spawn/SPAWN_TIME,0,1)
+  const fall=clamp((t-.14)/.54,0,1),drop=fall*fall
+  const land=clamp((t-.68)/.32,0,1),q=sin(clamp(land/.55,0,1)*PI)
+  const st=fall*(1-clamp(land/.25,0,1))
+  return {t,drop,land,q,st,sx:1+.13*q-.05*st,sy:1-.12*q+.07*st,sh:.35+.65*drop}
+}
+function spawnBurst(x,floor,sp,tint){
+  if(sp.t>=1)return
+  if(sp.land<=0){
+    c.save();c.globalAlpha=.35+.65*sp.drop
+    oval(x,floor,58-24*sp.drop,10-4*sp.drop,null,tint,3)
+    c.restore()
+    return
+  }
+  const d=sp.land,k=easeOutCubic(d)
+  c.save();c.globalAlpha=(1-d)*(1-d)
+  oval(x,floor,34+52*k,7+10*k,null,tint,3)
+  for(const s of [-1,1]){
+    oval(x+s*(26+58*d),floor-4-d*4,11-d*5,7-d*3,'#fff3d6')
+    oval(x+s*(10+40*d),floor-10-d*5,7-d*3,5-d*2,'#fff3d6')
+  }
+  c.restore()
+}
 function move(x,y,r=0,s=1,v=s){c.save();c.translate(x,y);c.rotate(r);c.scale(s,v)}
 function end(){c.restore()}
 function paint(fill,stroke,w=3){
@@ -138,12 +165,30 @@ function landscape(){
   for(const f of fruit){
     if(f.used||f.x>cam+1360||f.x<cam-80)continue
     move(f.x,f.y+sin(clock*4)*6)
-    star(0,0,37+3*sin(clock*5),9,'#fff8a7b5')
-    oval(-6,1,14,18,f.t?yellow:red,ink,3);oval(7,1,14,18,f.t?yellow:red,ink,3)
-    rect(-8,-13,16,29,f.t?yellow:red)
-    line([-2,-10,4,-27],ink,4)
-    oval(10,-22,10,5,mint,ink,2);oval(-9,-6,4,5,white)
-    star(21,-16,7,4,white);end()
+    if(f.kind==='energy'){
+      c.shadowColor='#7ad9ff';c.shadowBlur=22
+      star(0,0,32+3*sin(clock*7),8,'#8fe0ff77')
+      c.shadowBlur=0
+      oval(0,0,23,23,'#0d2b4e',ink,3)
+      poly([4,-18,-10,2,-1,2,-5,18,10,-1,1,-1],'#9fe8ff',ink,2)
+    }else if(f.kind==='dice'){
+      c.shadowColor=mint;c.shadowBlur=20
+      star(0,0,36+2*sin(clock*5),4,'#63ffcb66')
+      c.shadowBlur=0
+      rect(-21,-21,42,42,cream)
+      c.strokeStyle=ink;c.lineWidth=4;c.strokeRect(-21,-21,42,42)
+      for(const [px,py] of [[-10,-10],[10,-10],[0,0],[-10,10],[10,10]])oval(px,py,4,4,ink)
+    }else{
+      const big=f.kind==='big',fill=f.kind==='speed'?yellow:red
+      star(0,0,(big?47:37)+3*sin(clock*5),big?12:9,big?'#ffe36ac0':'#fff8a7b5')
+      oval(-6,1,big?17:14,big?21:18,fill,ink,3);oval(7,1,big?17:14,big?21:18,fill,ink,3)
+      rect(big?-10:-8,big?-1:-13,big?20:16,big?37:29,fill)
+      line([-2,-10,4,-27],ink,4)
+      oval(10,-22,big?11:10,big?6:5,mint,ink,2);oval(-9,-6,4,5,white)
+      if(big)text('+',0,6,24,white,4)
+      star(21,-16,7,4,white)
+    }
+    end()
   }
   if(cam>3960&&!boss){
     move(5400,413)
@@ -158,16 +203,20 @@ function landscape(){
 }
 function monsters(){
   for(const e of enemies){
-    if(e.type===3){
+    const ready=spawnPose(e.spawn).t>=1
+    if(e.type===3&&ready){
       const x=e.x,y=e.y-44
+      c.save()
       oval(x,y+36,479,31,'#ffde391c','#ffe57d99',2)
       for(const m of enemies.filter(v=>v.buff)){
         c.setLineDash([12,10]);c.lineDashOffset=-clock*43
         line([x,y,m.x,m.y-m.h*.4],yellow,3);c.setLineDash([])
       }
+      c.restore()
     }
-    if(!e.prep)continue
+    if(!e.prep||!ready)continue
     const power=1-e.prep/e.wind
+    c.save()
     if(e.type===1){
       c.setLineDash([8,8])
       line([e.x,e.y-55,hero.x,hero.y-60],'#ff254f',2+power*3);c.setLineDash([])
@@ -177,15 +226,20 @@ function monsters(){
       poly([-15,0,l,0,l-7,-19,-9,-19],'#ff0a414d',red,2)
       rect(0,-13,l*power,9,'#ff2245');end()
     }
+    c.restore()
   }
   for(const e of enemies){
     const {x,y,h,type}=e
     const attacking=e.swing>0||type===3&&sin(clock*5)>0
     const idx=type+(attacking?5:0),[a,b,w,l]=enemyFrames[idx]
     const s=h/enemyFrames[type][3]
-    oval(x,e.floor,48,7,'#100d316b')
+    const sp=spawnPose(e.spawn)
+    oval(x,e.floor,48*sp.sh,7*sp.sh,'#100d316b')
+    spawnBurst(x,e.floor,sp,type===3?yellow:mint)
     const bob=sin(clock*(field?1:6)+type)
-    move(x,y-abs(bob)*3,0,-e.dir*s,s)
+    const xDraw=x-e.dir*90*(1-sp.drop),yDraw=y-(1-sp.drop)*(y+h+30)
+    c.save()
+    move(xDraw,yDraw-abs(bob)*3,e.dir*.16*sp.st,-e.dir*s*sp.sx,s*sp.sy)
     if(e.flash)c.filter='brightness(3)'
     if(e.buff){c.shadowColor=yellow;c.shadowBlur=15}
     // Keep weapons in their cells where the flag and hammer interlock.
@@ -195,6 +249,8 @@ function monsters(){
     if(idx>=7)c.clip()
     c.drawImage(art.foes,a,b,w,l,-w/2,-l+3,w,l)
     end()
+    c.restore()
+    if(sp.t<.9)continue
     const bar=type===4?134:type===2?109:82
     const top=y-h-21
     rect(x-bar/2-2,top-3,bar+4,11,ink)
@@ -214,6 +270,57 @@ function monsters(){
     oval(0,0,16,12,'#16d1ef',ink,4);star(0,0,11,5,white);end()
   }
 }
+function deathPose(d){
+  const t=clamp(d.age/d.end,0,1)
+  const fly=clamp(t/.52,0,1),hop=sin(fly*PI)
+  const ground=clamp((t-.52)/.3,0,1),bounce=sin(ground*PI)
+  const land=sin(clamp((t-.52)/.18,0,1)*PI)
+  return {t,fly,hop,ground,bounce,land,poof:clamp((t-.68)/.32,0,1)}
+}
+let puffArt
+function deathCloud(x,y,r,m){
+  if(m<=0)return
+  if(!puffArt){
+    puffArt=document.createElement('canvas');puffArt.width=puffArt.height=240
+    const g=puffArt.getContext('2d'),lobes=[[0,0,1],[-.78,-.12,.6],[.78,-.12,.6],[-.46,.4,.52],[.46,.4,.52],[0,-.52,.6]]
+    for(const [fill,s] of [[ink,1],['#fff9e8',.82]]){
+      g.fillStyle=fill
+      for(const l of lobes){g.beginPath();g.arc(120+l[0]*72,120+l[1]*72,72*l[2]*s,0,PI*2);g.fill()}
+    }
+  }
+  const grow=m<.5?easeOutBack(clamp(m/.5,0,1)):1,k=clamp((m-.5)/.5,0,1),s=r/72*(grow+k*k*.35)
+  c.save();c.globalAlpha=1-k
+  c.drawImage(puffArt,x-120*s,y-120*s-14*k,240*s,240*s)
+  c.restore()
+}
+function drawDeaths(){
+  for(const d of deaths){
+    const p=deathPose(d)
+    const x0=d.x+d.dir*(easeOutCubic(p.fly)*(d.hard?104:64)+(d.hard?18:10)*easeOutCubic(p.ground))
+    const y=d.y-p.hop*(d.hard?64:42)-p.bounce*(d.hard?15:9)
+    const rot=d.dir*(p.fly*(d.hard?1.6:1)+p.ground*(d.hard?.35:.2))
+    const sx=1+.1*p.land-.04*p.hop,sy=1-.1*p.land+.05*p.hop
+    if(p.ground>0&&p.ground<1){
+      c.save();c.globalAlpha=(1-p.ground)*(1-p.ground)*.9
+      for(const s of [-1,1])for(let i=0;i<2;i++)oval(x0+s*(20+i*18+42*p.ground),d.floor-4-6*p.ground-i*3,(9-i*2)*(1-p.ground*.5),(7-i)*(1-p.ground*.5),'#fff3d6',ink,2)
+      oval(x0,d.floor,30+46*easeOutCubic(p.ground),6+8*easeOutCubic(p.ground),null,d.hard?yellow:white,3)
+      c.restore()
+    }
+    deathCloud(x0,d.y-d.h*.5-10*p.poof,d.h*.34+10,p.poof)
+    if(p.t>=.82)continue
+    const [a,b,w,l]=enemyFrames[d.idx],s=d.h/enemyFrames[d.type][3]
+    c.save()
+    oval(x0,d.floor,48*(1-p.hop*.5-p.bounce*.3),7*(1-p.hop*.4),'#100d316b')
+    c.translate(x0,y-d.h*.5);c.rotate(rot);c.scale(-d.dir*s*sx,s*sy);c.translate(0,l/2)
+    if(d.age<.075)c.filter='brightness(3.2)'
+    if(d.idx===7)poly([0,-l,w-84,-l,w-84,-l+93,w-5,-47,w,0,0,0].map((v,i)=>i%2?v:v-w/2),null)
+    if(d.idx===8)poly([-w/2,-l,w/2,-l,w/2-22,0,-w/2+82,0,-w/2+65,-116,-w/2,-225],null)
+    if(d.idx===9)poly([-w/2,-l,w/2,-l,w/2,0,-w/2+34,0,-w/2+29,-108,-w/2,-159],null)
+    if(d.idx>=7)c.clip()
+    c.drawImage(art.foes,a,b,w,l,-w/2,-l+3,w,l)
+    end()
+  }
+}
 function drawFighter(){
   const p=hero,a=p.act
   for(const g of ghosts){
@@ -229,6 +336,7 @@ function drawFighter(){
   }
   const pose=p.stun?14:a?a.pose:!p.ground?3:p.move?4+Math.floor(clock*(field?28:14))%4:!started?0:1
   if(p.ground)oval(p.x,p.y,57,8,'#190d2685')
+  if(sword())return bladeView.drawHero()
   c.save()
   if(p.charge===1||field){c.shadowColor=field?mint:yellow;c.shadowBlur=22}
   if(p.charge===1)c.filter='sepia(1) saturate(4) brightness(1.4)'
@@ -258,11 +366,23 @@ function scene(){
   city()
   move(-cam+shake*sin(clock*177),shake*cos(clock*212))
   landscape()
+  for(const orb of hexOrbs){
+    move(orb.x,orb.y+sin(clock*5+orb.phase)*7)
+    c.shadowColor=mint;c.shadowBlur=24
+    poly([-29,-15,-8,-31,20,-23,30,5,8,29,-20,20],'#63ffcb55',mint,3)
+    c.shadowBlur=0
+    poly([-20,-10,-5,-22,14,-16,21,3,5,20,-14,14],'#fff6dc',ink,3)
+    star(0,0,13,6,orb.x>hero.x?yellow:mint,ink,2)
+    text('?',0,1,18,ink)
+    end()
+  }
   if(boss)drawBoss()
   else monsters()
+  drawDeaths()
   drawFighter()
   for(const f of fx){
     const v=f.age/f.end
+    if(f.kind){bladeView.bladeEffect(f,1-v);continue}
     move(f.x,f.y-(f.text?67*v:0),-.11)
     c.globalAlpha=min(1,(1-v)*3)
     if(f.text)text(f.text,0,0,f.size*(1+.21*sin(v*PI*2)),f.color,6)
