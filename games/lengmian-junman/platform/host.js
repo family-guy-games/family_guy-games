@@ -603,6 +603,13 @@
     if(next!==run&&!await persist(next,true))return
     failure(title)
   }
+  // 关卡里的「从头开始」要由宿主清掉本关临时海克斯再重新入关。
+  async function restartStage(){
+    if(!run)return
+    const next=Adventure.retryHex(run)
+    if(next!==run&&!await persist(next,true))return
+    play()
+  }
   function play(){
     const item=list.find(l=>l.id===run.stage)
     screen(item.title)
@@ -726,6 +733,7 @@
     if(msg?.type==='exit')return home()
     if(msg?.type==='error')return failRun('关卡运行出错')
     if(msg?.type==='lose')return failRun('挑战失败')
+    if(msg?.type==='restart')return restartStage()
     if(msg?.type==='hex-open')return requestHex()
     if(msg?.type==='hex-pickup')return pickupHex(msg)
     if(msg?.type!=='win'||practice)return

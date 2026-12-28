@@ -1316,7 +1316,8 @@ function cancelCharge(){
   heldKeys.delete('kick')
 }
 function retryAttempt(){
-  location.reload()
+  if(parent!==window)parent.postMessage({type:'restart'},'*')
+  else location.reload()
 }
 function press(key){
   if(!playable||hexPaused)return
@@ -1433,7 +1434,6 @@ function failLoad(err){
   if(parent!==window)parent.postMessage({type:'error'},'*')
 }
 addEventListener('message',e=>{if(e.data?.type==='go')runGame()})
-const resumed=performance.getEntriesByType('navigation')[0]?.type==='reload'
 
 resetFight()
 for(const name of ['me','boss','foes','cans','shots','mode','paused','train','marriage','bride','skills','resetFight','tickWorld','tickBoss','tickMinion','hurt','frame','press','living','startMarriage','hitBoss','beginForm','makeMinion','makeCan','endMarriage','solid','deckSpans','crackT','clock','MINION_HP','MINION_ATK','BARS','art','kit','deck','playable','hexOrbs','hexPaused','pickups','maybeDropHex','applyHex']){
@@ -1443,5 +1443,5 @@ Promise.all(assets).then(()=>{
   assetsReady=true
   onresize=resize;resize();frame()
   if(parent!==window)parent.postMessage({type:'ready'},'*')
-  if(parent===window||resumed)runGame()
+  if(parent===window)runGame()
 }).catch(failLoad)
