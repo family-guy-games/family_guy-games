@@ -1290,9 +1290,9 @@ function activate(k){
     clearInput()
     const duel=k==='accept'&&mode==='lost'&&!!boss
     if(!duel&&Hex.activeCount()){
-      // 公开开发预览在合入前使用 main 的旧宿主，由其“重试本关”入口清理存档。
+      // 公开预览使用 main 的关卡模板。没有封装接口时沿用前两关的重开消息。
       if(level.restart)level.restart()
-      else level.lose()
+      else send('restart')
       return
     }
     reset(duel)
