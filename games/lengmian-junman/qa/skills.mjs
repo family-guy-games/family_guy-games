@@ -163,6 +163,11 @@ try{
           s.press('jab')
           s.tick(1/120)
           s.tick(1/120)
+          // The rooster now starts its second bar underground. Wait out the burrow.
+          if(!city&&typeof startBoss==='function'){
+            started=true
+            for(let i=0;i<900&&!b.rage;i++)step(1/120)
+          }
           test.draw()
           return [...result,b.bar??(b.rage?2:1),b.hp,b.stun??0]
         })
