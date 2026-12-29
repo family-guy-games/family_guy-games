@@ -1,3 +1,4 @@
+import {checkLoveChick} from '../levels/upside-down-street/check-love-chick.mjs'
 import {offlineFile,screenshotDir} from '../platform/output.mjs'
 import {pack,launcher} from '../platform/levels.mjs'
 import {writeFileSync,mkdirSync} from 'node:fs'
@@ -37,6 +38,7 @@ try{
   const url=pathToFileURL(offlineFile).href
   await p.addInitScript(()=>{window.requestAnimationFrame=()=>0})
   let levelPage=await enterScene(p,url+'?practice=1')
+  await checkLoveChick(levelPage)
   console.log(await levelPage.evaluate(()=>{
     function check(test,key){if(!test)throw Error(key)}
     function advance(time){
@@ -59,8 +61,9 @@ try{
     check(hero.x===x&&hero.act.type==='upper'&&!teeth,'return')
     const random=Math.random
     Math.random=()=>.99
-    reset();enter(2);started=true;enemyTick(0);check(enemies[0].buff&&enemies[1].buff,'buff')
-    enemies.forEach(e=>e.spawn=0)
+    reset();enter(2);started=true;enemies.forEach(e=>e.spawn=0)
+    const cheer=enemies.find(e=>e.type===3);cheer.lovePhase='wave';cheer.loveTime=1
+    enemyTick(0);check(enemies[0].buff&&enemies[1].buff,'buff')
     const flag=enemies[2];hero.x=flag.x-16;flag.hp=1;attack();advance(.07)
     check(enemies.length===3&&enemies.every(e=>!e.buff),'buff cleared')
     check(deaths.length===1&&deaths[0].type===3,'death anim plays')
@@ -449,7 +452,7 @@ try{
     const last=first()
     reset()
     return [start,elite,flag,last,first()]
-  }),[[122,11],[314,18],0,[122,11],[122,11]])
+  }),[[122,11],[314,18],14,[122,11],[122,11]])
   const failedAssets=[]
   p.on('requestfailed',request=>failedAssets.push(request.url()))
   await p.goto(pathToFileURL('playground/海克斯试抽.html').href)

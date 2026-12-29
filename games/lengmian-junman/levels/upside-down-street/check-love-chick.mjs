@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict'
+
+export async function checkLoveChick(frame){
+  const result=await frame.evaluate(()=>{
+    const check=(v,name)=>{if(!v)throw Error('纯爱雏鸡: '+name)}
+    const fixture=()=>{
+      reset();enter(1);started=true;hero.x=1750;hero.y=hero.floor=roads[1][2]
+      enemies.forEach(e=>{e.spawn=0;e.delay=99;if(e.type!==3)e.stun=99})
+      const flag=enemies.find(e=>e.type===3)
+      flag.lovePhase='rest';flag.loveTime=.01
+      return flag
+    }
+    const advance=(t,hz=120)=>{for(let n=0;n<Math.round(t*hz);n++)enemyTick(1/hz)}
+    let f=fixture(),friend=enemies[0]
+    friend.x=f.x-700
+    enemyTick(.02)
+    check(loveWaving(f)&&friend.buff&&!f.buff,'摇旗覆盖超过原480范围的同伴且不强化自己')
+    friend.spawn=.2;refreshLoveBuffs();check(!friend.buff,'未登场小怪不获得鼓舞')
+    friend.spawn=0;friend.hp=0;friend.dying=1;refreshLoveBuffs();check(!friend.buff,'濒死小怪不获得鼓舞')
+    friend.hp=friend.max;friend.dying=0
+    const dir=f.dir;hero.x=f.x+100
+    advance(1.42)
+    check(f.lovePhase==='rush'&&f.dir===dir&&enemies.every(e=>!e.buff),'起冲帧撤销鼓舞且方向锁定')
+    hero.x=f.x-180;hero.inv=0;const hp=hero.hp
+    advance(.4)
+    check(hero.hp===hp-f.power&&hero.knock<0&&hero.stun>0,'冲锋伤害与击退')
+    hero.x=f.x;hero.inv=0;const after=hero.hp
+    advance(.1);check(hero.hp===after,'一次冲锋只结算一次命中')
+    advance(.5);check(f.lovePhase==='rest'&&!loveWaving(f),'收招阶段没有加成')
+    advance(1);check(loveWaving(f),'收招后再次摇旗')
+    for(const hz of [30,60,120]){
+      f=fixture();hero.x=f.x-200;enemyTick(.02);advance(1.42,hz)
+      const hp=hero.hp;hero.y=f.y-120
+      advance(.6,hz);check(hero.hp===hp,'跳跃躲避 '+hz+'Hz')
+      f=fixture();hero.x=f.x-200;hero.inv=999;enemyTick(.02);advance(2,hz)
+      check(hero.hp===hero.maxHp,'无敌躲避 '+hz+'Hz')
+    }
+    f=fixture();enemyTick(.02);f.loveTime=.3
+    mode='pause';const before=[f.x,f.loveTime,hero.hp];step(.5)
+    check(JSON.stringify(before)===JSON.stringify([f.x,f.loveTime,hero.hp]),'暂停冻结技能')
+    mode='play';field=6;step(.5)
+    check(abs(f.loveTime-.2)<.001,'力场按现有倍率减速蓄力')
+    f=fixture();enemyTick(.02);hero.x=f.x-40;hero.dir=1
+    action('hit',8,.2,0,122,25);strike(hero.act)
+    check(f.hp>0&&f.stun>0&&f.lovePhase==='rest'&&enemies.every(e=>!e.buff),'受击打断立即撤销鼓舞')
+    f=fixture();enemyTick(.02);f.hp=1;hero.x=f.x-40;hero.dir=1
+    const fruitBefore=fruit.filter(e=>e.kind==='speed').length
+    action('hit',8,.2,0,122,25);strike(hero.act);strike(hero.act)
+    check(kills===1&&!enemies.includes(f)&&enemies.every(e=>!e.buff),'死亡只结算一次且撤销鼓舞')
+    check(fruit.filter(e=>e.kind==='speed').length===fruitBefore+1,'死亡保留加速果掉落')
+    check(deaths.length===1&&deaths[0].type===3,'V4击败图的绘制入口')
+    f=fixture();enemyTick(.02);friend=enemies[0]
+    const projectile=()=>shots.push({source:friend,x:hero.x,y:hero.y-62,vx:1,vy:0,d:friend.power})
+    projectile();enemyTick(.01)
+    check(hero.hp===hero.maxHp-Math.round(friend.power*1.5),'摇旗时弹丸获得鼓舞')
+    hero.hp=hero.maxHp;hero.inv=0;f.loveTime=.001
+    projectile();enemyTick(.01)
+    check(hero.hp===hero.maxHp-friend.power,'已发出的弹丸也在停旗后解除加成')
+    f=fixture();enemyTick(.02)
+    const second={...f,x:f.x-200}
+    enemies.push(second);refreshLoveBuffs()
+    check(f.buff&&second.buff,'多只雏鸡只强化对方')
+    restLoveChick(f);refreshLoveBuffs();check(enemies[0].buff,'其他摇旗来源仍可提供鼓舞')
+    restLoveChick(second);refreshLoveBuffs();check(enemies.every(e=>!e.buff),'最后一个来源结束后解除全部鼓舞')
+    f=fixture();hero.x=roadEnd();
+    function roadEnd(){return roads[stage][1]-44}
+    f.x=roadEnd()-10;enemyTick(.02);advance(2)
+    check(f.x<=roadEnd()&&f.lovePhase==='rest','冲锋不会越过路段边界')
+    reset();check(enemies.every(e=>!e.buff&&!e.lovePhase),'重开清理技能和增益')
+    check(species[3][0]==='纯爱雏鸡'&&species[3][1]===48,'正式名称与基础生命')
+    check(art.loveChick.complete&&art.loveChick.naturalWidth===1536,'V4图集解码')
+    return 'wave/rush/recovery, aura, hit, dodge, stun, death, pause, field, restart, V4 OK'
+  })
+  assert.match(result,/V4 OK$/)
+  console.log('Pure-love chick: '+result)
+}

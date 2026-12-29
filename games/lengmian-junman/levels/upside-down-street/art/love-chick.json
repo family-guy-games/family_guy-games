@@ -1,0 +1,61 @@
+{
+  "issue": "XIONGJI-139",
+  "name": "纯爱雏鸡",
+  "approvedVersion": "V4",
+  "approvalComment": "01a2c1e6-2b63-7e9c-a77b-a99a6d42ec51",
+  "sourceAttachment": "01a2c160-dc52-7b08-bb44-86786cd2b499",
+  "model": "gpt-image-2",
+  "quality": "high",
+  "references": [
+    "fringe.png",
+    "fury.png"
+  ],
+  "processing": "alpha bounding box crop, proportional resize, pack into three 512x512 cells; no repainting",
+  "frames": [
+    {
+      "pose": 0,
+      "source": "pose-1.png",
+      "sha256": "642908a78895ab539218ddd009c7401ba61f11f05d1593c16f208ab131c19b2e",
+      "crop": [
+        150,
+        89,
+        680,
+        893
+      ],
+      "size": [
+        316,
+        480
+      ]
+    },
+    {
+      "pose": 1,
+      "source": "pose-2.png",
+      "sha256": "70b72632c66440ab5044e51b2c9d239233406dca4f9f6e41f9ff25e5e381c05d",
+      "crop": [
+        72,
+        76,
+        700,
+        892
+      ],
+      "size": [
+        369,
+        480
+      ]
+    },
+    {
+      "pose": 2,
+      "source": "pose-3.png",
+      "sha256": "1bf445d511f020dea5f154b63889864e9d058bf77bd5eef6fa5f7fb800ce9107",
+      "crop": [
+        24,
+        24,
+        835,
+        477
+      ],
+      "size": [
+        448,
+        250
+      ]
+    }
+  ]
+}

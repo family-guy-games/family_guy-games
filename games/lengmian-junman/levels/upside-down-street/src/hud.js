@@ -50,7 +50,7 @@ function status(){
   for(const x of [1209,1223])rect(x,44,7,22,white)
   hit(1179,16,82,82,'pause')
   if(started&&!boss){
-    const msg=cleared?(stage===3?'挑战首领  ›':'跳过断桥  ›'):enemies.some(e=>e.buff)?'摇旗鼓舞  伤害 +50%':'清除小怪  '+(roads[stage][4].length-enemies.length)+' / '+roads[stage][4].length
+    const msg=cleared?(stage===3?'挑战首领  ›':'跳过断桥  ›'):enemies.some(e=>e.buff)?'纯爱鼓舞  伤害 +50%':'清除小怪  '+(roads[stage][4].length-enemies.length)+' / '+roads[stage][4].length
     text(msg,1045,111,20,cleared?mint:yellow,6)
   }
   if(started)text('海克斯 '+Hex.activeCount()+
@@ -135,7 +135,7 @@ function modal(){
       '冲拳起跳 → 接蓄踢，打出凌空飞踢',
       '按住蓄踢加速 → 按冲拳，打出范围冲击波',
       '命中攒能，轻击 +5，重击 +10，满 100 可开力场',
-      boss?'躲过俯冲，落地反击。跳过激光或绕到背后。':'优先打倒摇旗手，可以解除敌人的攻击加成'
+      boss?'躲过俯冲，落地反击。跳过激光或绕到背后。':'纯爱雏鸡摇旗时强化同伴，蓄力后直线冲锋；跳跃躲避'
     ]
     if(sword()){
       lines[0]=touch?'左侧移动，点两次跳跃可二段跳，按住普攻连斩':'A / D 移动　空格二段跳　按住 J 三段剑斩'
