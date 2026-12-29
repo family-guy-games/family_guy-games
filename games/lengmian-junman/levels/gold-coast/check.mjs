@@ -17,6 +17,12 @@ mkdirSync(dir,{recursive:true})
 // Install a deterministic clock only in test copies of the level.
 const probe=`
 window.test={
+  inputAt(x,y){
+    const r=canvas.getBoundingClientRect()
+    return {logical:point({clientX:x,clientY:y}),key:target({clientX:x,clientY:y}),
+      bounds:{x:r.x,y:r.y,width:r.width,height:r.height},mode,playable,hexPaused,
+      training:Training.paused(),buttons:buttons.map(b=>b.key),focus:document.hasFocus()}
+  },
   get state(){
     return {mode,stage,started,book:!!deck?.book,x:Math.round(hero.x),y:Math.round(hero.y),hp:hero.hp,energy:hero.energy,
       kills,phase:boss?.phase,t:boss?.t,hpBoss:boss?.hp,maxBoss:boss?.max,
@@ -507,7 +513,11 @@ try{
       let seed=519
       Math.random=()=>((seed=seed*16807%2147483647)/2147483647)
       window.wins=[]
-      addEventListener('message',e=>{if(e.data?.type==='win'&&Number.isSafeInteger(e.data.kills)&&typeof e.data.bossEscaped==='boolean')window.wins.push(e.data)})
+      window.restartReports=[]
+      addEventListener('message',e=>{
+        if(e.data?.type==='win'&&Number.isSafeInteger(e.data.kills)&&typeof e.data.bossEscaped==='boolean')window.wins.push(e.data)
+        if(e.data?.type==='restart'&&e.source===document.querySelector('iframe')?.contentWindow)window.restartReports.push({time:Date.now()})
+      })
     }
   })
   const child=()=>page.frames()[1]
@@ -823,8 +833,56 @@ try{
   }
   async function restart(click){
     const old=child()
-    await Promise.all([page.waitForEvent('framedetached',frame=>frame===old),click()])
-    await waitForGame()
+    const before=await page.evaluate(()=>restartReports.length)
+    const diagnostic=async()=>({
+      host:await page.evaluate(()=>({
+        viewport:[innerWidth,innerHeight],focus:document.activeElement?.tagName,
+        frameInert:document.querySelector('iframe')?.inert,framePointer:document.querySelector('iframe')?.style.pointerEvents,
+        overlays:[...document.querySelectorAll('.hex-layer,.loading')].map(e=>e.className),
+        reports:restartReports.length
+      })).catch(e=>String(e)),
+      oldDetached:old.isDetached(),
+      scene:await old.evaluate(()=>test.state).catch(e=>String(e))
+    })
+    try{
+      await Promise.all([page.waitForEvent('framedetached',frame=>frame===old),click()])
+      await waitForGame()
+      assert(old.isDetached())
+      assert.notEqual(child(),old)
+      assert.equal(await page.evaluate(()=>restartReports.length),before+1,'one restart from the active game iframe')
+    }catch(error){
+      console.error('restart diagnostics',JSON.stringify(await diagnostic()))
+      await screen('restart-failure').catch(()=>{})
+      throw error
+    }
+  }
+  async function clickPauseRestart(){
+    // A fixed top-page pixel (496,526) assumes an exact 1280×720 iframe,
+    // ignores letterboxing and bypasses Playwright’s hit-target checks.
+    // Use the real canvas box; game.js maps portrait through a 90° rotation.
+    const canvas=page.frameLocator('iframe').locator('canvas')
+    await page.locator('.hex-layer').waitFor({state:'detached'})
+    await page.waitForFunction(()=>{
+      const f=document.querySelector('iframe')
+      return f&&!f.inert&&f.style.pointerEvents!=='none'
+    },null,{polling:25})
+    const box=await canvas.boundingBox()
+    assert(box,'visible pause canvas')
+    const rotated=box.height>box.width
+    const position={x:box.width*(rotated?1-526/720:496/1280),
+      y:box.height*(rotated?496/1280:526/720)}
+    const before=await run(({x,y})=>{
+      const r=document.querySelector('canvas').getBoundingClientRect()
+      return test.inputAt(r.x+x,r.y+y)
+    },position)
+    const top=await page.evaluate(({x,y})=>({target:document.elementFromPoint(x,y)?.tagName,
+      focus:document.activeElement?.tagName,viewport:[innerWidth,innerHeight]}),
+      {x:box.x+position.x,y:box.y+position.y})
+    console.log('暂停菜单重试实际坐标',JSON.stringify({box,position,before,top}))
+    assert.deepEqual([before.key,before.mode,before.playable,before.hexPaused,before.training,top.target],
+      ['reset','pause',true,false,false,'IFRAME'])
+    await screen('restart-before')
+    await canvas.click({position})
   }
   await fixture('restart')
   assert.equal((await run(()=>test.go(true))).choosing,true)
@@ -832,10 +890,14 @@ try{
   await page.locator('.hex-reroll').filter({hasText:'剩 1）'}).waitFor()
   await takeCard()
   assert.equal((await save()).hex.active.length,1)
+  // Regression: a non-16:9 viewport letterboxes the scene, so the old raw
+  // top-page pixel (496,526) must not be used for the pause-menu click.
+  await page.setViewportSize({width:1040,height:720})
   await page.keyboard.press('Escape')
   assert.equal((await tick(0)).mode,'pause')
-  await restart(()=>page.mouse.click(496,526))
+  await restart(clickPauseRestart)
   await checkEntry(1)
+  await page.setViewportSize({width:1280,height:720})
   await enterSaved()
   await checkEntry(1)
   await tick(.85)
