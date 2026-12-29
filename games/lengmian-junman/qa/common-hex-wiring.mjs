@@ -15,17 +15,19 @@ const source=[
   read('characters/maigei/card-catalog.js'),read('core/hex-common-expansion.js'),
   read('core/hex-cold-expansion.js'),read('core/hex.js'),
   read('core/adventure.js').replace('/* roster */',JSON.stringify(roster)),
-  ';({H:createHex(),A:Adventure,common:createCommonExpansionCards()})'
+  ';({H:createHex(),A:Adventure,common:createCommonExpansionCards(),cold:createColdExpansionCards()})'
 ].join('\n')
 const world={}
-const {H,A,common}=runInNewContext(source,{window:world,parent:world,addEventListener(){}})
+const {H,A,common,cold}=runInNewContext(source,{window:world,parent:world,addEventListener(){}})
 const plain=x=>JSON.parse(JSON.stringify(x))
 const byTier=(cards)=>[0,1,2].map(tier=>cards.filter(c=>c.tier===tier).length)
 const commonCards=H.cards.filter(c=>c.owner==='common')
 assert.equal(common.length,24)
 assert.equal(commonCards.length,50)
 assert.deepEqual(byTier(commonCards),[17,17,16])
-assert.equal(H.cards.length,289) // 260 currently selectable + 29 retained future-role cards
+assert.equal(H.cards.length,289)
+assert.equal(new Set([...H.poolFor('lengmian-junman'),...H.poolFor('maigei')].map(c=>c.id)).size,260)
+assert.equal(H.cards.filter(c=>!['common','lengmian-junman','maigei'].includes(c.owner)).length,29) // 260 currently selectable + 29 retained future-role cards
 assert.equal(new Set(H.cards.map(c=>c.id)).size,H.cards.length)
 assert.equal(new Set(commonCards.map(c=>c.name)).size,50)
 for(const hero of heroes){
@@ -146,7 +148,22 @@ for(const [name,exercise,expected] of cases){
     }
   }
 }
-// Reroll with a populated pool never repeats the previous offer when enough
+// All 105+105 role-specific cards remain reachable from stage 1 and
+// are routed through the same formal pick/replace/refresh/keep lifecycle.
+for(const hero of ['lengmian-junman','maigei']){
+  const own=H.cards.filter(c=>c.owner===hero)
+  assert.equal(own.length,105)
+  assert.deepEqual(byTier(own),[35,35,35])
+  for(const card of own){
+    assert(!H.poolFor(hero==='maigei'?'lengmian-junman':'maigei').some(c=>c.id===card.id))
+    const {active,kept}=pickAndPersist(hero,card.id)
+    H.attach(active);assert(H.has(card.id),card.id+' active')
+    H.attach(kept);assert(H.has(card.id),card.id+' kept')
+  }
+}
+assert.equal(cold.length,92)
+console.log('210/210 exclusive cards: formal offer/pick/replace/save/keep + isolated owner pools')
+ // Reroll with a populated pool never repeats the previous offer when enough
 // alternatives exist; quality/ownership/three-card guarantee stay in force.
 let reroll=A.addHexDice(A.begin('maigei',stages[0].id),1)
 reroll=A.offerHex(reroll,1,()=>.15)
