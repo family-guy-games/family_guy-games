@@ -45,6 +45,7 @@ function maybeDropLoot(e){
   else if((e.type===2||e.type===4)&&Hex.rollsDrop('dice'))fruit.push({x:e.x+22,y:e.floor-49,kind:'dice'})
 }
 function enter(n){
+  if(n&&sword())blade?.startWave()
   stage=n
   cleared=false
   const [a,b,y,,team]=roads[n]
@@ -117,9 +118,9 @@ function strike(a){
     shake=hard?7:3;freeze=hard?.055:.022
     burst(e.x-dir*18,e.y-e.h*.56,hard?yellow:'#fff',hard?65:38)
     label(e.x+Math.random()*36-18,e.y-e.h-26,String(amount),hard?yellow:'#fff',hard?38:27)
-    const hx=Hex.hit(p,{type:a.type,target:e,inField:field>0,heavy:hard,amount,last:!!a.last,full:!!a.full})
+    const hx=!a.skill&&Hex.hit(p,{type:a.type,target:e,inField:field>0,heavy:hard,amount,last:!!a.last,full:!!a.full})
     Combat.sync(p,kills)
-    if(hx.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
+    if(hx?.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
     if(a.type==='hit'&&a.damage===25)label(e.x+dir*60,e.y-87,'砰！','#ffac38',51)
     if(e.hp<=0){
       defeated();burst(e.x,e.y-56,'#ff7359',86)

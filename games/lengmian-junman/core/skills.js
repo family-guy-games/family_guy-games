@@ -1,11 +1,13 @@
 // One instance per attempt. The scene owns coordinates, eligible targets and presentation.
 function createRealtimeSkills(io){
-  const {level,me,axis,held,has=()=>false,lift,hit,stagger,alive,floor,width:W}=io
+  const {level,me,axis,held,has:trialHas=()=>false,lift,hit,stagger,alive,floor,width:W}=io
   const {pop,burst,effect,sound,ripple,quake}=io.events
   const {mint,gold,cream}=io.colors
   const p=level.player, knight=kit.style==='blade',slash=kit.ultimate
   const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),sign=x=>x<0?-1:1
   const hex=(id)=>typeof Hex!=='undefined'&&Hex.has(id)
+  // Every realtime/turn adapter reads the official live shared pool; debug trial cards are optional.
+  const has=id=>knight&&(trialHas(id)||hex('maigei-'+id))
   const stepMax=()=>typeof Hex!=='undefined'?Hex.stepCharges(2):2
   const chargeScale=()=>typeof Hex!=='undefined'?Hex.chargeSpeed():1
   const rangeScale=type=>typeof Hex!=='undefined'?Hex.rangeScale(type):1
@@ -37,8 +39,9 @@ function createRealtimeSkills(io){
   function clearLinks(){
     anger=null
     for(const key of swordTimers)if(key!=='boost')sword[key]=0
-    if(has('edgeStart'))chargedSword=true
+    startWave()
   }
+  function startWave(){if(has('edgeStart'))chargedSword=true}
   const swordTimers=['boost','ui','ou','ji','oj','ik','double']
   function reduceCD(slot,seconds){
     p.cd[slot]=Math.max(0,p.cd[slot]-seconds)
@@ -102,6 +105,8 @@ function createRealtimeSkills(io){
   }
   function swordHit(a,e){
     const first=a.attack.hit.size===1
+    // The scrolling adapters can have an empty provisional boss bar, not a kill.
+    const defeated=!e.hp&&io.killConfirmed?.(e)!==false
     if(first&&a.swordBonus){
       chargedSword=false
       if(has('edgeBack'))reduceCD('step',.32)
@@ -111,7 +116,7 @@ function createRealtimeSkills(io){
     if(a.type==='jab'&&combo===2){
       sword.ji=1.5
       if(first&&has('jStep'))reduceCD('step',.22)
-      if(!e.hp&&has('jKill')&&!a.healed){a.healed=true;restore(4)}
+      if(defeated&&has('jKill')&&!a.healed){a.healed=true;restore(4)}
     }
     if(a.type==='thrust'){
       if(first)restore(kit.punch.healPerThrust)
@@ -119,7 +124,7 @@ function createRealtimeSkills(io){
       if(a.index===a.count){
         sword.ui=1.05+(has('uiTime') ? .5:0)
         if(first&&has('uI'))reduceCD('kick',.42)
-        if(!e.hp&&has('uHeal')&&!a.healed){a.healed=true;restore(5)}
+        if(defeated&&has('uHeal')&&!a.healed){a.healed=true;restore(5)}
       }
     }
     if(a.type==='draw'&&first){
@@ -136,7 +141,7 @@ function createRealtimeSkills(io){
         if(has('oGroup'))reduceCD('step',.85)
         if(has('oHeal'))restore(4)
       }
-      if(!e.hp&&has('oKill')&&!a.refund){a.refund=true;reduceCD('step',1)}
+      if(defeated&&has('oKill')&&!a.refund){a.refund=true;reduceCD('step',1)}
     }
   }
   function defendSword(damage){
@@ -611,7 +616,7 @@ function createRealtimeSkills(io){
   return {
     turn,press:action,tick:updateHero,release(){if(charge)knight?releaseDraw():finishCharge(false)},
     defend:damage=>knight?defendSword(damage):damage,connect,provoke,remember,
-    sword,clearLinks,drawRadius,flashCooldown,rearReach,interrupt,
+    sword,clearLinks,startWave,drawRadius,flashCooldown,rearReach,interrupt,
     get move(){return move},set move(value){move=value},
     get charge(){return charge},set charge(value){charge=value},
     get chain(){return chain},set chain(value){chain=value},

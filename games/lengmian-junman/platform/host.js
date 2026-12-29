@@ -889,6 +889,7 @@
       const init=JSON.stringify({run,debug,practice,canPlayMini:!practice&&minis.length>0,preview:preview&&!single}).replaceAll('<','\\u003c')
       node.srcdoc=pages.get(item.id).replace('/* runtime */',()=>{
         const shared='const Training=('+createSkillTraining.toString()+')();\n'+
+          'const createMaigeiCardGroups='+createMaigeiCardGroups.toString()+';\n'+
           'const Hex=('+createHex.toString()+')();\n'+
           'const Adventure=('+createAdventure.toString()+')('+JSON.stringify(Adventure.roster)+',Hex,Training)'
         return shared+';\n'+runtime.replace('/* session */',()=>init)

@@ -8,7 +8,7 @@ function createHex(){
   // 发球落地后需要按住普攻键这么久才会被拾起。
   const HOLD_TIME=.45
   const DROP_RATES=Object.freeze({energy:.12,dice:.2})
-  const OWNERS=Object.freeze(['common','lengmian-junman','qiao-bu-re','xiao-cheng-xu'])
+  const OWNERS=Object.freeze(['common','lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei'])
   const STACK_KEYS=Object.freeze(['fist','will','dragon','bud','pressure','seed','hits'])
   const cards=Object.freeze([
     // 通用池：所有角色共享
@@ -123,35 +123,40 @@ function createHex(){
       effect:'顺身段数 +1；顺身穿过敌人留下残影，0.8 秒后造成 12 点伤害。'},
     {id:'xuya-long',owner:'xiao-cheng-xu',tier:2,unlock:1,kind:'蓄压叠层',name:'蓄压龙',
       effect:'每层「蓄压」效果提升到 +2%；50 层进入「过载形态」：力场 +2 秒、力场内伤害 +30%。'},
-    // #33 已上线卡牌：只用于读取和继续旧存档，不再进入新抽取池。
-    {id:'meat',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'多长一块肉',
+    // #33 经典通用卡重新开放；保持稳定 ID，旧存档无需迁移。
+    {id:'meat',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'多长一块肉',
       effect:'生命上限 +20，立刻回复 20 点生命。',heal:20,mods:{maxHp:20}},
-    {id:'fist',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'拳头硬了',
+    {id:'fist',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'拳头硬了',
       effect:'所有直接攻击伤害 +10%。',mods:{direct:.10}},
-    {id:'skin',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'脸皮加厚',
+    {id:'skin',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'脸皮加厚',
       effect:'受到的敌人伤害降低 10%。',mods:{taken:-.10}},
-    {id:'shoes',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'鞋底抹油',
+    {id:'shoes',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'鞋底抹油',
       effect:'地面跑速 +15%，不改变技能位移。',mods:{move:.15}},
-    {id:'battery',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'充电宝',
+    {id:'battery',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'充电宝',
       effect:'每次有效命中额外获得 1 点力场能量。',mods:{energy:1}},
-    {id:'fruit',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'水果加量',
+    {id:'fruit',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'水果加量',
       effect:'生命果额外回复 10 点生命。',mods:{fruitHeal:10}},
-    {id:'delivery',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'外卖送到',
+    {id:'delivery',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'外卖送到',
       effect:'拾取果子的距离扩大到原来的 2 倍。',mods:{pickup:2}},
-    {id:'sugar',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'糖分超标',
+    {id:'sugar',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'糖分超标',
       effect:'加速果的效果延长 4 秒。',mods:{speedFruit:4}},
-    {id:'ranged',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'举手投降',
+    {id:'ranged',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'举手投降',
       effect:'受到远程弹丸的伤害降低 25%。',mods:{ranged:-.25}},
-    {id:'melee',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'头铁协会',
+    {id:'melee',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'头铁协会',
       effect:'受到近身攻击的伤害降低 15%。',mods:{melee:-.15}},
-    {id:'buffet',owner:'legacy',legacy:true,tier:1,unlock:1,kind:'旧版',name:'有备而胖',
+    {id:'buffet',owner:'common',tier:1,unlock:1,kind:'经典通用',name:'有备而胖',
       effect:'生命上限 +35，立刻回复 35 点生命。',heal:35,mods:{maxHp:35}},
-    {id:'saver',owner:'legacy',legacy:true,tier:1,unlock:1,kind:'旧版',name:'省电模式',
+    {id:'saver',owner:'common',tier:1,unlock:1,kind:'经典通用',name:'省电模式',
       effect:'三个主动技能的冷却时间缩短 18%。',mods:{cooldown:-.18}},
-    {id:'heavy-fist',owner:'legacy',legacy:true,tier:1,unlock:1,kind:'旧版',name:'重拳出击',
+    {id:'heavy-fist',owner:'common',tier:1,unlock:1,kind:'经典通用',name:'重拳出击',
       effect:'所有直接攻击伤害 +18%。',mods:{direct:.18}},
-    {id:'reckless',owner:'legacy',legacy:true,tier:2,unlock:1,kind:'旧版',name:'破釜沉舟',
-      effect:'所有直接攻击伤害 +50%，受到的敌人伤害也提高 20%。',mods:{direct:.50,taken:.20}}
+    {id:'reckless',owner:'common',tier:2,unlock:1,kind:'经典通用',name:'破釜沉舟',
+      effect:'所有直接攻击伤害 +50%，受到的敌人伤害也提高 20%。',mods:{direct:.50,taken:.20}},
+    // 麦给 7×3×5 张技能卡，与调试试装共享原始目录/名称/说明。
+    ...Object.entries(createMaigeiCardGroups()).flatMap(([kind,group])=>
+      group.map(([id,,name,effect],index)=>({
+        id:'maigei-'+id,owner:'maigei',tier:Math.floor(index/5),unlock:1,kind,name,effect
+      })))
   ].map(card=>Object.freeze({...card,mods:Object.freeze({...card.mods})})))
   const byId=new Map(cards.map(card=>[card.id,card]))
   let current=begin(),attached=false,locked=false,listening=false,echoes=[]

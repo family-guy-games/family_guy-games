@@ -37,7 +37,7 @@ for(const file of readdirSync('characters/maigei/assets').filter(f=>f.endsWith('
 const adventure=read('core/adventure.js').replace('/* roster */',()=>json(roster))
 const validId=id=>/^[a-z][a-z0-9-]{0,39}$/.test(id??'')
 const trainingCode=read('core/training.js')
-const hexCode=read('core/hex.js')
+const hexCode=read('characters/maigei/card-catalog.js')+'\n'+read('core/hex.js')
 function folder(id){
   if(!validId(id))throw Error('关卡 ID 请用小写字母开头，最多 40 位，可带数字和短横线')
   return 'levels/'+id

@@ -192,6 +192,7 @@ const side={
 }
 /* side-scroller */
 function enter(n){
+  if(n&&sword())blade?.startWave()
   stage=n
   cleared=false
   feed=null
@@ -255,9 +256,9 @@ function strike(a){
     shake=hard?7:3;freeze=hard?.055:.022
     burst(e.x-dir*18,e.y-e.h*.56,hard?yellow:'#fff',hard?65:38)
     label(e.x+Math.random()*36-18,e.y-e.h-26,String(amount),hard?yellow:'#fff',hard?38:27)
-    const hx=Hex.hit(p,{type:a.type,target:e,inField:field>0,heavy:hard,amount,last:!!a.last,full:!!a.full})
+    const hx=!a.skill&&Hex.hit(p,{type:a.type,target:e,inField:field>0,heavy:hard,amount,last:!!a.last,full:!!a.full})
     Combat.sync(p,kills)
-    if(hx.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
+    if(hx?.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
     if(a.type==='hit'&&a.damage===25)label(e.x+dir*60,e.y-87,'砰！','#ffac38',51)
     if(e.hp<=0){
       defeated();burst(e.x,e.y-56,'#ff7359',86)
@@ -684,9 +685,9 @@ function hitRabbit(a){
   shake=a.damage>=22?7:3;freeze=a.damage>=22?.048:.02
   burst(b.x,b.y-90,yellow,44)
   label(b.x,b.y-210,String(amount),b.rage?yellow:white,32)
-  const hx=Hex.hit(p,{type:a.type,target:b,inField:field>0,heavy,amount,last:!!a.last,full:!!a.full,bossEcho:true})
+  const hx=!a.skill&&Hex.hit(p,{type:a.type,target:b,inField:field>0,heavy,amount,last:!!a.last,full:!!a.full,bossEcho:true})
   Combat.sync(p,kills)
-  if(hx.detonate)label(b.x,b.y-250,'万牙归宗 '+hx.detonate,yellow,32)
+  if(hx?.detonate)label(b.x,b.y-250,'万牙归宗 '+hx.detonate,yellow,32)
   if(b.hp>0){stunSurvivor(a,b);return}
   if(!b.rage){
     b.hp=b.max;b.stun=0;b.rage=true;b.rate=1.35;b.speed=1.3;b.defense=0

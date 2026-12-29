@@ -29,8 +29,10 @@ try{
       }
     }
     const maigei=H.draw({active:[],kept:[],pending:null,luck:0,stacks:{}},'maigei',1,()=>.1)
-    // 麦给只有 4 张普通卡：持有 2 张后普通池只剩 2 张，第三张应由黄金档补位。
-    const fallbackDraw=H.draw({active:['gongji','tipo'],kept:[],pending:null,luck:0,stacks:{}},
+    // 构造仅剩两张普通卡的长局，第三张应由黄金档补位。
+    const ordinary=H.poolFor('maigei').filter(c=>c.tier===0).map(c=>c.id)
+    const remaining=['zhuanzhu','jianru']
+    const fallbackDraw=H.draw({active:[],kept:ordinary.filter(id=>!remaining.includes(id)),pending:null,luck:0,stacks:{}},
       'maigei',1,()=>.1)
     const tiersOf=ids=>ids.map(c=>c.tier)
     let run=Adventure.begin('qiao-bu-re','upside-down-street')
@@ -74,7 +76,7 @@ try{
     const fresh=Adventure.begin('qiao-bu-re','upside-down-street')
     const odds=[0,1,2,3].map(n=>H.tierChances(n).map(v=>Math.round(v*100)))
     const cappedOdds=H.tierChances(4).map(v=>Math.round(v*100))
-    const available=H.availableTiers({active:['gongji','tipo','zhuanzhu','jianru'],kept:[],pending:null},
+    const available=H.availableTiers({active:[],kept:ordinary,pending:null},
       'maigei',1)
     const availableOdds=H.tierChances(0,available).map(v=>Math.round(v*100))
     const bannedIds=[]
@@ -93,7 +95,8 @@ try{
     const legacyHexState={active:['huaban'],kept:[],pending:null}
     return {cardCount:H.cards.length,newCardCount:H.cards.filter(card=>!card.legacy).length,
       legacyCount:H.cards.filter(card=>card.legacy).length,pools,isolated,crossTier,
-      maigeiOnly:maigei.every(c=>c.owner==='common'),
+      maigeiOnly:maigei.every(c=>c.owner==='common'||c.owner==='maigei'),
+      restored:['meat','fist','skin','shoes','battery','fruit','delivery','sugar','ranged','melee','buffet','saver','heavy-fist','reckless'].every(id=>H.poolFor('maigei').some(c=>c.id===id)),
       fallback:fallbackDraw.map(c=>c.id),
       fallbackTiers:fallbackDraw.map(c=>c.tier),
       first,unique:new Set(first).size===3,unlocked:first.every(id=>H.card(id).unlock<=1),
@@ -154,9 +157,11 @@ try{
       badStacks:H.valid({active:[],kept:[],pending:null,stacks:{fist:-1}})
     }
   })
-  assert.equal(rules.cardCount,68)
-  assert.equal(rules.newCardCount,54)
-  assert.equal(rules.legacyCount,14)
+  assert.equal(rules.cardCount,173)
+  assert.equal(rules.newCardCount,173)
+  assert.equal(rules.legacyCount,0)
+  assert.deepEqual(rules.pools,{'lengmian-junman':[19,11,9],'qiao-bu-re':[18,12,10],'xiao-cheng-xu':[19,12,10],maigei:[49,42,40]})
+  assert(rules.restored)
   for(const hero of ['lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei'])
     for(const count of rules.pools[hero])assert(count>=3,hero+' pool too small')
   assert(rules.isolated&&rules.crossTier&&rules.maigeiOnly&&rules.qiaoDraw)
@@ -194,9 +199,9 @@ try{
   assert.deepEqual(rules.available,[false,true,true])
   assert.deepEqual(rules.availableOdds,[0,75,25])
   assert.equal(rules.banned,false)
-  assert(rules.legacyDraw.every(id=>!['meat','fist','skin','shoes'].includes(id)))
+  assert(!rules.legacyDraw.includes('meat')) // 持有的经典卡仍不能重复抽到
   assert(rules.legacyReroll.length===3)
-  assert(rules.legacyReroll.every(id=>!['meat','fist','skin','shoes'].includes(id)))
+  assert(rules.legacyReroll.every(id=>!['meat','fist','skin'].includes(id))) // 重抽优先新卡
   assert.equal(rules.legacyMods.maxHp,20)
   assert.equal(rules.legacyMods.direct,1.1)
   assert.equal(rules.legacyMods.taken,.9)

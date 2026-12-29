@@ -106,6 +106,7 @@ function damage(d,dir,fall=false,source=null,kind='melee'){
   let saved=false
   if(!fall){
     d=Hex.taken(d,kind)
+    if(sword())d=blade.defend(d)
     const hurt=Hex.hurt(p,d,{inField:field>0,kind})
     d=hurt.damage
     saved=hurt.saved
@@ -114,7 +115,6 @@ function damage(d,dir,fall=false,source=null,kind='melee'){
   }
   sfx('hit',.68)
   if(!fall&&kit.counter==='tooth')teeth={x:p.x,y:p.y,dir:-dir,life:2}
-  if(sword()&&!fall)d=blade.defend(d)
   p.hp=max(0,p.hp-d);p.inv=1.12;p.stun=.24;p.knock=dir*420
   if(saved){
     p.hp=max(1,p.hp);p.inv=1.6
@@ -279,6 +279,7 @@ function resetSkills(){
   blade=Skills.realtime({
     level,me,has:deck.has,axis:walk,held:k=>held.has(k==='jab'?'attack':k),
     get foes(){return targets()},get boss(){return boss},
+    killConfirmed:e=>e!==boss||(e.bar?e.bar===2&&e.phase==='dive':e.rage===true),
     eligible:e=>e!==boss||(!side.air()&&!['reveal','defeated'].includes(e.phase)),
     alive:()=>targets().filter(e=>e.hp>0),floor:0,width:side.width,
     jumpSpeed:850,walkSpeed:()=>Hex.speed(p.haste?460:365),
