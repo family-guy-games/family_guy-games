@@ -1,24 +1,42 @@
 import assert from 'node:assert/strict'
-import {mkdirSync,writeFileSync} from 'node:fs'
+import {mkdirSync,writeFileSync,readdirSync,readFileSync} from 'node:fs'
+import {createServer} from 'node:http'
 import {pathToFileURL} from 'node:url'
 import {chromium} from 'playwright-core'
 import {pack,launcher} from '../platform/levels.mjs'
-import {offlineFile,screenshotDir} from '../platform/output.mjs'
+import {offlineFile,screenshotDir,webDir} from '../platform/output.mjs'
 
 mkdirSync(screenshotDir,{recursive:true})
 const slow=page=>page.addInitScript(()=>{
   const audio={started:0,resolved:0,released:false,waiters:[]}
-  window.__qaLoad={audio,go:0}
+  const images={started:0,resolved:0,released:false,waiters:[],targets:[],reject:null}
+  window.__qaLoad={audio,images,go:0,messages:[]}
+  window.__qaReleaseImages=()=>{
+    images.released=true
+    for(const done of images.waiters.splice(0))done()
+  }
   window.__qaReleaseAudio=()=>{
     audio.released=true
     for(const done of audio.waiters.splice(0))done()
   }
   addEventListener('message',event=>{
     if(event.data?.type==='go')window.__qaLoad.go++
+    if(window===top&&event.source===document.querySelector('iframe')?.contentWindow&&
+      ['ready','error'].includes(event.data?.type))window.__qaLoad.messages.push(event.data.type)
   })
   const decode=Image.prototype.decode
   Image.prototype.decode=function(){
-    return new Promise(resolve=>setTimeout(resolve,300)).then(()=>decode.call(this))
+    // Real decoding is still required, but a fixed delay is not an observation gate:
+    // the image-only stage could finish before Playwright reaches the loading assertion.
+    images.started++
+    images.targets.push(this)
+    const pending=decode.call(this)
+    const gate=new Promise(resolve=>images.released?resolve():images.waiters.push(resolve))
+    return Promise.all([pending,gate]).then(([value])=>{
+      if(images.reject===this)throw new DOMException('QA image decode failure','EncodingError')
+      images.resolved++
+      return value
+    })
   }
   const Audio=window.AudioContext||window.webkitAudioContext
   if(Audio){
@@ -87,12 +105,16 @@ try{
     await page.waitForSelector('iframe')
     const frame=page.frames()[1]
     await frame.waitForFunction(item.ready,null,{polling:20,timeout:6000})
+    await frame.waitForFunction(()=>window.__qaLoad.images.started>0,null,{polling:20,timeout:6000})
     await page.locator('.loading').waitFor()
+    assert.equal(await frame.evaluate(()=>window.__qaLoad.images.resolved),0,item.name+' images wait for explicit test release')
+    assert.equal(await page.evaluate(()=>document.querySelector('iframe').inert),true,item.name+' sandbox is inert')
     assert.equal(await page.evaluate(()=>document.activeElement?.className),'loading',item.name+' owns focus')
     assert.equal(await isPlayable(frame),false,item.name+' is locked while decoding')
     const beforeImage=await state(frame)
     await spam(page)
     assert.deepEqual(await state(frame),beforeImage,item.name+' ignores input while decoding')
+    await frame.evaluate(()=>window.__qaReleaseImages())
     if(item.audio){
       await frame.waitForFunction(()=>window.__qaLoad.audio.started>0,null,{polling:20,timeout:6000})
       const beforeAudio=await state(frame)
@@ -134,6 +156,7 @@ try{
     await frame.waitForFunction(()=>typeof hero!=='undefined'&&typeof stage!=='undefined',null,{polling:20,timeout:6000})
     assert.equal(await page.locator('.hex-layer').count(),0,'pending rewards wait for the loading gate')
     const pendingBefore=await page.evaluate(()=>localStorage.getItem('junman.v1:'+location.pathname))
+    await frame.evaluate(()=>window.__qaReleaseImages())
     await frame.waitForFunction(()=>window.__qaLoad.audio.started>0,null,{polling:20,timeout:6000})
     assert.equal(await isPlayable(frame),false,'pending rewards keep the sandbox locked while loading')
     await spam(page)
@@ -163,7 +186,7 @@ try{
   await page.waitForSelector('iframe')
   let frame=page.frames()[1]
   await frame.waitForFunction(()=>typeof startCarrot==='function',null,{polling:20,timeout:6000})
-  await page.waitForTimeout(420)
+  await frame.waitForFunction(()=>window.__qaLoad.images.started>0,null,{polling:20,timeout:6000})
   await page.getByText('取消加载',{exact:true}).click()
   await page.locator('iframe').waitFor({state:'detached'})
   assert.equal(await page.evaluate(()=>document.activeElement?.tagName==='IFRAME'),false)
@@ -174,6 +197,7 @@ try{
   await page.waitForSelector('iframe')
   frame=page.frames()[1]
   await frame.waitForFunction(()=>typeof startCarrot==='function',null,{polling:20,timeout:6000})
+  await frame.evaluate(()=>window.__qaReleaseImages())
   await frame.waitForFunction(()=>window.__qaLoad.audio.started>0,null,{polling:20,timeout:6000})
   await frame.evaluate(()=>window.__qaReleaseAudio?.())
   await waitPlayable(page,frame)
@@ -212,10 +236,159 @@ try{
     assert(portrait.section.width>300&&portrait.section.width<=540,
       '旋转后的加载卡片按横屏宽度排版: '+JSON.stringify(portrait))
     const phoneFrame=phone.frames()[1]
-    await phoneFrame.evaluate(()=>window.__qaReleaseAudio?.())
+    await phoneFrame.evaluate(()=>{window.__qaReleaseImages();window.__qaReleaseAudio()})
     await phone.locator('.loading').waitFor({state:'detached',timeout:8000})
     assert.deepEqual(phoneErrors,[])
     await mobile.close()
+  }
+  // Use the actual online build and a second-stage settlement checkpoint, so that
+  // loading/retry exercises the same host path and save as a player entering stage 3.
+  const files=new Set(readdirSync(webDir))
+  const server=createServer((req,res)=>{
+    const name=req.url.split('?')[0].split('/').pop()
+    if(!files.has(name))return res.writeHead(404).end()
+    res.setHeader('Content-Type',name.endsWith('.js')?'text/javascript':name.endsWith('.webp')?'image/webp':'text/html')
+    res.end(readFileSync(webDir+'/'+name))
+  })
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  try{
+    const url='http://127.0.0.1:'+server.address().port+'/toy/sub/index.html'
+    for(const [heroId,fault,mobile] of [
+      ['lengmian-junman','decode',false],['maigei','paint',true]
+    ]){
+      const context=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1280,height:720},
+        hasTouch:mobile,isMobile:mobile})
+      const game=await context.newPage()
+      const errors=[]
+      game.on('pageerror',error=>errors.push(error.message))
+      await slow(game)
+      await game.goto(url)
+      await game.evaluate(id=>{
+        const run=Adventure.begin(id,'carrot-rescue')
+        Object.assign(run,{completed:['upside-down-street'],xp:200,hp:75,pending:true,
+          revivesLeft:4,boons:['power'],skillLevels:{jab:1,punch:1,kick:1,step:1,ultimate:1}})
+        run.hex={...run.hex,active:['gongji'],kept:['tipo'],dice:4}
+        localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(run))
+      },heroId)
+      await game.reload()
+      const save=()=>game.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)))
+      const pattern='**/level-next-stop.*.js'
+      let requests=0
+      // Fail both fetch and script fallback in the cold desktop case.
+      if(!mobile)await game.route(pattern,route=>{requests++;return route.abort()})
+      await game.locator('.hex-reward button').first().click()
+      await game.waitForFunction(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)).stage==='next-stop')
+      const checkpoint=await save()
+      assert.equal(checkpoint.xp,200)
+      assert.equal(checkpoint.hp,100)
+      assert.equal(checkpoint.revivesLeft,4)
+      assert.deepEqual(checkpoint.completed,['upside-down-street','carrot-rescue'])
+      assert.deepEqual(checkpoint.hex.kept,['tipo','gongji'])
+      assert.deepEqual(checkpoint.hex.active,[])
+      assert.equal(checkpoint.hex.dice,4)
+      assert.deepEqual(checkpoint.skillLevels,{jab:1,punch:1,kick:1,step:1,ultimate:1})
+      if(!mobile){
+        await game.getByText('关卡加载失败',{exact:true}).waitFor()
+        assert.equal(requests,2,'both network loader and fallback must be exercised')
+        assert.equal(await game.locator('iframe').count(),0)
+        assert.equal(await game.locator('.loading').count(),0)
+        assert.deepEqual(await save(),checkpoint)
+        await game.unroute(pattern)
+        await game.getByRole('button',{name:'重试本关'}).click()
+      }
+      async function getHeat(){
+        await game.locator('iframe').waitFor()
+        const frame=game.frames()[1]
+        await frame.waitForFunction(()=>window.__qaLoad?.images.started>0,null,{polling:20,timeout:6000})
+        await game.locator('.loading').waitFor()
+        return frame
+      }
+      let heat=await getHeat()
+      assert.equal(await isPlayable(heat),false)
+      const initial=await heat.evaluate(()=>({
+        hp:level.player.hp,energy:level.player.energy,playable:window.playable,revives:run.revivesLeft,kills:level.kills
+      }))
+      // Even an early host go cannot start the loop on an unfinished scene.
+      await game.evaluate(()=>document.querySelector('iframe').contentWindow.postMessage({type:'go'},'*'))
+      await heat.waitForFunction(()=>window.__qaLoad.go===1,null,{polling:20,timeout:6000})
+      assert.equal(await isPlayable(heat),false,'early go cannot start third stage before scene ready')
+      assert.deepEqual(await heat.evaluate(()=>({
+        hp:level.player.hp,energy:level.player.energy,playable:window.playable,revives:run.revivesLeft,kills:level.kills
+      })),initial)
+      await heat.evaluate(kind=>{
+        if(kind==='decode')window.__qaLoad.images.reject=window.__qaLoad.images.targets[0]
+        else{
+          const draw=CanvasRenderingContext2D.prototype.drawImage
+          CanvasRenderingContext2D.prototype.drawImage=function(...args){
+            CanvasRenderingContext2D.prototype.drawImage=draw
+            throw Error('QA first frame paint failure')
+          }
+        }
+        window.__qaReleaseImages()
+      },fault)
+      await game.getByText('关卡运行出错',{exact:true}).waitFor()
+      assert.equal(await game.locator('.loading').count(),0)
+      assert.equal(await game.locator('iframe').count(),0)
+      assert.deepEqual(await game.evaluate(()=>window.__qaLoad.messages),['error'],
+        'a scene that never finished must not report ready')
+      assert.deepEqual(await save(),checkpoint,'a technical failure cannot lose the checkpoint')
+      assert.equal(errors.length,1)
+      assert.match(errors[0],fault==='decode'?/QA image decode failure/:/QA first frame paint failure/)
+      await game.evaluate(()=>window.__qaLoad.messages.length=0)
+      await game.getByRole('button',{name:'重试本关'}).click()
+      heat=await getHeat()
+      const retry=await heat.evaluate(()=>({
+        hp:level.player.hp,energy:level.player.energy,playable:window.playable,revives:run.revivesLeft,kills:level.kills
+      }))
+      assert.deepEqual(retry,initial)
+      assert.equal(await game.evaluate(()=>document.querySelector('iframe').inert),true)
+      await heat.evaluate(()=>window.__qaReleaseImages())
+      await waitPlayable(game,heat)
+      const loaded=await heat.evaluate(()=>({
+        loaded:window.__qaLoad.images.resolved,total:window.__qaLoad.images.started,go:window.__qaLoad.go,
+        hp:level.player.hp,xp:run.xp,revives:run.revivesLeft,kept:run.hex.kept,dice:run.hex.dice,skillLevels:run.skillLevels
+      }))
+      assert.equal(loaded.loaded,heroId==='maigei'?11:8)
+      assert.equal(loaded.loaded,loaded.total)
+      assert.equal(loaded.go,1)
+      for(const key of ['hp','xp','revives','kept','dice','skillLevels']){
+        const expected={hp:100,xp:200,revives:4,kept:['tipo','gongji'],dice:4,
+          skillLevels:{jab:1,punch:1,kick:1,step:1,ultimate:1}}
+        assert.deepEqual(loaded[key],expected[key])
+      }
+      assert.deepEqual(await game.evaluate(()=>window.__qaLoad.messages),['ready'])
+      assert.deepEqual(await save(),checkpoint)
+      // Observe a real rendered pause/resume response, not synthetic calls to the controller.
+      await heat.evaluate(()=>{
+        const fill=CanvasRenderingContext2D.prototype.fillText
+        window.__qaPausePaint=0
+        CanvasRenderingContext2D.prototype.fillText=function(text,...args){
+          if(String(text).includes('继续战斗'))window.__qaPausePaint++
+          return fill.call(this,text,...args)
+        }
+      })
+      async function pauseInput(resume=false){
+        if(!mobile)return game.keyboard.press('Escape')
+        const point=await heat.evaluate(resume=>{
+          const r=document.querySelector('canvas').getBoundingClientRect()
+          const [x,y]=resume?[790,514]:[1220,55]
+          return [r.left+(1-y/720)*r.width,r.top+x/1280*r.height]
+        },resume)
+        await game.touchscreen.tap(...point)
+      }
+      await pauseInput()
+      await heat.waitForFunction(()=>window.__qaPausePaint>0,null,{polling:30,timeout:3000})
+      await pauseInput(true)
+      await game.waitForTimeout(120)
+      const paintings=await heat.evaluate(()=>window.__qaPausePaint)
+      await game.waitForTimeout(120)
+      assert.equal(await heat.evaluate(()=>window.__qaPausePaint),paintings,'pause menu stops painting after real resume input')
+      assert.equal(errors.length,1,'recovered gameplay has no additional errors')
+      await context.close()
+      console.log('Third-stage loading recovery',heroId,fault,mobile?'portrait touch':'desktop keyboard')
+    }
+  }finally{
+    await new Promise(resolve=>server.close(resolve))
   }
 }finally{
   await browser.close()

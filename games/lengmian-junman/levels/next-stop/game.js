@@ -2068,11 +2068,11 @@ function render(){
 let last=0
 Object.defineProperty(window,'playable',{configurable:true,get:()=>playable})
 function runGame(){
-  if(running)return
+  if(!ready||running)return
   running=playable=true
   requestAnimationFrame(frame)
 }
-addEventListener('message',ev=>{if(ev.data?.type==='go')runGame()})
+addEventListener('message',ev=>{if(ev.source===parent&&ev.data?.type==='go')runGame()})
 function frame(now){
   // rAF 的时间戳可能早于复活回调里的 performance.now()，负 dt 会让特效寿命倒着走。
   const dt=clamp((now-last)/1000,0,.075)
@@ -2091,9 +2091,11 @@ const loadList=['city','mobs','bowls','bean','globe','gulp','hotpot',face,...(kn
 loadTotal=loadList.length
 if(parent!==window)parent.postMessage({type:'progress',value:0,label:'加载美术资源'},'*')
 Promise.all(loadList.map(loadArt)).then(()=>{
-  if(parent!==window)parent.postMessage({type:'ready'},'*')
+  // The host must not open the input gate until both assets and the first scene are ready.
+  // A failure in spawn/render is reported by the shared session error handler, without a ready.
   spawn(0)
-  ready=true
   render()
-  if(parent===window)runGame()
+  ready=true
+  if(parent!==window)parent.postMessage({type:'ready'},'*')
+  else runGame()
 })
