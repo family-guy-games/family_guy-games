@@ -324,6 +324,7 @@ async function openPage(ctx, label, tracked = true) {
   page.setDefaultTimeout(10000)
   const rec = watchPage(page, label)
   if (tracked) cleanRecords.push(rec)
+  page.__rec = rec
   return {page, rec}
 }
 function expectClean(rec) {
@@ -352,8 +353,33 @@ async function openMini(page, seed) {
   if (seed !== undefined) await frame.evaluate(s => window.miniGame.debug.setSeed(s), seed)
   return frame
 }
-async function focusFrame(frame) {
-  await frame.locator('body').click({position: {x: 3, y: 3}})
+async function frameFocusDiag(page, frame) {
+  const host = await page.evaluate(() => {
+    const iframe = document.querySelector('iframe')
+    const active = document.activeElement
+    return {active: active ? active.tagName : null, isFrame: active === iframe, hasFocus: document.hasFocus()}
+  }).catch(e => ({error: String(e)}))
+  const child = await frame.evaluate(() => ({
+    hasFocus: document.hasFocus(),
+    active: document.activeElement ? document.activeElement.tagName : null,
+    activeId: document.activeElement ? document.activeElement.id || '' : ''
+  })).catch(e => ({error: String(e)}))
+  return {host, child}
+}
+async function focusFrame(page, frame) {
+  await page.bringToFront()
+  let diag = null
+  for (let i = 0; i < 4; i++) {
+    await frame.locator('body').click({position: {x: 3, y: 3}})
+    diag = await frameFocusDiag(page, frame)
+    if (diag.host && diag.host.isFrame && diag.child && diag.child.hasFocus) return diag
+    await frame.evaluate(() => window.focus()).catch(() => {})
+    await page.waitForTimeout(40)
+    diag = await frameFocusDiag(page, frame)
+    if (diag.host && diag.host.isFrame && diag.child && diag.child.hasFocus) return diag
+  }
+  if (diag && diag.host && diag.host.isFrame) return diag
+  throw new Error('小游戏 iframe 未获得键盘焦点: ' + JSON.stringify(diag))
 }
 async function waitMini(frame, pred, arg, label, timeout = 8000) {
   try {
@@ -364,11 +390,37 @@ async function waitMini(frame, pred, arg, label, timeout = 8000) {
   }
 }
 const snap = frame => frame.evaluate(() => window.miniGame.debug.snapshot())
+async function enterDiag(page, frame) {
+  return {
+    focus: await frameFocusDiag(page, frame),
+    keys: await frame.evaluate(() => (window.__qaEnter ? window.__qaEnter.keys.slice(-8) : null)).catch(e => String(e)),
+    snapshot: await frame.evaluate(() => window.miniGame ? window.miniGame.debug.snapshot() : null).catch(e => String(e)),
+    consoleErrors: (page.__rec && page.__rec.consoleErrors ? page.__rec.consoleErrors : []).slice(-5)
+  }
+}
 async function startByEnter(page, frame) {
-  await focusFrame(frame)
-  await page.keyboard.press('Enter')
-  await waitMini(frame, () => window.miniGame.debug.snapshot().started === true, undefined, 'Enter 开始')
-  await waitMini(frame, () => window.miniGame.debug.snapshot().layer === 1, undefined, '进入第 1 层')
+  await frame.evaluate(() => {
+    window.__qaEnter = {keys: []}
+    addEventListener('keydown', e => window.__qaEnter.keys.push(e.key), true)
+  })
+  let last = null
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const before = await focusFrame(page, frame)
+    await page.keyboard.press('Enter')
+    try {
+      await waitMini(frame, () => window.miniGame.debug.snapshot().started === true, undefined, 'Enter 开始', 2500)
+      await waitMini(frame, () => window.miniGame.debug.snapshot().layer === 1, undefined, '进入第 1 层')
+      return
+    } catch (e) {
+      const after = await enterDiag(page, frame)
+      last = {attempt, before, after}
+      if (after.keys && after.keys.length) {
+        if (after.snapshot && after.snapshot.started === true && after.snapshot.layer === 1) return
+        throw new Error('小游戏收到真实 Enter 但未开始\n  diag=' + JSON.stringify(last) + '\n  ' + e.message)
+      }
+    }
+  }
+  throw new Error('真实 Enter 未被小游戏 iframe 接收\n  diag=' + JSON.stringify(last))
 }
 async function expectSameLevel(actual, expected, label, info) {
   expect(JSON.stringify(actual) === JSON.stringify(expected), label, {...info, expected, actual})

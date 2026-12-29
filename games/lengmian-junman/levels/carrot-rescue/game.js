@@ -192,6 +192,7 @@ const side={
 }
 /* side-scroller */
 function enter(n){
+  if(n&&sword())blade?.startWave()
   stage=n
   cleared=false
   feed=null
@@ -235,8 +236,11 @@ function strike(a){
     const d=(e.x-p.x)*p.dir
     if(a.hit.has(e)||d>a.range||d<-(a.area?a.range:a.rear||32)||e.y<p.y-161||e.y-e.h>p.y+8)continue
     if(!connect(a,e))continue
-    const amount=a.amount??Combat.damage(a.damage,p.attack)
-    if(!a.skill)e.hp-=amount
+    let amount=a.amount??Combat.damage(a.damage,p.attack,0,Combat.skillScale(p,a.slot))
+    if(!a.skill){
+      amount=Hex.damage(p,amount,{type:a.type,target:e,inField:field>0,heavy:a.damage>=22,last:!!a.last,full:!!a.full,combo:a.combo})
+      e.hp-=amount
+    }
     e.flash=.12
     const hard=a.damage>=22
     if(a.hit.size===1)sfx(hard?'heavy':'hit',1+p.combo*.045)
@@ -252,6 +256,9 @@ function strike(a){
     shake=hard?7:3;freeze=hard?.055:.022
     burst(e.x-dir*18,e.y-e.h*.56,hard?yellow:'#fff',hard?65:38)
     label(e.x+Math.random()*36-18,e.y-e.h-26,String(amount),hard?yellow:'#fff',hard?38:27)
+    const hx=!a.skill&&Hex.hit(p,{type:a.type,target:e,inField:field>0,heavy:hard,amount,last:!!a.last,full:!!a.full,combo:a.combo})
+    Combat.sync(p,kills)
+    if(hx?.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
     if(a.type==='hit'&&a.damage===25)label(e.x+dir*60,e.y-87,'砰！','#ffac38',51)
     if(e.hp<=0){
       defeated();burst(e.x,e.y-56,'#ff7359',86)
@@ -326,7 +333,7 @@ function enemyTick(dt){
   shots=shots.filter(s=>!s.used&&s.y<740&&abs(s.x-p.x)<1050)
 }
 function step(dt){
-  if(mode!=='play'||deck?.book||hexPaused)return
+  if(mode!=='play'||deck?.book||hexPaused||Training.paused())return
   clock+=dt
   for(const e of enemies)if(e.spawn>0&&e.x<cam+1360)e.spawn=max(0,e.spawn-dt)
   for(const bug of bugs)if(bug.spawn>0)bug.spawn=max(0,bug.spawn-dt)
@@ -400,13 +407,17 @@ function step(dt){
   for(const orb of hexOrbs){
     if(orb.used)continue
     orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
-    if(abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92&&!hexPaused){
-      if(Hex.open()){
-        orb.used=true;hexPaused=true;clearInput();syncSound()
-      }
+    // 发球落地前只下坠，不累计长按进度。
+    const landed=orb.y>=orb.floor
+    const near=abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92
+    if(landed&&near&&held.has('attack')&&!hexPaused)orb.hold=(orb.hold||0)+dt
+    else orb.hold=0
+    if(landed&&near&&orb.hold>=Hex.HOLD_TIME&&!hexPaused&&Hex.open()){
+      orb.used=true;hexPaused=true;clearInput();syncSound()
     }
   }
   hexOrbs=hexOrbs.filter(orb=>!orb.used)
+  if(hexPaused)return
   if(boss){
     const slow=field&&boss.phase!=='reveal'&&boss.phase!=='defeated'?.2:1
     if(quest)tickRabbit(dt*slow)
@@ -456,7 +467,7 @@ function startCarrot(){
   deaths=[]
   fruit=[]
   hero={...Combat.player(),edge:0};cooldown=Combat.cooldown(hero)
-  Object.assign(hero,{x:180,y:554,dir:1,vy:0,ground:true,jumps:0,move:false,act:null,inv:0,stun:0,combo:0,chain:0,steps:2,charge:0,edge:0,cd:{punch:0,kick:0,step:0}})
+  Object.assign(hero,{x:180,y:554,dir:1,vy:0,ground:true,jumps:0,move:false,act:null,inv:0,stun:0,combo:0,chain:0,steps:Hex.stepCharges(2),charge:0,edge:0,cd:{punch:0,kick:0,step:0}})
   deck=null
   resetSkills()
   enter(0)
@@ -466,7 +477,7 @@ function maybeDropHex(e){
   if(e.hexRolled)return
   e.hexRolled=true
   if(!Hex.shouldDrop([2,4,8,9].includes(e.type)))return
-  hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013})
+  hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013,hold:0})
 }
 function maybeDropLoot(e){
   if(e.type===3||e.type===7)fruit.push({x:e.x,y:e.floor-49,kind:'speed'})
@@ -484,6 +495,14 @@ function applyHex(event){
   frame()
 }
 Hex.onChange(applyHex)
+Training.onChange(event=>{
+  if(event.cancelled){clearInput();frame();return}
+  Object.assign(hero,Adventure.stats(run,kills))
+  cooldown=Combat.cooldown(hero)
+  clearInput()
+  label(hero.x,hero.y-176,'技能升级',mint,32)
+  frame()
+})
 function tickFarm(dt){
   if(boss)return
   if(feed&&!feed.done)return
@@ -622,7 +641,7 @@ function startRabbit(again=false){
   field=freeze=0
   mode='play'
   held.clear()
-  Object.assign(hero,{x:keepX,y:floor,dir:1,vy:0,move:false,ground:true,jumps:0,act:null,charge:0,stun:0,inv:0,chain:0,steps:2,edge:0,cd:{punch:0,kick:0,step:0}})
+  Object.assign(hero,{x:keepX,y:floor,dir:1,vy:0,move:false,ground:true,jumps:0,act:null,charge:0,stun:0,inv:0,chain:0,steps:Hex.stepCharges(2),edge:0,cd:{punch:0,kick:0,step:0}})
   if(again){hero.hp=hero.maxHp;hero.energy=0}
   resetSkills()
   boss={x:bossX,y:floor,dir:-1,hp:480,max:480,phase:'intro',t:0,rage:false,flash:0,speed:1,rate:1,defense:.15,kind:'rabbit'}
@@ -639,7 +658,13 @@ function hitBugs(a){
     const d=(bug.x-p.x)*p.dir
     if(a.hit.has(bug)||d>a.range+20||d<-(a.area?a.range:a.rear||28)||abs(bug.y-p.y)>90)continue
     if(!connect(a,bug))continue
-    if(!a.skill)bug.hp-=Combat.damage(a.damage,p.attack)
+    if(!a.skill){
+      const ctx={type:a.type,target:bug,inField:field>0,heavy:a.damage>=22,last:!!a.last,full:!!a.full,combo:a.combo}
+      const amount=Hex.damage(p,Combat.damage(a.damage,p.attack,0,Combat.skillScale(p,a.slot)),ctx)
+      bug.hp-=amount
+      Hex.hit(p,{...ctx,amount})
+      Combat.sync(p,kills)
+    }
     stunSurvivor(a,bug)
     bug.flash=.1
     if(bug.hp<=0){
@@ -656,12 +681,19 @@ function hitRabbit(a){
   if(d>a.range+80||d<-(a.area?a.range+80:a.rear||70)||p.y<b.y-220)return
   if(!connect(a,b))return
   sfx(a.damage>=22?'heavy':'hit',1+p.combo*.045)
-  const amount=a.amount??Combat.damage(a.damage,p.attack,b.defense)
-  if(!a.skill)b.hp=max(0,b.hp-amount)
+  let amount=a.amount??Combat.damage(a.damage,p.attack,b.defense,Combat.skillScale(p,a.slot))
+  const heavy=a.damage>=22
+  if(!a.skill){
+    amount=Hex.damage(p,amount,{type:a.type,target:b,inField:field>0,heavy,last:!!a.last,full:!!a.full,combo:a.combo})
+    b.hp=max(0,b.hp-amount)
+  }
   b.flash=.12
   shake=a.damage>=22?7:3;freeze=a.damage>=22?.048:.02
   burst(b.x,b.y-90,yellow,44)
   label(b.x,b.y-210,String(amount),b.rage?yellow:white,32)
+  const hx=!a.skill&&Hex.hit(p,{type:a.type,target:b,inField:field>0,heavy,amount,last:!!a.last,full:!!a.full,combo:a.combo,bossEcho:true})
+  Combat.sync(p,kills)
+  if(hx?.detonate)label(b.x,b.y-250,'万牙归宗 '+hx.detonate,yellow,32)
   if(b.hp>0){stunSurvivor(a,b);return}
   if(!b.rage){
     b.hp=b.max;b.stun=0;b.rage=true;b.rate=1.35;b.speed=1.3;b.defense=0
@@ -750,7 +782,7 @@ function tickRabbit(dt){
   shots=shots.filter(s=>!s.used&&s.y<760&&s.x>left&&s.x<right)
 }
 
-const c=ctx,ink='#18132b',white='#fff9e8',yellow='#ffe047',mint='#63ffcb',red='#ff4265'
+const c=ctx,ink='#18132b',white='#fff9e8',cream='#fff6df',yellow='#ffe047',mint='#63ffcb',red='#ff4265'
 function move(x,y,r=0,s=1,v=s){c.save();c.translate(x,y);c.rotate(r);c.scale(s,v)}
 function end(){c.restore()}
 function paint(fill,stroke,w=3){
@@ -1216,9 +1248,10 @@ function drawFighter(){
   if(p.inv&&sin(clock*37)>0)c.globalAlpha=.57
   drawHero(p.x,p.y,pose,p.dir)
   c.restore()
-  if(field>5.72){
+  const fieldEnd=Combat.ultimateDuration(hero,kit.ultimate.duration)
+  if(field>fieldEnd-.28){
     move(p.x+26*p.dir,p.y-105)
-    star(0,0,58*(field-5.72)/.28,4,white,mint,2);end()
+    star(0,0,58*(field-(fieldEnd-.28))/.28,4,white,mint,2);end()
   }
   if(p.charge){
     rect(p.x-47,p.y-183,94,13,ink);rect(p.x-44,p.y-180,p.charge*88,7,yellow)
@@ -1247,6 +1280,11 @@ function scene(){
     poly([-20,-10,-5,-22,14,-16,21,3,5,20,-14,14],'#fff6dc',ink,3)
     star(0,0,13,6,orb.x>hero.x?yellow:mint,ink,2)
     text('?',0,1,18,ink)
+    if(orb.y>=orb.floor&&abs(orb.x-hero.x)<56&&abs(orb.y-hero.y+66)<92){
+      c.beginPath();c.arc(0,0,46,0,PI*2);paint(null,'#fff6df66',4)
+      if(orb.hold>0){c.beginPath();c.arc(0,0,46,-PI/2,PI*2*min(1,orb.hold/Hex.HOLD_TIME)-PI/2);paint(null,yellow,6)}
+      text('长按普攻拾取',0,-74,20,white,5)
+    }
     end()
   }
   if(boss)quest?drawRabbit():drawBoss()
@@ -1287,7 +1325,7 @@ function status(){
   ribbon(61,39,267,22,'#4e3253')
   if(p.hp)ribbon(61,39,267*p.hp/p.maxHp,22,p.hp<30?red:mint,null)
   ribbon(62,67,242,12,'#4b3852')
-  if(field||p.energy)ribbon(62,67,242*(field?field/6:p.energy/100),12,field?'#73eaff':yellow,null)
+  if(field||p.energy)ribbon(62,67,242*(field?field/Combat.ultimateDuration(p,kit.ultimate.duration):p.energy/100),12,field?'#73eaff':yellow,null)
   // Keep the name and level in separate top-row slots; HP belongs on its bar.
   text(fighter.name,110,21,20,white,0,112,'left')
   text('Lv.'+p.level,309,21,18,yellow,0,77,'right')
@@ -1342,7 +1380,7 @@ function status(){
   if(started)text('海克斯 '+Hex.activeCount()+
     (Hex.keptCount()?'　永久 '+Hex.keptCount():'')+
     (Hex.luck()?'　幸运 '+Hex.luck():'')+
-    (Hex.dice()?'　重抽 '+Hex.dice():''),632,91,18,mint,5)
+    (Hex.dice()?'　重抽 '+Hex.dice():'')+Hex.stackText(),632,91,18,mint,5)
 }
 function skill(key,x,y,w,binding,name,col){
   if(key==='back'&&canEquip()){key='book';binding='H';name='海克斯'}
@@ -1456,7 +1494,7 @@ function clearInput(){
   cancelCharge()
 }
 function activate(k){
-  if(hexPaused)return
+  if(hexPaused||Training.paused())return
   if(k==='book'){deck.toggleBook();frame();return}
   if(!k)return
   if(k==='mini'&&mode==='lost'&&canRevive()){
@@ -1571,7 +1609,7 @@ onkeydown=e=>{
   down.set(e.code,k);activate(k)
 }
 onkeyup=e=>{const k=down.get(e.code);down.delete(e.code);release(k)}
-onblur=()=>{if(playable&&!hexPaused&&!deck?.book&&started&&mode==='play')activate('pause');clearInput()}
+onblur=()=>{if(playable&&!hexPaused&&!Training.paused()&&!deck?.book&&started&&mode==='play')activate('pause');clearInput()}
 document.onvisibilitychange=()=>{if(document.hidden)onblur()}
 function resize(){
   const z=clamp(max(innerWidth,innerHeight)*devicePixelRatio/1280,1,2)

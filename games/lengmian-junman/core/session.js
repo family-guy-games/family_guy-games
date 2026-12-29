@@ -6,14 +6,21 @@ function freezeRun(state){
   if(state.hex){
     Object.freeze(state.hex.active)
     Object.freeze(state.hex.kept)
+    if(state.hex.stacks)Object.freeze(state.hex.stacks)
     if(state.hex.pending)Object.freeze(state.hex.pending.offer)
     if(state.hex.pending)Object.freeze(state.hex.pending)
     Object.freeze(state.hex)
+  }
+  if(state.skillLevels)Object.freeze(state.skillLevels)
+  if(state.skillPending){
+    Object.freeze(state.skillPending.offer)
+    Object.freeze(state.skillPending)
   }
   return Object.freeze(state)
 }
 let run=freezeRun(initialRun)
 Hex.attach(run.hex)
+Training.attach(run.skillLevels,!!run.skillPending,run.skillBase)
 let resumeLevel=null
 const canRevive=()=>canPlayMini&&run.revivesLeft>0
 function openMini(background,onRevive,remainingHp=0){
@@ -24,6 +31,8 @@ function openMini(background,onRevive,remainingHp=0){
 addEventListener('message',e=>{
   if(e.source!==parent||!resumeLevel||e.data?.type!=='revive')return
   run=freezeRun(e.data.run)
+  // 复活拿回的是宿主最新存档，训练锁定/进度要一起同步，避免沿用旧的 pending 卡死战斗。
+  Training.attach(run.skillLevels,!!run.skillPending,run.skillBase)
   const resume=resumeLevel
   resumeLevel=null
   resume()
