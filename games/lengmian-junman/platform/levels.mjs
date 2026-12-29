@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto'
 import {pathToFileURL} from 'node:url'
 import {checkCharacters} from './characters.mjs'
 import {Script} from 'node:vm'
-import {difficultySource} from './difficulty.mjs'
+import {difficultySource,checkReleaseDifficulty} from './difficulty.mjs'
 
 const read=path=>readFileSync(path,'utf8')
 const json=value=>JSON.stringify(value).replaceAll('<','\\u003c')
@@ -62,12 +62,13 @@ export function miniCatalog(){
     .map(d=>packMiniGame(d.name)).sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id,'en'))
 }
 
-export function pack(id,dir=folder(id)){
+export function pack(id,dir=folder(id),{release=false}={}){
   const {title,published,order,characters,maxKills=0,difficulty}=JSON.parse(read(dir+'/level.json'))
   if(typeof title!=='string'||!title.trim()||typeof published!=='boolean'||!Number.isSafeInteger(order))
     throw Error(dir+'/level.json 需要标题 title、布尔值 published 和整数 order')
   if(!Number.isSafeInteger(maxKills)||maxKills<0||maxKills>1000||order<=0)throw Error(dir+' 需要正整数 order，maxKills 须在 0 到 1000 之间')
   checkCharacters(dir,characters)
+  if(release)checkReleaseDifficulty({published,difficulty},dir)
   const code=difficultySource(difficulty,dir)+read(dir+'/game.js').replace('/* side-scroller */',()=>read('engines/side-scroller/player.js'))
   new Script("'use strict'\n"+code,{filename:dir+'/game.js'})
   if(/<\/script/i.test(code))throw Error(dir+'/game.js 请转义 script 结束标签')
@@ -95,9 +96,9 @@ export function wrap(meta,page){
 
 // The first scene has an atlas compiler. All scenes run under the same host.
 export const entryId='upside-down-street'
-export function catalog(){
+export function catalog({release=false}={}){
   return readdirSync('levels',{withFileTypes:true}).filter(d=>d.isDirectory()&&d.name!==entryId&&!d.name.startsWith('.'))
-    .map(d=>pack(d.name)).sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id,'en'))
+    .map(d=>pack(d.name,folder(d.name),{release})).sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id,'en'))
 }
 
 export function launcher(levels,offline,preview=false,single=false,minis=miniCatalog()){

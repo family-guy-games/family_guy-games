@@ -38,9 +38,15 @@ export function checkDifficulty(profile,dir='level'){
   for(const key of budget.outside)if(!Object.hasOwn(exceptions,key))fail('预算超出 '+key+'，请调整或写明例外理由')
   return budget
 }
+// Release admission is intentionally separate from old mixed/standalone previews.
+export function checkReleaseDifficulty(meta,dir){
+  if(meta.published===true&&meta.difficulty===undefined)
+    throw Error(dir+'/level.json 正式发布关卡必须声明 version:1 difficulty 预算')
+  return checkDifficulty(meta.difficulty,dir)
+}
 export function difficultySource(profile,dir){
   checkDifficulty(profile,dir)
-  return 'const Difficulty=('+createDifficulty.toString()+')('+JSON.stringify(profile??null)+');\n'
+  return 'const Difficulty=('+createDifficulty.toString()+')('+JSON.stringify(profile??null).replaceAll('<','\\u003c')+');\n'
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const rows=[]

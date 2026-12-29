@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {readFileSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {pack} from '../platform/levels.mjs'
 import {runInNewContext} from 'node:vm'
 import {createDifficulty,reference,summarizeDifficulty,budgetIndex} from '../core/difficulty.mjs'
-import {checkDifficulty,difficultySource} from '../platform/difficulty.mjs'
+import {checkDifficulty,checkReleaseDifficulty,difficultySource} from '../platform/difficulty.mjs'
 const read=p=>readFileSync(p,'utf8')
 const identity=createDifficulty()
 assert.equal(identity.health(99,true),99)
@@ -36,6 +39,26 @@ assert.throws(()=>checkDifficulty({...p,encounter:{...p.encounter,maxHit:50}}),/
 assert.throws(()=>checkDifficulty({...p,encounter:{...p.encounter,elite:[[1,2]]}}),/超出 eliteMean/)
 assert.throws(()=>createDifficulty(p).bars([1]),/阶段数/)
 assert.equal(checkDifficulty(undefined),null)
+assert.throws(()=>checkReleaseDifficulty({published:true},'levels/new-level'),/正式发布关卡必须声明/)
+assert.equal(checkReleaseDifficulty({published:false},'levels/legacy-preview'),null)
+assert.equal(checkReleaseDifficulty({published:true,difficulty:p},'levels/new-level').coefficient,1.15)
+const safe=difficultySource({...p,encounter:{...p.encounter,mechanics:['</script>']}})
+assert(!/<\/script/i.test(safe),'script end marker is escaped in embedded JSON')
+assert.equal(runInNewContext(safe+'Difficulty.hit(10)'),12)
+// Test the actual catalog pack admission used by formal build, not only its validator.
+const temp=mkdtempSync(join(tmpdir(),'difficulty-release-'))
+try{
+ const meta={title:'Release admission fixture',order:10,characters:['lengmian-junman'],maxKills:1,published:true}
+ const writeMeta=m=>writeFileSync(join(temp,'level.json'),JSON.stringify(m))
+ writeFileSync(join(temp,'game.js'),'const releaseAdmissionFixture=true;')
+ writeMeta(meta)
+ assert.equal(pack('difficulty-admission',temp).published,true,'legacy mixed preview uses identity')
+ assert.throws(()=>pack('difficulty-admission',temp,{release:true}),/正式发布关卡必须声明/)
+ writeMeta({...meta,published:false})
+ assert.equal(pack('difficulty-admission',temp,{release:true}).published,false)
+ writeMeta({...meta,difficulty:p})
+ assert.equal(pack('difficulty-admission',temp,{release:true}).published,true)
+}finally{rmSync(temp,{recursive:true,force:true})}
 const d=createDifficulty(p);assert.equal(d.health(70),84);assert.equal(d.hit(10),12)
 assert.equal(d.hit(1),1);assert.equal(d.hit(0),0)
 assert.equal(summarizeDifficulty(profile('gold-coast')).boss,2520)

@@ -1,5 +1,5 @@
 import {checkCharacters} from '../../platform/characters.mjs'
-import {difficultySource} from '../../platform/difficulty.mjs'
+import {difficultySource,checkReleaseDifficulty} from '../../platform/difficulty.mjs'
 import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
@@ -9,10 +9,11 @@ const path=name=>fileURLToPath(new URL(name,import.meta.url))
 const read=name=>readFileSync(path(name),'utf8')
 
 // Compile the original scene into the same sandbox contract as other levels.
-export function buildEntry(){
+export function buildEntry({release=false}={}){
   const {title,published,order,characters,difficulty}=JSON.parse(read('level.json'))
   checkCharacters('levels/upside-down-street',characters)
   if(!published||order!==0||!title)throw Error('倒悬街区是固定入口，必须发布且 order 为 0')
+  if(release)checkReleaseDifficulty({published,difficulty},'levels/upside-down-street')
   const code=difficultySource(difficulty,'levels/upside-down-street')+['src/sound','src/enemies','src/battle','../../engines/side-scroller/player',
     'src/scene','src/boss','../../engines/side-scroller/input','src/hud'].map(n=>read(n+'.js')).join('\n')
   let html=read('src/index.html').replace('/* game */',()=>code)
