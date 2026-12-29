@@ -12,6 +12,9 @@ const offline=readFileSync(offlineFile,'utf8')
 const entry={id:entryId,title:'倒悬街区',maxKills:15,file:readdirSync(webDir).find(f=>f.startsWith('level-'+entryId+'.'))}
 assert(entry.file&&online.includes(entry.file))
 const levels=catalog()
+// Published order is intentional; draft levels must stay out of the main run.
+assert.deepEqual([entryId,...levels.filter(l=>l.published).map(l=>l.id)],
+  ['upside-down-street','carrot-rescue','next-stop','gold-coast'])
 assert.equal(online,launcher([entry,...levels.filter(l=>l.published)],false))
 for(const item of levels){
   assert.equal(online.includes(item.file),item.published)
@@ -325,11 +328,17 @@ try{
   await child().evaluate(()=>{
     hero.hp=50
     for(let i=0;i<4;i++)defeated()
+  })
+  // Main now pauses combat for the level-up choice; finish it before the finale.
+  await page.locator('.skill-choice').first().tap()
+  await child().waitForFunction(()=>!Training.paused())
+  await child().evaluate(()=>{
     startBoss();started=true;boss.phase='rest';boss.rage=true;boss.hp=1
     hero.x=boss.x-85;attack();strike(hero.act)
     // Play out the burrow and escape. Invulnerability keeps the final peck from changing the reported HP.
     hero.inv=99
     for(let i=0;i<1200&&mode==='play';i++)step(1/120)
+    if(mode!=='won'||kills!==5)throw Error('natural boss settlement must precede the duplicate report')
     send('win',13,100)
   })
   await page.getByText(/通关成功/).waitFor()

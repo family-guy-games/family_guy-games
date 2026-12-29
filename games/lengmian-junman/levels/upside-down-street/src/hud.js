@@ -12,7 +12,7 @@ function status(){
   ribbon(61,39,267,22,'#4e3253')
   if(p.hp)ribbon(61,39,267*p.hp/p.maxHp,22,p.hp<30?red:mint,null)
   ribbon(62,67,242,12,'#4b3852')
-  if(field||p.energy)ribbon(62,67,242*(field?field/6:p.energy/100),12,field?'#73eaff':yellow,null)
+  if(field||p.energy)ribbon(62,67,242*(field?field/Combat.ultimateDuration(p,kit.ultimate.duration):p.energy/100),12,field?'#73eaff':yellow,null)
   // Keep the name and level in separate top-row slots; HP belongs on its bar.
   text(fighter.name,110,21,20,white,0,112,'left')
   text('Lv.'+p.level,309,21,18,yellow,0,77,'right')
@@ -56,7 +56,7 @@ function status(){
   if(started)text('海克斯 '+Hex.activeCount()+
     (Hex.keptCount()?'　永久 '+Hex.keptCount():'')+
     (Hex.luck()?'　幸运 '+Hex.luck():'')+
-    (Hex.dice()?'　重抽 '+Hex.dice():''),632,91,18,mint,5)
+    (Hex.dice()?'　重抽 '+Hex.dice():'')+Hex.stackText(),632,91,18,mint,5)
 }
 function skill(key,x,y,w,binding,name,col){
   if(key==='back'&&canEquip()){key='book';binding='H';name='海克斯'}
