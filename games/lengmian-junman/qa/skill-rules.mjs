@@ -61,6 +61,7 @@ function fight(){
   advance(50)
   s.provoke(foes[1]);s.press('lasso')
   assert.equal(s.move.target,foes[1])
+  assert.equal(s.move.attack.type,'lasso')
   assert.equal(player.cd.lasso,5)
   advance(122)
   assert.deepEqual(foes.map(e=>e.hp),[778,751])
@@ -89,6 +90,12 @@ function fight(){
   assert.equal(player.energy,0)
   advance(570)
   assert.equal(s.sword.boost,0)
+}
+{
+  const {deck,player,s,advance}=fight()
+  deck.selectedCards.add('kHeal')
+  player.energy=100;s.press('field');advance(86)
+  assert.equal(player.hp,81,'甘霖命中两人回复 8 + 3')
 }
 {
   const {deck:s}=fight()
