@@ -46,12 +46,38 @@ let wave=0,foes=[],burrows=[],shots=[],hazards=[],puddles=[],fx=[],orbs=[],food=
 // branch compilers usable while adapting to the shared reward contract.
 const training=typeof Training==='undefined'?null:Training
 const rewardLocked=()=>hexPaused||!!training?.paused()
-const orbHoldTime=Hex.HOLD_TIME??.45
+const orbHoldTime=Hex.HOLD_TIME??1.5,orbShowTime=Hex.SHOW_TIME??.8
 let nextId=1
 const inputs=new Map(),held=key=>[...inputs.values()].includes(key)
 const rawAxis=()=>Number(held('right'))-Number(held('left'))
 const axis=()=>cryActive()?(abs(boss.x-me.x)>tauntReach()?-tauntSide():0):rawAxis()*(confused>0?-1:1)
 const alive=()=>foes.filter(e=>e.hp>0)
+// Match the shared realtime J reach, including the next combo's front advance,
+// actual role/card range, elite allowance and the vertical contact window.
+function foeInReach(){
+ const basic=skills.normalInfo(),dir=skills.aimDir()
+ return foes.some(e=>{
+   if(!e||!(e.hp>0)||e.dead||e.spawnGuard>0)return false
+   const extra=e===boss&&boss.bar===2?99:e.elite?32:0
+   const d=(e.x-me.x)*dir,back=Math.max(0,basic.rear+extra-(basic.backLoss||0))
+   return d<=basic.reach+extra+(basic.advance||0)&&d>=-back&&me.z<e.z+e.h+12&&e.z<me.z+155
+ })
+}
+function clearOrbHold(){for(const o of orbs)o.hold=0}
+function orbNear(o){return !o.used&&abs(o.x-me.x)<52}
+function pickupOrb(){
+ if(!started||paused||ended||rewardLocked()||deck.book||between||film||bossLocked())return null
+ // Cry can move the body without a physical direction key, even on the first
+ // forced step after reaching overlap. Never convert that combat input to pickup.
+ if(cryActive()||axis()||me.z!==0||me.vz!==0||me.stun>0||abs(me.dx)>=1)return null
+ if(skills.move||skills.charge||foeInReach())return null
+ return orbs.find(orbNear)||null
+}
+function pickupFeedback(){
+ const hold=pickupOrb()?.hold||0
+ if(hold<orbShowTime)return null
+ return {progress:Hex.holdUi?.(hold)??clamp((hold-orbShowTime)/(orbHoldTime-orbShowTime),0,1)}
+}
 function lift(a,dt){a.vz-=1840*dt;a.z=Math.max(0,a.z+a.vz*dt);if(!a.z){a.vz=0;a.jumps=0}a.x=clamp(a.x+a.dx*dt,56,W-56);a.dx*=Math.exp(-8*dt)}
 function effect(kind,x,y,color,life,extras={}){fx.push({kind,x,y,color,life,t:life,...extras})}
 function pop(x,y,text,color=cream){effect('text',clamp(x,70,W-70),Math.max(150,y),color,.85,{text})}
@@ -88,7 +114,7 @@ function bossFx(kind,x,y,color,life,extra={}){
 }
 const deck=createBladeDeck(()=>preview&&knight&&!started&&!paused&&!ended&&ready,resetInputs,()=>skills)
 const {selectedCards,has,bookKey,bookClick,toggleBook}=deck
-const skills=level.skills.realtime({level,me,axis,held,has,lift,hit,stagger,alive,floor,width:W,
+const skills=level.skills.realtime({level,me,axis,held,has,lift,hit,stagger,alive,floor,width:W,pickupBlocking:()=>!!pickupOrb(),
  get foes(){return foes},get boss(){return boss},get interrupted(){return ended||paused||rewardLocked()||bossLocked()},
  walkSpeed:()=>Hex.speed(350*(haste>0?460/365:1)*movementScale()),maxHealth:e=>e.max,
  events:{pop,burst,effect,sound,ripple,quake,field:()=>ripple(me.x,floor-me.z-70,mint,340)},colors:{mint,gold,cream}})
@@ -99,6 +125,7 @@ let boss=null,film=0,pool=0,poolOrigin=W/2
 const totalFoes=TOTAL+1
 function createFoe(kind,x,index=0){const t=TYPES[kind];return {...t,kind,id:nextId++,max:t.hp,x,z:0,vz:0,dx:0,dir:-1,state:'walk',left:0,duration:1,cd:.8+index*.35,blink:0,phase:index*1.8,attacks:0,dead:false}}
 function spawn(index){
+ clearOrbHold()
  wave=index;shots=[];hazards=[];puddles=[];foes=[];food=[{kind:"speed",x:[325,490,580][index],z:32}]
  const area=waves[index]
  burrows=area.groups.map(({x,members},id)=>({x,id,triggered:false,age:0,members:members.map(([kind,offset],j)=>({
@@ -136,7 +163,7 @@ function stepBurrows(dt){
  }
  burrows=burrows.filter(g=>g.members.some(m=>!m.added))
 }
-function state(e,type,seconds){e.state=type;e.left=e.duration=seconds;if(type==='cry')e.crySide=0}
+function state(e,type,seconds){e.state=type;e.left=e.duration=seconds;if(type==='cry'){e.crySide=0;clearOrbHold()}}
 function stagger(e,duration){if(!e.hp||e===boss&&bossLocked())return;e.dx=0;state(e,'dizzy',Math.max(duration,e.state==='dizzy'?e.left:0));e.cd=.45}
 function hexFieldActive(){return skills.field>0||!!(knight&&(sword.boost>0||skills.move?.type==='dragon'))}
 function hexReward(ev){
@@ -178,7 +205,7 @@ function hit(e,a){
  pop(e.x,floor-e.z-e.h-8,String(oldBar!==e.bar?before:before-e.hp),block?'#9de7ff':a.heavy?gold:cream)
  burst(e.x,floor-e.z-e.h*.5,block?'#9de7ff':e.col,a.heavy?13:6)
  if(e===boss){boss.lastHitDamage=oldBar!==e.bar?before:before-e.hp;onBossHit(oldBar,a,block);return}
- if(!e.hp){kill(e);if(rewardLocked())resetInputs();return}
+ if(!e.hp){kill(e);if(rewardLocked())clearOrbHold();return}
  e.blink=.12;e.recoil=.18;e.recoilDir=a.dir||1
  if(a.type==='dragon'){stagger(e,kit.ultimate.stun);return}
  if(a.heavy&&!e.elite)stagger(e,.31)
@@ -187,6 +214,7 @@ function hit(e,a){
 }
 function hurt(amount,dir,source,kind='melee',reverse=false){
  if(ended||p.hp<=0||me.immune>0||debug?.invincible)return false
+ clearOrbHold()
  skills.remember(dir);const impact=Hex.hurt(p,Hex.taken(skills.defend(amount),kind),{inField:hexFieldActive(),kind})
  const d=impact.damage
  if(impact.crown)hexDamageNearest(impact.crown)
@@ -311,7 +339,7 @@ const mercy={value:100,sins:0,poisoned:false,weapon:0,drain:0,rest:0,tick:0}
 // Fist O is primarily an evasive dash. A contact still renews the same
 // effective-hit window via recordOffense; a pure dash does not delay recovery.
 // 麦给's sword flash remains an active blade move even when it misses.
-const isAttacking=()=>!!(skills.charge||held('jab')||skills.move&&(knight||skills.move.type!=='step'))
+const isAttacking=()=>!!(skills.charge||held('jab')&&!pickupOrb()||skills.move&&(knight||skills.move.type!=='step'))
 function resetMercy(){Object.assign(mercy,{value:100,sins:0,poisoned:false,weapon:0,drain:0,rest:0,tick:0})}
 function emptyMercy(){
  if(mercy.value>1e-7||mercy.poisoned)return
@@ -560,8 +588,10 @@ function resume(){
 function die(){if(p.hp>0||ended)return false;ended=true;resetInputs();level.lose(resume);return true}
 Hex.onChange(e=>{if(!e.cancelled){Object.assign(p,Adventure.stats(run,level.kills));p.hp=Math.min(p.maxHp,p.hp+(e.card?.heal||0));pop(me.x,floor-me.z-170,e.card?.name||'海克斯生效',mint)}hexPaused=false;resetInputs()})
 training?.onChange(e=>{
+ // #46 resolves upgrades automatically in the host; preserve active input
+ // while clearing any partial hold and immediately syncing new numeric stats.
+ clearOrbHold()
  if(!e.cancelled){Object.assign(p,Adventure.stats(run,level.kills));pop(me.x,floor-me.z-170,'技能升级',mint)}
- resetInputs()
 })
 function update(dt){
  if(paused||ended||rewardLocked()||deck.book||!started)return
@@ -615,10 +645,10 @@ function update(dt){
    if(dist<gap&&a.state==='walk'&&b.state==='walk'){const push=(gap-dist)*dt*2*sign(a.x-b.x);a.x=clamp(a.x+push,52,W-52);b.x=clamp(b.x-push,52,W-52)}
  }
  for(const o of orbs){
-   const near=orbNear(o)
-   if(near&&held('jab')&&!rewardLocked())o.hold=(o.hold||0)+dt
+   const near=pickupOrb()===o
+   if(near&&held('jab'))o.hold=(o.hold||0)+dt
    else o.hold=0
-   if(near&&o.hold>=orbHoldTime&&!rewardLocked()&&Hex.open()){o.used=true;hexPaused=true;resetInputs();break}
+   if(near&&o.hold>=orbHoldTime-1e-9&&Hex.open()){o.used=true;hexPaused=true;resetInputs();break}
  }
  orbs=orbs.filter(o=>!o.used);if(rewardLocked())return
  for(const f of food){
@@ -656,10 +686,9 @@ const pads=touch?[
 if(knight)pads.push(['book',...(touch?[400,638,127]:[491,641,53]),'H','海克斯','#dac6ff'])
 if(counter)pads.push(['tooth',...(touch?[400,638,127]:[501,643,45]),'F','回牙',cream])
 const topKeys=touch?[['mute',416,55,39],['pause',1220,55,41]]:[['mute',1153,51,30],['pause',1230,51,30]]
-function orbNear(o){return abs(o.x-me.x)<Hex.pickupRadius(52)&&me.z<125}
 function resetInputs(){
   inputs.clear()
-  for(const o of orbs)o.hold=0
+  clearOrbHold()
   skills.charge=null
   skills.running=false
 }
@@ -687,12 +716,16 @@ function press(id,key){
   if(held(key)){inputs.set(id,key);return}
   inputs.set(id,key)
   started=true
+  if(key==='jab'){
+    if(pickupOrb())return
+    clearOrbHold()
+  }else clearOrbHold()
   skills.press(key)
 }
 function release(id,cancel=false){
   const key=inputs.get(id)
   inputs.delete(id)
-  if(key==='jab'&&!held('jab'))for(const o of orbs)o.hold=0
+  if(key==='jab'&&!held('jab'))clearOrbHold()
   if(rewardLocked())return
   if(key==='kick'&&!held('kick')&&skills.charge){
     if(cancel)skills.charge=null
@@ -751,7 +784,7 @@ canvas.addEventListener('pointermove',ev=>{
   if(key==='jab'&&padAt(ev)!=='jab'){release(ev.pointerId,true);return}
   if(key!=='left'&&key!=='right')return
   const next=padAt(ev)
-  if(next==='left'||next==='right')inputs.set(ev.pointerId,next)
+  if(next==='left'||next==='right'){clearOrbHold();inputs.set(ev.pointerId,next)}
 })
 canvas.addEventListener('pointerup',ev=>release(ev.pointerId))
 for(const type of ['pointercancel','lostpointercapture'])canvas.addEventListener(type,ev=>release(ev.pointerId,true))
@@ -1754,6 +1787,7 @@ function touchButton([key,x,y,w,,name,color]){
   if(key==='tooth'&&!skills.tooth)return
   const prompt=key==='book'&&(started||!preview)?comboPrompt():null
   if(key==='book'&&(started||!preview)&&!prompt)return
+  const pick=key==='jab'?pickupFeedback():null
   const wait=key==='field'?skills.field||sword.boost:key==='step'&&skills.steps?0:p.cd[key]
   const off=wait>0||key==='field'&&(p.energy<100||skills.move?.type==='dragon')
   const text=off?cream:ink
@@ -1770,6 +1804,10 @@ function touchButton([key,x,y,w,,name,color]){
     label(prompt[1].slice(2),0,-5,22,ink)
     rect(-43,15,86,5,ink,2)
     rect(-43,15,86*prompt[2],5,gold,2)
+  }else if(pick){
+    label('拾取',0,-8,22,ink)
+    rect(-43,10,86,9,'#1a1230',5)
+    rect(-43,10,86*pick.progress,9,gold,5)
   }else if(key==='field'&&!wait){
     label(name,knight?4:0,-10,knight?16:21,text)
     label(p.energy===100?'就绪':p.energy+'%',0,14,16,text)
@@ -1783,7 +1821,7 @@ function controls(){
     for(const pad of pads)touchButton(pad)
   }else desktopButtons()
   const tip=!started?'按 A / D 或点方向键开打　·　按住 J 连击　·　P 暂停查看招式':
-    !foes.length&&orbs.length?'靠近发光海克斯球，长按 J 拾取。':!boss&&burrows.length&&!foes.length?'靠近地面菌帽 '+(burrows[0].x<me.x?'←':'→')+' 触发隐藏菌群':boss?'停止攻击可恢复善良；良知锁链须跳跃躲开。':waves[wave].tip
+    !foes.length&&orbs.length?(touch?'站稳后长按普攻 1.5 秒拾取。':'站稳后长按 J 1.5 秒拾取。'):!boss&&burrows.length&&!foes.length?'靠近地面菌帽 '+(burrows[0].x<me.x?'←':'→')+' 触发隐藏菌群':boss?'停止攻击可恢复善良；良知锁链须跳跃躲开。':waves[wave].tip
   ctx.font='900 19px "Microsoft YaHei", system-ui'
   const hint=knight&&preview&&!started?(touch?'点海克斯试装  ':'H 海克斯试装  ')+selectedCards.size+
     (touch?'/2　·　方向键开战　·　暂停查看连招':'/2　·　方向键开战　·　P 查看连招'):tip
@@ -1812,6 +1850,7 @@ function desktopButtons(){
       key==='step' ? !skills.steps : p.cd[key]>0
     const wait=p.cd[key]||0
     const fill=disabled?'#33364d':color
+    const pick=key==='jab'?pickupFeedback():null
     if(!on)oval(x,y+5,r+2,r+2,ink,ink,4)
     oval(x,y,r,r,fill,ink,4)
     oval(x,y,r-6,r-6,on?'#fff7de':disabled?'#191f3a':'#ffffff20',disabled?'#565875':'#fff7e1ab',2)
@@ -1822,12 +1861,17 @@ function desktopButtons(){
       label(letter,x,y+23,18,text)
       continue
     }
-    const show=key==='field'&&(skills.field||sword.boost) ? Math.ceil(skills.field||sword.boost)+'s' :
+    const show=pick?'拾取':key==='field'&&(skills.field||sword.boost) ? Math.ceil(skills.field||sword.boost)+'s' :
       wait&&(key!=='step'||!skills.steps) ? wait.toFixed(1) : name
-    label(show,x,y-10,show.length>=5?17:r>60?31:r<50?21:show.length===3?21:24,text)
-    const keyWidth=letter.length>1?48:31
-    rect(x-keyWidth/2,y+8,keyWidth,24,disabled?'#323953':ink,6)
-    label(letter,x,y+20,16,disabled?'#b9bed5':cream)
+    label(show,x,pick?y-14:y-10,show.length>=5?17:r>60?31:r<50?21:show.length===3?21:24,text)
+    if(pick){
+      rect(x-38,y+10,76,9,'#1a1230',5)
+      rect(x-38,y+10,76*pick.progress,9,gold,5)
+    }else{
+      const keyWidth=letter.length>1?48:31
+      rect(x-keyWidth/2,y+8,keyWidth,24,disabled?'#323953':ink,6)
+      label(letter,x,y+20,16,disabled?'#b9bed5':cream)
+    }
     if(wait)arc(x,y,r-4,1-wait/cds[key],cream)
     if(key==='field'&&sword.boost)arc(x,y,r-4,sword.boost/sword.maxBoost,mint)
     else if(key==='field'&&p.energy>0&&!skills.field)arc(x,y,r-4,p.energy/100,gold)
@@ -1883,7 +1927,8 @@ function drawHexOrbs(){
     path([x,y-29,x+25,y-15,x+25,y+15,x,y+29,x-25,y+15,x-25,y-15],cream,ink,4)
     path([x,y-19,x+16,y-10,x+16,y+10,x,y+19,x-16,y+10,x-16,y-10],mint,ink,2)
     label('?',x,y+1,24,ink)
-    if(orbNear(orb)){label(touch?'长按普攻':'长按 J',x,y-58,17,gold,'center',3);rect(x-37,y+48,74,7,'#16252d',3);rect(x-35,y+50,70*clamp((orb.hold||0)/orbHoldTime,0,1),3,mint,2)}
+    // Pickup progress only appears on the attack pad; the orb retains a faint ring.
+    if(orbNear(orb)&&me.z<125)oval(x,y,54,54,'',cream+'66',4)
     ctx.restore()
   }
 }

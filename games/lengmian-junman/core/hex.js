@@ -5,8 +5,9 @@ function createHex(){
   const MAX_ACTIVE=4
   const MAX_LUCK=3
   const MAX_DICE=9
-  // 发球落地后需要按住普攻键这么久才会被拾起。
-  const HOLD_TIME=.45
+  // 发球落地后按住普攻键：到 SHOW_TIME 在普攻键上显示「拾取」进度，到 HOLD_TIME 确认拾取。
+  const SHOW_TIME=.8
+  const HOLD_TIME=1.5
   const DROP_RATES=Object.freeze({energy:.12,dice:.2})
   const OWNERS=Object.freeze(['common','lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei'])
   const STACK_KEYS=Object.freeze(['fist','will','dragon','bud','pressure','seed','hits'])
@@ -858,11 +859,16 @@ function createHex(){
     parent.postMessage({type:'hex-open'},'*')
     return true
   }
+  // 普攻键上的拾取进度：0.8 秒前不显示，之后从 0 填满到 1.5 秒确认。
+  function holdUi(hold){
+    if(!(hold>=SHOW_TIME))return 0
+    return Math.min(1,(hold-SHOW_TIME)/(HOLD_TIME-SHOW_TIME))
+  }
   function onChange(listener){
     listeners.add(listener)
     return ()=>listeners.delete(listener)
   }
-  return {MAX_ACTIVE,MAX_LUCK,MAX_DICE,HOLD_TIME,tiers,owners:OWNERS,cards,card:id=>byId.get(id),valid,begin,normalize,normalizeStacks,
+  return {MAX_ACTIVE,MAX_LUCK,MAX_DICE,SHOW_TIME,HOLD_TIME,holdUi,tiers,owners:OWNERS,cards,card:id=>byId.get(id),valid,begin,normalize,normalizeStacks,
     draw,offer,pick,replace,discard,keep,reroll,addDice,pruneStacks,availableTiers,tierChances,rollsDrop,modifiers,taken,speed,pickupRadius,
     fruitHeal,speedFruit,shouldDrop,pool,poolFor,
     has,cap,gain,stack,stacks,markCap,damage,hit,kill,hurt,tick,fieldBonus,fieldStart,chargeSpeed,rangeScale,

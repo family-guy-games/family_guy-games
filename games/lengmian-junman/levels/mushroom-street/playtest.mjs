@@ -32,22 +32,37 @@ await p.locator('.loading').waitFor({state:'detached'})
 let f=p.frames()[1];await f.waitForFunction(()=>window.mushroomDebug)
 await f.locator('canvas').click({position:{x:205,y:635}})
 const snap=()=>f.evaluate(()=>mushroomDebug.snapshot())
-let skillChoices=0,hexChoices=0,holdPickups=0;let captured=new Set(),logState='',resting=false,won=false,allKills=false,recoveries=0,lowMercy=100,lastHP=0,lastSins=0
+let skillChoices=0,hexChoices=0,holdPickups=0,revives=0;let captured=new Set(),logState='',resting=false,won=false,allKills=false,recoveries=0,lowMercy=100,lastHP=0,lastSins=0
 const started=Date.now()
 const release=async()=>{for(const k of ['a','d','j','i'])await p.keyboard.up(k)}
+async function revive(){
+ await release()
+ const choice=p.getByText('玩小游戏变强',{exact:true})
+ if(!await choice.waitFor({timeout:5000}).then(()=>true,()=>false))return false
+ await choice.click()
+ await p.frameLocator('iframe:visible').locator('#start').waitFor({timeout:15000})
+ const mini=p.frames().find(k=>k!==p.mainFrame()&&k!==f)
+ await mini.locator('#start').click()
+ for(let layer=1;layer<=3;layer++){
+   await mini.waitForFunction(n=>miniGame.debug.snapshot().layer===n,layer)
+   const path=await mini.evaluate(()=>RollBlocks.solvePath(miniGame.debug.snapshot().level))
+   for(const [i,dir] of path.entries()){
+     await mini.locator('#dir-'+dir).click()
+     if(i+1<path.length)await mini.waitForFunction(n=>miniGame.debug.snapshot().moves===n,i+1)
+   }
+   console.log('MINIGAME REAL PATH',layer,path.length)
+ }
+ await p.getByRole('button',{name:/体魄/}).click()
+ await f.waitForFunction(()=>!mushroomDebug.snapshot().ended)
+ const s=await snap()
+ assert.equal(s.hp,s.maxHP,'shared revival restores full HP')
+ revives++;resting=false;console.log('REVIVED REAL',JSON.stringify({revives,kills:s.kills,hp:s.hp,sins:s.mercy.sins}))
+ return true
+}
 try{
 for(let i=0;i<2200;i++){
  if(await p.getByText(/通关成功|挑战完成/).count()){won=true;console.log('WIN',await p.locator('body').innerText());break}
- if(await p.locator('.skill-layer').count()){
-   await release()
-   const card=p.locator('.skill-choice').first(),id=await card.getAttribute('data-hex-id'),before=await snap()
-   const levelBefore=before.skill?.[id]?.level||0
-   await card.click()
-   await p.locator('.skill-layer').waitFor({state:'detached',timeout:10000})
-   await f.waitForFunction(({id,n})=>{const s=mushroomDebug.snapshot();return !s.trainingPaused&&s.skill?.[id]?.level===n},{id,n:levelBefore+1})
-   assert.equal((await snap()).paused,false,'skill overlay must not trigger ordinary pause')
-   skillChoices++;console.log('TRAINING APPLIED',id,JSON.stringify((await snap()).skill));continue
- }
+ assert.equal(await p.locator('.skill-layer').count(),0,'automatic upgrades must not mount a skill modal')
  if(await p.locator('.hex-layer:not(.skill-layer)').count()){
    await release()
    const layer=await p.locator('.hex-layer:not(.skill-layer)').elementHandle()
@@ -61,22 +76,24 @@ for(let i=0;i<2200;i++){
    won=await p.getByText(/通关成功|挑战完成/).first().waitFor({timeout:2000}).then(()=>true,()=>false)
    console.log('FRAME END',await p.locator('body').innerText());break
  }
+ const learned=Object.values(s.skill||{}).reduce((n,v)=>n+v.level,0)
+ if(learned>skillChoices){skillChoices=learned;console.log('TRAINING AUTO APPLIED',skillChoices,JSON.stringify(s.skill))}
  if(s.kills===s.totalKills)allKills=true
  lowMercy=Math.min(lowMercy,s.mercy.value);lastHP=s.hp;lastSins=s.mercy.sins
  if(s.mercy.poisoned||s.mercy.value<32)resting=true
  if(s.mercy.value>=72&&!s.mercy.poisoned&&resting){resting=false;recoveries++;console.log('MERCY RECOVERED',JSON.stringify({t:(Date.now()-started)/1000,w:s.wave,k:s.kills,hp:s.hp,mercy:s.mercy.value,sins:s.mercy.sins}))}
  const label=[s.wave,s.kills,s.boss?.bar,s.boss?.state,s.boss?.attack,s.mercy.sins].join('/')
  if(label!==logState){console.log(JSON.stringify({t:(Date.now()-started)/1000,k:s.kills,w:s.wave,hp:s.hp,mercy:Math.round(s.mercy.value),sin:s.mercy.sins,b:s.boss&&[s.boss.bar,s.boss.hp,s.boss.state,s.boss.attack,s.boss.chainDodges,s.boss.chainHits,s.boss.guardHits],foes:s.foes.length}));logState=label}
- if(s.ended){console.log('END',JSON.stringify(s));break}
+ if(s.ended){console.log('LOSS',JSON.stringify({kills:s.kills,w:s.wave,sins:s.mercy.sins,hp:s.hp}));if(process.env.REVIVE==='1'&&await revive())continue;break}
  if(s.paused){await p.keyboard.press('p');continue}
  if(!s.boss&&s.burrows.some(g=>g.triggered)&&!captured.has('rise'+s.wave)){captured.add('rise'+s.wave);await p.screenshot({path:join(evidence,hero+'-rise-'+(s.wave+1)+'.png')})}
  if(!s.boss&&!captured.has('wave'+s.wave)){captured.add('wave'+s.wave);await p.screenshot({path:join(evidence,hero+'-wave-'+(s.wave+1)+'.png')})}
  if(s.film||s.boss&&['pull','barrage','executePull','executeRaise','executeSlash'].includes(s.boss.state)){await release();await p.waitForTimeout(120);continue}
  const e=s.foes.filter(e=>e.hp>0).sort((a,b)=>Math.abs(a.x-s.x)-Math.abs(b.x-s.x))[0]
  let target=e?.x??s.orbs[0]?.x??s.burrows.filter(g=>!g.triggered).sort((a,b)=>Math.abs(a.x-s.x)-Math.abs(b.x-s.x))[0]?.x??s.x
- if(!s.boss&&!e&&s.orbs.length&&Math.abs(s.orbs[0].x-s.x)<42&&s.z<125){
+ if(!s.boss&&!e&&s.orbs.length&&Math.abs(s.orbs[0].x-s.x)<42&&s.z===0&&!s.move){
    for(const key of ['a','d','i'])await p.keyboard.up(key)
-   await p.keyboard.down('j');await p.waitForTimeout(560);holdPickups++;continue
+   await p.keyboard.down('j');await p.waitForTimeout(1600);holdPickups++;continue
  }
  if(s.boss&&!captured.has('bar'+s.boss.bar)){captured.add('bar'+s.boss.bar);await p.screenshot({path:join(evidence,hero+'-bar-'+s.boss.bar+'.png')})}
  if(s.boss?.bar===1&&s.boss.state==='cry'&&!captured.has('cry-gap')){
@@ -146,4 +163,4 @@ for(let i=0;i<2200;i++){
 await release();console.log('LAST',JSON.stringify(await snap().catch(()=>null)),'ERRORS',errors);console.log('PAGE',await p.locator('body').innerText());await p.screenshot({path:join(evidence,hero+'-result-Lv'+lv+'.png')});await b.close()
 }
 assert.ok(won&&allKills&&errors.length===0,'Normal route must complete all configured kills without page errors')
-console.log('PASS real keyboard',hero,'Lv'+lv,JSON.stringify({elapsed:(Date.now()-started)/1000,recoveries,lowMercy,lastHP,lastSins,skillChoices,hexChoices,holdPickups,invincible:process.env.INV==='1',forcedEnergy:process.env.ENERGY==='100'}),'evidence:',evidence)
+console.log('PASS real keyboard',hero,'Lv'+lv,JSON.stringify({elapsed:(Date.now()-started)/1000,recoveries,lowMercy,lastHP,lastSins,skillChoices,hexChoices,holdPickups,revives,invincible:process.env.INV==='1',forcedEnergy:process.env.ENERGY==='100'}),'evidence:',evidence)

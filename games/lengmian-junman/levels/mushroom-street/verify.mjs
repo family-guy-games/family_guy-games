@@ -106,7 +106,27 @@ Object.defineProperty(window,'fixture',{value:{
     foes.push(createFoe('belly',250));foes.at(-1).cd=30
     for(const e of foes.slice(0,4))hit(e,{type:'jab',dir:1,attack:level.attack(10000),heavy:false})
     orbs=[{x:me.x,z:28,hold:0}]
+    // Keep this entire lock/freeze check in one event turn: #46 host
+    // auto-applies asynchronously rather than waiting for a modal.
     render()
+    const pre=mushroomDebug.snapshot()
+    press('jab','jab');qaAdvance(.8);release('jab')
+    const frozen=mushroomDebug.snapshot()
+    const e=foes.find(e=>e.hp>0),before=e.hp
+    hit(e,{type:'jab',dir:1,attack:level.attack(10000),heavy:false})
+    return {pre,frozen,blocked:{before,after:e.hp,kills:level.kills}}
+  },
+  preparePickup(enemy=false){
+    clearAction();boss=null;burrows=[];food=[];shots=[];hazards=[];puddles=[];between=film=0
+    Object.assign(me,{x:340,z:0,vz:0,dx:0,dir:1,stun:0,immune:999,jumps:0})
+    foes=[createFoe('belly',enemy?430:1100)];foes[0].speed=0;foes[0].cd=999;state(foes[0],'recover',999)
+    orbs=[{x:me.x,z:28,hold:0}];started=true;render()
+  },
+  pickupText(){
+    const orig=ctx.fillText,text=[]
+    ctx.fillText=function(s,...a){text.push(String(s));return orig.call(this,s,...a)}
+    try{render()}finally{ctx.fillText=orig}
+    return {text,pick:pickupFeedback()?.progress??null}
   },
   trainingProbeHit(){
     const e=foes.find(e=>e.hp>0);const before=e.hp;hit(e,{type:'jab',dir:1,attack:level.attack(10000),heavy:false})
@@ -490,33 +510,48 @@ try{
  const rf=rewardPage.frames()[1];await rf.waitForFunction(()=>window.fixture)
  const rv=fn=>rf.evaluate(fn),rs=()=>rv(()=>mushroomDebug.snapshot())
  if(await rv(()=>typeof Training!=='undefined')){
-   await rv(()=>fixture.trainingSetup())
-   await rewardPage.locator('.skill-layer').waitFor()
-   const pre=await rs();check(pre.trainingPaused&&pre.kills===4&&pre.foes.some(e=>e.hp>0)&&pre.orbs.length===1,'real four kills request training while another live foe and orb exist')
-   await rv(()=>{fixture.press('jab');fixture.advance(.8);fixture.release('jab')})
-   const frozen=await rs(),blocked=await rv(()=>fixture.trainingProbeHit())
-   check(frozen.hp===pre.hp&&frozen.mercy.value===pre.mercy.value&&JSON.stringify(frozen.foes)===JSON.stringify(pre.foes)&&frozen.orbs[0].hold===0&&blocked.before===blocked.after&&blocked.kills===4,'training locks combat, mercy, orb hold and follow-up hits under modal')
-   const card=rewardPage.locator('.skill-choice').first(),id=await card.getAttribute('data-hex-id')
-   await card.click();await rewardPage.locator('.skill-layer').waitFor({state:'detached'})
-   await rf.waitForFunction(id=>{const s=mushroomDebug.snapshot();return !s.trainingPaused&&s.skill?.[id]?.level===1},id)
-   let after=await rs();check(!after.paused&&after.skill[id].level===1&&after.orbs.length===1,'host choice immediately synchronizes live skill stats, no ordinary pause or auto pickup')
-   await rv(()=>{fixture.advance(.3)})
+   const {pre,frozen,blocked}=await rv(()=>fixture.trainingSetup())
+   check(pre.trainingPaused&&pre.kills===4&&pre.foes.some(e=>e.hp>0)&&pre.orbs.length===1,'real four kills request automatic training while another live foe and orb exist')
+   check(frozen.hp===pre.hp&&frozen.mercy.value===pre.mercy.value&&JSON.stringify(frozen.foes)===JSON.stringify(pre.foes)&&frozen.orbs[0].hold===0&&blocked.before===blocked.after&&blocked.kills===4,'training locks same-frame combat, mercy, orb hold and follow-up hits before host response')
+   await rf.waitForFunction(()=>{const s=mushroomDebug.snapshot();return !s.trainingPaused&&Object.values(s.skill).reduce((n,v)=>n+v.level,0)===1})
+   let after=await rs(),id=Object.keys(after.skill).find(k=>after.skill[k].level===1)
+   check(!after.paused&&after.skill[id].level===1&&after.orbs.length===1&&!await rewardPage.locator('.skill-layer').count(),'automatic host upgrade immediately synchronizes skills, no modal/ordinary pause or auto pickup')
+   await rf.locator('canvas').click({position:{x:205,y:635}})
+   await rv(()=>fixture.preparePickup())
+   await rv(()=>fixture.advance(.3))
    check((await rs()).orbs[0].hold===0&&!await rewardPage.locator('.hex-layer:not(.skill-layer)').count(),'no J held: nearby orb remains uncollected')
-   await rv(()=>{fixture.placeOrb();fixture.press('jab');fixture.advance(.20)})
-   const partial=await rs();check(partial.orbs[0].hold>0&&partial.orbs[0].hold<.45,'short held J accumulates partial progress without opening')
-   await rv(()=>{fixture.release('jab');fixture.advance(.1)})
-   check((await rs()).orbs[0].hold===0,'physical release clears orb hold')
-   await rv(()=>{fixture.placeOrb();fixture.press('jab');fixture.advance(.2);fixture.setPlayer({x:100});fixture.advance(.15)})
+   await rewardPage.keyboard.down('j');await rv(()=>fixture.advance(.79))
+   const partial=await rs(),hidden=await rv(()=>fixture.pickupText())
+   check(partial.orbs[0].hold>.75&&partial.orbs[0].hold<.8&&!partial.move&&hidden.pick===null&&!hidden.text.includes('拾取'),'short real J collects under .8s without attacking or showing progress')
+   await rv(()=>fixture.advance(.03));const shown=await rv(()=>fixture.pickupText())
+   check(shown.pick>0&&shown.pick<.1&&shown.text.filter(x=>x==='拾取').length===1&&!shown.text.includes('长按 J'),'from .8s only attack button shows actual pickup progress')
+   await rewardPage.keyboard.up('j')
+   check((await rs()).orbs[0].hold===0,'physical release clears orb hold immediately')
+   await rv(()=>fixture.preparePickup(true));const before=(await rs()).foes[0].hp
+   await rewardPage.keyboard.down('j');await rv(()=>fixture.advance(.27));await rewardPage.keyboard.up('j')
+   let fighting=await rs()
+   check(fighting.foes[0].hp<before&&fighting.orbs[0].hold===0&&!fighting.hexPaused,'real J next to enemy and orb still deals damage, no pickup')
+   await rv(()=>fixture.preparePickup());await rewardPage.keyboard.down('j');await rv(()=>fixture.advance(.2))
+   await rewardPage.keyboard.down('d');await rv(()=>fixture.advance(.15))
+   check((await rs()).orbs[0].hold===0&&(await rs()).x>340,'physical movement interrupts hold and preserves combat')
+   await rewardPage.keyboard.up('j');await rewardPage.keyboard.up('d')
+   await rv(()=>fixture.preparePickup());await rewardPage.keyboard.down('j');await rv(()=>fixture.advance(.20));await rv(()=>{fixture.setPlayer({x:100});fixture.advance(.15)})
    check((await rs()).orbs[0].hold===0,'leaving nearby radius breaks partial hold even while button held')
-   await rv(()=>{fixture.release('jab');fixture.placeOrb();fixture.press('jab');fixture.advance(.46)})
+   await rewardPage.keyboard.up('j')
+   await rv(()=>fixture.preparePickup());await rewardPage.keyboard.down('j');await rv(()=>fixture.advance(1.4));await rewardPage.keyboard.press('p')
+   check((await rs()).paused&&(await rs()).orbs[0].hold===0,'1.4s pickup pause clears immediately')
+   await rewardPage.keyboard.up('j');await rewardPage.keyboard.press('p')
+   await rewardPage.keyboard.down('j');await rv(()=>fixture.advance(1.49))
+   check(!(await rs()).hexPaused&&(await rs()).orbs[0].hold<1.5,'after pause fresh hold still incomplete at 1.49s')
+   await rv(()=>fixture.advance(.02));await rewardPage.keyboard.up('j')
    await rewardPage.locator('.hex-layer:not(.skill-layer)').waitFor()
-   after=await rs();check(after.hexPaused&&after.orbs.length===0,'J held for .45 seconds opens exactly one real host Hex choice')
+   after=await rs();check(after.hexPaused&&after.orbs.length===0,'continuous J 1.5s opens exactly one real host Hex choice')
    await rewardPage.locator('.hex-layer:not(.skill-layer) .hex-choice').first().click()
    await rewardPage.locator('.hex-layer:not(.skill-layer)').waitFor({state:'detached'})
    await rf.waitForFunction(()=>!mushroomDebug.snapshot().hexPaused)
    const x=(await rs()).x;await rv(()=>{fixture.press('right');fixture.advance(.3);fixture.release('right')})
    check((await rs()).x>x+40,'after chained skill and Hex choice actual movement resumes')
-   // Normal loss and host revive after the actual chosen skill. Mini-game win
+   // Normal loss and host revive after the actual automatically granted skill. Mini-game win
    // is injected just as in the existing isolated boss death fixture.
    await rv(()=>{fixture.start();fixture.setHP(0);fixture.advance(.02)})
    await rewardPage.getByText('挑战失败',{exact:true}).waitFor()
@@ -585,13 +620,23 @@ try{
      check((await ms()).orbs[0].hold===0,layout+' real touch release clears partial pickup')
      await mv(()=>fixture.setOrb())
      await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[jab]})
-     await mv(()=>fixture.advance(.50))
+     await mv(()=>fixture.advance(.81))
+     const pickUI=await mv(()=>fixture.pickupText())
+     check(pickUI.pick>0&&pickUI.text.filter(x=>x==='拾取').length===1,layout+' .8s actual pickup hint resides on attack button')
+     await mv(()=>fixture.advance(.70))
      await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
      await mobile.locator('.hex-layer:not(.skill-layer)').waitFor()
-     check((await ms()).hexPaused,layout+' .45s touch hold opens real host reward')
+     check((await ms()).hexPaused,layout+' 1.5s touch hold opens real host reward')
      await mobile.locator('.hex-layer:not(.skill-layer) .hex-choice').first().tap()
      await mobile.locator('.hex-layer:not(.skill-layer)').waitFor({state:'detached'})
      await mf.waitForFunction(()=>!mushroomDebug.snapshot().hexPaused)
+     await mv(()=>fixture.preparePickup(true))
+     const targetHealth=(await ms()).foes[0].hp
+     await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[jab]})
+     await mv(()=>fixture.advance(.27))
+     await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+     const hitProbe=await ms()
+     check(hitProbe.foes[0].hp<targetHealth&&!hitProbe.hexPaused&&hitProbe.orbs[0].hold===0,layout+' touch attack with enemy and orb is combat first')
      await mv(()=>fixture.start())
      const before=await ms(),right=await coord(222,626)
      await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[right]})

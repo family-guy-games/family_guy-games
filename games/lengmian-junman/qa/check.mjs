@@ -193,11 +193,12 @@ try{
       }else{
         const nearest=enemies.slice().sort((a,b)=>abs(a.x-hero.x)-abs(b.x-hero.x))[0]
         const d=nearest.x-hero.x,toward=d>0?'right':'left'
+        const below=nearest.y>hero.y+120
         if(stage>=2&&fieldUsed!==stage&&hero.energy>=100){keysAt('field');fieldUsed=stage}
         else if(teeth&&abs(teeth.x-nearest.x)<122)keysAt('back')
         else if(abs(d)>99)keysAt(toward)
         else if(nearest.y<hero.y-120&&hero.ground)keysAt('jump')
-        else if(hero.dir===sign(d)||abs(d)<26)keysAt('attack')
+        else if(!below&&(hero.dir===sign(d)||abs(d)<26))keysAt('attack')
         else keysAt(toward)
       }
       for(let k=0;k<10;k++)step(1/120)
