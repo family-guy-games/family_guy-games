@@ -103,6 +103,14 @@ function applyHex(event){
   frame()
 }
 Hex.onChange(applyHex)
+Training.onChange(event=>{
+  if(event.cancelled){clearInput();frame();return}
+  Object.assign(hero,Adventure.stats(run,kills))
+  cooldown=Combat.cooldown(hero)
+  clearInput()
+  label(hero.x,hero.y-176,'技能升级',mint,32)
+  frame()
+})
 
 function enter(n){
   stage=n;cleared=false
@@ -190,7 +198,7 @@ function contact(a,e){
   const boostedReturn=!a.skill&&sword()&&(blade.sword.boost>0||blade.move?.type==='dragon')
   if(!(boostedReturn?Combat.hit(hero,a,e,true):connect(a,e)))return
   // 麦给的连刺、拔刀和大招已由公共 connect 逐段扣血。
-  const amount=a.amount??Combat.damage(a.damage,hero.attack)
+  const amount=a.amount??Combat.damage(a.damage,hero.attack,0,Combat.skillScale(hero,a.slot))
   if(!a.skill)e.hp=max(0,e.hp-amount)
   const hard=a.damage>=22,dir=sign(e.x-hero.x)
   e.flash=.115
@@ -221,7 +229,7 @@ function contact(a,e){
   deaths.push({type:e.type,idx:e.type+(e.swing>0?3:0),x:e.x,y:e.y,floor:e.floor,h:e.h,dir,hard,age:0,end:DEATH_TIME})
   // contact 在死亡后拒绝后续命中。满四张时也能拾取第五个发球进行替换。
   if(Hex.shouldDrop(e.elite))
-    hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013})
+    hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013,hold:0})
   if(e.elite){
     fruit.push({x:e.x,y:e.floor-49,kind:'heal'})
     if(Hex.rollsDrop('dice'))fruit.push({x:e.x+22,y:e.floor-49,kind:'dice'})
@@ -590,7 +598,7 @@ function arenaBounds(p,dt){
   p.x=clamp(p.x,cam+48,shore-(shore-lip+98)*retreat)
 }
 function step(dt){
-  if(mode!=='play'||hexPaused||deck?.book)return
+  if(mode!=='play'||hexPaused||Training.paused()||deck?.book)return
   clock+=dt
   for(const e of enemies)if(e.spawn>0&&e.x<cam+1360)e.spawn=max(0,e.spawn-dt)
   if(!started)return
@@ -652,10 +660,13 @@ function step(dt){
   for(const orb of hexOrbs){
     if(orb.used)continue
     orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
-    if(abs(orb.x-p.x)<Hex.pickupRadius(56)&&abs(orb.y-p.y+66)<Hex.pickupRadius(92)&&!hexPaused){
-      if(Hex.open()){
-        orb.used=true;hexPaused=true;clearInput();syncSound()
-      }
+    // 发球落地前只下坠，不累计长按进度。
+    const landed=orb.y>=orb.floor
+    const near=abs(orb.x-p.x)<Hex.pickupRadius(56)&&abs(orb.y-p.y+66)<Hex.pickupRadius(92)
+    if(landed&&near&&held.has('attack')&&!hexPaused)orb.hold=(orb.hold||0)+dt
+    else orb.hold=0
+    if(landed&&near&&orb.hold>=Hex.HOLD_TIME&&!hexPaused&&Hex.open()){
+      orb.used=true;hexPaused=true;clearInput();syncSound()
     }
   }
   hexOrbs=hexOrbs.filter(orb=>!orb.used)
@@ -1193,6 +1204,11 @@ function scene(){
     poly([-20,-10,-5,-22,14,-16,21,3,5,20,-14,14],'#fff6dc',ink,3)
     star(0,0,13,6,orb.x>hero.x?yellow:mint,ink,2)
     text('?',0,1,18,ink)
+    if(orb.y>=orb.floor&&abs(orb.x-hero.x)<Hex.pickupRadius(56)&&abs(orb.y-hero.y+66)<Hex.pickupRadius(92)){
+      c.beginPath();c.arc(0,0,46,0,PI*2);paint(null,'#fff6df66',4)
+      if(orb.hold>0){c.beginPath();c.arc(0,0,46,-PI/2,PI*2*min(1,orb.hold/Hex.HOLD_TIME)-PI/2);paint(null,yellow,6)}
+      text('长按普攻拾取',0,-74,20,white,5)
+    }
     end()
   }
   if(boss)drawBoss()
@@ -1277,7 +1293,7 @@ function clearInput(){
   pointers.clear();down.clear();held.clear()
 }
 function activate(k){
-  if(bossEscaped!==undefined&&mode==='play'||hexPaused)return
+  if(bossEscaped!==undefined&&mode==='play'||hexPaused||Training.paused())return
   if(k==='book'){deck.toggleBook();frame();return}
   if(!k)return
   if(k==='levels'&&mode!=='play'&&!practice){
@@ -1354,7 +1370,7 @@ onkeydown=e=>{
   down.set(e.code,k);activate(k)
 }
 onkeyup=e=>{const k=down.get(e.code);down.delete(e.code);release(k)}
-onblur=()=>{if(playable&&!hexPaused&&!deck?.book&&started&&mode==='play')activate('pause');clearInput()}
+onblur=()=>{if(playable&&!hexPaused&&!Training.paused()&&!deck?.book&&started&&mode==='play')activate('pause');clearInput()}
 document.onvisibilitychange=()=>{if(document.hidden)onblur()}
 function resize(){
   const z=clamp(max(innerWidth,innerHeight)*devicePixelRatio/1280,1,2)

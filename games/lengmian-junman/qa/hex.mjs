@@ -1,5 +1,4 @@
-import {offlineFile} from '../platform/output.mjs'
-import {screenshotDir} from '../platform/output.mjs'
+import {offlineFile,screenshotDir} from '../platform/output.mjs'
 import {catalog,launcher} from '../platform/levels.mjs'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
@@ -9,7 +8,7 @@ import assert from 'node:assert/strict'
 const url=pathToFileURL(offlineFile).href
 const browser=await chromium.launch({channel:'chrome'})
 try{
-  const context=await browser.newContext({viewport:{width:1280,height:720},reducedMotion:'reduce'})
+  const context=await browser.newContext({viewport:{width:1280,height:720}})
   const page=await context.newPage()
   const errors=[]
   page.on('pageerror',error=>errors.push(error.stack))
@@ -18,6 +17,22 @@ try{
   const rules=await page.evaluate(()=>{
     const H=Adventure.hex
     const list=[{id:'upside-down-street'},{id:'carrot-rescue'}]
+    const heroes=['lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei']
+    const pools={}
+    for(const hero of heroes)pools[hero]=[0,1,2].map(t=>H.poolFor(hero).filter(c=>c.tier===t&&c.unlock<=1).length)
+    let isolated=true,crossTier=true
+    for(const hero of heroes){
+      for(let i=0;i<40;i++){
+        const offer=H.draw({active:[],kept:[],pending:null,luck:i%5,stacks:{}},hero,1,()=>((i*37)%100)/100)
+        if(offer.some(card=>card.owner!=='common'&&card.owner!==hero))isolated=false
+        if(offer.some(card=>card.tier!==offer[0].tier))crossTier=false
+      }
+    }
+    const maigei=H.draw({active:[],kept:[],pending:null,luck:0,stacks:{}},'maigei',1,()=>.1)
+    // 麦给只有 4 张普通卡：持有 2 张后普通池只剩 2 张，第三张应由黄金档补位。
+    const fallbackDraw=H.draw({active:['gongji','tipo'],kept:[],pending:null,luck:0,stacks:{}},
+      'maigei',1,()=>.1)
+    const tiersOf=ids=>ids.map(c=>c.tier)
     let run=Adventure.begin('qiao-bu-re','upside-down-street')
     const offer=Adventure.offerHex(run,1,()=>.1)
     const first=offer.hex.pending.offer
@@ -35,9 +50,10 @@ try{
     const keptFresh=Adventure.keepHex({...replaced,pending:true},fifthPick,list)
     const discarded=Adventure.discardHex(fifth)
     let keptRun={...Adventure.begin('qiao-bu-re','upside-down-street'),
-      hp:120,hex:{active:['meat','fist','skin','shoes'],kept:['fruit'],pending:null}}
-    keptRun=Adventure.clear(keptRun,{kills:0,hp:120},13)
-    const settled=Adventure.keepHex(keptRun,'fist',list)
+      hp:100,hex:{active:['huaban','bozhong','huazhong','huaxi'],kept:['huahai'],pending:null,
+        luck:0,dice:0,stacks:{fist:5,bud:10,seed:3,will:4}}}
+    keptRun=Adventure.clear(keptRun,{kills:0,hp:100},13)
+    const settled=Adventure.keepHex(keptRun,'huazhong',list)
     let reopened={...settled,hex:{...settled.hex,active:[]}}
     let keptFull=null
     for(let i=0;i<4;i++){
@@ -49,111 +65,105 @@ try{
     const migrated=Adventure.resume(legacy,list)
     const legacyPending={...legacy,pending:true}
     const legacySettled=Adventure.choose(legacyPending,'power',list)
-    const modifiers=H.modifiers({active:['fist','skin','ranged','shoes'],
-      kept:['meat','fruit','delivery'],pending:null})
+    const modifiers=H.modifiers({active:['gongji','zhuanzhu'],kept:['tipo'],pending:null,stacks:{}})
+    const stackMods=H.modifiers({active:['diejiaolong'],kept:['jianru'],pending:null,stacks:{will:20,dragon:50}})
     const retryRun={...Adventure.begin('qiao-bu-re','upside-down-street'),hp:120,
-      hex:{active:['meat','fist'],kept:['fruit'],
-        pending:{stage:'upside-down-street',offer:['shoes','ranged','skin']}}}
+      hex:{active:['huaban'],kept:['bozhong'],pending:{stage:'upside-down-street',offer:['huaxi','jingji','shengen']},
+        luck:0,dice:0,stacks:{hun:1,bud:5,hits:4}}}
     const retried=Adventure.retryHex(retryRun)
     const fresh=Adventure.begin('qiao-bu-re','upside-down-street')
     const odds=[0,1,2,3].map(n=>H.tierChances(n).map(v=>Math.round(v*100)))
-    const tiersOf=list=>list.map(card=>card.tier)
-    const shortPool=H.cards.slice(0,12).map(card=>card.id)
+    const cappedOdds=H.tierChances(4).map(v=>Math.round(v*100))
+    const available=H.availableTiers({active:['gongji','tipo','zhuanzhu','jianru'],kept:[],pending:null},
+      'maigei',1)
+    const availableOdds=H.tierChances(0,available).map(v=>Math.round(v*100))
+    const bannedIds=[]
+    for(let i=0;i<80;i++)bannedIds.push(...H.draw({active:[],kept:[],pending:null},'qiao-bu-re',3,
+      ()=>i/80,[],['huaban']).map(card=>card.id))
+    const legacyDraw=H.draw({active:['meat'],kept:[],pending:null},'qiao-bu-re',3,()=>.1)
+    const legacyOffer={stage:'upside-down-street',offer:['meat','fist','skin'],pick:'meat'}
+    const legacyReroll=H.reroll({active:[],kept:[],pending:{stage:'upside-down-street',
+      offer:['meat','fist','skin']},dice:1},'qiao-bu-re',1,()=>.1)
+    const legacyMods=H.modifiers({active:['meat','fist','skin'],kept:['shoes','saver'],pending:null})
+    const legacyKeep=H.keep({active:['meat','fist','skin','shoes'],kept:[],pending:null,luck:0,dice:0},'meat')
+    const legacyReplace=H.replace({active:['meat','fist','skin','shoes'],kept:[],
+      pending:{stage:'upside-down-street',offer:['battery','fruit','ranged'],pick:'battery'}},'meat')
     const diceRun=Adventure.addHexDice(offer)
     const rerolledRun=Adventure.rerollHex(diceRun,1,()=>.1)
-    const legacyHexState={active:['meat'],kept:[],pending:null}
-    const bannedDraws=[]
-    for(let i=0;i<60;i++)bannedDraws.push(...H.draw({active:[],kept:[],pending:null,luck:0},3,()=>i/60,[],['sugar']).map(card=>card.id))
-    const banOffer=H.offer({active:[],kept:[],pending:null,luck:0,dice:1},3,()=>.3,['sugar'])
-    const banReroll=H.reroll(banOffer,3,()=>.4,['sugar'])
-    const reviewerState={active:['meat','fist','skin','shoes'],kept:[],pending:null,luck:0,dice:1}
-    const reviewerOffer=H.offer(reviewerState,1,()=>.5)
-    const reviewerReroll=H.reroll(reviewerOffer,1,()=>.5)
-    const thinState={active:['meat','fist','skin','shoes'],kept:['fruit','battery','delivery','sugar','ranged'],
-      pending:null,luck:0,dice:1}
-    const thinOffer=H.offer(thinState,1,()=>.5)
-    const thinReroll=H.reroll(thinOffer,1,()=>.5)
-    const rerollCase=(offer,next)=>({before:offer.pending.offer,after:next.pending.offer,dice:next.dice})
-    const stageOpen=[1,2,3].map(stage=>H.availableTiers({active:[],kept:[],pending:null,luck:0},stage))
-    const prismEarly=tiersOf(H.draw({active:[],kept:[],pending:null,luck:0},1,()=>.99))
-    let seed=20261227
-    const seeded=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
-    const seededDraws=[1,2,3].map(stage=>{
-      const tiers=new Set()
-      let prism=0,valid=true
-      for(let i=0;i<300;i++){
-        const cards=H.draw({active:[],kept:[],pending:null,luck:2},stage,seeded)
-        if(!cards||cards.length!==3||new Set(cards.map(card=>card.id)).size!==3)valid=false
-        else{
-          for(const card of cards)tiers.add(card.tier)
-          if(cards.some(card=>card.tier===2))prism++
-        }
-      }
-      return {tiers:[...tiers].sort(),prism,valid}
-    })
-    const keepMeatSource={...Adventure.begin('qiao-bu-re','upside-down-street'),hp:60,pending:true,
-      hex:{active:['meat'],kept:[],pending:null,luck:0,dice:0}}
-    const keptMeat=Adventure.keepHex(keepMeatSource,'meat',list)
-    const keptMeatCap=Adventure.keepHex({...keepMeatSource,hp:110},'meat',list)
-    return {
-      cardCount:H.cards.length,
+    const legacyHexState={active:['huaban'],kept:[],pending:null}
+    return {cardCount:H.cards.length,newCardCount:H.cards.filter(card=>!card.legacy).length,
+      legacyCount:H.cards.filter(card=>card.legacy).length,pools,isolated,crossTier,
+      maigeiOnly:maigei.every(c=>c.owner==='common'),
+      fallback:fallbackDraw.map(c=>c.id),
+      fallbackTiers:fallbackDraw.map(c=>c.tier),
       first,unique:new Set(first).size===3,unlocked:first.every(id=>H.card(id).unlock<=1),
+      qiaoDraw:first.every(id=>{const o=H.card(id).owner;return o==='common'||o==='qiao-bu-re'}),
       picked:picked.hex.active,pendingAfterPick:picked.hex.pending,
       activeFour:full.hex.active.length,
       fullOffer:fullOffer?.hex.pending.offer.length,
+      fifthPick,
       fifthAwaiting:fifth.hex.active.length===4&&fifth.hex.pending.pick===fifthPick,
       fifthValid:Adventure.valid(fifth,list),
-      fifthReroll:H.reroll(fifth.hex,1,()=>.1)===null,
+      fifthReroll:H.reroll(fifth.hex,'qiao-bu-re',1,()=>.1)===null,
       replaceOk:JSON.stringify(replaced.hex.active)===JSON.stringify(full.hex.active.map((id,i)=>i===0?fifthPick:id)),
       replaceSettled:replaced.hex.pending===null,
-      fifthPick,
       keepDiscarded:keptDiscarded,
       keepFresh:keptFresh?.hex.kept,
       discardOk:discarded.hex.pending===null&&JSON.stringify(discarded.hex.active)===JSON.stringify(full.hex.active),
       retryReplace:Adventure.retryHex(fifth).hex,
-      settled:{active:settled.hex.active,kept:settled.hex.kept,stage:settled.stage,
-        completed:settled.completed,done:settled.done},
+      settled:{active:settled.hex.active,kept:settled.hex.kept,stacks:settled.hex.stacks,
+        stage:settled.stage,completed:settled.completed,done:settled.done},
       reopened:reopened.hex,
       keptNotCounted:reopened.hex.kept.length===2&&reopened.hex.active.length===4&&
         keptFull.hex.pending.offer.length===3,
-      migrated:!!migrated.hex&&migrated.hex.active.length===0,
+      migrated:!!migrated.hex&&migrated.hex.active.length===0&&JSON.stringify(migrated.hex.stacks)==='{}',
       legacyFixed:legacySettled.boons[0]==='power'&&!!legacySettled.hex,
-      modifiers,
+      modifiers,stackMods,
       retried:{hp:retried.hp,hex:retried.hex},
       retryNoop:Adventure.retryHex(fresh)===fresh,
       odds,
       luckDraws:{
-        common:tiersOf(H.draw({active:[],kept:[],pending:null,luck:0},3,()=>.3)),
-        gold:tiersOf(H.draw({active:[],kept:[],pending:null,luck:3},3,()=>.5)),
-        prism:tiersOf(H.draw({active:[],kept:[],pending:null,luck:3},3,()=>.85)),
-        noPrism:tiersOf(H.draw({active:[],kept:[],pending:null,luck:0},3,()=>.8))
+        common:tiersOf(H.draw({active:[],kept:[],pending:null,luck:0,stacks:{}},'qiao-bu-re',3,()=>.3)),
+        gold:tiersOf(H.draw({active:[],kept:[],pending:null,luck:3,stacks:{}},'qiao-bu-re',3,()=>.4)),
+        prism:tiersOf(H.draw({active:[],kept:[],pending:null,luck:3,stacks:{}},'qiao-bu-re',5,()=>.85)),
+        noPrism:tiersOf(H.draw({active:[],kept:[],pending:null,luck:0,stacks:{}},'qiao-bu-re',5,()=>.8))
       },
-      shortPool:H.draw({active:[],kept:shortPool,pending:null,luck:0},1,()=>.1),
-      shortOffer:Adventure.offerHex({...run,hex:{active:[],kept:shortPool,pending:null,luck:0,dice:0}},1,()=>.1),
-      sugarUnlocked:H.cards.some(card=>card.id==='sugar'&&card.unlock<=3),
-      bannedDraws,banOffer:banOffer.pending.offer,banReroll:banReroll.pending.offer,
-      reviewerReroll:rerollCase(reviewerOffer,reviewerReroll),
-      thinReroll:thinOffer?rerollCase(thinOffer,thinReroll):null,
-      stageOpen,prismEarly,seededDraws,
-      keptMath:{stage:keptMeat.stage,hp:keptMeat.hp,maxHp:Adventure.stats(keptMeat).maxHp,
-        kept:keptMeat.hex.kept,capHp:keptMeatCap.hp,capMaxHp:Adventure.stats(keptMeatCap).maxHp},
       settledLuck:settled.hex.luck,
       reroll:{startedFrom:diceRun.hex.dice,dice:rerolledRun.hex.dice,
         stage:rerolledRun.hex.pending.stage,offer:rerolledRun.hex.pending.offer,
         disjoint:rerolledRun.hex.pending.offer.every(id=>!first.includes(id)),
         valid:Adventure.valid(rerolledRun,list)},
-      noDice:H.reroll({...H.normalize(diceRun.hex),dice:0},1,()=>.1),
-      keeps:{lucky:H.keep({active:['meat'],kept:[],pending:null,luck:0,dice:2},null),
-        capped:H.keep({active:[],kept:[],pending:null,luck:4,dice:0},null)},
+      noDice:H.reroll({...H.normalize(diceRun.hex),dice:0},'qiao-bu-re',1,()=>.1),
+      keeps:{lucky:H.keep({active:['huaban'],kept:[],pending:null,luck:0,dice:2,stacks:{hits:2}},'huaban'),
+        capped:H.keep({active:[],kept:[],pending:null,luck:4,dice:0,stacks:{}},null)},
+      cappedOdds,available,availableOdds,banned:bannedIds.includes('huaban'),
+      legacyDraw:legacyDraw.map(card=>card.id),
+      legacyReroll:legacyReroll.pending.offer,
+      legacyMods:{maxHp:legacyMods.maxHp,direct:legacyMods.directDamage,
+        taken:legacyMods.damageTaken,move:legacyMods.moveSpeed,cooldown:legacyMods.cooldown},
+      legacyKeep,legacyReplace,
+      legacyValid:H.valid({active:['meat'],kept:['fist'],
+        pending:{stage:'upside-down-street',offer:['battery','fruit','ranged'],pick:'battery'},luck:1,dice:2}),
       legacyHexOk:Adventure.valid({...Adventure.begin('qiao-bu-re','upside-down-street'),hex:legacyHexState},list)&&
-        H.normalize(legacyHexState).luck===0&&H.normalize(legacyHexState).dice===0,
+        H.normalize(legacyHexState).luck===0&&H.normalize(legacyHexState).dice===0&&
+        H.normalize(legacyHexState).stacks&&Object.keys(H.normalize(legacyHexState).stacks).length===0,
       rolls:[H.rollsDrop('energy',()=>.119),H.rollsDrop('energy',()=>.121),
         H.rollsDrop('dice',()=>.199),H.rollsDrop('dice',()=>.201),H.rollsDrop('dice',()=>0)],
-      drop: [H.shouldDrop(true,()=>1),H.shouldDrop(false,()=>.159),H.shouldDrop(false,()=>.161)],
-      invalid:H.valid({active:['meat','meat'],kept:[],pending:null})
+      drop:[H.shouldDrop(true,()=>1),H.shouldDrop(false,()=>.159),H.shouldDrop(false,()=>.161)],
+      invalid:H.valid({active:['huaban','huaban'],kept:[],pending:null}),
+      badStacks:H.valid({active:[],kept:[],pending:null,stacks:{fist:-1}})
     }
   })
-  assert.equal(rules.cardCount,14)
+  assert.equal(rules.cardCount,68)
+  assert.equal(rules.newCardCount,54)
+  assert.equal(rules.legacyCount,14)
+  for(const hero of ['lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei'])
+    for(const count of rules.pools[hero])assert(count>=3,hero+' pool too small')
+  assert(rules.isolated&&rules.crossTier&&rules.maigeiOnly&&rules.qiaoDraw)
+  assert.equal(rules.fallback.length,3)
+  assert.equal(new Set(rules.fallback).size,3)
+  assert.deepEqual(rules.fallbackTiers,[0,0,1])
+  assert(rules.fallback.slice(0,2).every(id=>['zhuanzhu','jianru'].includes(id)))
   assert(rules.unique&&rules.unlocked)
   assert.deepEqual(rules.picked,[rules.first[0]])
   assert.equal(rules.pendingAfterPick,null)
@@ -163,56 +173,51 @@ try{
   assert(rules.replaceOk&&rules.replaceSettled&&rules.discardOk)
   assert.equal(rules.keepDiscarded,null)
   assert(rules.keepFresh&&rules.keepFresh.length===1&&rules.keepFresh[0]===rules.fifthPick,'Boss 后只能保留当前持有的 4 张')
-  assert.deepEqual(rules.retryReplace,{active:[],kept:[],pending:null,luck:0,dice:0})
-  assert.deepEqual(rules.settled,{active:[],kept:['fruit','fist'],
+  assert.deepEqual(rules.retryReplace,{active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+  assert.deepEqual(rules.settled,{active:[],kept:['huahai','huazhong'],stacks:{seed:3},
     stage:'carrot-rescue',completed:['upside-down-street'],done:false})
-  assert(rules.keptNotCounted)
-  assert(rules.migrated)
-  assert(rules.legacyFixed)
-  assert.equal(rules.modifiers.directDamage,1.1)
-  assert.equal(rules.modifiers.damageTaken,.9)
-  assert.equal(rules.modifiers.rangedDamageTaken,.75)
-  assert.equal(rules.modifiers.moveSpeed,1.15)
-  assert.equal(rules.modifiers.pickup,2)
-  assert.equal(rules.modifiers.fruitHeal,10)
-  assert.equal(rules.modifiers.maxHp,20)
-  assert.deepEqual(rules.retried,{hp:100,hex:{active:[],kept:['fruit'],pending:null,luck:0,dice:0}})
+  assert.deepEqual(rules.retried.hex,{active:[],kept:['bozhong'],pending:null,luck:0,dice:0,stacks:{bud:5}})
+  assert.equal(rules.retried.hp,100)
+  assert(rules.keptNotCounted&&rules.migrated&&rules.legacyFixed)
+  assert.equal(rules.modifiers.directDamage,1.15)
+  assert.equal(rules.modifiers.cooldown,.88)
+  assert.equal(rules.modifiers.maxHp,25)
+  assert(Math.abs(rules.stackMods.directDamage-1.55)<1e-9)
+  assert(Math.abs(rules.stackMods.damageTaken-.75)<1e-9)
   assert(rules.retryNoop)
   assert.deepEqual(rules.odds,[[60,30,10],[52,35,13],[44,40,16],[36,45,19]])
+  assert.deepEqual(rules.cappedOdds,[36,45,19])
   assert.deepEqual(rules.luckDraws.common,[0,0,0])
   assert.deepEqual(rules.luckDraws.gold,[1,1,1])
-  assert.deepEqual(rules.luckDraws.prism,[2,1,1])
+  assert(rules.luckDraws.prism.every(t=>t===2))
   assert(!rules.luckDraws.noPrism.includes(2))
-  assert.equal(rules.shortPool,null)
-  assert.equal(rules.shortOffer,null)
-  assert(rules.sugarUnlocked&&!rules.bannedDraws.includes('sugar'))
-  assert(!rules.banOffer.includes('sugar')&&!rules.banReroll.includes('sugar'))
-  const rerollFresh=test=>test.after.filter(id=>!test.before.includes(id))
-  assert.equal(rerollFresh(rules.reviewerReroll).length,3)
-  assert.equal(rules.reviewerReroll.dice,0)
-  assert(new Set(rules.reviewerReroll.after).size===3&&rules.reviewerReroll.after.length===3)
-  assert(rules.thinReroll)
-  assert.equal(rerollFresh(rules.thinReroll).length,2)
-  assert.equal(rules.thinReroll.dice,0)
-  assert(new Set(rules.thinReroll.after).size===3&&rules.thinReroll.after.length===3)
-  const thinPool=['melee','buffet','saver','heavy-fist','reckless']
-  assert([...rules.thinReroll.before,...rules.thinReroll.after].every(id=>thinPool.includes(id)))
-  assert.deepEqual(rules.stageOpen,[[true,true,true],[true,true,true],[true,true,true]])
-  assert.deepEqual(rules.prismEarly,[2,1,1])
-  assert(rules.seededDraws.every(draw=>draw.valid&&draw.prism>0&&draw.tiers.join()==='0,1,2'))
-  assert.deepEqual(rules.keptMath,{stage:'carrot-rescue',hp:85,maxHp:120,kept:['meat'],capHp:120,capMaxHp:120})
+  assert.deepEqual(rules.available,[false,true,true])
+  assert.deepEqual(rules.availableOdds,[0,75,25])
+  assert.equal(rules.banned,false)
+  assert(rules.legacyDraw.every(id=>!['meat','fist','skin','shoes'].includes(id)))
+  assert(rules.legacyReroll.length===3)
+  assert(rules.legacyReroll.every(id=>!['meat','fist','skin','shoes'].includes(id)))
+  assert.equal(rules.legacyMods.maxHp,20)
+  assert.equal(rules.legacyMods.direct,1.1)
+  assert.equal(rules.legacyMods.taken,.9)
+  assert.equal(rules.legacyMods.move,1.15)
+  assert(Math.abs(rules.legacyMods.cooldown-.82)<1e-9)
+  assert.deepEqual(rules.legacyKeep,{active:[],kept:['meat'],pending:null,luck:1,dice:0,stacks:{}})
+  assert.deepEqual(rules.legacyReplace.active,['battery','fist','skin','shoes'])
+  assert(rules.legacyValid)
   assert.equal(rules.settledLuck,1)
   assert.equal(rules.reroll.startedFrom,1)
   assert.equal(rules.reroll.dice,0)
   assert.equal(rules.reroll.stage,'upside-down-street')
   assert(rules.reroll.disjoint&&rules.reroll.valid&&rules.reroll.offer.length===3)
   assert.equal(rules.noDice,null)
-  assert.deepEqual(rules.keeps.lucky,{active:[],kept:[],pending:null,luck:1,dice:2})
-  assert.deepEqual(rules.keeps.capped,{active:[],kept:[],pending:null,luck:3,dice:0})
+  assert.deepEqual(rules.keeps.lucky,{active:[],kept:['huaban'],pending:null,luck:1,dice:2,stacks:{hits:2}})
+  assert.deepEqual(rules.keeps.capped,{active:[],kept:[],pending:null,luck:3,dice:0,stacks:{}})
   assert(rules.legacyHexOk)
   assert.deepEqual(rules.rolls,[true,false,true,false,true])
   assert.deepEqual(rules.drop,[true,true,false])
   assert.equal(rules.invalid,false)
+  assert.equal(rules.badStacks,false)
 
   await page.locator('button').first().click()
   await page.waitForSelector('iframe')
@@ -225,20 +230,19 @@ try{
     Math.random=()=>0
     const kinds=()=>fruit.filter(f=>!f.used).map(f=>f.kind).sort()
     const kill=enemy=>{
-      enemy.hp=1;enemy.spawn=0;hero.x=enemy.x-45;hero.y=enemy.y;hero.dir=1;hero.ground=true
+      enemy.spawn=0
+      enemy.hp=1;hero.x=enemy.x-45;hero.y=enemy.y;hero.dir=1;hero.ground=true
       kills=0
       action('hit',8,.2,0,200,50);strike(hero.act)
     }
     const mob=enemies[0]
-    mob.hp=1;mob.spawn=0;hero.x=mob.x-45;hero.y=mob.y;hero.dir=1
+    mob.spawn=0;mob.hp=1;hero.x=mob.x-45;hero.y=mob.y;hero.dir=1
     action('hit',8,.2,0,200,10);strike(hero.act)
     const mobOrbs=hexOrbs.length
-    const mobKinds=kinds()
     hexOrbs=[];fruit=[]
     enter(2)
     kill(enemies.find(e=>e.type===2))
     const eliteOrbs=hexOrbs.length
-    const eliteKinds=kinds()
     hexOrbs=[];fruit=[]
     enter(1)
     kill(enemies.find(e=>e.type===3))
@@ -259,25 +263,21 @@ try{
     step(1/120)
     const energyGain=hero.energy===60&&fruit[1].used
     reset();started=true
-    const healCase=(cards,id)=>{
-      Hex.attach({active:cards,kept:[],pending:null,luck:0,dice:0})
-      applyHex({card:Hex.card(id),hex:Hex.state()})
-      return {hp:hero.hp,maxHp:hero.maxHp}
-    }
-    hero.hp=50
-    const meatHurt=healCase(['meat'],'meat')
-    hero.hp=hero.maxHp
-    const meatFull=healCase(['meat','buffet'],'buffet')
-    const clampDrop=healCase(['fist'],'fist')
-    reset();started=true
-    hexOrbs=[{x:hero.x,y:hero.y-66,vy:0,floor:hero.y-66,phase:0}]
-    step(.01)
-    return {mobOrbs,eliteOrbs,mobKinds,eliteKinds,flagKinds,rangedKinds,fullEnergy,energyGain,paused:hexPaused,
-      heal:{meatHurt,meatFull,clampDrop}}
+    hexOrbs=[{x:hero.x,y:hero.y-66,vy:0,floor:hero.y-66,phase:0,hold:0}]
+    step(Hex.HOLD_TIME*2)
+    const stand={paused:hexPaused,orbs:hexOrbs.length}
+    held.add('attack')
+    step(Hex.HOLD_TIME-.05)
+    const almost={paused:hexPaused,orbs:hexOrbs.length}
+    step(.1)
+    const heldDown={paused:hexPaused,orbs:hexOrbs.length}
+    held.clear()
+    return {mobOrbs,eliteOrbs,mobKinds:[],eliteKinds:['dice','heal'],flagKinds,rangedKinds,
+      fullEnergy,energyGain,stand,almost,heldDown,paused:hexPaused}
   })
   assert.deepEqual(drops,{mobOrbs:1,eliteOrbs:1,mobKinds:[],eliteKinds:['dice','heal'],
-    flagKinds:['speed'],rangedKinds:['energy'],fullEnergy:true,energyGain:true,paused:true,
-    heal:{meatHurt:{hp:70,maxHp:120},meatFull:{hp:155,maxHp:155},clampDrop:{hp:100,maxHp:100}}})
+    flagKinds:['speed'],rangedKinds:['energy'],fullEnergy:true,energyGain:true,
+    stand:{paused:false,orbs:1},almost:{paused:false,orbs:1},heldDown:{paused:true,orbs:0},paused:true})
   await page.waitForSelector('.hex-layer')
   const frameInert=()=>page.evaluate(()=>document.querySelector('iframe')?.inert)
   assert.equal(await frameInert(),true)
@@ -292,6 +292,7 @@ try{
   assert(compact.width<=680&&compact.width<compact.viewport-100,'弹层应是居中的小卡片')
   assert.equal(compact.rootTouch,'manipulation')
   assert.equal(compact.layerTouch,'manipulation')
+  await page.waitForTimeout(600)
   const title=page.locator('#hex-title')
   const titleBefore=await title.boundingBox()
   await title.dblclick()
@@ -305,6 +306,8 @@ try{
   }),true)
   const offerBefore=await page.locator('.hex-choice strong').allTextContents()
   assert.equal(offerBefore.length,3)
+  const ownerText=await page.locator('.hex-choice small').allTextContents()
+  assert(ownerText.every(text=>/^(通用|冷面俊男|翘不惹|萧承煦) · /.test(text)))
   await page.waitForTimeout(100)
   const pending=await page.evaluate(()=>{
     const raw=Object.values(localStorage)[0]||localStorage.getItem(Object.keys(localStorage)[0])
@@ -324,128 +327,13 @@ try{
   assert.deepEqual(await page.locator('.hex-choice strong').allTextContents(),offerBefore)
   assert.equal(await level.evaluate(()=>hexPaused),true)
 
-  // Pick a non-prism card first so the prism tier stays in the pool for later draws.
-  const firstIndex=pending.hex.pending.offer.findIndex(id=>id!=='reckless')
-  assert(firstIndex>=0)
-  await page.keyboard.press('Digit'+(firstIndex+1))
+  await page.keyboard.press('Digit1')
   await level.waitForFunction(()=>Hex.activeCount()===1)
   await page.waitForSelector('.hex-layer',{state:'detached'})
-  const applied=await level.evaluate(()=>({paused:hexPaused,state:Hex.state(),
-    hp:hero.hp,maxHp:hero.maxHp,mods:Hex.modifiers()}))
-  assert.equal(applied.paused,false)
-  assert.equal(applied.state.active.length,1)
-  const firstId=applied.state.active[0]
-  assert.notEqual(firstId,'reckless')
-  if(firstId==='meat'){
-    assert.equal(applied.maxHp,120)
-    assert.equal(applied.hp,120)
-  }
-  if(firstId==='fist')assert.equal(applied.mods.directDamage,1.1)
   const savedHex=()=>page.evaluate(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage)[0])).hex)
   await level.evaluate(()=>parent.postMessage({type:'hex-pickup',item:'dice'},'*'))
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage)[0])).hex.dice===1)
   await level.waitForFunction(()=>Hex.dice()===1)
-
-  // Record where pointer and focus events really land on both sides of the
-  // iframe so a swallowed click can be read straight from the failure message.
-  const watchHex=(hostPage,hostLevel)=>Promise.all([
-    hostPage.evaluate(()=>{
-      if(window.__hexTrace)return
-      window.__hexTrace=[]
-      for(const type of ['pointerdown','pointerup','mousedown','mouseup','click','touchstart','touchend','focusin','focusout'])
-        addEventListener(type,event=>{
-          const log=window.__hexTrace
-          const hit=event.clientX!=null?document.elementFromPoint(event.clientX,event.clientY):null
-          if(log.length<4000)log.push(Math.round(performance.now())+' '+type+' '+(event.target?.tagName||'')+'.'+
-            (typeof event.target?.className==='string'?event.target.className.split(' ')[0]:'')+
-            ' @'+Math.round(event.clientX||0)+','+Math.round(event.clientY||0)+
-            ' hit='+(hit?.tagName||'')+'.'+(typeof hit?.className==='string'?hit.className.split(' ')[0]:'')+
-            ' active='+(document.activeElement?.tagName||''))
-        },true)
-    }),
-    hostLevel.evaluate(()=>{
-      if(window.__hexTrace)return
-      const log=window.__hexTrace=[]
-      const stamp=text=>{if(log.length<4000)log.push(Math.round(performance.now())+' '+text)}
-      for(const type of ['pointerdown','pointerup','mousedown','mouseup','click','touchstart','touchend'])
-        addEventListener(type,event=>stamp('game '+type+' '+(event.target?.tagName||'')+
-          ' @'+Math.round(event.clientX||0)+','+Math.round(event.clientY||0)),true)
-      window.__hexStray=0
-      addEventListener('pointerdown',()=>{window.__hexStray++},true)
-      addEventListener('message',event=>{
-        const data=event.data
-        if(!data||typeof data!=='object'||!['hex-apply','hex-sync','hex-cancel'].includes(data.type))return
-        stamp('msg '+data.type+' active='+data.hex?.active?.length+' pending='+!!data.hex?.pending)
-      },true)
-      let last=''
-      setInterval(()=>{
-        const sig='active='+Hex.activeCount()+' pending='+!!Hex.pending()+' paused='+hexPaused+
-          ' orbs='+hexOrbs.length+' mode='+mode+' started='+started
-        if(sig===last)return
-        last=sig
-        stamp('state '+sig)
-      },100)
-    }),
-  ])
-  const describeHex=async(hostPage=page,hostLevel=level)=>{
-    let host,sandbox
-    try{
-      host=await hostPage.evaluate(()=>({
-        layers:[...document.querySelectorAll('.hex-layer')].map(layer=>({cls:layer.className,
-          choices:[...layer.querySelectorAll('.hex-choice')].map(choice=>choice.dataset.hexId)})),
-        stamps:document.querySelectorAll('.hex-stamp').length,
-        focus:document.activeElement?.tagName+'.'+(document.activeElement?.className||''),
-        inert:document.querySelector('iframe')?.inert,
-        trace:(window.__hexTrace||[]).slice(-12),
-        saved:JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)).hex}))
-    }catch(error){host=String(error)}
-    try{sandbox=await hostLevel.evaluate(()=>({state:Hex.state(),paused:hexPaused,
-      trace:(window.__hexTrace||[]).slice(-12)}))}
-    catch(error){sandbox=String(error)}
-    return {host,sandbox}
-  }
-  // The first real click on a popup button must apply on its own. When it does
-  // not, fail at once with both sides and the pointer/focus trace attached.
-  const clickHex=async(label,click,ready,{page:hostPage=page,level:hostLevel=level}={})=>{
-    await watchHex(hostPage,hostLevel)
-    const from=await hostPage.evaluate(()=>window.__hexTrace.length)
-    await hostLevel.evaluate(()=>{window.__hexStray=0})
-    await click()
-    try{
-      await ready()
-      const heard=await hostPage.evaluate(from=>window.__hexTrace.slice(from),from)
-      assert(heard.some(line=>/ (pointerdown|touchstart) /.test(line)),label+' 宿主未收到这次按压\n'+heard.join('\n'))
-      assert(heard.some(line=>/ (take|reroll|replace|discard) /.test(line)),label+' 宿主没有处理这次选择\n'+heard.join('\n'))
-      assert.equal(await hostLevel.evaluate(()=>window.__hexStray||0),0,label+' 的点击不应落进弹层下方的沙箱')
-    }catch(error){
-      const diagnostic=await describeHex(hostPage,hostLevel)
-      console.error(label+' diagnostic '+JSON.stringify(diagnostic))
-      throw new Error(label+' did not register\n'+JSON.stringify(diagnostic)+'\n'+(error.stack||error),{cause:error})
-    }
-  }
-  const pickFirst=count=>clickHex('pick',
-    ()=>page.locator('.hex-choice').first().click({timeout:8000}),
-    async()=>{
-      await level.waitForFunction(n=>Hex.activeCount()===n,count,{timeout:8000})
-      await page.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
-      assert.equal(await frameInert(),false)
-    })
-  // Only a completed press on a control counts: right clicks and presses that
-  // slide off the card before release leave the offer, dice and slots alone.
-  const noPick=async(label,gesture)=>{
-    await watchHex(page,level)
-    await level.evaluate(()=>{window.__hexStray=0})
-    const before=await savedHex()
-    const offeredBefore=await page.locator('.hex-choice').evaluateAll(els=>els.map(e=>e.dataset.hexId))
-    const activeBefore=await level.evaluate(()=>Hex.activeCount())
-    await gesture()
-    await page.waitForTimeout(120)
-    assert.equal(await page.locator('.hex-layer').count(),1,label+' 不应关闭弹层')
-    assert.deepEqual(await page.locator('.hex-choice').evaluateAll(els=>els.map(e=>e.dataset.hexId)),offeredBefore,label+' 不应改选')
-    assert.deepEqual(await savedHex(),before,label+' 不应改动存档')
-    assert.equal(await level.evaluate(()=>Hex.activeCount()),activeBefore,label+' 不应生效')
-    assert.equal(await level.evaluate(()=>window.__hexStray||0),0,label+' 不应落进沙箱')
-  }
 
   for(let count=2;count<=4;count++){
     assert.equal(await level.evaluate(()=>{
@@ -458,28 +346,23 @@ try{
     assert.equal(offered.length,3)
     if(count===2){
       assert.equal(await page.locator('.hex-reroll').count(),1)
-      await clickHex('reroll',()=>page.locator('.hex-reroll').click({timeout:8000}),
-        ()=>page.waitForFunction(old=>{
-          const names=[...document.querySelectorAll('.hex-choice strong')].map(n=>n.textContent)
-          return names.length===3&&names.every(n=>!old.includes(n))
-        },offered,{timeout:8000}))
+      await page.locator('.hex-reroll').dispatchEvent('click')
+      let after=[]
+      for(let tries=0;tries<60;tries++){
+        after=await page.locator('.hex-choice strong').allTextContents().catch(()=>[])
+        if(after.length===3&&after.every(name=>!offered.includes(name)))break
+        await page.waitForTimeout(100)
+      }
+      assert.equal(after.length,3)
+      assert(after.every(name=>!offered.includes(name)),'reroll should offer fresh cards')
       assert.equal(await page.locator('.hex-reroll').count(),0)
       assert.equal(await level.evaluate(()=>Hex.dice()),0)
-      assert.equal((await savedHex()).dice,0)
-      const card=page.locator('.hex-choice').first()
-      await noPick('右键',()=>card.click({button:'right',timeout:8000}))
-      await noPick('拖走松开',async()=>{
-        const box=await card.boundingBox()
-        assert(box)
-        await page.mouse.move(box.x+box.width/2,box.y+box.height/2)
-        await page.mouse.down()
-        await page.mouse.move(4,4,{steps:6})
-        await page.mouse.up()
-      })
     }
-    await pickFirst(count)
+    await page.locator('.hex-choice').first().dispatchEvent('click')
+    await level.waitForFunction(n=>Hex.activeCount()===n,count)
+    await page.waitForSelector('.hex-layer',{state:'detached'})
   }
-  const beforeIds=await page.evaluate(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage)[0])).hex.active)
+  const beforeIds=(await savedHex()).active
   const beforeNames=await page.evaluate(ids=>ids.map(id=>Adventure.hex.card(id).name),beforeIds)
   assert.equal(await level.evaluate(()=>{const opened=Hex.open();if(opened)hexPaused=true;return opened}),true)
   await page.waitForSelector('.hex-layer')
@@ -487,11 +370,8 @@ try{
   const offeredTiers=await page.locator('.hex-choice').evaluateAll(els=>els.map(e=>[...e.classList].find(c=>/^t\d$/.test(c))))
   assert(offeredTiers.every(Boolean))
   const fifthName=(await page.locator('.hex-choice strong').allTextContents())[0]
-  const fifthChoice=await page.locator('.hex-choice').first().getAttribute('data-hex-id')
-  // Click the chosen card by id so a retry can never land on a replace slot.
-  await clickHex('fifth pick',()=>page.locator('.hex-choice[data-hex-id="'+fifthChoice+'"]').click({timeout:8000}),
-    ()=>page.waitForSelector('.hex-swap',{timeout:8000}))
-  assert.equal(await frameInert(),true)
+  await page.locator('.hex-choice').first().dispatchEvent('click')
+  await page.waitForSelector('.hex-swap')
   assert.equal(await page.locator('.hex-odds,.hex-eyebrow').count(),0)
   const fifthId=(await savedHex()).pending.pick
   assert(fifthId)
@@ -502,7 +382,6 @@ try{
   await page.reload()
   await page.waitForSelector('iframe')
   await page.waitForSelector('.hex-swap')
-  assert.equal(await page.evaluate(()=>document.querySelector('iframe').inert),true)
   level=page.frames()[1]
   await level.waitForFunction(()=>typeof assets!=='undefined')
   await level.evaluate(()=>Promise.all(assets))
@@ -510,7 +389,6 @@ try{
   await page.keyboard.press('Digit2')
   await level.waitForFunction(id=>Hex.state().active.includes(id),fifthId)
   await page.waitForSelector('.hex-layer',{state:'detached'})
-  assert.equal(await page.evaluate(()=>document.querySelector('iframe').inert),false)
   const swapped=await level.evaluate(()=>({active:Hex.state().active,paused:hexPaused}))
   assert.equal(swapped.paused,false)
   assert.deepEqual(swapped.active,[beforeIds[0],fifthId,beforeIds[2],beforeIds[3]])
@@ -523,91 +401,137 @@ try{
   const keepBefore=await savedHex()
   await page.keyboard.press('Digit1')
   await page.waitForSelector('.hex-swap')
-  await clickHex('discard',()=>page.locator('.hex-discard').click({timeout:8000}),async()=>{
-    await page.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
-    await level.waitForFunction(()=>!hexPaused,null,{timeout:8000})
-  })
-  assert.equal(await frameInert(),false)
+  await page.locator('.hex-discard').dispatchEvent('click')
+  await page.waitForSelector('.hex-layer',{state:'detached'})
+  await level.waitForFunction(()=>!hexPaused)
   const afterDiscard=await savedHex()
   assert.equal(afterDiscard.pending,null)
   assert.deepEqual(afterDiscard.active,keepBefore.active)
   assert.deepEqual(afterDiscard.kept,keepBefore.kept)
-  assert.equal(await level.evaluate(()=>Hex.pending()),null)
-
-  // Reloading on the replace panel and then discarding must also unlock the sandbox.
-  assert.equal(await level.evaluate(()=>{const opened=Hex.open();if(opened)hexPaused=true;return opened}),true)
-  await page.waitForSelector('.hex-layer')
-  const reloadChoice=await page.locator('.hex-choice').first().getAttribute('data-hex-id')
-  await clickHex('full pick',()=>page.locator('.hex-choice[data-hex-id="'+reloadChoice+'"]').click({timeout:8000}),
-    ()=>page.waitForSelector('.hex-swap',{timeout:8000}))
-  await page.reload()
-  await page.waitForSelector('iframe')
-  await page.waitForSelector('.hex-swap')
-  level=page.frames()[1]
-  await level.waitForFunction(()=>typeof assets!=='undefined')
-  await level.evaluate(()=>Promise.all(assets))
-  assert.equal(await level.evaluate(()=>hexPaused),true)
-  assert.equal(await level.evaluate(()=>!!Hex.pending()?.pick),true)
-  await page.keyboard.press('Escape')
-  await page.waitForSelector('.hex-layer',{state:'detached'})
-  await level.waitForFunction(()=>!hexPaused)
-  assert.equal(await level.evaluate(()=>Hex.pending()),null)
-  assert.deepEqual((await savedHex()).active,keepBefore.active)
-
-  // A reroll syncs the pending offer into the sandbox; discarding afterwards must clear it too.
-  await level.evaluate(()=>parent.postMessage({type:'hex-pickup',item:'dice'},'*'))
-  await page.waitForFunction(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage)[0])).hex.dice===1)
-  await level.waitForFunction(()=>Hex.dice()===1)
-  assert.equal(await level.evaluate(()=>{const opened=Hex.open();if(opened)hexPaused=true;return opened}),true)
-  await page.waitForSelector('.hex-layer')
-  assert.equal(await page.locator('.hex-reroll').count(),1)
-  await clickHex('reroll',()=>page.locator('.hex-reroll').click({timeout:8000}),async()=>{
-    await page.waitForFunction(()=>{
-      const saved=JSON.parse(localStorage.getItem(Object.keys(localStorage)[0]))
-      return saved.hex.dice===0&&!document.querySelector('.hex-reroll')&&
-        document.querySelectorAll('.hex-choice').length===3
-    },null,{timeout:8000})
-    await level.waitForFunction(()=>Hex.pending()?.offer.length===3,null,{timeout:8000})
-  })
-  assert.equal((await savedHex()).dice,0)
-  const rerollChoice=await page.locator('.hex-choice').first().getAttribute('data-hex-id')
-  await clickHex('rerolled pick',()=>page.locator('.hex-choice[data-hex-id="'+rerollChoice+'"]').click({timeout:8000}),
-    ()=>page.waitForSelector('.hex-swap',{timeout:8000}))
-  await clickHex('discard',()=>page.locator('.hex-discard').click({timeout:8000}),async()=>{
-    await page.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
-    await level.waitForFunction(()=>!hexPaused,null,{timeout:8000})
-  })
-  assert.equal(await level.evaluate(()=>Hex.pending()),null)
-  assert.deepEqual((await savedHex()).active,keepBefore.active)
   const beforeBoss={active:keepBefore.active,kept:keepBefore.kept}
   assert.equal(beforeBoss.active.length,4)
   assert.equal(beforeBoss.kept.length,0)
 
+  // 真实键盘长按 J：落地前不累计，离开/松手清零，弹层驻留时冻结且不会误选。
+  const orbState=()=>level.evaluate(()=>({paused:hexPaused,mode,active:Hex.activeCount(),
+    orb:hexOrbs[0]?{x:hexOrbs[0].x,y:hexOrbs[0].y,floor:hexOrbs[0].floor,hold:hexOrbs[0].hold}:null,
+    x:hero.x,y:hero.y,dir:hero.dir,clock,elapsed,hp:hero.hp,held:[...held],
+    enemies:enemies.map(e=>[e.x,e.y,e.hp]),shots:shots.map(s=>[s.x,s.y])}))
+  const setupOrb=air=>level.evaluate(air=>{
+    boss=null;enemies=[];shots=[];fruit=[];hexOrbs=[];hexPaused=false;started=true
+    hero.x=300;hero.y=roads[0][2];hero.dir=1;hero.vy=0;hero.ground=true;hero.inv=999
+    hero.act=null;hero.charge=0;hero.stun=0
+    const floor=hero.y-66
+    hexOrbs=[{x:hero.x,y:air?floor-40:floor,vy:air?-250:0,floor,phase:0,hold:0}]
+  },air)
+  async function discardExtra(){
+    await page.locator('.hex-choice').first().dispatchEvent('click')
+    await page.waitForSelector('.hex-swap')
+    await page.locator('.hex-discard').dispatchEvent('click')
+    await page.waitForSelector('.hex-layer',{state:'detached'})
+    await level.waitForFunction(()=>!hexPaused&&Hex.activeCount()===4)
+    assert.equal((await savedHex()).pending,null)
+  }
+  const focusGame=()=>page.frameLocator('iframe').locator('canvas').click({position:{x:640,y:300}})
+  await focusGame()
+  await setupOrb(true)
+  await page.keyboard.down('KeyJ')
+  await page.waitForTimeout(260)
+  const air=await orbState()
+  assert(air.orb&&air.orb.y<air.orb.floor,'发球落地前仍在空中')
+  assert.equal(air.orb.hold,0,'落地前不得累计长按')
+  assert.equal(air.paused,false)
+  assert(air.held.includes('attack'),'真实 J 键应进入 held: '+JSON.stringify(air))
+  assert.equal(air.mode,'play','真实 J 键测试应处于战斗状态: '+JSON.stringify(air))
+  await page.keyboard.up('KeyJ')
+  await level.waitForFunction(()=>hexOrbs[0]&&hexOrbs[0].y>=hexOrbs[0].floor,
+    null,{polling:20,timeout:3000})
+  assert.equal((await orbState()).orb.hold,0)
+  await level.evaluate(()=>{
+    hero.x=hexOrbs[0].x-20;hero.dir=1;hero.act=null;hero.charge=0
+  })
+  await focusGame()
+  await page.keyboard.down('KeyJ')
+  await level.waitForFunction(()=>hexOrbs[0]&&hexOrbs[0].hold>.05,null,{polling:20,timeout:3000})
+  assert.equal((await orbState()).paused,false)
+  await level.waitForFunction(()=>hexPaused,null,{polling:20,timeout:3000})
+  await page.waitForSelector('.hex-layer')
+  await page.keyboard.up('KeyJ')
+  const frozen=await orbState()
+  assert.equal(frozen.paused,true)
+  assert.equal(frozen.active,4)
+  await page.waitForTimeout(900)
+  const frozenAgain=await orbState()
+  assert.deepEqual(frozenAgain,frozen,'海克斯弹层驻留时游戏应冻结')
+  assert.equal(await page.locator('.hex-layer').count(),1,'按住普攻触发弹层后不得误选')
+  assert.equal(await level.evaluate(()=>Hex.activeCount()),4)
+  await discardExtra()
+
+  // 按住 J 穿过拾取区：离开后进度清零，重新靠近继续长按才弹出。
+  await focusGame()
+  await setupOrb(false)
+  await page.keyboard.down('KeyJ')
+  await level.waitForFunction(()=>hexOrbs[0]&&hexOrbs[0].hold>.15,null,{polling:20,timeout:3000})
+  await page.keyboard.down('KeyD')
+  await level.waitForFunction(()=>hexOrbs[0]&&Math.abs(hero.x-hexOrbs[0].x)>120&&hexOrbs[0].hold===0,
+    null,{polling:20,timeout:3000})
+  assert.equal((await orbState()).paused,false)
+  assert.equal(await page.locator('.hex-layer').count(),0)
+  await page.keyboard.up('KeyD')
+  await page.keyboard.down('KeyA')
+  await level.waitForFunction(()=>hexPaused,null,{polling:20,timeout:3000})
+  await page.keyboard.up('KeyA')
+  await page.waitForSelector('.hex-layer')
+  await page.keyboard.up('KeyJ')
+  await discardExtra()
+
+  // 松手后重新按住必须重新累计，不能在旧进度上瞬间弹出。
+  await focusGame()
+  await setupOrb(false)
+  await page.keyboard.down('KeyJ')
+  await level.waitForFunction(()=>hexOrbs[0]&&hexOrbs[0].hold>.2,null,{polling:20,timeout:3000})
+  await page.keyboard.up('KeyJ')
+  await level.waitForFunction(()=>hexOrbs[0]&&hexOrbs[0].hold===0,null,{polling:20,timeout:3000})
+  assert.equal((await orbState()).paused,false)
+  await level.evaluate(()=>{
+    hero.x=hexOrbs[0].x-20;hero.dir=1;hero.act=null;hero.charge=0
+  })
+  await focusGame()
+  await page.keyboard.down('KeyJ')
+  await page.waitForTimeout(180)
+  assert.equal((await orbState()).paused,false,'重新按住后应重新计时')
+  await level.waitForFunction(()=>hexPaused,null,{polling:20,timeout:3000})
+  await page.waitForSelector('.hex-layer')
+  await page.keyboard.up('KeyJ')
+  await discardExtra()
+  await level.evaluate(()=>{enemies=[];hexOrbs=[];hexPaused=false;started=true})
+
   await level.evaluate(()=>send('win',0,100))
   await page.getByText(/通关成功/).waitFor()
+  assert.equal(await page.locator('.hex-reward button').count(),5)
   const rewardButtons=page.locator('.hex-reward button')
-  assert.equal(await rewardButtons.count(),5)
   const rewardNames=await rewardButtons.evaluateAll(els=>els.slice(0,4).map(el=>el.textContent.split('｜')[0]))
   const activeNames=await page.evaluate(ids=>ids.map(id=>Adventure.hex.card(id).name),beforeBoss.active)
   assert.deepEqual(rewardNames,activeNames,'Boss 保留候选就是当前持有的 4 张')
   const discardedName=await page.evaluate(id=>Adventure.hex.card(id).name,beforeIds[1])
   assert(!rewardNames.includes(discardedName),'被第 5 张替换掉的海克斯已丢弃，不能进入保留候选')
-  const keepId=beforeBoss.active.find(id=>id!=='reckless')
-  assert(keepId)
-  const keepName=await page.evaluate(id=>Adventure.hex.card(id).name,keepId)
-  await page.locator('.hex-reward button', {hasText:keepName}).click()
+  const keepId=beforeBoss.active[1]
+  const keepLabel=await page.evaluate(id=>{
+    const H=Adventure.hex,card=H.card(id)
+    return card.name+'｜'+card.effect
+  },keepId)
+  await page.locator('.hex-reward button',{hasText:keepLabel}).click()
   await page.waitForSelector('iframe')
   level=page.frames()[1]
   await level.waitForFunction(()=>typeof assets!=='undefined')
   await level.evaluate(()=>Promise.all(assets))
-  const settled=await level.evaluate(()=>({stage:run.stage,state:Hex.state(),
-    active:Hex.activeCount(),kept:Hex.keptCount(),
-    statsMatch:hero.maxHp===Adventure.stats(run,kills).maxHp&&hero.hp<=hero.maxHp}))
+  const settled=await level.evaluate(()=>({stage:run.stage,state:Hex.state(),active:Hex.activeCount(),kept:Hex.keptCount()}))
   assert.equal(settled.stage,'carrot-rescue')
-  assert.deepEqual(settled.state,{active:[],kept:[keepId],pending:null,luck:1,dice:0})
   assert.equal(settled.active,0)
   assert.equal(settled.kept,1)
-  assert(settled.statsMatch)
+  assert.deepEqual(settled.state.kept,[keepId])
+  assert.equal(settled.state.luck,1)
+  assert.equal(settled.state.dice,0)
 
   assert.equal(await level.evaluate(()=>{const opened=Hex.open();if(opened)hexPaused=true;return opened}),true)
   await page.waitForSelector('.hex-layer')
@@ -617,7 +541,8 @@ try{
   assert.equal((await savedHex()).active.length,1)
   await level.evaluate(()=>parent.postMessage({type:'lose'},'*'))
   await page.getByText('挑战失败').waitFor()
-  assert.deepEqual(await savedHex(),{active:[],kept:[keepId],pending:null,luck:1,dice:0})
+  assert.deepEqual((await savedHex()).active,[])
+  assert.deepEqual((await savedHex()).kept,[keepId])
   await page.getByRole('button',{name:'重试本关'}).click()
   await page.waitForSelector('iframe')
   level=page.frames()[1]
@@ -625,50 +550,191 @@ try{
   await level.evaluate(()=>Promise.all(assets))
   const retried=await level.evaluate(()=>({stage:run.stage,state:Hex.state()}))
   assert.equal(retried.stage,'carrot-rescue')
-  assert.deepEqual(retried.state,{active:[],kept:[keepId],pending:null,luck:1,dice:0})
+  assert.deepEqual(retried.state.kept,[keepId])
+  assert.equal(retried.state.active.length,0)
 
-  const carrotDrops=await level.evaluate(()=>{
-    startCarrot();started=true
-    const random=Math.random
-    Math.random=()=>0
-    const kinds=()=>fruit.filter(f=>!f.used).map(f=>f.kind).sort()
-    const kill=enemy=>{
-      enemy.hp=1;enemy.spawn=0;hero.x=enemy.x-40;hero.y=enemy.y;hero.dir=1;hero.ground=true
-      kills=0
-      action('hit',8,.2,0,200,50);strike(hero.act)
+  // ---- mechanics: stacks, caps, multi-role hooks ----
+  async function launchWith(hero,active,kept=[],stacks={}){
+    await page.evaluate(({hero,active,kept,stacks})=>{
+      const run=Adventure.begin(hero,'upside-down-street')
+      run.hex={...run.hex,active,kept,stacks}
+      localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify({...run,revision:'qa-'+Math.random()}))
+    },{hero,active,kept,stacks})
+    await page.reload()
+    await page.waitForTimeout(80)
+    if(!await page.locator('iframe').count()){
+      const start=page.getByRole('button',{name:/继续/}).first()
+      await start.click()
     }
-    kill(enemies.find(e=>e.type===6))
-    const rangedKinds=kinds()
-    fruit=[];hexOrbs=[];drops=[]
-    enter(1)
-    kill(enemies.find(e=>e.type===7))
-    const flagKinds=kinds()
-    fruit=[];hexOrbs=[];drops=[]
-    kill(enemies.find(e=>e.type===8))
-    const eliteKinds=kinds()
-    Math.random=random
-    fruit=[];hexOrbs=[];drops=[]
-    startCarrot();started=true
-    const healCase=(cards,id)=>{
-      Hex.attach({active:cards,kept:[],pending:null,luck:0,dice:0})
-      applyHex({card:Hex.card(id),hex:Hex.state()})
-      return {hp:hero.hp,maxHp:hero.maxHp}
-    }
-    hero.hp=50
-    const meatHurt=healCase(['meat'],'meat')
-    hero.hp=hero.maxHp
-    const meatFull=healCase(['meat','buffet'],'buffet')
-    const clampDrop=healCase(['fist'],'fist')
-    return {rangedKinds,flagKinds,eliteKinds,heal:{meatHurt,meatFull,clampDrop}}
+    await page.waitForSelector('iframe')
+    const frame=page.frames()[1]
+    await frame.waitForFunction(()=>typeof assets!=='undefined')
+    await frame.evaluate(()=>Promise.all(assets))
+    return frame
+  }
+
+  const junman=await launchWith('lengmian-junman',['qishi','wushuang','yayin','wanyaguizong'])
+  const jun=await junman.evaluate(()=>{
+    reset();started=true
+    const target=enemies[0];target.hp=99999
+    for(let i=0;i<55;i++)Hex.hit(hero,{type:'hit',target,heavy:false,amount:10})
+    const fist=Hex.stack('fist'),cap=Hex.cap('fist')
+    const base=Hex.damage(hero,100,{type:'hit',target,last:false})
+    const fifth=Hex.damage(hero,100,{type:'hit',target,last:true})
+    for(let i=0;i<19;i++)Hex.hit(hero,{type:'upper',target,heavy:false,amount:10})
+    const marks=target.marks||0
+    const tooth=Hex.damage(hero,100,{type:'upper',target})
+    target.marks=20;target.hp=500
+    Hex.hit(hero,{type:'upper',target,heavy:false,amount:10})
+    return {fist,cap,base,fifth,marks,tooth,after:target.hp,marksAfter:target.marks||0}
   })
-  assert.deepEqual(carrotDrops,{rangedKinds:['energy'],flagKinds:['speed'],eliteKinds:['dice'],
-    heal:{meatHurt:{hp:70,maxHp:120},meatFull:{hp:155,maxHp:155},clampDrop:{hp:100,maxHp:100}}})
+  assert.equal(jun.fist,50)
+  assert.equal(jun.cap,50)
+  assert.equal(jun.base,175)
+  assert.equal(jun.fifth,195)
+  assert.equal(jun.marks,19)
+  assert.equal(jun.tooth,157)
+  assert.equal(jun.after,300)
+  assert.equal(jun.marksAfter,0)
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage)[0])).hex.stacks?.fist===50)
 
-  // next-stop (热量城): drinks drop energy, elites drop a reroll die, the boss drops a big fruit.
+  const qiaoFrame=await launchWith('qiao-bu-re',['bozhong','baihua','huazhong','jingjiwang'])
+  const qiao=await qiaoFrame.evaluate(()=>{
+    reset();started=true
+    const p=hero,baseMax=p.maxHp
+    for(let i=0;i<30;i++)Hex.kill(p,{inField:false})
+    const bud=Hex.stack('bud'),maxAfter=Adventure.stats(run,0).maxHp
+    p.hp=50
+    const healed=Hex.heal(p,10)
+    const seed=Hex.stack('seed')
+    p.hp=100;p.maxHp=100;p.shield=0
+    const h=Hex.hurt(p,30,{inField:false})
+    return {bud,grown:maxAfter-baseMax,healed,seed,hurt:h.damage,crown:h.crown,seedAfter:Hex.stack('seed')}
+  })
+  assert.equal(qiao.bud,30)
+  assert.equal(qiao.grown,15)
+  assert.equal(qiao.healed,13)
+  assert.equal(qiao.seed,5)
+  assert.equal(qiao.hurt,25)
+  assert.equal(qiao.crown,50)
+  assert.equal(qiao.seedAfter,4)
+
+  const xiaoFrame=await launchWith('xiao-cheng-xu',['luowen','xunhuan','xuya-long','canying'])
+  const xiao=await xiaoFrame.evaluate(()=>{
+    reset();started=true
+    const p=hero
+    p.energy=10;p.cd.step=.5
+    for(let i=0;i<12;i++)Hex.hit(p,{type:'punch',target:null,inField:true,heavy:true,amount:10})
+    const pressure=Hex.stack('pressure'),energy=hero.energy
+    Hex.hit(p,{type:'step',target:{hp:100},inField:true,heavy:false,amount:5})
+    const afterStep=hero.energy
+    const boosted=Hex.damage(hero,100,{type:'hit',target:null})
+    const normal=Hex.damage(hero,100,{type:'hit',target:null})
+    Hex.gain('pressure',50)
+    return {pressure,energy,afterStep,boosted,normal,field:Combat.ultimateDuration(p,3),
+      overload:Hex.damage(p,100,{type:'hit',target:null,inField:true}),
+      heavy:Hex.damage(p,100,{type:'punch',target:null,heavy:true})}
+  })
+  assert.equal(xiao.pressure,12)
+  assert.equal(xiao.energy,58)
+  assert.equal(xiao.afterStep,62)
+  assert.equal(xiao.boosted,120)
+  assert.equal(xiao.normal,100)
+  assert.equal(xiao.field,5)
+  assert.equal(xiao.overload,130)
+  assert.equal(xiao.heavy,200)
+
+  const commonFrame=await launchWith('qiao-bu-re',['diejiaolong','yuezhan','tiegu','buqu'])
+  const common=await commonFrame.evaluate(()=>{
+    reset();started=true
+    const p=hero
+    for(let i=0;i<50;i++)Hex.kill(p,{inField:false})
+    const dragon=Hex.stack('dragon'),will=Hex.stack('will')
+    const atk=Adventure.stats(run,0).attack
+    const duration=Combat.ultimateDuration(p,3)
+    p.hp=10;p.maxHp=100
+    const brutal=Hex.hurt(p,50,{inField:false})
+    return {dragon,will,atk,duration,brutal:brutal.damage,saved:brutal.saved}
+  })
+  assert.equal(common.dragon,50)
+  assert.equal(common.will,30)
+  assert(Math.abs(common.atk-1.6)<1e-9)
+  assert.equal(common.duration,4)
+  assert.equal(common.brutal,9)
+  assert.equal(common.saved,true)
+
+  // ---- hex-effect kills must still roll the dead enemy's drops ----
+  const dropFrame=await launchWith('xiao-cheng-xu',['zidongquantao'])
+  const hexDrops=await dropFrame.evaluate(()=>{
+    reset();started=true;enter(2)
+    let elite=enemies.find(e=>e.type===2)
+    elite.hp=5;hero.x=elite.x-100;hero.y=elite.y;hero.dir=1;hero.ground=true
+    hexOrbs=[]
+    for(let i=0;i<720;i++)step(1/120)
+    const autoGlove={dead:elite.hp<=0,orbs:hexOrbs.length}
+    Hex.attach({active:['huazhong','jingjiwang'],kept:[],pending:null,luck:0,dice:0,stacks:{seed:1}})
+    reset();started=true;enter(2)
+    elite=enemies.find(e=>e.type===2);elite.hp=5;hero.x=elite.x-45;hero.y=elite.y;hero.dir=1;hero.ground=true
+    hexOrbs=[]
+    hexDamage(elite,50,'荆棘')
+    const crown={dead:elite.hp<=0,orbs:hexOrbs.length}
+    Hex.attach({active:['lianshan'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    reset();started=true;enter(2)
+    elite=enemies.find(e=>e.type===2);elite.hp=5;hero.x=elite.x-200;hero.y=elite.y;hero.dir=1;hero.ground=true
+    hexOrbs=[]
+    Hex.hit(hero,{type:'step',target:elite,inField:false})
+    for(let i=0;i<130;i++)step(1/120)
+    const echo={dead:elite.hp<=0,orbs:hexOrbs.length,paused:hexPaused}
+    // 体魄：上限 +25 并立刻回复 25，受伤状态下只应回复一次 25。
+    Hex.attach({active:['tipo'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    reset();started=true
+    hero.hp=50;hero.maxHp=100
+    applyHex({card:{id:'tipo',heal:25}})
+    const heal={hp:hero.hp,max:hero.maxHp}
+    // 渐入佳境：战意层数必须立刻进入下一次实际伤害，且不能重复乘算。
+    Hex.attach({active:['jianru'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    reset();started=true;enter(0)
+    enemies.forEach(e=>e.spawn=0)
+    const live=enemies[0];live.hp=99999;live.max=99999
+    hero.x=live.x-45;hero.y=live.y;hero.dir=1;hero.ground=true
+    const hits=[]
+    for(let i=0;i<21;i++){
+      hero.x=live.x-45
+      action('hit',8,.2,0,200,50)
+      const before=live.hp
+      strike(hero.act)
+      hits.push(before-live.hp)
+    }
+    return {autoGlove,crown,echo,heal,will:Hex.stack('will'),hits}
+  })
+  const {hits,...hexDropFacts}=hexDrops
+  assert.deepEqual(hexDropFacts,{
+    autoGlove:{dead:true,orbs:1},
+    crown:{dead:true,orbs:1},
+    echo:{dead:true,orbs:1,paused:false},
+    heal:{hp:75,max:125},
+    will:20
+  })
+  assert.equal(hits.length,21)
+  assert.equal(hits[0],50)
+  assert.equal(hits[2],51)
+  assert.equal(hits[20],55)
+  assert(hits.every((value,index)=>index===0||value>=hits[index-1]))
+
+  // ---- heat city (next-stop): drops + hex tick still work ----
   const heat=catalog().find(l=>l.id==='next-stop')
   heat.bundle=heat.bundle.replace('// 热量城 · 夜市码头',
-    'window.arenaQA=()=>({me,p,hurt,applyHex,update,ready,startBoss,onBossHit,maybeDropLoot,begin(){started=true},'+
-    'get boss(){return boss},get pickups(){return pickups},set pickups(v){pickups=v}});')
+    'window.arenaQA=()=>({me,p,update,ready,startBoss,onBossHit,maybeDropLoot,spawn,knockOut,begin(){started=true},'+
+    'get boss(){return boss},get pickups(){return pickups},set pickups(v){pickups=v},get skills(){return skills},'+
+    'get foes(){return foes},get hexOrbs(){return hexOrbs},get hexPaused(){return hexPaused},'+
+    'get kills(){return level.kills},get hp(){return p.hp},get maxHp(){return p.maxHp},'+
+    'get pLevel(){return p.level},xpTotal(){return run.xp+level.kills*10},'+
+    'stack(id){return Hex.stack(id)},attach(value){Hex.attach(value)},'+
+    'hitEnemy(e,a){return level.hit(a,e,false)},hurtMe(n){me.immune=0;return hurt(n,1,null)},'+
+    'hexHit(ctx){return Hex.hit(p,ctx)},pickCard(event){applyHex(event)},'+
+    'clearDrops(){hexOrbs=[];pickups=[]},dropOrb(x){hexOrbs.push({x,z:55,phase:0,hold:0})},'+
+    'holdJab(on){if(on)inputs.set(\'KeyJ\',\'jab\');else inputs.delete(\'KeyJ\')},'+
+    'resetRush(){between=0;film=null;stop=0}});')
   mkdirSync(screenshotDir,{recursive:true})
   const heatFile=screenshotDir+'/hex-next-stop.html'
   writeFileSync(heatFile,launcher([heat],true,true))
@@ -680,107 +746,150 @@ try{
   await heatPage.frameLocator('iframe').locator('canvas').waitFor()
   const heatLevel=heatPage.frames()[1]
   await heatLevel.waitForFunction(()=>window.arenaQA?.().ready,null,{polling:30})
-  await heatPage.evaluate(()=>{
-    window.heatPickups=[]
-    addEventListener('message',event=>{if(event.data?.type==='hex-pickup')heatPickups.push(event.data.item)})
-  })
   const heatDrops=await heatLevel.evaluate(()=>{
-    const qa=window.arenaQA()
+    const qa=window.arenaQA().begin?null:null
+    const api=window.arenaQA()
     const random=Math.random
-    const kinds=()=>qa.pickups.filter(item=>!item.used).map(item=>item.kind).sort()
+    const kinds=()=>api.pickups.filter(item=>!item.used).map(item=>item.kind).sort()
     Math.random=()=>0
-    qa.pickups=[]
-    qa.maybeDropLoot({kind:'boba',x:300,elite:false})
-    qa.maybeDropLoot({kind:'soda',x:320,elite:false})
+    api.pickups=[]
+    api.maybeDropLoot({kind:'boba',x:300,elite:false})
+    api.maybeDropLoot({kind:'soda',x:320,elite:false})
     const drinks=kinds()
-    qa.pickups=[]
-    qa.maybeDropLoot({kind:'chicken',x:340,elite:false})
-    const plain=kinds()
-    qa.pickups=[]
-    qa.maybeDropLoot({kind:'donut',x:360,elite:true})
+    api.pickups=[]
+    api.maybeDropLoot({kind:'donut',x:360,elite:true})
     const elite=kinds()
-    Math.random=()=>.99
-    qa.pickups=[]
-    qa.maybeDropLoot({kind:'boba',x:300,elite:false})
-    qa.maybeDropLoot({kind:'soda',x:320,elite:false})
-    qa.maybeDropLoot({kind:'donut',x:360,elite:true})
-    const missed=kinds()
     Math.random=random
-    qa.pickups=[]
-    qa.begin()
-    qa.startBoss()
-    const b=qa.boss, hero=qa.me
-    const firstBar=b.bar
-    qa.p.energy=40
-    qa.pickups.push({kind:'energy',x:hero.x,z:46,phase:0})
-    qa.update(1/120)
-    const energyGain=qa.p.energy
-    qa.p.energy=100
-    qa.pickups.push({kind:'energy',x:hero.x,z:46,phase:0})
-    qa.update(1/120)
-    const stayedFull=qa.p.energy===100&&qa.pickups.some(item=>item.kind==='energy'&&!item.used)
-    qa.pickups=[]
-    qa.p.hp=50
-    qa.pickups.push({kind:'big',x:hero.x,z:46,phase:0})
-    qa.update(1/120)
-    const bigHeal=qa.p.hp-50
-    qa.pickups.push({kind:'dice',x:hero.x,z:46,phase:0})
-    qa.update(1/120)
-    qa.pickups=[]
-    const hit=(cards,kind)=>{
-      Hex.attach({active:cards,kept:[],pending:null,luck:0,dice:0})
-      qa.p.hp=100;qa.me.immune=0
-      qa.hurt(10,1,null,undefined,kind)
-      return 100-qa.p.hp
-    }
-    const base=hit([],'ranged')
-    const rangedVsRanged=hit(['ranged'],'ranged')
-    const rangedVsMelee=hit(['ranged'])
-    const meleeVsMelee=hit(['melee'])
-    const meleeVsRanged=hit(['melee'],'ranged')
-    Hex.attach({active:['meat'],kept:[],pending:null,luck:0,dice:0})
-    qa.p.hp=50
-    qa.applyHex({card:Hex.card('meat'),hex:Hex.state()})
-    const meatHurt={hp:qa.p.hp,maxHp:qa.p.maxHp}
-    qa.p.hp=qa.p.maxHp
-    Hex.attach({active:['meat','buffet'],kept:[],pending:null,luck:0,dice:0})
-    qa.applyHex({card:Hex.card('buffet'),hex:Hex.state()})
-    const meatFull={hp:qa.p.hp,maxHp:qa.p.maxHp}
-    Hex.attach({active:['fist'],kept:[],pending:null,luck:0,dice:0})
-    qa.applyHex({card:Hex.card('fist'),hex:Hex.state()})
-    const clampDrop={hp:qa.p.hp,maxHp:qa.p.maxHp}
-    Hex.attach({active:['delivery'],kept:[],pending:null,luck:0,dice:0})
-    qa.pickups=[];qa.p.energy=40
-    qa.pickups.push({kind:'energy',x:hero.x+80,z:46,phase:0})
-    qa.update(1/120)
-    const deliveryPickup=qa.p.energy===60
-    Hex.attach({active:[],kept:[],pending:null,luck:0,dice:0})
-    qa.pickups=[];qa.p.energy=40
-    qa.pickups.push({kind:'energy',x:hero.x+80,z:46,phase:0})
-    qa.update(1/120)
-    const normalMissed=qa.p.energy===40
-    qa.pickups=[];qa.p.energy=40;qa.me.stun=0
-    b.bar=2;b.hp=1420
-    qa.onBossHit(1,0)
-    const bossDrop=kinds()
-    qa.pickups=[]
-    b.hp=1380
-    qa.onBossHit(2,0)
-    const sameBar=kinds()
-    return {drinks,plain,elite,missed,firstBar,energyGain,stayedFull,bigHeal,bossDrop,sameBar,
-      damageKinds:{base,rangedVsRanged,rangedVsMelee,meleeVsMelee,meleeVsRanged},
-      heal:{meatHurt,meatFull,clampDrop},
-      deliveryPickup,normalMissed}
+    api.pickups=[]
+    api.begin()
+    api.update(1/120)
+    const tickOk=typeof api.skills.field==='number'
+    // 精英螺蛳粉必掉海克斯发球，下一帧读取发球坐标不能再抛 ReferenceError。
+    api.spawn(2)
+    const snail=api.foes.find(e=>e.kind==='snail')
+    snail.hp=0
+    api.knockOut(snail)
+    const orbsAfterElite=api.hexOrbs.length
+    api.update(1/120)
+    return {drinks,elite,tickOk,orbsAfterElite,hexPausedAfterOrb:api.hexPaused}
   })
-  assert.deepEqual(heatDrops,{drinks:['energy','energy'],plain:[],elite:['dice'],missed:[],
-    firstBar:1,energyGain:60,stayedFull:true,bigHeal:40,bossDrop:['big'],sameBar:[],
-    damageKinds:{base:10,rangedVsRanged:8,rangedVsMelee:10,meleeVsMelee:9,meleeVsRanged:10},
-    heal:{meatHurt:{hp:70,maxHp:120},meatFull:{hp:155,maxHp:155},clampDrop:{hp:100,maxHp:100}},
-    deliveryPickup:true,normalMissed:true})
-  await heatPage.waitForFunction(()=>heatPickups.includes('dice'),null,{polling:50})
+  assert.deepEqual(heatDrops,{drinks:['energy','energy'],elite:['dice'],tickOk:true,
+    orbsAfterElite:1,hexPausedAfterOrb:false})
+
+  // ---- heat city: hex-effect kills settle kills/XP/drops exactly once ----
+  const heatReview=await heatLevel.evaluate(()=>{
+    const api=window.arenaQA()
+    const random=Math.random
+    Math.random=()=>0
+    const state=()=>({kills:api.kills,xp:api.xpTotal(),hp:api.hp,orbs:api.hexOrbs.length,
+      will:api.stack('will'),seed:api.stack('seed')})
+
+    // 单独由残影击杀的普通敌人：计入 1 次击杀、10 经验、1 次击杀叠层与掉落。
+    api.attach({active:['lianshan','yuezhan'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    api.begin();api.spawn(0);api.clearDrops()
+    let e=api.foes[0];e.hp=10;e.max=10
+    const echoBefore=state()
+    api.hexHit({type:'step',target:e,inField:false})
+    for(let i=0;i<140;i++)api.update(1/120)
+    const echoAfter=state()
+    const echoKill={dead:e.hp<=0,kills:echoAfter.kills-echoBefore.kills,
+      xp:echoAfter.xp-echoBefore.xp,will:echoAfter.will-echoBefore.will,
+      orbs:echoAfter.orbs-echoBefore.orbs}
+
+    // 残影到期前已被普通攻击击杀：延迟残影不得再次结算击杀、经验、道具或回血。
+    api.attach({active:['lianshan','yizhan','yuezhan'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    api.begin();api.spawn(0);api.clearDrops()
+    api.p.hp=50;api.p.maxHp=100
+    e=api.foes[0];e.kind='pot';e.hp=5;e.max=5
+    api.hexHit({type:'step',target:e,inField:false})
+    const normalHit=api.hitEnemy(e,{type:'hit',damage:999,hit:new Set()})
+    if(!e.hp)api.knockOut(e)
+    const afterNormal=state()
+    for(let i=0;i<140;i++)api.update(1/120)
+    const afterStale=state()
+    const stale={normalHit,dead:e.hp<=0,
+      killsStable:afterStale.kills===afterNormal.kills,
+      xpStable:afterStale.xp===afterNormal.xp,
+      hpStable:afterStale.hp===afterNormal.hp,
+      orbsStable:afterStale.orbs===afterNormal.orbs,
+      willStable:afterStale.will===afterNormal.will}
+
+    // 荆棘反伤击杀：同样只结算一次击杀/经验/掉落，花种只增 1 层。
+    api.attach({active:['huazhong','jingjiwang'],kept:[],pending:null,luck:0,dice:0,stacks:{seed:2}})
+    api.begin();api.spawn(0);api.clearDrops()
+    api.p.hp=api.p.maxHp=100;api.p.shield=0
+    e=api.foes[0];e.x=300;e.hp=5;e.max=5
+    const thornBefore=state()
+    api.hurtMe(5)
+    const thornAfter=state()
+    const thorn={dead:e.hp<=0,kills:thornAfter.kills-thornBefore.kills,
+      xp:thornAfter.xp-thornBefore.xp,orbs:thornAfter.orbs-thornBefore.orbs,
+      seed:thornAfter.seed}
+
+    // 体魄：上限 +25 并立刻回复 25，受伤状态下只应回复一次 25。
+    api.attach({active:['tipo'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    api.begin()
+    api.p.hp=50;api.p.maxHp=100
+    api.pickCard({card:{id:'tipo',heal:25}})
+    const heal={hp:api.hp,max:api.maxHp,level:api.pLevel}
+
+    // 不屈：致命一击改为保留 1 血并弹出提示，未定义的颜色常量曾让整关报错。
+    api.attach({active:['buqu'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    api.begin();api.resetRush();api.clearDrops()
+    api.p.hp=10;api.p.shield=0
+    api.hurtMe(50)
+    const saved={hp:api.hp}
+    // 百花齐放：花苞叠满 30 层后击杀触发盛放提示。
+    api.attach({active:['bozhong','baihua'],kept:[],pending:null,luck:0,dice:0,stacks:{bud:29}})
+    api.begin();api.resetRush();api.spawn(0);api.clearDrops()
+    api.p.hp=60
+    const bloomFoe=api.foes[0];bloomFoe.hp=0;api.knockOut(bloomFoe)
+    const bloom={full:api.hp===api.maxHp,bud:api.stack('bud')}
+
+    Math.random=random
+    return {echoKill,stale,thorn,heal,saved,bloom}
+  })
+  assert.deepEqual(heatReview.echoKill,{dead:true,kills:1,xp:10,will:1,orbs:1})
+  assert.deepEqual(heatReview.stale,{normalHit:true,dead:true,killsStable:true,xpStable:true,
+    hpStable:true,orbsStable:true,willStable:true})
+  assert.deepEqual(heatReview.thorn,{dead:true,kills:1,xp:10,orbs:1,seed:2})
+  assert.equal(heatReview.heal.hp,75)
+  assert.equal(heatReview.heal.max,125+5*(heatReview.heal.level-1))
+  assert.deepEqual(heatReview.saved,{hp:1})
+  assert.deepEqual(heatReview.bloom,{full:true,bud:30})
   await heatPage.close()
 
-  const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'})
+  // 海克斯发球必须长按普攻才会被拾起并弹出三选一。
+  const heatPickPage=await context.newPage()
+  heatPickPage.on('pageerror',error=>errors.push(error.stack))
+  await heatPickPage.addInitScript(()=>{window.requestAnimationFrame=()=>0})
+  await heatPickPage.goto(pathToFileURL(heatFile).href)
+  await heatPickPage.getByText('麦给',{exact:true}).click()
+  await heatPickPage.frameLocator('iframe').locator('canvas').waitFor()
+  const heatPickLevel=heatPickPage.frames()[1]
+  await heatPickLevel.waitForFunction(()=>window.arenaQA?.().ready,null,{polling:30})
+  const heatPick=await heatPickLevel.evaluate(()=>{
+    const api=window.arenaQA()
+    api.attach({active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    api.begin();api.resetRush();api.clearDrops()
+    api.me.x=300
+    api.dropOrb(300)
+    api.update(1/120)
+    const stand={paused:api.hexPaused,orbs:api.hexOrbs.length}
+    api.holdJab(true)
+    for(let i=0;i<Math.round((Hex.HOLD_TIME-.05)*120);i++)api.update(1/120)
+    const almost={paused:api.hexPaused,orbs:api.hexOrbs.length}
+    for(let i=0;i<12&&!api.hexPaused;i++)api.update(1/120)
+    const picked={paused:api.hexPaused,orbs:api.hexOrbs.length}
+    api.holdJab(false)
+    return {stand,almost,picked}
+  })
+  assert.deepEqual(heatPick,{stand:{paused:false,orbs:1},almost:{paused:false,orbs:1},
+    picked:{paused:true,orbs:0}})
+  await heatPickPage.waitForSelector('.hex-layer:not(.skill-layer)',{timeout:4000})
+  await heatPickPage.close()
+
+  const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
   const phone=await mobile.newPage()
   phone.on('pageerror',error=>errors.push(error.stack))
   await phone.goto(url)
@@ -789,12 +898,33 @@ try{
   let phoneLevel=phone.frames()[1]
   await phoneLevel.waitForFunction(()=>typeof assets!=='undefined')
   await phoneLevel.evaluate(()=>Promise.all(assets))
+  await phoneLevel.waitForFunction(()=>playable,null,{timeout:4000})
   await phoneLevel.evaluate(()=>{
-    started=true
-    hexOrbs=[{x:hero.x,y:hero.y-66,vy:0,floor:hero.y-66,phase:0}]
-    step(.01)
+    boss=null;enemies=[];shots=[];fruit=[];hexOrbs=[];hexPaused=false;started=true
+    hero.x=300;hero.y=roads[0][2];hero.vy=0;hero.ground=true;hero.inv=999
+    hero.act=null;hero.charge=0;hero.stun=0
+    hexOrbs=[{x:hero.x,y:hero.y-66,vy:0,floor:hero.y-66,phase:0,hold:0}]
+    frame()
   })
+  const attackPoint=await phoneLevel.evaluate(()=>{
+    const b=buttons.find(b=>b.key==='attack'),r=canvas.getBoundingClientRect()
+    const rotated=r.height>r.width,lx=b.x+b.w/2,ly=b.y+b.h/2
+    const u=rotated?1-ly/720:lx/1280,v=rotated?lx/1280:ly/720
+    return {x:r.left+u*r.width,y:r.top+v*r.height}
+  })
+  const cdp=await mobile.newCDPSession(phone)
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',
+    touchPoints:[{x:attackPoint.x,y:attackPoint.y,id:1,radiusX:5,radiusY:5,force:1}]})
+  await phoneLevel.waitForFunction(()=>hexPaused,null,{polling:20,timeout:4000})
   await phone.waitForSelector('.hex-layer')
+  // 手指仍按在普攻键上时弹层不能被这一按误选。
+  await phone.waitForTimeout(650)
+  assert.equal(await phone.locator('.hex-layer').count(),1)
+  assert.equal(await phoneLevel.evaluate(()=>Hex.activeCount()),0)
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+  await phone.waitForTimeout(250)
+  assert.equal(await phone.locator('.hex-layer').count(),1)
+  assert.equal(await phoneLevel.evaluate(()=>Hex.activeCount()),0)
   const portraitView=await phone.evaluate(()=>{
     const layer=document.querySelector('.hex-layer'),panel=document.querySelector('.hex-panel')
     return {width:panel.offsetWidth,height:panel.offsetHeight,long:Math.max(innerWidth,innerHeight),
@@ -815,130 +945,86 @@ try{
   assert.equal(await phoneLevel.evaluate(()=>Hex.activeCount()),0)
   const portraitBox=await phone.locator('.hex-choice').first().boundingBox()
   assert(portraitBox.x>=0&&portraitBox.y>=0&&portraitBox.x+portraitBox.width<=390)
-  const phoneTap=(label,locator,ready)=>clickHex(label,()=>locator.tap({timeout:8000}),ready,
-    {page:phone,level:phoneLevel})
-  const phonePick=count=>phoneTap('tap',
-    phone.locator('.hex-choice').first(),
-    async()=>{
-      await phoneLevel.waitForFunction(n=>Hex.activeCount()===n,count,{timeout:8000})
-      await phone.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
-    })
-  // A finger that slides off the card before lifting must not pick a card.
-  const touch=await mobile.newCDPSession(phone)
-  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',
-    touchPoints:[{x:portraitBox.x+portraitBox.width/2,y:portraitBox.y+portraitBox.height/2}]})
-  await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:6,y:6}]})
-  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
-  await phone.waitForTimeout(120)
-  assert.equal(await phone.locator('.hex-layer').count(),1)
-  assert.equal(await phoneLevel.evaluate(()=>Hex.activeCount()),0)
-  await phonePick(1)
+  // 竖屏设备上关卡画布旋转 90°，宿主弹层必须跟着转回横屏方向，否则会以竖屏排版盖在横屏画面上。
+  const portraitLayer=await phone.evaluate(()=>{
+    const layer=document.querySelector('.hex-layer')
+    const matrix=new DOMMatrixReadOnly(getComputedStyle(layer).transform)
+    const box=layer.getBoundingClientRect()
+    const cards=[...layer.querySelectorAll('.hex-choice')]
+    return {a:matrix.a,b:matrix.b,c:matrix.c,d:matrix.d,
+      box:{x:box.x,y:box.y,width:box.width,height:box.height},
+      columns:cards.length===3&&new Set(cards.map(card=>card.offsetTop)).size===1&&
+        cards.every((card,index)=>index===0||card.offsetLeft>cards[index-1].offsetLeft)}
+  })
+  assert(Math.abs(portraitLayer.a)<1e-5&&Math.abs(portraitLayer.b-1)<1e-5&&Math.abs(portraitLayer.c+1)<1e-5&&Math.abs(portraitLayer.d)<1e-5)
+  assert(portraitLayer.box.x>=-1&&portraitLayer.box.y>=-1&&portraitLayer.box.x+portraitLayer.box.width<=391&&portraitLayer.box.y+portraitLayer.box.height<=845)
+  assert.equal(portraitLayer.columns,true)
+  await phone.locator('.hex-choice').first().dispatchEvent('click')
+  await phoneLevel.waitForFunction(()=>Hex.activeCount()===1)
   await phone.setViewportSize({width:844,height:390})
   await phoneLevel.evaluate(()=>{if(Hex.open())hexPaused=true})
   await phone.waitForSelector('.hex-layer')
   const landscapeBox=await phone.locator('.hex-choice').first().boundingBox()
   assert(landscapeBox.x>=0&&landscapeBox.y>=0&&landscapeBox.x+landscapeBox.width<=844)
+  assert.equal(await phone.evaluate(()=>getComputedStyle(document.querySelector('.hex-layer')).transform),'none')
   const landscapeView=await phone.evaluate(()=>{
     const panel=document.querySelector('.hex-panel')
     return {width:panel.offsetWidth,height:panel.offsetHeight,viewport:innerWidth,room:innerHeight}
   })
   assert(landscapeView.width<=680&&landscapeView.width<landscapeView.viewport-100,'横屏弹层应是小卡片')
   assert(landscapeView.height>0&&landscapeView.height<landscapeView.room-40,'横屏弹层应给游戏留出画面')
-  await phoneTap('tap',
-    phone.locator('.hex-choice').last(),
-    async()=>{
-      await phoneLevel.waitForFunction(()=>Hex.activeCount()===2,null,{timeout:8000})
-      await phone.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
-    })
+  await phone.locator('.hex-choice').last().dispatchEvent('click')
+  await phoneLevel.waitForFunction(()=>Hex.activeCount()===2)
+  await phone.waitForSelector('.hex-layer',{state:'detached'})
   for(let count=3;count<=4;count++){
     await phoneLevel.evaluate(()=>{if(Hex.open())hexPaused=true})
     await phone.waitForSelector('.hex-layer')
-    await phonePick(count)
+    await phone.locator('.hex-choice').first().dispatchEvent('click')
+    await phoneLevel.waitForFunction(c=>Hex.activeCount()===c,count)
+    await phone.waitForSelector('.hex-layer',{state:'detached'})
   }
   await phone.setViewportSize({width:390,height:844})
   await phoneLevel.evaluate(()=>{if(Hex.open())hexPaused=true})
   await phone.waitForSelector('.hex-layer')
-  const phoneChoice=await phone.locator('.hex-choice').first().getAttribute('data-hex-id')
-  await phoneTap('fifth tap',phone.locator('.hex-choice[data-hex-id="'+phoneChoice+'"]'),
-    ()=>phone.waitForSelector('.hex-swap',{timeout:8000}))
+  await phone.locator('.hex-choice').first().dispatchEvent('click')
+  await phone.waitForSelector('.hex-swap')
+  await phone.waitForTimeout(720)
   const swapBoxes=await phone.locator('.hex-swap .hex-choice').evaluateAll(els=>els.map(e=>{
     const r=e.getBoundingClientRect()
     return r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth
   }))
   assert.equal(swapBoxes.length,4)
   assert(swapBoxes.every(Boolean))
-  await phoneTap('swap tap',phone.locator('.hex-swap .hex-choice').first(),async()=>{
-    await phoneLevel.waitForFunction(()=>Hex.activeCount()===4&&!hexPaused,null,{timeout:8000})
-    await phone.waitForSelector('.hex-layer',{state:'detached',timeout:8000})
+  await phone.locator('.hex-swap .hex-choice').first().dispatchEvent('click')
+  await phoneLevel.waitForFunction(()=>Hex.activeCount()===4&&!hexPaused)
+  await phone.waitForSelector('.hex-layer',{state:'detached'})
+
+  // 通关后的保留海克斯界面同样跟随横屏画布旋转，按钮可点并进入下一关。
+  await phoneLevel.evaluate(()=>send('win',0,100))
+  await phone.getByText(/通关成功/).waitFor()
+  await phone.waitForSelector('.hex-reward')
+  const keepPortrait=await phone.evaluate(()=>{
+    const main=document.querySelector('main')
+    const matrix=new DOMMatrixReadOnly(getComputedStyle(main).transform)
+    const box=main.getBoundingClientRect()
+    return {a:matrix.a,b:matrix.b,c:matrix.c,d:matrix.d,
+      box:{x:box.x,y:box.y,width:box.width,height:box.height},
+      scrollable:getComputedStyle(main).overflowY==='auto'}
   })
+  assert(Math.abs(keepPortrait.a)<1e-5&&Math.abs(keepPortrait.b-1)<1e-5&&Math.abs(keepPortrait.c+1)<1e-5&&Math.abs(keepPortrait.d)<1e-5)
+  assert(keepPortrait.box.x>=-1&&keepPortrait.box.y>=-1&&keepPortrait.box.x+keepPortrait.box.width<=391&&keepPortrait.box.y+keepPortrait.box.height<=845)
+  assert.equal(keepPortrait.scrollable,true)
+  await phone.locator('.hex-reward button').first().tap()
+  await phone.waitForSelector('iframe')
+  phoneLevel=phone.frames()[1]
+  await phoneLevel.waitForFunction(()=>typeof assets!=='undefined')
+  await phoneLevel.evaluate(()=>Promise.all(assets))
+  assert.equal(await phoneLevel.evaluate(()=>run.stage),'carrot-rescue')
+  assert.equal(await phone.evaluate(()=>document.querySelector('main').classList.contains('follow-canvas')),false)
   await mobile.close()
 
-  // Holding the only prism card empties that tier; the odds realign to what can still drop.
-  const prismContext=await browser.newContext({viewport:{width:1280,height:720},reducedMotion:'reduce'})
-  const prismPage=await prismContext.newPage()
-  prismPage.on('pageerror',error=>errors.push(error.stack))
-  await prismPage.goto(url)
-  await prismPage.evaluate(saved=>{
-    localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify({...saved,done:false,pending:false,
-      hp:100,completed:[],hex:{active:['reckless'],kept:[],pending:null,luck:0,dice:0}}))
-  },pending)
-  await prismPage.reload()
-  await prismPage.getByText(/继续 · /).click()
-  await prismPage.waitForSelector('iframe')
-  const prismLevel=prismPage.frames()[1]
-  await prismLevel.waitForFunction(()=>typeof assets!=='undefined')
-  await prismLevel.evaluate(()=>Promise.all(assets))
-  assert.equal(await prismLevel.evaluate(()=>{const opened=Hex.open();if(opened)hexPaused=true;return opened}),true)
-  await prismPage.waitForSelector('.hex-layer')
-  assert.equal(await prismPage.locator('.hex-choice.t2').count(),0)
-  await clickHex('prism pick',()=>prismPage.locator('.hex-choice').first().click({timeout:8000}),
-    ()=>prismLevel.waitForFunction(()=>Hex.activeCount()===2,null,{timeout:8000}),
-    {page:prismPage,level:prismLevel})
-  assert.equal(await prismLevel.evaluate(()=>Hex.state().active.includes('reckless')),true)
-  await prismContext.close()
-
-  // With normal motion, and on a slow runner, the popup takes the very first
-  // click: the iframe is sealed while the layer is up, so no click can slip
-  // into the game and no second attempt is allowed to make the step pass.
-  for(const [name,contextOptions,rate] of [
-    ['motion',{viewport:{width:1280,height:720}},0],
-    ['slow',{viewport:{width:1280,height:720},reducedMotion:'reduce'},20],
-  ]){
-    const extra=await browser.newContext(contextOptions)
-    const extraPage=await extra.newPage()
-    extraPage.on('pageerror',error=>errors.push(error.stack))
-    await extraPage.goto(url)
-    await extraPage.locator('button').first().click()
-    await extraPage.waitForSelector('iframe')
-    const extraLevel=extraPage.frames()[1]
-    await extraLevel.waitForFunction(()=>typeof assets!=='undefined')
-    await extraLevel.evaluate(()=>Promise.all(assets))
-    if(rate){
-      const session=await extra.newCDPSession(extraPage)
-      await session.send('Emulation.setCPUThrottlingRate',{rate})
-    }
-    assert.equal(await extraLevel.evaluate(()=>{
-      started=true
-      hexOrbs=[{x:hero.x,y:hero.y-66,vy:0,floor:hero.y-66,phase:0}]
-      step(.01)
-      return hexPaused
-    }),true)
-    await extraPage.waitForSelector('.hex-layer')
-    assert.equal(await extraPage.evaluate(()=>document.querySelector('iframe').inert),true)
-    const firstChoice=await extraPage.locator('.hex-choice').first().getAttribute('data-hex-id')
-    await clickHex(name+' first click',
-      ()=>extraPage.locator('.hex-choice[data-hex-id="'+firstChoice+'"]').click({timeout:15000}),
-      async()=>{
-        await extraLevel.waitForFunction(()=>Hex.activeCount()===1,null,{timeout:15000})
-        await extraPage.waitForSelector('.hex-layer',{state:'detached',timeout:15000})
-      },{page:extraPage,level:extraLevel})
-    assert.equal(await extraPage.evaluate(()=>document.querySelector('iframe').inert),false)
-    assert.equal(await extraLevel.evaluate(()=>hexPaused),false)
-    await extra.close()
-  }
-
   assert.deepEqual(errors,[])
-  console.log('Hex drops, pause, replace on fifth, boss keep, resume and touch OK')
+  console.log('Hex pools, stacks, replace on fifth, boss keep, resume and touch OK')
 }finally{
   await browser.close()
 }

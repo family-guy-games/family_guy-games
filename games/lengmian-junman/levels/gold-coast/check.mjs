@@ -21,13 +21,89 @@ window.test={
     return {mode,stage,started,book:!!deck?.book,x:Math.round(hero.x),y:Math.round(hero.y),hp:hero.hp,energy:hero.energy,
       kills,phase:boss?.phase,t:boss?.t,hpBoss:boss?.hp,maxBoss:boss?.max,
       chain:boss?.chain,count:boss?.count,bx:boss?.x,aim:boss?.target,gap:boss?.rain?.gap,
-      volley:boss?.volley,bubbles:shots.filter(s=>s.kind==='bubble').length,bossEscaped,choosing:hexPaused,elapsed,field,
+      volley:boss?.volley,bubbles:shots.filter(s=>s.kind==='bubble').length,bossEscaped,choosing:hexPaused,
+      training:typeof Training!=='undefined'&&Training.paused(),elapsed,field,
       act:hero.act?.type,charge:hero.charge,shotCount:shots.length,level:hero.level,ground:hero.ground,
+      orbs:hexOrbs.map(o=>[Math.round(o.x),Math.round(o.y),Math.round(o.floor),o.used,o.hold]),
       enemies:enemies.map(e=>[e.type,Math.round(e.x),Math.round(e.y),e.hp])}
   },
   advance(t){
     for(let i=0;i<Math.round(t*120);i++)step(1/120)
     frame();return this.state
+  },
+  trainingState(){
+    return {training:typeof Training!=='undefined'&&Training.paused(),mode,elapsed,
+      hp:hero.hp,level:hero.level,phase:boss?.phase,t:boss?.t,hpBoss:boss?.hp,bx:boss?.x,
+      shots:shots.map(s=>[Math.round(s.x),Math.round(s.y)]),
+      enemies:enemies.map(e=>[e.type,Math.round(e.x),Math.round(e.y),e.hp]),
+      held:[...held],field,cd:{...cooldown},
+      skill:{punch:{...hero.skill.punch},ultimate:{...hero.skill.ultimate}},
+      ultimateDuration:Combat.ultimateDuration(hero,kit.ultimate.duration),
+      scalePunch:Combat.skillScale(hero,'punch'),levels:run.skillLevels}
+  },
+  trainingSetup(n){
+    if(n===3){
+      this.move('rain');this.advance(.25);kills=3
+    }else{
+      kills=7;hero.hp=hero.maxHp;hero.inv=999
+    }
+    const before=this.trainingState()
+    defeated()
+    return {before,after:this.trainingState()}
+  },
+  blockedInput(){
+    activate('right');activate('jump');activate('pause')
+    return {held:[...held],mode}
+  },
+  fieldReady(){
+    hero.energy=100;press('field')
+    return {field,expected:Combat.ultimateDuration(hero,kit.ultimate.duration)}
+  },
+  damageProbe(){
+    const dummy={x:hero.x+40,y:hero.y,floor:hero.y,h:110,hp:9999,type:0,stun:0,prep:0,swing:0,push:0,vy:0,flash:0}
+    action('punch',0,.2,0,120,100)
+    contact(hero.act,dummy)
+    hero.act=null
+    return {dealt:9999-dummy.hp,expected:Combat.damage(100,hero.attack,0,1.1),
+      base:Combat.damage(100,hero.attack,0,1)}
+  },
+  pickupGate(){
+    reset();started=true
+    const floor=hero.y-66
+    // 只验证长按计时本身：固定角色在球旁，避免拳头普攻前冲把人带出 56px 拾取圈。
+    const advanceNear=t=>{
+      for(let i=0;i<Math.round(t*120);i++){
+        if(hexOrbs[0])hero.x=hexOrbs[0].x
+        step(1/120)
+      }
+    }
+    hexOrbs=[{x:hero.x,y:floor-40,vy:-250,floor,phase:0,hold:0}]
+    held.add('attack')
+    advanceNear(.30)
+    const air={landed:hexOrbs[0].y>=floor,hold:hexOrbs[0].hold,paused:hexPaused}
+    advanceNear(.25)
+    const landed={landed:hexOrbs[0].y>=floor,hold:hexOrbs[0].hold,paused:hexPaused}
+    held.delete('attack')
+    this.advance(.02)
+    const released=hexOrbs[0].hold
+    held.add('attack')
+    advanceNear(.25)
+    const beforeLeave=hexOrbs[0].hold
+    hero.x+=300
+    this.advance(.02)
+    const left={hold:hexOrbs[0].hold,paused:hexPaused}
+    hero.x-=300
+    held.add('attack')
+    advanceNear(.2)
+    const beforePause=hexOrbs[0].hold
+    activate('pause')
+    const paused=held.size===0&&mode==='pause'
+    activate('pause')
+    this.advance(.02)
+    const afterResume=hexOrbs[0].hold
+    held.delete('attack');reset()
+    return {air,landed,released,beforeLeave,left,beforePause,paused,afterResume,holdTime:Hex.HOLD_TIME,
+      idle:hexPaused||hexOrbs.length>0}
   },
   arena(){reset(true);started=true;frame()},
   until(phase){
@@ -126,7 +202,7 @@ window.test={
     }finally{Math.random=rng}
   },
   pickAtDistance(){
-    // 隔 90 像素击倒一个精英，只有带“外卖送到”才会自动拾取。
+    // 隔 90 像素击倒一个精英：发球不会自动拾取，只有“外卖送到”进入拾取范围并长按普攻才会捡起。
     started=true
     enter(1)
     hero.x=roads[1][0]+180;hero.y=roads[1][2]
@@ -138,8 +214,13 @@ window.test={
       contact(level.attack(200),e)
     }finally{Math.random=rng}
     clearWave()
-    this.advance(.18)
-    return [hexOrbs.length,hexPaused]
+    // 发球先落地，之后才允许长按普攻累计进度。
+    this.advance(.7)
+    const idle=[hexOrbs.length,hexPaused]
+    held.add('attack')
+    this.advance(Hex.HOLD_TIME+.05)
+    held.delete('attack')
+    return [...idle,hexOrbs.length,hexPaused]
   },
   labels(){
     const original=c.fillText, out=[]
@@ -198,8 +279,24 @@ window.test={
       if(!value)held.delete(k)
       else if(!held.has(k)){held.add(k);press(k)}
     }
-    for(let i=0;i<2400&&mode==='play'&&!hexPaused&&bossEscaped===undefined;i++){
+    for(let i=0;i<2400&&mode==='play'&&!hexPaused&&
+      !(typeof Training!=='undefined'&&Training.paused())&&bossEscaped===undefined;i++){
       if(stopAtBoss&&boss||!attack&&boss?.phase==='dive'){clearInput();break}
+      // 看到海克斯发球后停下等它落地，再按住普攻拾取，不绕过落地门控。
+      const orb=hexOrbs.find(orb=>!orb.used)
+      if(orb){
+        const dx=orb.x-hero.x,dy=orb.y-hero.y+66
+        const nearY=Math.abs(dy)<84
+        let dir=dx>24?1:dx< -24?-1:0
+        if(!dir&&!nearY){
+          if(dy>0)dir=dx<=0?-1:1
+          else if(hero.ground&&Math.abs(dx)<150)press('jump')
+        }
+        hold('left',dir<0);hold('right',dir>0)
+        hold('attack',Math.abs(dx)<48&&nearY)
+        for(let j=0;j<6;j++)step(1/120)
+        continue
+      }
       if(boss?.rain){
         const safe=cam+column*(boss.rain.gap+1)-hero.x
         hold('attack',false);hold('left',safe< -19);hold('right',safe>19)
@@ -317,6 +414,75 @@ try{
   page.setDefaultTimeout(12000)
   const errors=[]
   await offlineSmoke(browser,errors)
+  // 这页不关闭 rAF，真实升级弹层驻留两秒，确认 Boss 计时、弹幕和角色状态都不动。
+  const live=await browser.newPage({viewport:{width:1280,height:720}})
+  live.on('pageerror',e=>errors.push(e.message))
+  try{
+    await live.goto(base+'offline.html')
+    await live.locator('.card').first().click()
+    await live.frameLocator('iframe').locator('canvas').waitFor()
+    await live.locator('.loading').waitFor({state:'detached'})
+    const lf=live.frames()[1]
+    await lf.waitForFunction(()=>!!window.test)
+    await live.evaluate(()=>{Math.random=()=>.6})
+    const started=await lf.evaluate(()=>test.trainingSetup(3))
+    assert.equal(started.after.training,true)
+    assert.equal(started.after.level,2)
+    await live.locator('.skill-layer').waitFor({state:'visible'})
+    const frozen=await lf.evaluate(()=>test.trainingState())
+    assert.equal(frozen.training,true)
+    assert.equal(frozen.mode,'play')
+    assert.equal(frozen.phase,'rain')
+    assert(frozen.shots.length>0)
+    const blocked=await lf.evaluate(()=>test.blockedInput())
+    assert.deepEqual(blocked,{held:[],mode:'play'})
+    await live.waitForTimeout(2000)
+    assert.deepEqual(await lf.evaluate(()=>test.trainingState()),frozen,
+      '技能弹层驻留期间真实 rAF 必须冻结')
+    assert.equal(await live.locator('.skill-layer').count(),1)
+    await live.locator('.skill-choice[data-hex-id="ultimate"]').click()
+    await live.locator('.skill-layer').waitFor({state:'detached'})
+    await lf.waitForFunction(()=>!Training.paused())
+    const afterUlt=await lf.evaluate(()=>test.trainingState())
+    assert.equal(afterUlt.skill.ultimate.level,1)
+    assert.equal(afterUlt.skill.ultimate.duration,.4)
+    assert(Math.abs(afterUlt.ultimateDuration-frozen.ultimateDuration-.4)<1e-9)
+    const onField=await lf.evaluate(()=>test.fieldReady())
+    assert.equal(onField.field,onField.expected)
+    assert(Math.abs(onField.field-afterUlt.ultimateDuration)<1e-9)
+    const beforeResume=await lf.evaluate(()=>test.trainingState())
+    await live.waitForTimeout(350)
+    const afterResume=await lf.evaluate(()=>test.trainingState())
+    assert(afterResume.elapsed>beforeResume.elapsed,'选完技能应恢复正常战斗')
+    const second=(await lf.evaluate(()=>test.trainingSetup(7))).before
+    assert.equal(second.training,false)
+    await live.locator('.skill-layer').waitFor({state:'visible'})
+    await live.locator('.skill-choice[data-hex-id="punch"]').click()
+    await live.locator('.skill-layer').waitFor({state:'detached'})
+    await lf.waitForFunction(()=>!Training.paused())
+    const afterPunch=await lf.evaluate(()=>test.trainingState())
+    assert.equal(afterPunch.skill.punch.level,1)
+    assert.equal(afterPunch.skill.punch.damage,1.1)
+    assert.equal(afterPunch.skill.punch.cooldown,.08)
+    assert.equal(afterPunch.scalePunch,1.1)
+    assert(Math.abs(afterPunch.cd.punch-Math.max(.3,second.cd.punch-.08))<1e-9)
+    const hit=await lf.evaluate(()=>test.damageProbe())
+    assert.equal(hit.dealt,hit.expected)
+    assert(hit.dealt>hit.base)
+    await live.reload()
+    await live.getByText(/继续 · 黄金海岸俱乐部/).click()
+    await live.frameLocator('iframe').locator('canvas').waitFor()
+    await live.locator('.loading').waitFor({state:'detached'})
+    const reloaded=live.frames()[1]
+    await reloaded.waitForFunction(()=>!!window.test)
+    const resumed=await reloaded.evaluate(()=>test.trainingState())
+    assert.equal(resumed.training,false)
+    assert.deepEqual(resumed.levels,{jab:0,punch:1,kick:0,step:0,ultimate:1})
+    assert.equal(resumed.skill.punch.damage,1.1)
+    assert.equal(resumed.skill.ultimate.duration,.4)
+    assert.equal(resumed.scalePunch,1.1)
+    console.log('黄金海岸技能弹层真实冻结、选完立即生效、刷新续玩通过')
+  }finally{await live.close()}
   if(compareFirst)for(const touch of [false,true])await compareUI(browser,touch)
   page.on('pageerror',e=>{console.error(e);errors.push(e.message)})
   await page.addInitScript(()=>{
@@ -626,6 +792,7 @@ try{
     await page.evaluate(cards=>{
       const s=Adventure.begin('lengmian-junman','gold-coast')
       Object.assign(s,{xp:80,hp:67,completed:['before-coast'],bossEscaped:{'before-coast':true}})
+      s.skillBase=Adventure.stats(s).level
       Object.assign(s.hex,{active:cards,kept:['meat'],luck:2,dice:2})
       localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(s))
     },active)
@@ -633,7 +800,7 @@ try{
     await tick(.85)
   }
   async function checkEntry(dice){
-    const expected={active:[],kept:['meat'],pending:null,luck:2,dice}
+    const expected={active:[],kept:['meat'],pending:null,luck:2,dice,stacks:{}}
     const saved=await save()
     assert.deepEqual(saved.hex,expected)
     assert.deepEqual(saved.bossEscaped,{'before-coast':true})
@@ -674,11 +841,11 @@ try{
   await checkEntry(2)
   await enterSaved()
   await checkEntry(2)
-  // 不带“外卖送到”时差 90 像素够不到发球。有拾取增益且已满四张时仍应弹出替换。
-  assert.deepEqual(await run(()=>test.pickAtDistance()),[1,false])
+  // 不带“外卖送到”时差 90 像素够不到发球。有拾取增益且已满四张时，长按普攻后弹出替换。
+  assert.deepEqual(await run(()=>test.pickAtDistance()),[1,false,1,false])
   const four=['delivery','skin','saver','battery']
   await fixture('replace',four)
-  assert.deepEqual(await run(()=>test.pickAtDistance()),[0,true])
+  assert.deepEqual(await run(()=>test.pickAtDistance()),[1,false,0,true])
   const fresh=await page.locator('.hex-choice').first().getAttribute('data-hex-id')
   await page.locator('.hex-choice').first().click()
   await page.locator('.hex-swap').waitFor()
@@ -686,7 +853,7 @@ try{
   await page.reload()
   await page.locator('.hex-swap .hex-choice').nth(2).click()
   await child().waitForFunction(()=>!test.state.choosing,null,{polling:25})
-  const replaced={active:[four[0],four[1],fresh,four[3]],kept:['meat'],pending:null,luck:2,dice:2}
+  const replaced={active:[four[0],four[1],fresh,four[3]],kept:['meat'],pending:null,luck:2,dice:2,stacks:{}}
   assert.deepEqual(await run(()=>Hex.state()),replaced)
   assert.deepEqual((await save()).hex,replaced)
   // 临时卡满格后，仍然要对每个敌人分别判定一次。检查公共概率在边界的两侧。
@@ -694,6 +861,19 @@ try{
       [.16,[8,3,3,3,0]],[.2,[8,3,3,0,0]]])
     assert.deepEqual(await run(p=>test.drops(p),roll),counts)
   console.log('整关重开、临时卡清理、入口存档、掉落边界、拾取增益和满格换卡通过')
+  await start(base+'debug.html')
+  const gate=await run(()=>test.pickupGate())
+  assert.deepEqual(gate.air,{landed:false,hold:0,paused:false})
+  assert(gate.landed.landed&&gate.landed.hold>.02&&gate.landed.hold<gate.holdTime&&!gate.landed.paused,
+    JSON.stringify(gate))
+  assert.equal(gate.released,0)
+  assert(gate.beforeLeave>.2)
+  assert.deepEqual(gate.left,{hold:0,paused:false})
+  assert(gate.beforePause>.15)
+  assert.equal(gate.paused,true)
+  assert.equal(gate.afterResume,0)
+  assert.equal(gate.idle,false)
+  console.log('发球落地后才累计长按，松手、离开范围和暂停都会清零通过')
   // 同为 type 0 的拳手只有第三段是精英。0.18 高于普通发球概率、低于骰子概率。
   const targets=[[0,1,0,false],[1,0,2,true],[2,0,0,true],[3,0,2,true],[3,1,0,false]]
   for(let hero=0;hero<4;hero++){
@@ -723,14 +903,27 @@ try{
     await tick(.85)
     if(attack)await screen('hero-'+index)
     const retry=!attack&&index===0
-    const play=()=>run(([k,stop])=>test.go(k,stop),[attack,retry])
-    let result=await play()
     let picked=0
-    while(result.choosing){
-      assert(++picked<=8,'每个小怪最多掉落一个发球')
-      await takeCard()
-      result=await play()
+    async function play(){
+      let result=await run(([k,stop])=>test.go(k,stop),[attack,retry])
+      for(;;){
+        if(result.training){
+          // 升级后的技能三选一会锁住关卡输入，选完再继续自动通关。
+          await page.locator('.skill-layer .skill-choice').first().click()
+          await page.locator('.skill-layer').waitFor({state:'detached'})
+          result=await run(([k,stop])=>test.go(k,stop),[attack,retry])
+          continue
+        }
+        if(result.choosing){
+          assert(++picked<=8,'每个小怪最多掉落一个发球')
+          await takeCard()
+          result=await run(([k,stop])=>test.go(k,stop),[attack,retry])
+          continue
+        }
+        return result
+      }
     }
+    let result=await play()
     assert(picked>0)
     if(retry){
       assert.equal(result.kills,8)
@@ -747,6 +940,11 @@ try{
       assert.deepEqual(await run(()=>Hex.state()),before)
       assert.deepEqual((await save()).hex,before)
       result=await run(()=>test.go(false))
+      while(result.training){
+        await page.locator('.skill-layer .skill-choice').first().click()
+        await page.locator('.skill-layer').waitFor({state:'detached'})
+        result=await run(()=>test.go(false))
+      }
     }
     if(!attack&&result.phase==='dive')result=await tick(3.82)
     console.log(name,index,result.phase,result.kills,'HP',result.hp)

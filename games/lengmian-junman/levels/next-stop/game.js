@@ -31,7 +31,7 @@ function loadArt(id){
   return img.decode().then(()=>reportLoading('加载美术资源 '+(stepsDone+1)+' / '+loadTotal))
 }
 
-const ink='#0c1025', cream='#fff6df', gold='#ffdb58', mint='#63f7cc', red='#ff5758', pink='#ff87bb'
+const ink='#0c1025', cream='#fff6df', gold='#ffdb58', yellow='#ffe047', mint='#63f7cc', red='#ff5758', pink='#ff87bb'
 const tea={color:'#ffc479',wind:.95,speed:420,cd:3.25,damage:5,slow:.30,duration:2}
 let sticky=0,walkPenalty=0
 const food={
@@ -61,6 +61,7 @@ let ready=false, started=false, paused=false, ended=false, between=0, oilIn=0, p
 let shake=0,flash=0,stop=0,muted=false,audio
 let hexOrbs=[],hexPaused=!!Hex.pending()
 let pickups=[]
+const fallen=new WeakSet()
 const me={x:208,z:0,vz:0,dx:0,dir:1,stun:0,immune:0,jumps:0}
 const bindings={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',Space:'jump',
   KeyJ:'jab',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyF:knight?'lasso':'tooth',KeyK:'field',Escape:'pause',KeyP:'pause',KeyM:'mute',KeyL:'exit'}
@@ -163,6 +164,10 @@ function hurt(damage,dir,source,pullTo,kind='melee'){
   if(me.immune>0||debug?.invincible||p.hp<=0)return false
   skills.remember(dir)
   damage=Hex.taken(skills.defend(damage),kind)
+  const hurt=Hex.hurt(p,damage,{inField:skills.field>0})
+  damage=hurt.damage
+  if(hurt.crown)hexDamageNearest(hurt.crown)
+  if(hurt.absorbed)pop(me.x,floor-me.z-150,'护盾 -'+hurt.absorbed,'#9fe8ff')
   p.hp=Math.max(0,p.hp-damage)
   if(skills.provoke(source)){
     pop(me.x,floor-me.z-220,'发怒！',red)
@@ -170,14 +175,26 @@ function hurt(damage,dir,source,pullTo,kind='melee'){
   me.dx=dir*445
   if(pullTo!==undefined)me.dx=clamp((pullTo-me.x)*8,-2900,2900)
   me.immune=.78
+  if(hurt.saved){p.hp=Math.max(1,p.hp);me.immune=1.6}
   me.stun=.24
   skills.interrupt()
   flash=.29
   quake(6)
   burst(me.x,floor-me.z-93,red)
   pop(me.x,floor-me.z-175,'−'+damage,'#ff856e')
+  if(hurt.saved)pop(me.x,floor-me.z-205,'不屈！',yellow)
   sound(146,36,.23,'sawtooth')
   return true
+}
+function hexDamageNearest(amount){
+  if(!(amount>0))return
+  const target=alive().slice().sort((a,b)=>Math.abs(a.x-me.x)-Math.abs(b.x-me.x))[0]
+  if(!target)return
+  if(target===boss){target.hp=Math.max(1,target.hp-amount);return}
+  target.hp=Math.max(0,target.hp-amount)
+  pop(target.x,floor-target.z-target.h-20,'荆棘 ×'+amount,'#ff9fb0')
+  if(!target.hp)knockOut(target)
+  foes=foes.filter(e=>e.hp>0)
 }
 function state(e,name,duration){
   e.state=name
@@ -194,8 +211,19 @@ function stagger(e,duration){
   e.cd=.32
 }
 function knockOut(e){
+  if(!e||fallen.has(e))return
+  fallen.add(e)
+  level.defeat(e,skills.field>0)
   maybeDropHex(e)
   maybeDropLoot(e)
+  const beforeMax=p.maxHp
+  const ev=Hex.kill(p,{inField:skills.field>0})
+  if(ev.fieldPlus)skills.field+=ev.fieldPlus
+  if(ev.heal)pop(me.x,floor-me.z-160,'+'+ev.heal,mint)
+  if(ev.bloom)pop(me.x,floor-me.z-200,'百花齐放 · 盛放！',yellow)
+  if(ev.fieldPlus)pop(me.x,floor-me.z-215,'时之刃 · 力场延长',mint)
+  Object.assign(p,Adventure.stats(run,level.kills))
+  if(p.maxHp>beforeMax)p.hp=Math.min(p.maxHp,p.hp+(p.maxHp-beforeMax))
   if(e.kind==='pot'){
     const gain=Math.min(36,p.maxHp-p.hp)
     p.hp+=gain
@@ -210,11 +238,39 @@ function knockOut(e){
     ripple(e.x,floor-e.z-e.h*.5,e.color,95)
   }
 }
+function hexAuto(){
+  const target=alive().slice().sort((a,b)=>Math.abs(a.x-me.x)-Math.abs(b.x-me.x))[0]
+  if(!target)return
+  const strength=Math.max(1,Math.round(14/(p.attack||1)))
+  const a={type:'auto',dir:sign(target.x-me.x),reach:9999,radial:true,life:.12,t:0,heavy:true,speed:0,
+    attack:level.attack(strength,0)}
+  a.attack.type='auto';a.attack.heavy=true
+  pop(me.x,floor-me.z-170,'自动拳套！',mint)
+  hit(target,a)
+}
+function hexTick(dt){
+  const standing=me.z===0&&axis()===0&&me.stun<=0&&!skills.move&&!skills.charge&&!skills.running
+  const hx=Hex.tick(p,dt,{inField:skills.field>0,canField:!skills.field&&p.energy>=100,standing})
+  if(hx.openField&&!skills.field&&p.energy>=100)skills.press('field')
+  if(hx.auto)hexAuto()
+  if(hx.echoes.length){
+    const dead=new Set()
+    for(const echo of hx.echoes){
+      const t=echo.target
+      if(!t||!foes.includes(t)||t.eaten)continue
+      if(t.hp<=0&&t!==boss){
+        if(!dead.has(t)){dead.add(t);knockOut(t)}
+      }
+      else if(t.hp>0)pop(t.x,floor-t.z-t.h*.6-20,'残影 12',mint)
+    }
+    if(dead.size)foes=foes.filter(e=>e.hp>0)
+  }
+}
 function maybeDropHex(e){
   if(e.hexRolled)return
   e.hexRolled=true
   if(!Hex.shouldDrop(!!e.elite))return
-  hexOrbs.push({x:clamp(e.x,72,W-72),z:55,phase:e.x*.013})
+  hexOrbs.push({x:clamp(e.x,72,W-72),z:55,phase:e.x*.013,hold:0})
 }
 function maybeDropLoot(e){
   const x=clamp(e.x,72,W-72)
@@ -233,9 +289,21 @@ function applyHex(event){
   render()
 }
 Hex.onChange(applyHex)
+Training.onChange(event=>{
+  if(event.cancelled){resetInputs();render();return}
+  Object.assign(p,Adventure.stats(run,level.kills))
+  resetInputs()
+  pop(me.x,floor-me.z-176,'技能升级',mint)
+  render()
+})
 function hit(e,a){
   const before=e.hp, oldBar=e.bar, oldLevel=p.level, hp=p.hp
   if(!skills.connect(a,e))return
+  if(p.hexFieldPlus){
+    skills.field+=p.hexFieldPlus;p.hexFieldPlus=0
+    pop(me.x,floor-me.z-215,'时之刃 · 力场延长',mint)
+  }
+  if(p.hexBloom){p.hexBloom=false;pop(me.x,floor-me.z-200,'百花齐放 · 盛放！',yellow)}
   const x=e.x-a.dir*24, y=floor-e.z-e.h*.55
   pop(x,y-46,oldBar!==e.bar?before:before-e.hp,a.heavy?gold:cream)
   burst(x,y,a.heavy?gold:mint,a.heavy?14:7)
@@ -835,7 +903,7 @@ function updateHazards(dt){
   hazards=hazards.filter(h=>h.t>0)
 }
 function update(dt){
-  if(paused||ended||hexPaused)return
+  if(paused||ended||hexPaused||Training.paused())return
   time+=dt
   if(!started)return
   updateEffects(dt)
@@ -852,14 +920,16 @@ function update(dt){
   }
   elapsed+=dt
   for(const orb of hexOrbs){
-    if(abs(orb.x-me.x)<52&&me.z<125){
-      if(Hex.open()){
-        orb.used=true;hexPaused=true;resetInputs()
-        break
-      }
+    const near=Math.abs(orb.x-me.x)<52&&me.z<125
+    if(near&&held('jab'))orb.hold=(orb.hold||0)+dt
+    else orb.hold=0
+    if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
+      orb.used=true;hexPaused=true;resetInputs()
+      break
     }
   }
   hexOrbs=hexOrbs.filter(orb=>!orb.used)
+  if(hexPaused)return
   for(const item of pickups){
     if(item.used||Math.abs(item.x-me.x)>=Hex.pickupRadius(52)||me.z>=Hex.pickupRadius(125))continue
     if(item.kind==='energy'&&(skills.field>0||p.energy>=100))continue
@@ -886,10 +956,15 @@ function update(dt){
   // Weight only the last partial frame, without splitting the skill simulation.
   walkPenalty=sticky>0&&dt>0?tea.slow*Math.min(1,sticky/dt):0
   skills.tick(dt*(skills.field?2:1))
+  // 本帧升级会立刻锁定训练弹层；剩余模拟等玩家选完技能再做，避免同帧把致命伤和 lose 发出去。
+  if(Training.paused())return
+  hexTick(dt)
+  if(Training.paused())return
   sticky=sticky>dt+1e-9?sticky-dt:0
   if(film)return
   if(foes.some(e=>!e.hp))foes=alive()
   for(const e of foes)updateFoe(e,dt*(e===boss&&e.state==='discard'?1:slow))
+  if(Training.paused())return
   if(foes.some(e=>e.eaten))foes=foes.filter(e=>!e.eaten)
   if(skills.anger&&!foes.includes(skills.anger))skills.anger=null
   // Keep silhouettes readable, even when several enemies close in on the same side.
@@ -904,7 +979,9 @@ function update(dt){
     }
   }
   updateShots(dt*slow)
+  if(Training.paused())return
   updateHazards(dt)
+  if(Training.paused())return
   if(p.hp<=0){
     ended=true
     resetInputs()
@@ -957,7 +1034,7 @@ function pause(on){
   resetInputs()
 }
 function press(id,key){
-  if(!ready||ended||hexPaused||!key||inputs.has(id))return
+  if(!ready||ended||hexPaused||Training.paused()||!key||inputs.has(id))return
   if(!audio&&window.AudioContext)audio=new AudioContext()
   if(audio?.state==='suspended')audio.resume().catch(()=>{})
   if(key==='book'){toggleBook();return}
@@ -972,7 +1049,7 @@ function press(id,key){
     if(['left','right','jab'].includes(key))inputs.set(id,key)
     return
   }
-  if((key==='lasso'&&!skills.anger)||(key==='tooth'&&!skills.tooth)||(key==='field'&&p.energy<100))return
+  if((key==='lasso'&&!skills.anger)||(key==='tooth'&&!skills.tooth&&!(Hex.has('huimaqiang')&&(p.toothAgain||0)>0))||(key==='field'&&p.energy<100))return
   if(held(key)){inputs.set(id,key);return}
   inputs.set(id,key)
   started=true
@@ -1055,7 +1132,7 @@ addEventListener('keydown',ev=>{
 })
 addEventListener('keyup',ev=>release(ev.code))
 function suspend(){
-  if(hexPaused)return
+  if(hexPaused||Training.paused())return
   if(started&&!ended)pause(true)
   else resetInputs()
 }
@@ -1649,6 +1726,11 @@ function drawHexOrbs(){
     path([x,y-29,x+25,y-15,x+25,y+15,x,y+29,x-25,y+15,x-25,y-15],cream,ink,4)
     path([x,y-19,x+16,y-10,x+16,y+10,x,y+19,x-16,y+10,x-16,y-10],mint,ink,2)
     label('?',x,y+1,24,ink)
+    if(Math.abs(orb.x-me.x)<52&&me.z<125){
+      oval(x,y,54,54,'',cream+'66',4)
+      if(orb.hold>0)arc(x,y,54,orb.hold/Hex.HOLD_TIME,gold,7)
+      label('长按普攻拾取',x,y-118,22,cream,'center',6)
+    }
     ctx.restore()
   }
 }
@@ -1703,7 +1785,7 @@ function hud(){
   rect(124,54,231*p.hp/p.maxHp,20,mint,6)
   label(p.hp+' / '+p.maxHp,239,64,15,cream,'center',3)
   rect(124,81,231,10,'#3c3850',5)
-  if(p.energy||skills.field)rect(124,81,231*(skills.field?skills.field/fieldDuration:p.energy/100),10,skills.field?'#bc93ff':gold,5)
+  if(p.energy||skills.field)rect(124,81,231*(skills.field?skills.field/Combat.ultimateDuration(p,fieldDuration):p.energy/100),10,skills.field?'#bc93ff':gold,5)
   for(let i=1;i<5;i++)rect(124+231*i/5,81,2,10,ink)
   if(boss)bossHud()
   else{
@@ -1719,7 +1801,7 @@ function hud(){
   label('海克斯 '+Hex.activeCount()+
     (Hex.keptCount()?'　永久 '+Hex.keptCount():'')+
     (Hex.luck()?'　幸运 '+Hex.luck():'')+
-    (Hex.dice()?'　重抽 '+Hex.dice():''),640,103,17,mint)
+    (Hex.dice()?'　重抽 '+Hex.dice():'')+Hex.stackText(),640,103,17,mint)
   rect(938,23,164,56,'#0e142eee',18,'#595070',2)
   label('击倒',978,50,19,cream)
   label(boss?level.kills:level.kills+' / '+totalFoes,1047,50,23,gold)
@@ -1880,7 +1962,7 @@ function overlay(){
       ['J / O','按住连续攻击，顺身可穿过敌人'],
       ['U / I','冲拳命中后在空中按 I 接飞踢'],
       ['I → U','按住 I 蓄力，松手出招，蓄力时按 U 震开敌群'],
-      ['K','能量满时开启 '+fieldDuration+' 秒力场，减速敌人'],
+      ['K','能量满时开启 '+Combat.ultimateDuration(p,fieldDuration)+' 秒力场，减速敌人'],
       [character.trait,character.desc]
     ]
     list.forEach(([key,desc],i)=>{
@@ -1951,7 +2033,8 @@ function runGame(){
 }
 addEventListener('message',ev=>{if(ev.data?.type==='go')runGame()})
 function frame(now){
-  const dt=Math.min(.075,(now-last)/1000)
+  // rAF 的时间戳可能早于复活回调里的 performance.now()，负 dt 会让特效寿命倒着走。
+  const dt=clamp((now-last)/1000,0,.075)
   last=now
   if(!paused){
     const n=Math.max(1,Math.ceil(dt*120))
