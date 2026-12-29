@@ -763,6 +763,7 @@ function createHex(){
 
   function attach(value){
     current=normalize(value)
+    commonExpansion.syncOwnership?.();coldExpansion.syncOwnership?.()
     echoes=[]
     attached=true
     locked=!!current.pending
@@ -772,6 +773,7 @@ function createHex(){
       if(event.source!==parent||!event.data||typeof event.data!=='object')return
       if(event.data.type==='hex-apply'){
         current=normalize(event.data.hex)
+        commonExpansion.syncOwnership?.();coldExpansion.syncOwnership?.()
         locked=false
         for(const listener of listeners)listener({card:byId.get(event.data.cardId),hex:current})
       }else if(event.data.type==='hex-cancel'){
@@ -779,6 +781,7 @@ function createHex(){
         for(const listener of listeners)listener({cancelled:true,hex:current})
       }else if(event.data.type==='hex-sync'&&event.data.hex){
         current=normalize(event.data.hex)
+        commonExpansion.syncOwnership?.();coldExpansion.syncOwnership?.()
       }
     })
   }
