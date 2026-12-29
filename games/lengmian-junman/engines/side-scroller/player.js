@@ -53,10 +53,10 @@ function canPickupOrb(p){
   if(!p.ground||p.vy!==0||p.stun>0||p.act||p.charge||walk())return false
   return !(sword()&&(blade?.move||blade?.charge))
 }
-// 旧关卡分支的预览会混用最新引擎，可能没有 side.nearOrb：沿用它原本的发球位置判定。
+// 旧关卡分支的预览会混用最新引擎，可能没有 side.nearOrb：沿用它原本固定的发球位置判定，
+// 不随「外卖送到」等拾取加成变化，保证和旧关卡自己的拾取循环一致。
 function defaultNearOrb(orb,p){
-  return typeof Hex!=='undefined'&&Math.abs(orb.x-p.x)<Hex.pickupRadius(56)&&
-    Math.abs(orb.y-p.y+66)<Hex.pickupRadius(92)
+  return Math.abs(orb.x-p.x)<56&&Math.abs(orb.y-p.y+66)<92
 }
 function pickupOrb(){
   if(typeof hexOrbs==='undefined')return null

@@ -185,7 +185,11 @@ window.test={
       hero.stun=1
       const stunned=pickupOrb()===null
       hero.stun=0
-      return {inside,outside,stunned}
+      // 旧关卡循环固定 56 / 92，持「外卖送到」也不会扩大；回退必须保持一致。
+      Hex.attach({active:['delivery'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+      hexOrbs[0].x=hero.x+70
+      const deliveryOutside=pickupOrb()===null
+      return {inside,outside,stunned,deliveryOutside}
     }finally{
       side.nearOrb=saved
     }
@@ -1164,9 +1168,9 @@ try{
   assert.equal(pickStates.cleared,0)
   console.log('跳跃、受击、蓄力、冲锋、松手同帧重按与暂停 1.4 秒都会立即清空拾取进度通过')
   const legacyNearOrb=await run(()=>test.legacyNearOrb())
-  assert.deepEqual(legacyNearOrb,{inside:true,outside:true,stunned:true},
+  assert.deepEqual(legacyNearOrb,{inside:true,outside:true,stunned:true,deliveryOutside:true},
     '旧关卡缺少 side.nearOrb 时应回退到默认拾取半径并保持状态门控')
-  console.log('旧关卡缺少 nearOrb 适配器时按默认半径回退、不阻断状态门控通过')
+  console.log('旧关卡缺少 nearOrb 适配器时按固定 56 / 92 回退、不随外卖送到扩大且不阻断状态门控通过')
   await start(base+'debug.html',0)
   const fifthNoCard=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:150}))
   assert(!fifthNoCard.pickupBefore&&fifthNoCard.act==='hit',JSON.stringify(fifthNoCard))
