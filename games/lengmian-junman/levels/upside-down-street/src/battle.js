@@ -207,7 +207,7 @@ function poison(p,dt){
     p.poisonTick+=berryPoisonTick
     const done=berryPoisonTicks-p.poisonLeft
     p.poisonLeft--
-    const d=poisonHit(p,poisonShare(p.poisonTotal??berryPoisonTicks*berryPoisonDamage,done))
+    const d=poisonHit(p,poisonShare(p.poisonTotal??Difficulty.hit(berryPoisonTicks*berryPoisonDamage),done))
     if(d){
       label(p.x,p.y-136,'−'+d,'#9be15d',23)
       burst(p.x,p.y-70,'#65b941',22)
@@ -238,7 +238,7 @@ function tickStink(p,dt){
   p.eggPoisonTick-=dt
   while(p.eggPoisonLeft>0&&p.eggPoisonTick<=1e-9){
     p.eggPoisonTick+=stinkTick;p.eggPoisonLeft--
-    const amount=poisonHit(p,stinkDamage)
+    const amount=poisonHit(p,Difficulty.hit(stinkDamage))
     if(amount)label(p.x,p.y-136,'−'+amount,'#b7e36b',23)
     if(!p.hp){
       p.eggPoison=p.eggPoisonLeft=p.eggPoisonTick=0

@@ -25,7 +25,12 @@ function gunnerWeak(e){return e.type===1&&(e.weak||e.hp<=e.max*weakRatio)}
 const healthPercent=[100,120,145,175,210,250]
 function enemyStats(type,chapter){
   const [name,base,h,reach,attack,wind,speed,rest,blast,radius]=species[type]
-  const hp=Math.round(base*healthPercent[chapter-1]/100)
-  const power=attack?attack+chapter-1:0
-  return {name,hp,max:hp,h,reach,power,wind,speed,rest,...blast&&{blast:blast+chapter-1,radius}}
+  const elite=[2,4,8,9].includes(type)
+  // Standalone file:// card-draw playground also consumes this source without a level build.
+  // It previews the uncalibrated authored values; compiled games always receive Difficulty.
+  const rawHP=Math.round(base*healthPercent[chapter-1]/100),rawPower=attack?attack+chapter-1:0
+  const hp=typeof Difficulty==='undefined'?rawHP:Difficulty.health(rawHP,elite)
+  const power=typeof Difficulty==='undefined'?rawPower:Difficulty.hit(rawPower)
+  const blastPower=blast&&(typeof Difficulty==='undefined'?blast+chapter-1:Difficulty.hit(blast+chapter-1))
+  return {name,hp,max:hp,h,reach,power,wind,speed,rest,...blast&&{blast:blastPower,radius}}
 }

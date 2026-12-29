@@ -27,7 +27,10 @@ try{
     check(art.monsters.complete&&art.monsters.naturalWidth===2304,'packed monster atlas decoded')
     check(species.slice(0,5).map(s=>s[0]).join('|')==='忧郁拳手|呕蛋炮手|大力螂|纯爱战士|赢叽副官','names')
     check(species[10][0]==='爆浆麻将莓','berry name')
-    check(species.slice(0,5).map(s=>s[1]).join()==='54,43,132,48,216','health unchanged')
+    check(species.slice(0,5).map(s=>s[1]).join()==='54,43,132,48,216','authored health unchanged')
+    check([0,1,2,3,4,10].map(type=>enemyStats(type,1).hp).join()==='49,39,125,43,205,45','main calibrated health')
+    check(enemyStats(10,1).blast===11&&enemyStats(10,6).blast===15,'calibrated berry blast by chapter')
+    reset(true);check(boss.hp===440&&boss.max===440,'calibrated boss first bar')
     let e=one(1)
     e.hp=e.max*.35+1;check(!gunnerWeak(e),'gunner above threshold')
     e.hp=e.max*.35;enemyTick(0)
@@ -48,9 +51,9 @@ try{
     advance(7.5)
     check(hero.hp===968&&!hero.eggPoison&&!hero.eggPoisonLeft,'all sixteen ticks including final tick at 240Hz: '+[hero.hp,hero.eggPoison,hero.eggPoisonLeft])
     e=one(1);e.prep=.01;enemyTick(.02)
-    check(shots[0].kind==='egg'&&shots[0].d===8,'normal egg damage')
+    check(shots[0].kind==='egg'&&shots[0].d===6,'normal egg damage')
     Object.assign(shots[0],{x:hero.x,y:hero.y-62,vx:0,vy:0});enemyTick(0)
-    check(hero.hp===992&&!hero.eggPoison,'normal egg direct hit only')
+    check(hero.hp===994&&!hero.eggPoison,'normal egg direct hit only')
     e=one(1);hero.inv=1;stinkEggHit();check(!hero.eggPoison,'invulnerability prevents poison')
     for(const [type,zone] of [[0,0],[1,0],[2,2],[3,1],[4,3]]){
       e=one(type,zone);hero.dir=1;e.hp=1
