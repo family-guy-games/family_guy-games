@@ -2133,6 +2133,27 @@ function drawTauntPlayer(front){
  }
  ctx.restore()
 }
+function drawEntryWarning(){
+ if(entryWarning<=0||paused||rewardLocked()||ended||wave!==0||boss)return
+ // Narrow upper-center banner keeps health, goodness, skill controls and
+ // horizontal movement/ground telegraphs unobstructed.
+ const elapsed=ENTRY_WARNING_DURATION-entryWarning
+ const opacity=Math.min(1,elapsed/.22,entryWarning/.5)
+ ctx.save();ctx.globalAlpha=opacity
+ const cx=640,cy=164,w=548,h=78,l=cx-w/2,r=cx+w/2,t=cy-h/2,b=cy+h/2
+ const fill=ctx.createLinearGradient(l,t,r,b)
+ fill.addColorStop(0,'#25183aee');fill.addColorStop(.5,'#401d52f5');fill.addColorStop(1,'#25183aee')
+ const outline=()=>{ctx.moveTo(l+18,t);ctx.lineTo(r-18,t);ctx.lineTo(r,cy);ctx.lineTo(r-18,b);ctx.lineTo(l+18,b);ctx.lineTo(l,cy);ctx.closePath()}
+ ctx.beginPath();outline();ctx.fillStyle=fill;ctx.fill()
+ glowStroke(outline,'#bd81ff',4,.86,'#ffe0a5')
+ for(const side of [-1,1]){
+   const x=cx+side*(w/2-25)
+   path([x,cy-14,x+9,cy,x,cy+14,x-9,cy],'#f9c66c','#fff0c1',1.5)
+ }
+ label('一旦罪孽深重，后果不堪设想！',cx,cy-12,29,'#fff0a4','center',3)
+ label('连续攻击消耗善良，适时停手恢复',cx,cy+20,17,'#f1d9ff')
+ ctx.restore()
+}
 function render(){
  ctx.lineJoin=ctx.lineCap='round'
  if(deck.book){drawBook();return}
@@ -2195,11 +2216,17 @@ function render(){
    else if(!['fungus-exit','foot-dust','rush-start'].includes(f.kind))fungusFx(f,ratio,u)
    ctx.restore()
  }
- ctx.restore();bossFilm();hud();controls();overlay()
+ ctx.restore();bossFilm();hud();controls();drawEntryWarning();overlay()
 }
+// A presentation-only entrance cue: starts on the normal go event, including
+// before the first key press. It does not influence simulation or input.
+const ENTRY_WARNING_DURATION=3
+let entryWarning=0
 let running=false
-function frame(now){const dt=clamp((now-last)/1000,0,.075);last=now;const n=Math.max(1,Math.ceil(dt*120));for(let i=0;i<n&&!ended;i++)update(dt/n);render();if(!ended)requestAnimationFrame(frame)}
-function runGame(){if(running)return;running=playable=true;last=performance.now();requestAnimationFrame(frame)}
+function frame(now){const dt=clamp((now-last)/1000,0,.075);last=now
+ if(!paused&&!rewardLocked()&&!deck.book)entryWarning=Math.max(0,entryWarning-dt)
+ const n=Math.max(1,Math.ceil(dt*120));for(let i=0;i<n&&!ended;i++)update(dt/n);render();if(!ended)requestAnimationFrame(frame)}
+function runGame(){if(running)return;running=playable=true;entryWarning=ENTRY_WARNING_DURATION;last=performance.now();requestAnimationFrame(frame)}
 // Debug-only introspection, no formal-save mutation. The local test uses actual controls.
 if(preview)Object.defineProperty(window,'mushroomDebug',{value:Object.freeze({snapshot:()=>({wave,totalKills:totalFoes,burrows:burrows.map(g=>({x:g.x,triggered:g.triggered,age:g.age,members:g.members.map(m=>({...m}))})),started,paused,ended,confused,x:me.x,z:me.z,hp:p.hp,kills:level.kills,hexPaused,trainingPaused:!!training?.paused(),skill:p.skill,mercy:{...mercy},attack:p.attack,energy:p.energy,pool,puddles:puddles.map(z=>({...z})),movementScale:movementScale(),film,immune:me.immune,maxHP:p.maxHp,dir:me.dir,cd:{...p.cd},move:skills.move?.type,boss:boss&&{hp:boss.hp,max:boss.max,bar:boss.bar,state:boss.state,attack:boss.attack,left:boss.left,duration:boss.duration,dir:boss.dir,x:boss.x,z:boss.z,h:boss.h,chainX:boss.chainX,target:boss.target,chainCount:boss.chainCount,chainDodges:boss.chainDodges,chainHits:boss.chainHits,guardHits:boss.guardHits,lastGuardDamage:boss.lastGuardDamage,stun:boss.stun,venom:boss.venom,barrageHits:boss.barrageHits,pose:bossPose(boss),sprite:(()=>{const f=bossSpriteSpec(boss);return {phase:f.phase,pose:f.pose,asset:f.asset,dir:f.dir,flipX:f.flipX,frame:{...f.frame}}})()},orbs:orbs.map(o=>({x:o.x,hold:o.hold||0})),foes:foes.map(e=>({id:e.id,kind:e.kind,hp:e.hp,x:e.x,state:e.state,attack:e.attack,left:e.left,duration:e.duration,gait:e.gait||0,z:e.z,travelling:!!e.travelling,pose:e===boss?bossPose(e):monsterPose(e)})),fx:fx.map(f=>f.kind),vfx:{active:fx.filter(f=>bossFxKind(f.kind)).length,kick:impactCam.left,pose:boss&&bossPose(boss)},hazards:hazards.map(h=>({type:h.type,left:h.left})),shots:shots.map(s=>({type:s.type,x:s.x,z:s.z}))})})})
 addEventListener('message',e=>{if(e.source===parent&&e.data?.type==='go'&&artNames.every(name=>art[name]))runGame()})
