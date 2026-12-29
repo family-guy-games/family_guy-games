@@ -1,5 +1,5 @@
 // Run from games/lengmian-junman with node levels/gold-coast/check.mjs.
-import {launcher,pack,skillImages} from '../../platform/levels.mjs'
+import {launcher,pack,skillImages,miniCatalog} from '../../platform/levels.mjs'
 import {chromium} from 'playwright-core'
 import {execFileSync} from 'node:child_process'
 import {createServer} from 'node:http'
@@ -11,7 +11,7 @@ import assert from 'node:assert/strict'
 const compareFirst=process.argv.includes('--compare-ui')
 for(const id of compareFirst?['gold-coast','upside-down-street']:['gold-coast'])
   execFileSync(process.execPath,['platform/levels.mjs','preview',id],{stdio:'inherit'})
-const level=pack('gold-coast'),next=pack('after-coast','platform/template')
+const level=pack('gold-coast'),next=pack('after-coast','platform/template'),minis=miniCatalog()
 const dir='output/screenshots/gold-coast'
 mkdirSync(dir,{recursive:true})
 // Install a deterministic clock only in test copies of the level.
@@ -272,6 +272,15 @@ window.test={
     }
     return hp-hero.hp
   },
+  reviveFixture(){
+    this.move('bubble')
+    kills=checkpoint=8
+    Object.assign(hero,Adventure.stats(run,kills))
+  },
+  reviveSnap(){
+    return {x:hero.x,kills,stage,enemies:enemies.map(e=>e.hp),hex:Hex.state(),xp:run.xp,skills:run.skillLevels,
+      hp:hero.hp,max:hero.maxHp,inv:hero.inv,revives:run.revivesLeft,boons:run.boons,bar:boss?.bar,phase:boss?.phase,bossHp:boss?.hp,mode}
+  },
   killPlayer(){hero.inv=0;damage(999,-1,false,boss);frame()},
   go(attack,stopAtBoss=false){
     // 整关测试按距离与预警操作，不修改生命、能量、伤害、敌人或坐标。
@@ -404,7 +413,9 @@ const server=createServer((req,res)=>{
   if(path===level.file)return res.end(instrument.bundle)
   if(path===next.file)return res.end(next.bundle)
   if(skillImages.has(path))return res.end(skillImages.get(path))
-  res.end(launcher([instrument,next],path==='offline.html',path==='debug.html'))
+  const mini=minis.find(m=>m.file===path)
+  if(mini)return res.end(mini.bundle)
+  res.end(launcher([instrument,next],path==='offline.html',path==='debug.html',false,minis))
 })
 await new Promise(r=>server.listen(0,'127.0.0.1',r))
 const base='http://127.0.0.1:'+server.address().port+'/toy/sub/'
@@ -487,7 +498,8 @@ try{
   page.on('pageerror',e=>{console.error(e);errors.push(e.message)})
   await page.addInitScript(()=>{
     if(window!==top){
-      window.requestAnimationFrame=()=>0
+      const realRAF=window.requestAnimationFrame.bind(window)
+      window.requestAnimationFrame=fn=>document.getElementById('board')?realRAF(fn):0
       let seed=51
       Math.random=()=>((seed=seed*16807%2147483647)/2147483647)
     }else{
@@ -787,15 +799,15 @@ try{
     await page.getByText('继续 · 黄金海岸俱乐部',{exact:true}).click()
     await waitForGame()
   }
-  async function fixture(name,active=[]){
+  async function fixture(name,active=[],revivesLeft=5){
     await page.goto(base+name+'.html')
-    await page.evaluate(cards=>{
+    await page.evaluate(({cards,revivesLeft})=>{
       const s=Adventure.begin('lengmian-junman','gold-coast')
-      Object.assign(s,{xp:80,hp:67,completed:['before-coast'],bossEscaped:{'before-coast':true}})
+      Object.assign(s,{xp:80,hp:67,revivesLeft,completed:['before-coast'],bossEscaped:{'before-coast':true}})
       s.skillBase=Adventure.stats(s).level
       Object.assign(s.hex,{active:cards,kept:['meat'],luck:2,dice:2})
       localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(s))
-    },active)
+    },{cards:active,revivesLeft})
     await enterSaved()
     await tick(.85)
   }
@@ -861,6 +873,68 @@ try{
       [.16,[8,3,3,3,0]],[.2,[8,3,3,0,0]]])
     assert.deepEqual(await run(p=>test.drops(p),roll),counts)
   console.log('整关重开、临时卡清理、入口存档、掉落边界、拾取增益和满格换卡通过')
+  async function earnRevive(real=false){
+    await page.keyboard.press('g')
+    let mini
+    for(let i=0;i<100&&!mini;i++){
+      mini=page.frames().find(f=>f!==page.mainFrame()&&f!==child())
+      if(!mini)await page.waitForTimeout(50)
+    }
+    assert(mini,'黄金海岸复活小游戏未打开')
+    await mini.waitForFunction(()=>window.miniGame&&document.getElementById('start'),null,{polling:25,timeout:8000})
+    // The normal sandbox clock is disabled for deterministic combat; the
+    // mini-game uses its own native rAF in real mode (see init-script gate).
+    if(real)await mini.evaluate(()=>miniGame.debug.setSeed(303))
+    await mini.locator('#start').click()
+    if(real){
+      for(let layer=1;layer<=3;layer++){
+        await mini.waitForFunction(n=>miniGame.debug.snapshot().layer===n,layer,{polling:25,timeout:10000})
+        const path=await mini.evaluate(()=>RollBlocks.solvePath(miniGame.debug.snapshot().level))
+        for(const [i,dir] of path.entries()){
+          await mini.locator('#dir-'+dir).click()
+          if(i+1<path.length)await mini.waitForFunction(n=>miniGame.debug.snapshot().moves===n,i+1,{polling:25,timeout:10000})
+        }
+      }
+    }else await mini.evaluate(()=>window.miniGame.win())
+    await page.getByRole('button',{name:/体魄/}).click()
+    await child().waitForFunction(()=>test.reviveSnap().mode==='play',null,{polling:25,timeout:8000})
+  }
+  // Inject only the fatal hit and checkpoint in combat. Boss case uses
+  // actual mini-game solution moves and consumes the final remaining revive.
+  for(const duel of [false,true]){
+    const left=duel?1:5
+    await fixture('revive-'+duel,['fist'],left)
+    if(duel)await run(()=>test.reviveFixture())
+    const before=await run(()=>test.reviveSnap())
+    await run(()=>test.killPlayer())
+    assert.equal((await tick(0)).mode,'lost')
+    await earnRevive(duel)
+    const after=await run(()=>test.reviveSnap())
+    assert.deepEqual([after.kills,after.stage,after.hex,after.xp,after.skills],[before.kills,before.stage,before.hex,before.xp,before.skills])
+    assert.equal(after.hp,after.max)
+    assert.equal(after.inv,2)
+    assert.equal(after.revives,left-1)
+    assert.deepEqual(after.boons,['life'])
+    if(duel)assert.deepEqual([after.bar,after.phase,after.bossHp],[1,'intro',1200])
+    else assert.deepEqual([after.x,after.enemies],[before.x,before.enemies])
+    assert.equal((await save()).revivesLeft,left-1)
+    assert.equal((await save()).xp,before.xp)
+    if(duel){
+      await run(()=>test.killPlayer())
+      assert.deepEqual(await run(()=>[test.state.mode,canRevive()]),['lost',false])
+      const deadLabels=await run(()=>test.labels())
+      assert(deadLabels.includes('重试本关'))
+      assert(!deadLabels.some(s=>String(s).includes('玩小游戏变强')))
+      await page.keyboard.press('g')
+      assert.equal(page.frames().length,2)
+      assert.equal((await tick(0)).mode,'lost')
+      await restart(()=>page.keyboard.press('Enter'))
+      const retry=await run(()=>test.reviveSnap())
+      assert.deepEqual([retry.kills,retry.stage,retry.bar,retry.revives,retry.xp],[0,0,undefined,0,before.xp])
+      assert.deepEqual(retry.hex.active,[])
+    }
+  }
+  console.log('黄金海岸普通战斗原地满血复活、二阶段死亡重开首领第一形态、最后一次真实小游戏与零次数整关重试通过')
   await start(base+'debug.html')
   const gate=await run(()=>test.pickupGate())
   assert.deepEqual(gate.air,{landed:false,hold:0,paused:false})
@@ -930,7 +1004,7 @@ try{
       const before=await run(()=>Hex.state())
       assert(before.active.length>0)
       await run(()=>test.killPlayer())
-      await page.keyboard.press('Enter')
+      await earnRevive()
       const checkpoint=await tick(0)
       assert.equal(checkpoint.kills,8)
       assert.equal(checkpoint.phase,'intro')
