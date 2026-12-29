@@ -68,6 +68,12 @@ const bindings={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Arr
 const inputs=new Map()
 const held=name=>[...inputs.values()].includes(name)
 const axis=()=>Number(held('right'))-Number(held('left'))
+// 站在发球旁长按普攻是在拾取海克斯：这段时间普攻键不再出招，到 1.5 秒确认拾取。
+function pickupOrb(){
+  if(paused||ended||hexPaused||Training.paused())return null
+  for(const orb of hexOrbs)if(!orb.used&&Math.abs(orb.x-me.x)<52&&me.z<125)return orb
+  return null
+}
 const alive=()=>foes.filter(e=>e.hp>0)
 
 function createFoe(kind,x,i){
@@ -80,7 +86,7 @@ const slash=kit.ultimate
 const deck=createBladeDeck(()=>preview&&knight&&!started&&!paused&&!ended&&ready,resetInputs,()=>skills)
 const {selectedCards,has,bookKey,bookClick,toggleBook}=deck
 const skills=level.skills.realtime({
-  level,me,axis,held,has,lift,hit,stagger,alive,floor,width:W,
+  level,me,axis,held,has,lift,hit,stagger,alive,floor,width:W,pickupBlocking:()=>!!pickupOrb(),
   walkSpeed:()=>Hex.speed(walkPenalty?368*(1-walkPenalty):368),
   get foes(){return foes},get boss(){return boss},get interrupted(){return film||boss?.hp===0},
   maxHealth:e=>e===boss?bossHealth[e.bar-1]:e.max,
@@ -291,9 +297,8 @@ function applyHex(event){
 }
 Hex.onChange(applyHex)
 Training.onChange(event=>{
-  if(event.cancelled){resetInputs();render();return}
+  if(event.cancelled){render();return}
   Object.assign(p,Adventure.stats(run,level.kills))
-  resetInputs()
   pop(me.x,floor-me.z-176,'技能升级',mint)
   render()
 })
@@ -1054,6 +1059,7 @@ function press(id,key){
   if(held(key)){inputs.set(id,key);return}
   inputs.set(id,key)
   started=true
+  if(key==='jab'&&pickupOrb())return
   skills.press(key)
 }
 function release(id,cancel=false){
@@ -1727,11 +1733,8 @@ function drawHexOrbs(){
     path([x,y-29,x+25,y-15,x+25,y+15,x,y+29,x-25,y+15,x-25,y-15],cream,ink,4)
     path([x,y-19,x+16,y-10,x+16,y+10,x,y+19,x-16,y+10,x-16,y-10],mint,ink,2)
     label('?',x,y+1,24,ink)
-    if(Math.abs(orb.x-me.x)<52&&me.z<125){
-      oval(x,y,54,54,'',cream+'66',4)
-      if(orb.hold>0)arc(x,y,54,orb.hold/Hex.HOLD_TIME,gold,7)
-      label('长按普攻拾取',x,y-118,22,cream,'center',6)
-    }
+    // 拾取进度显示在右下角普攻键上，球体旁只保留可拾取范围的淡圈，避免提示被人物遮挡。
+    if(Math.abs(orb.x-me.x)<52&&me.z<125)oval(x,y,54,54,'',cream+'66',4)
     ctx.restore()
   }
 }
@@ -1862,6 +1865,7 @@ function touchButton([key,x,y,w,,name,color]){
   if(key==='tooth'&&!skills.tooth)return
   const prompt=key==='book'&&(started||!preview)?comboPrompt():null
   if(key==='book'&&(started||!preview)&&!prompt)return
+  const pick=key==='jab'?Hex.holdUi(pickupOrb()?.hold):0
   const wait=key==='field'?skills.field||sword.boost:key==='step'&&skills.steps?0:p.cd[key]
   const off=wait>0||key==='field'&&(p.energy<100||skills.move?.type==='dragon')
   const text=off?cream:ink
@@ -1878,6 +1882,10 @@ function touchButton([key,x,y,w,,name,color]){
     label(prompt[1].slice(2),0,-5,22,ink)
     rect(-43,15,86,5,ink,2)
     rect(-43,15,86*prompt[2],5,gold,2)
+  }else if(pick){
+    label('拾取',0,-8,22,ink)
+    rect(-43,10,86,9,'#1a1230',5)
+    rect(-43,10,86*pick,9,gold,5)
   }else if(key==='field'&&!wait){
     label(name,knight?4:0,-10,knight?16:21,text)
     label(p.energy===100?'就绪':p.energy+'%',0,14,16,text)
@@ -1922,6 +1930,7 @@ function desktopButtons(){
       key==='step' ? !skills.steps : p.cd[key]>0
     const wait=p.cd[key]||0
     const fill=disabled?'#33364d':color
+    const pick=key==='jab'?Hex.holdUi(pickupOrb()?.hold):0
     if(!on)oval(x,y+5,r+2,r+2,ink,ink,4)
     oval(x,y,r,r,fill,ink,4)
     oval(x,y,r-6,r-6,on?'#fff7de':disabled?'#191f3a':'#ffffff20',disabled?'#565875':'#fff7e1ab',2)
@@ -1932,12 +1941,17 @@ function desktopButtons(){
       label(letter,x,y+23,18,text)
       continue
     }
-    const show=key==='field'&&(skills.field||sword.boost) ? Math.ceil(skills.field||sword.boost)+'s' :
+    const show=pick?'拾取':key==='field'&&(skills.field||sword.boost) ? Math.ceil(skills.field||sword.boost)+'s' :
       wait&&(key!=='step'||!skills.steps) ? wait.toFixed(1) : name
-    label(show,x,y-10,show.length>=5?17:r>60?31:r<50?21:show.length===3?21:24,text)
-    const keyWidth=letter.length>1?48:31
-    rect(x-keyWidth/2,y+8,keyWidth,24,disabled?'#323953':ink,6)
-    label(letter,x,y+20,16,disabled?'#b9bed5':cream)
+    label(show,x,pick?y-14:y-10,show.length>=5?17:r>60?31:r<50?21:show.length===3?21:24,text)
+    if(pick){
+      rect(x-38,y+10,76,9,'#1a1230',5)
+      rect(x-38,y+10,76*pick,9,gold,5)
+    }else{
+      const keyWidth=letter.length>1?48:31
+      rect(x-keyWidth/2,y+8,keyWidth,24,disabled?'#323953':ink,6)
+      label(letter,x,y+20,16,disabled?'#b9bed5':cream)
+    }
     if(wait)arc(x,y,r-4,1-wait/cds[key],cream)
     if(key==='field'&&sword.boost)arc(x,y,r-4,sword.boost/sword.maxBoost,mint)
     else if(key==='field'&&p.energy>0&&!skills.field)arc(x,y,r-4,p.energy/100,gold)

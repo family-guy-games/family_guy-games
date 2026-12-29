@@ -425,7 +425,7 @@ function createRealtimeSkills(io){
     if(key==='step')beginFlash()
     else if(key==='punch')beginThrust()
     else if(key==='kick')beginDraw()
-    else if(key==='jab'&&!move&&!charge)normal()
+    else if(key==='jab'&&!move&&!charge&&!io.pickupBlocking?.())normal()
     else if(key==='jump'&&!charge&&me.jumps<2){
       me.jumps++
       me.vz=io.jumpSpeed??730
@@ -535,7 +535,7 @@ function createRealtimeSkills(io){
         charge={time:0}
       }
     }
-    if(key==='jab'&&!move&&!charge)normal()
+    if(key==='jab'&&!move&&!charge&&!io.pickupBlocking?.())normal()
   }
   function recoverStep(){
     const max=stepMax()
@@ -567,7 +567,7 @@ function createRealtimeSkills(io){
       }
     }
     const dir=axis()
-    if(!me.stun&&!move&&!charge&&held('jab'))normal()
+    if(!me.stun&&!move&&!charge&&held('jab')&&!io.pickupBlocking?.())normal()
     if(charge){
       charge.time+=dt*chargeScale()
       if(dir)me.dir=dir

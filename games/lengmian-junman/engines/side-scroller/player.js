@@ -18,6 +18,16 @@ function attack(){
   action('hit',[8,9,10,9,10][n],n===4?.32:.19,n===4?46:22,n===4?155:122,kit.jab.damage[n],n===4?280:0)
   p.chain+=p.act.hexChainBonus;p.act.combo=n;p.act.last=n===4;p.act.heavy=false
 }
+// 靠近已落地的海克斯发球时，普攻键改为长按拾取：不再出招，直到松手或离开范围。
+function pickupOrb(){
+  if(mode!=='play'||hexPaused||Training.paused())return null
+  const p=hero
+  for(const orb of hexOrbs){
+    if(orb.used||orb.y<orb.floor)continue
+    if(side.nearOrb(orb,p))return orb
+  }
+  return null
+}
 function finishCharge(punch){
   if(sword()){blade.release();syncBlade();return}
   const p=hero,q=p.charge
@@ -42,6 +52,7 @@ function press(k){
   if(k==='field'&&(field||p.energy<100))return
   started=true
   if(side.feed?.(k))return
+  if(k==='attack'&&pickupOrb())return
   if(sword())engaged=true
   if(sword())return bladeInput(({attack:'jab',back:'lasso'})[k]||k)
   if(k==='back'&&(teeth||(Hex.has('huimaqiang')&&(p.toothAgain||0)>0))){
@@ -286,6 +297,7 @@ function resetSkills(){
   const contact=a=>strike(sideAction(a))
   blade=Skills.realtime({
     level,me,has:deck.has,axis:walk,held:k=>held.has(k==='jab'?'attack':k),
+    pickupBlocking:()=>!!pickupOrb(),
     get foes(){return targets()},get boss(){return boss},
     killConfirmed:e=>e!==boss||(e.bar?e.bar===2&&e.phase==='dive':e.rage===true),
     eligible:e=>e!==boss||(!side.air()&&!['reveal','defeated'].includes(e.phase)),
@@ -373,7 +385,7 @@ function stepSkills(dt){
   p.move=false
   if(p.stun)p.x+=p.knock*dt
   else{
-    if(!p.act&&!p.charge&&held.has('attack'))attack()
+    if(!p.act&&!p.charge&&held.has('attack')&&!pickupOrb())attack()
     if(p.act){
       const a=p.act,delta=min(a.left,dt*speed)
       if(a.type==='hit'&&dir)p.x+=dir*dt*105*speed

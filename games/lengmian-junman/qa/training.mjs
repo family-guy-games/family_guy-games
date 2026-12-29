@@ -14,25 +14,33 @@ try{
   page.on('pageerror',error=>errors.push(error.stack))
   await page.goto(url)
 
+  // ---- 规则：升级不弹窗，直接随机强化一项还没满级的技能 ----
   const rules=await page.evaluate(()=>{
     const H=Adventure.training
     const list=[{id:'upside-down-street'},{id:'carrot-rescue'}]
     const run=Adventure.begin('maigei','upside-down-street')
-    const offer=Adventure.offerSkill(run,2,()=>.1)
-    const first=offer.skillPending.offer
-    const picked=Adventure.pickSkill(offer,first[0])
-    const blocked=Adventure.offerSkill(offer,3,()=>.2)
-    const more=Adventure.offerSkill(picked,4,()=>.2)
+    const auto=Adventure.autoSkill(run,2,()=>.1)
+    const again=Adventure.autoSkill(auto.run,2,()=>.5)
+    const seq=[0,.3,.6]
+    let rolls=0
+    const multi=Adventure.autoSkill(run,4,()=>seq[rolls++%3])
     const maxed=Object.fromEntries(H.slots.map(id=>[id,H.MAX]))
-    const noPool=Adventure.offerSkill({...run,skillLevels:maxed,skillBase:1},H.MAX*5+2,()=>.2)
-    const learned={...picked,skillLevels:{jab:2,punch:1,kick:1,step:1,ultimate:2}}
+    const skipMax=Adventure.autoSkill({...run,skillLevels:{...H.begin(),jab:H.MAX}},H.MAX+2,()=>0)
+    const noPool=Adventure.autoSkill({...run,skillLevels:maxed,skillBase:1},H.MAX*5+2,()=>.2)
+    const legacy={...run,skillPending:{level:2,offer:['jab','punch','kick']}}
+    const legacyPick=Adventure.autoSkill(legacy,2,()=>.5)
+    const learned={...run,skillLevels:{jab:2,punch:1,kick:1,step:1,ultimate:2}}
     const stats=Adventure.stats(learned)
-    const legacy=Adventure.begin('qiao-bu-re','upside-down-street')
-    legacy.xp=120
-    delete legacy.skillLevels
-    delete legacy.skillPending
-    delete legacy.skillBase
-    const migrated=Adventure.resume(legacy,list)
+    const legacySave=Adventure.begin('qiao-bu-re','upside-down-street')
+    legacySave.xp=120
+    delete legacySave.skillLevels
+    delete legacySave.skillPending
+    delete legacySave.skillBase
+    const migrated=Adventure.resume(legacySave,list)
+    const waiting=Adventure.begin('maigei','carrot-rescue')
+    waiting.xp=40
+    waiting.skillPending={level:2,offer:['jab','punch','kick']}
+    const settled=Adventure.resume(waiting,list)
     const quiet=createSkillTraining()
     quiet.attach(H.begin(),false,99)
     const quietRequested=quiet.request(5)
@@ -42,28 +50,35 @@ try{
     return {
       quiet:{requested:quietRequested,paused:quiet.paused()},
       ready:{requested:readyRequested,paused:ready.paused()},
-      first,unique:new Set(first).size===3,
-      picked:picked.skillLevels,pendingAfterPick:picked.skillPending,
-      blocked,more:more?.skillPending,
+      auto:{levels:auto.run.skillLevels,ids:auto.ids},
+      again,
+      multi:{levels:multi.run.skillLevels,ids:multi.ids,total:Object.values(multi.run.skillLevels).reduce((sum,n)=>sum+n,0)},
+      skipMax:{levels:skipMax.run.skillLevels,ids:skipMax.ids},
       noPool,
+      legacy:{levels:legacyPick.run.skillLevels,ids:legacyPick.ids,pending:legacyPick.run.skillPending},
+      legacyStillValid:Adventure.valid(legacy,list),
       modifiers:Adventure.training.rules,
       stats:stats.skill,
       maigeiUltimate:Adventure.skillInfo(run,'ultimate').effect,
       field:Adventure.skillInfo(Adventure.begin('qiao-bu-re','upside-down-street'),'ultimate').effect,
-      legacyValid:Adventure.valid(legacy,list),
+      legacyValid:Adventure.valid(legacySave,list),
       migrated:{levels:migrated.skillLevels,pending:migrated.skillPending,base:migrated.skillBase},
-      invalid:Adventure.valid({...picked,skillLevels:{...picked.skillLevels,jab:H.MAX+1}},list)
+      settled:{levels:settled.skillLevels,pending:settled.skillPending},
+      invalid:Adventure.valid({...auto.run,skillLevels:{...auto.run.skillLevels,jab:H.MAX+1}},list)
     }
   })
-  assert(rules.unique)
   assert.deepEqual(rules.quiet,{requested:false,paused:false})
   assert.deepEqual(rules.ready,{requested:true,paused:true})
-  assert.equal(rules.picked[rules.first[0]],1)
-  assert.equal(rules.pendingAfterPick,null)
-  assert.equal(rules.blocked,null)
-  assert.equal(rules.more.level,4)
-  assert.equal(rules.more.offer.length,3)
+  assert.deepEqual(rules.auto,{levels:{jab:1,punch:0,kick:0,step:0,ultimate:0},ids:['jab']})
+  assert.equal(rules.again,null)
+  assert.equal(rules.multi.total,3)
+  assert.deepEqual(rules.multi.ids,['jab','punch','step'])
+  assert.deepEqual(rules.multi.levels,{jab:1,punch:1,kick:0,step:1,ultimate:0})
+  assert.deepEqual(rules.skipMax.ids,['punch'])
+  assert.equal(rules.skipMax.levels.jab,5,'已满级的技能不再被随机强化')
   assert.equal(rules.noPool,null)
+  assert.deepEqual(rules.legacy,{levels:{jab:0,punch:1,kick:0,step:0,ultimate:0},ids:['punch'],pending:null})
+  assert.equal(rules.legacyStillValid,true)
   assert.equal(rules.stats.jab.damage,1.2)
   assert.equal(rules.stats.punch.cooldown,.08)
   assert.equal(rules.stats.kick.cooldown,.1)
@@ -75,7 +90,24 @@ try{
   assert.deepEqual(rules.migrated.levels,{jab:0,punch:0,kick:0,step:0,ultimate:0})
   assert.equal(rules.migrated.pending,null)
   assert.equal(rules.migrated.base,4)
+  assert.equal(rules.settled.pending,null)
+  assert.deepEqual(Object.keys(rules.settled.levels).filter(id=>rules.settled.levels[id]===1).length,1)
+  assert(['jab','punch','kick'].includes(Object.keys(rules.settled.levels).find(id=>rules.settled.levels[id]===1)),
+    '旧档遗留的技能候选从当时的候选里随机补学')
+  assert.equal(Object.values(rules.settled.levels).reduce((sum,n)=>sum+n,0),1)
   assert.equal(rules.invalid,false)
+
+  // ---- 浏览器流程：升级直接生效，没有三选一弹层 ----
+  const savedRun=()=>page.evaluate(()=>{
+    const key=Object.keys(localStorage).find(name=>name.startsWith('junman.v1:'))
+    return JSON.parse(localStorage.getItem(key))
+  })
+  const totalOf=levels=>Object.values(levels).reduce((sum,n)=>sum+n,0)
+  const waitTotal=n=>page.waitForFunction(total=>{
+    const key=Object.keys(localStorage).find(name=>name.startsWith('junman.v1:'))
+    const run=JSON.parse(localStorage.getItem(key))
+    return run?.skillLevels&&Object.values(run.skillLevels).reduce((sum,value)=>sum+value,0)===total
+  },n,{polling:30,timeout:5000})
 
   await page.locator('button').first().click()
   await page.waitForSelector('iframe')
@@ -83,38 +115,13 @@ try{
   await level.waitForFunction(()=>typeof assets!=='undefined')
   await level.evaluate(()=>Promise.all(assets))
   await level.evaluate(()=>{for(let i=0;i<4;i++)defeated()})
-  await page.waitForSelector('.skill-layer')
-  const offerBefore=await page.locator('.skill-choice strong').allTextContents()
-  assert.equal(offerBefore.length,3)
-  const skillMotion=await page.evaluate(()=>{
-    const layer=document.querySelector('.skill-layer')
-    const name=el=>getComputedStyle(el).animationName
-    return {layer:name(layer),panel:name(layer.querySelector('.hex-panel')),
-      choice:name(layer.querySelector('.skill-choice'))}
-  })
-  assert(skillMotion.layer.includes('hex-layer-in')&&skillMotion.panel.includes('hex-panel-in')&&
-    skillMotion.choice.includes('hex-deal'))
-  assert.equal(await level.evaluate(()=>Training.paused()),true)
-  await page.waitForTimeout(100)
-  const pending=await page.evaluate(()=>{
-    const key=Object.keys(localStorage).find(name=>name.startsWith('junman.v1:'))
-    return JSON.parse(localStorage.getItem(key)).skillPending
-  })
-  assert.equal(pending.level,2)
-  assert.equal(pending.offer.length,3)
-
-  await page.reload()
-  await page.waitForSelector('iframe')
-  await page.waitForSelector('.skill-layer')
-  level=page.frames()[1]
-  await level.waitForFunction(()=>typeof assets!=='undefined')
-  await level.evaluate(()=>Promise.all(assets))
-  assert.deepEqual(await page.locator('.skill-choice strong').allTextContents(),offerBefore)
-  assert.equal(await level.evaluate(()=>Training.paused()),true)
-  const chosen=pending.offer[0]
-  await page.keyboard.press('Digit1')
-  await page.waitForSelector('.skill-layer.hex-locking .skill-choice.hex-picked .hex-stamp')
-  await page.waitForSelector('.skill-layer',{state:'detached'})
+  await waitTotal(1)
+  assert.equal(await page.locator('.skill-layer').count(),0,'升级不再弹出三选一弹层')
+  assert.equal(await page.locator('.hex-layer').count(),0,'升级也不会弹出海克斯界面')
+  await page.waitForSelector('.hex-toast.skill-toast',{timeout:2500})
+  const first=await savedRun()
+  assert.equal(first.skillPending,null)
+  const chosen=Object.keys(first.skillLevels).find(id=>first.skillLevels[id]===1)
   await level.waitForFunction(id=>hero.skill[id].level===1,chosen)
   const applied=await level.evaluate(id=>{
     const rule=Adventure.training.rules[id]
@@ -122,8 +129,7 @@ try{
       skill:hero.skill[id],cd:Combat.cooldown(hero),
       duration:Combat.ultimateDuration(hero,6),
       slots:{hit:Combat.skillSlot('hit'),blast:Combat.skillSlot('blast'),
-        air:Combat.skillSlot('air'),flash:Combat.skillSlot('flash'),
-        dragon:Combat.skillSlot('dragon')}}
+        air:Combat.skillSlot('air'),flash:Combat.skillSlot('flash'),dragon:Combat.skillSlot('dragon')}}
   },chosen)
   assert.equal(applied.paused,false)
   assert.equal(applied.skill.level,1)
@@ -134,55 +140,32 @@ try{
   if(chosen==='ultimate')assert.equal(applied.duration,6+rules.modifiers.ultimate.duration)
   assert.deepEqual(applied.slots,{hit:'jab',blast:'punch',air:'kick',flash:'step',dragon:'ultimate'})
 
-  // Replaying the already-paid level three times must not grant another choice.
+  // 刷新后仍然是同一份强化，已经补过的等级不会重复发奖。
+  await page.reload()
+  await page.getByRole('button',{name:/^继续 · /}).click()
+  await page.waitForSelector('iframe')
+  level=page.frames()[1]
+  await level.waitForFunction(()=>typeof assets!=='undefined')
+  await level.evaluate(()=>Promise.all(assets))
+  assert.equal(totalOf((await savedRun()).skillLevels),1)
   await level.evaluate(()=>{for(let i=0;i<4;i++)defeated()})
   await level.waitForFunction(()=>!Training.paused())
-  await page.waitForTimeout(100)
+  await page.waitForTimeout(120)
   assert.equal(await page.locator('.skill-layer').count(),0)
+  assert.equal(totalOf((await savedRun()).skillLevels),1,'重打已结算的等级不重复强化')
+
+  // 下一次真正升级直接随机再强化一项。
+  await level.evaluate(()=>{for(let i=0;i<4;i++)defeated()})
+  await waitTotal(2)
+  assert.equal(await page.locator('.skill-layer').count(),0)
+  const total=await level.evaluate(()=>Object.values(hero.skill).reduce((sum,item)=>sum+item.level,0))
+  assert.equal(total,2)
   assert.equal(await page.evaluate(()=>{
     const key=Object.keys(localStorage).find(name=>name.startsWith('junman.v1:'))
     return JSON.parse(localStorage.getItem(key)).skillPending
   }),null)
 
-  // The next real level-up resumes offering choices after the retry.
-  await level.evaluate(()=>{for(let i=0;i<4;i++)defeated()})
-  await page.waitForSelector('.skill-layer')
-  assert.equal(await page.locator('.skill-choice').count(),3)
-  await page.keyboard.press('Digit1')
-  await page.waitForSelector('.skill-layer',{state:'detached'})
-  const total=await level.evaluate(()=>Object.values(hero.skill).reduce((sum,item)=>sum+item.level,0))
-  assert.equal(total,2)
-
-  // 竖屏手机：技能三选一弹层与关卡画布同向旋转 90°，并按旋转后的横屏宽度排成三列。
-  const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
-  const phone=await mobile.newPage()
-  phone.on('pageerror',error=>errors.push(error.stack))
-  await phone.goto(url)
-  await phone.locator('button').first().tap()
-  await phone.waitForSelector('iframe')
-  const phoneLevel=phone.frames()[1]
-  await phoneLevel.waitForFunction(()=>typeof assets!=='undefined')
-  await phoneLevel.evaluate(()=>Promise.all(assets))
-  await phoneLevel.evaluate(()=>{for(let i=0;i<4;i++)defeated()})
-  await phone.waitForSelector('.skill-layer')
-  const portraitSkill=await phone.evaluate(()=>{
-    const layer=document.querySelector('.skill-layer')
-    const matrix=new DOMMatrixReadOnly(getComputedStyle(layer).transform)
-    const box=layer.getBoundingClientRect()
-    const cards=[...layer.querySelectorAll('.hex-choice')]
-    return {a:matrix.a,b:matrix.b,c:matrix.c,d:matrix.d,
-      box:{x:box.x,y:box.y,width:box.width,height:box.height},
-      columns:cards.length===3&&new Set(cards.map(card=>card.offsetTop)).size===1&&
-        cards.every((card,index)=>index===0||card.offsetLeft>cards[index-1].offsetLeft)}
-  })
-  assert(Math.abs(portraitSkill.a)<1e-5&&Math.abs(portraitSkill.b-1)<1e-5&&Math.abs(portraitSkill.c+1)<1e-5&&Math.abs(portraitSkill.d)<1e-5)
-  assert(portraitSkill.box.x>=-1&&portraitSkill.box.y>=-1&&portraitSkill.box.x+portraitSkill.box.width<=391&&portraitSkill.box.y+portraitSkill.box.height<=845)
-  assert.equal(portraitSkill.columns,true)
-  await phone.locator('.skill-choice').first().tap()
-  await phone.waitForSelector('.skill-layer',{state:'detached'})
-  await mobile.close()
-
-  // ---- 最后一击升级 + 通关：技能弹层与结算互不吞掉，刷新不回已结算关卡 ----
+  // ---- 最后一击升级 + 通关：强化自动生效，结算不被吞掉，刷新不回已结算关卡 ----
   const settleContext=await browser.newContext({viewport:{width:1280,height:720}})
   const settlePage=await settleContext.newPage()
   settlePage.on('pageerror',error=>errors.push(error.stack))
@@ -192,35 +175,31 @@ try{
   let settleLevel=settlePage.frames()[1]
   await settleLevel.waitForFunction(()=>typeof assets!=='undefined')
   await settleLevel.evaluate(()=>Promise.all(assets))
-  const savedRun=()=>settlePage.evaluate(()=>{
+  const settleSaved=()=>settlePage.evaluate(()=>{
     const key=Object.keys(localStorage).find(name=>name.startsWith('junman.v1:'))
     return JSON.parse(localStorage.getItem(key))
   })
-  await settleLevel.evaluate(()=>{for(let i=0;i<3;i++)defeated()})
-  await settleLevel.evaluate(()=>defeated())
-  await settlePage.waitForSelector('.skill-layer')
-  assert.equal((await savedRun()).skillPending.level,2)
-  // 升级动画尚未结束就通关：结算画面要保留，同时把欠下的技能选择重新弹出来。
+  const settleTotal=n=>settlePage.waitForFunction(total=>{
+    const key=Object.keys(localStorage).find(name=>name.startsWith('junman.v1:'))
+    const run=JSON.parse(localStorage.getItem(key))
+    return run?.skillLevels&&Object.values(run.skillLevels).reduce((sum,value)=>sum+value,0)===total
+  },n,{polling:30,timeout:5000})
+  await settleLevel.evaluate(()=>{for(let i=0;i<4;i++)defeated()})
+  await settleTotal(1)
+  assert.equal(await settlePage.locator('.skill-layer').count(),0)
+  // 升级刚生效就通关：强化与结算都保留。
   await settleLevel.evaluate(()=>send('win',4,hero.hp))
   await settlePage.waitForSelector('.hex-reward')
-  await settlePage.waitForSelector('.skill-layer')
-  const afterWin=await savedRun()
+  const afterWin=await settleSaved()
   assert.equal(afterWin.pending,true)
-  assert.equal(afterWin.skillPending.level,2)
+  assert.equal(afterWin.skillPending,null)
+  assert.equal(totalOf(afterWin.skillLevels),1)
   assert.equal(await settlePage.locator('iframe').count(),0)
-  // 刷新后仍停在结算 + 技能选择，不应重新载入已通关的第一关。
   await settlePage.reload()
   await settlePage.waitForSelector('.hex-reward')
-  await settlePage.waitForSelector('.skill-layer')
+  assert.equal(await settlePage.locator('.skill-layer').count(),0)
   assert.equal(await settlePage.locator('iframe').count(),0)
-  await settlePage.keyboard.press('Digit1')
-  await settlePage.waitForSelector('.skill-layer',{state:'detached'})
-  await settlePage.waitForTimeout(100)
-  const afterSkill=await savedRun()
-  assert.equal(afterSkill.skillPending,null)
-  assert.equal(Object.values(afterSkill.skillLevels).reduce((sum,n)=>sum+n,0),1)
-  assert.equal(await settlePage.locator('.hex-reward').count(),1)
-  assert.equal(await settlePage.locator('iframe').count(),0)
+  assert.equal(totalOf((await settleSaved()).skillLevels),1)
   await settlePage.locator('.hex-reward button').first().click()
   await settlePage.waitForSelector('iframe')
   settleLevel=settlePage.frames()[1]
@@ -253,7 +232,7 @@ try{
   assert.deepEqual(await gold.evaluate(()=>[run.stage,run.xp,level.player.hp,level.player.energy,run.revivesLeft]),
     ['gold-coast',320,137,0,3])
   console.log('旧三关已完成存档迁移至黄金海岸，全部成长与复活次数保留')
-  // 整轮已完成但还欠着技能选择（旧存档/异常时序）：停在冒险完成，不能再进已结算关卡。
+  // 整轮已完成但旧档还欠着技能选择：读档时直接随机补学，停在冒险完成，不再进已结算关卡。
   await settlePage.evaluate(()=>{
     const key=Object.keys(localStorage).find(name=>name.startsWith('junman.v1:'))
     const run=JSON.parse(localStorage.getItem(key))
@@ -265,19 +244,16 @@ try{
   })
   await settlePage.reload()
   await settlePage.getByText('冒险完成').waitFor()
-  await settlePage.waitForSelector('.skill-layer')
+  await settlePage.waitForTimeout(150)
+  assert.equal(await settlePage.locator('.skill-layer').count(),0,'旧档的技能候选不再弹层')
   assert.equal(await settlePage.locator('iframe').count(),0)
-  await settlePage.keyboard.press('Digit1')
-  await settlePage.waitForSelector('.skill-layer',{state:'detached'})
-  await settlePage.waitForTimeout(100)
-  const doneSkill=await savedRun()
+  const doneSkill=await settleSaved()
   assert.equal(doneSkill.skillPending,null)
-  assert.equal(doneSkill.skillLevels.jab,1)
-  assert.equal(await settlePage.locator('iframe').count(),0)
+  assert.equal(totalOf(doneSkill.skillLevels),1)
   assert.equal(await settlePage.getByText('冒险完成').count(),1)
   await settleContext.close()
 
-  // ---- 同帧升级 + 致死：升级先完成，致死延期到选完技能后，再由小游戏复活并恢复真实输入 ----
+  // ---- 同帧升级 + 致死：升级先自动完成，再结算致命弹道，之后由小游戏复活并恢复真实输入 ----
   {
     const probe='window.arenaQA={'+
       'setup(){started=true;between=0;film=null;stop=0;paused=true;resetInputs();'+
@@ -320,42 +296,25 @@ try{
     await heatPage.frameLocator('iframe').locator('canvas').click({position:{x:640,y:300}})
     assert.equal(await heatFrame.evaluate(()=>document.hasFocus()),true)
     await heatPage.keyboard.press('j')
-    await heatPage.waitForSelector('.skill-layer',{timeout:5000})
+    // 升级自动生效后再结算同帧的致命弹道：没有技能弹层，直接进入复活选择。
+    await heatPage.waitForSelector('.hex-toast.skill-toast',{timeout:5000})
+    assert.equal(await heatPage.locator('.skill-layer').count(),0,'升级不弹三选一')
+    await heatPage.getByText('挑战失败').waitFor({timeout:5000})
     const opened=await heatFrame.evaluate(()=>window.arenaQA.snap())
     assert.equal(opened.key.seen,true)
     assert.equal(opened.key.pausedBefore,true)
     assert.equal(opened.key.pausedAfter,false)
-    assert.equal(opened.paused,false)
-    assert.equal(opened.training,true)
+    assert.equal(opened.training,false)
     assert.equal(opened.level,2)
     assert.equal(opened.kills,4)
-    assert(opened.hp>0)
-    assert.equal(opened.shots,1)
+    assert.equal(opened.hp,0,'致命弹道在强化生效后才结算')
     assert.equal(opened.revives,5)
-    const openedSave=await heatSaved()
-    assert.equal(openedSave.skillPending.level,2)
-    assert.equal(Object.values(openedSave.skillLevels).reduce((sum,n)=>sum+n,0),0)
-    assert.equal(await heatPage.locator('.skill-choice').count(),3)
-    // 弹层驻留期间 rAF 仍在跑，但战斗模拟与致命弹道都必须冻结。
-    await heatPage.waitForTimeout(1200)
-    const held=await heatFrame.evaluate(()=>window.arenaQA.snap())
-    assert.equal(held.elapsed,opened.elapsed)
-    assert.equal(held.hp,opened.hp)
-    assert.equal(held.shots,opened.shots)
-    assert.equal(held.shotX,opened.shotX)
-    assert.equal(held.kills,4)
-    assert.equal(held.training,true)
-    const chosen=await heatPage.locator('.skill-choice').first().getAttribute('data-hex-id')
-    await heatPage.keyboard.press('Digit1')
-    await heatPage.waitForSelector('.skill-layer',{state:'detached'})
-    // 技能生效后同帧被延期的致命弹道才结算死亡并进入复活流程。
-    await heatPage.getByText('挑战失败').waitFor({timeout:5000})
-    const applied=await heatSaved()
-    assert.equal(applied.skillPending,null)
-    assert.equal(applied.skillLevels[chosen],1)
-    assert.equal(Object.values(applied.skillLevels).reduce((sum,n)=>sum+n,0),1)
-    assert.equal(applied.revivesLeft,5)
-    assert.deepEqual(applied.boons,[])
+    assert.equal(opened.ended,true)
+    const failed=await heatSaved()
+    assert.equal(failed.skillPending,null)
+    assert.equal(Object.values(failed.skillLevels).reduce((sum,n)=>sum+n,0),1)
+    assert.equal(failed.revivesLeft,5)
+    assert.deepEqual(failed.boons,[])
     await heatPage.getByRole('button',{name:/玩小游戏变强/}).click()
     let mini=null
     for(let i=0;i<100&&!mini;i++){
@@ -374,8 +333,7 @@ try{
     assert.equal(revived.ended,false)
     assert.equal(revived.hp,revived.maxHp)
     assert.equal(revived.kills,4)
-    assert.equal(revived.skills[chosen],1)
-    assert.equal(Object.values(revived.skills).reduce((sum,n)=>sum+n,0),1)
+    assert.equal(Object.values(revived.skills).reduce((sum,n)=>sum+n,0),1,'复活后沿用已生效的技能强化')
     const revivedSave=await heatSaved()
     assert.equal(revivedSave.revivesLeft,4)
     assert.deepEqual(revivedSave.boons,['life'])
@@ -408,7 +366,7 @@ try{
   }
 
   assert.deepEqual(errors,[])
-  console.log('Skill training choices, pause, reload, numeric modifiers and retry OK')
+  console.log('Auto skill upgrades, reload, legacy pending, final-blow win and revive OK')
 }finally{
   await browser.close()
 }

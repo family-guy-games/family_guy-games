@@ -10,7 +10,9 @@ const roads=[
 ]
 const floors=roads.flatMap(([a,b,y,ledges],i)=>[[a,y,b-a,i],...ledges.map(l=>[...l,i])])
 let cooldown,checkpoint=0
-const side={floor:()=>roads[stage][2],width:5550,air:airborne}
+const side={floor:()=>roads[stage][2],width:5550,air:airborne,
+  // 站在这个范围内长按普攻才是拾取海克斯，而不是出拳。
+  nearOrb:(orb,p)=>abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92}
 let hero,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
 let hexOrbs=[],hexPaused=!!Hex.pending()
 const held=new Set()
@@ -26,10 +28,9 @@ function applyHex(event){
 }
 Hex.onChange(applyHex)
 Training.onChange(event=>{
-  if(event.cancelled){clearInput();frame();return}
+  if(event.cancelled){frame();return}
   Object.assign(hero,Adventure.stats(run,kills))
   cooldown=Combat.cooldown(hero)
-  clearInput()
   label(hero.x,hero.y-176,'技能升级',mint,30)
   frame()
 })
@@ -240,10 +241,10 @@ function step(dt){
     orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
     // 发球落地前只下坠，不累计长按进度。
     const landed=orb.y>=orb.floor
-    const near=abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92
-    if(landed&&near&&held.has('attack')&&!hexPaused)orb.hold=(orb.hold||0)+dt
+    const near=landed&&side.nearOrb(orb,p)
+    if(near&&held.has('attack')&&!hexPaused)orb.hold=(orb.hold||0)+dt
     else orb.hold=0
-    if(landed&&near&&orb.hold>=Hex.HOLD_TIME&&!hexPaused&&Hex.open()){
+    if(near&&orb.hold>=Hex.HOLD_TIME&&!hexPaused&&Hex.open()){
       orb.used=true;hexPaused=true;clearInput();syncSound()
     }
   }

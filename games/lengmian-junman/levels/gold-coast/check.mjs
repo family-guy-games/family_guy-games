@@ -297,9 +297,11 @@ window.test={
     for(let i=0;i<2400&&mode==='play'&&!hexPaused&&
       !(typeof Training!=='undefined'&&Training.paused())&&bossEscaped===undefined;i++){
       if(stopAtBoss&&boss||!attack&&boss?.phase==='dive'){clearInput();break}
-      // 看到海克斯发球后停下等它落地，再按住普攻拾取，不绕过落地门控。
+      // 看到海克斯发球后先清掉附近敌人，再等它落地按住普攻拾取，不绕过落地门控。
+      // 拾取时普攻键改为拾取，不能像以前那样一边按住一边出拳，所以不能在敌人贴脸时硬按。
       const orb=hexOrbs.find(orb=>!orb.used)
-      if(orb){
+      const hunted=boss||enemies.some(e=>e.hp>0&&Math.abs(e.x-hero.x)<420)
+      if(orb&&!hunted){
         const dx=orb.x-hero.x,dy=orb.y-hero.y+66
         const nearY=Math.abs(dy)<84
         let dir=dx>24?1:dx< -24?-1:0
@@ -431,7 +433,7 @@ try{
   page.setDefaultTimeout(12000)
   const errors=[]
   await offlineSmoke(browser,errors)
-  // 这页不关闭 rAF，真实升级弹层驻留两秒，确认 Boss 计时、弹幕和角色状态都不动。
+  // 这页不关闭 rAF：真实宿主收到升级请求后直接随机强化一项，不弹三选一。
   const live=await browser.newPage({viewport:{width:1280,height:720}})
   live.on('pageerror',e=>errors.push(e.message))
   try{
@@ -441,42 +443,30 @@ try{
     await live.locator('.loading').waitFor({state:'detached'})
     const lf=live.frames()[1]
     await lf.waitForFunction(()=>!!window.test)
-    await live.evaluate(()=>{Math.random=()=>.6})
+    // 宿主的随机强化由顶层 Math.random 决定：第一次抽到终极技，第二次抽到普攻。
+    await live.evaluate(()=>{
+      const rolls=[.95,.25]
+      Math.random=()=>rolls.length?rolls.shift():.5
+    })
     const started=await lf.evaluate(()=>test.trainingSetup(3))
-    assert.equal(started.after.training,true)
     assert.equal(started.after.level,2)
-    await live.locator('.skill-layer').waitFor({state:'visible'})
-    const frozen=await lf.evaluate(()=>test.trainingState())
-    assert.equal(frozen.training,true)
-    assert.equal(frozen.mode,'play')
-    assert.equal(frozen.phase,'rain')
-    assert(frozen.shots.length>0)
-    const blocked=await lf.evaluate(()=>test.blockedInput())
-    assert.deepEqual(blocked,{held:[],mode:'play'})
-    await live.waitForTimeout(2000)
-    assert.deepEqual(await lf.evaluate(()=>test.trainingState()),frozen,
-      '技能弹层驻留期间真实 rAF 必须冻结')
-    assert.equal(await live.locator('.skill-layer').count(),1)
-    await live.locator('.skill-choice[data-hex-id="ultimate"]').click()
-    await live.locator('.skill-layer').waitFor({state:'detached'})
-    await lf.waitForFunction(()=>!Training.paused())
+    await lf.waitForFunction(()=>!Training.paused()&&Training.state().ultimate===1)
+    assert.equal(await live.locator('.skill-layer').count(),0,'升级不再弹出三选一弹层')
+    await live.locator('.skill-toast').waitFor({state:'visible'})
     const afterUlt=await lf.evaluate(()=>test.trainingState())
     assert.equal(afterUlt.skill.ultimate.level,1)
     assert.equal(afterUlt.skill.ultimate.duration,.4)
-    assert(Math.abs(afterUlt.ultimateDuration-frozen.ultimateDuration-.4)<1e-9)
     const onField=await lf.evaluate(()=>test.fieldReady())
     assert.equal(onField.field,onField.expected)
     assert(Math.abs(onField.field-afterUlt.ultimateDuration)<1e-9)
     const beforeResume=await lf.evaluate(()=>test.trainingState())
     await live.waitForTimeout(350)
     const afterResume=await lf.evaluate(()=>test.trainingState())
-    assert(afterResume.elapsed>beforeResume.elapsed,'选完技能应恢复正常战斗')
+    assert(afterResume.elapsed>beforeResume.elapsed,'随机升级后应继续正常战斗')
     const second=(await lf.evaluate(()=>test.trainingSetup(7))).before
     assert.equal(second.training,false)
-    await live.locator('.skill-layer').waitFor({state:'visible'})
-    await live.locator('.skill-choice[data-hex-id="punch"]').click()
-    await live.locator('.skill-layer').waitFor({state:'detached'})
-    await lf.waitForFunction(()=>!Training.paused())
+    await lf.waitForFunction(()=>!Training.paused()&&Training.state().punch===1)
+    assert.equal(await live.locator('.skill-layer').count(),0)
     const afterPunch=await lf.evaluate(()=>test.trainingState())
     assert.equal(afterPunch.skill.punch.level,1)
     assert.equal(afterPunch.skill.punch.damage,1.1)
@@ -498,7 +488,7 @@ try{
     assert.equal(resumed.skill.punch.damage,1.1)
     assert.equal(resumed.skill.ultimate.duration,.4)
     assert.equal(resumed.scalePunch,1.1)
-    console.log('黄金海岸技能弹层真实冻结、选完立即生效、刷新续玩通过')
+    console.log('黄金海岸升级自动随机生效、不弹层、刷新续玩通过')
   }finally{await live.close()}
   if(compareFirst)for(const touch of [false,true])await compareUI(browser,touch)
   page.on('pageerror',e=>{console.error(e);errors.push(e.message)})
@@ -1044,9 +1034,9 @@ try{
       let result=await run(([k,stop])=>test.go(k,stop),[attack,retry])
       for(;;){
         if(result.training){
-          // 升级后的技能三选一会锁住关卡输入，选完再继续自动通关。
-          await page.locator('.skill-layer .skill-choice').first().click()
-          await page.locator('.skill-layer').waitFor({state:'detached'})
+          // 升级自动随机强化一项，没有弹层；等宿主回传 skill-apply 后继续自动通关。
+          assert.equal(await page.locator('.skill-layer').count(),0,'升级不再弹窗')
+          await child().waitForFunction(()=>!Training.paused(),null,{polling:25})
           result=await run(([k,stop])=>test.go(k,stop),[attack,retry])
           continue
         }
@@ -1077,8 +1067,8 @@ try{
       assert.deepEqual((await save()).hex,before)
       result=await run(()=>test.go(false))
       while(result.training){
-        await page.locator('.skill-layer .skill-choice').first().click()
-        await page.locator('.skill-layer').waitFor({state:'detached'})
+        assert.equal(await page.locator('.skill-layer').count(),0,'升级不再弹窗')
+        await child().waitForFunction(()=>!Training.paused(),null,{polling:25})
         result=await run(()=>test.go(false))
       }
     }
