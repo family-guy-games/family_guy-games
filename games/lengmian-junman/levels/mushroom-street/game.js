@@ -41,7 +41,7 @@ const waves=[
 ]
 const TOTAL=waves.reduce((n,w)=>n+w.groups.reduce((sum,g)=>sum+g.members.reduce((k,[kind])=>k+1+(kind==='enoki'?3:0),0),0),0)
 const me={x:180,z:0,vz:0,dx:0,dir:1,jumps:0,stun:0,immune:0}
-let wave=0,foes=[],burrows=[],shots=[],hazards=[],puddles=[],fx=[],orbs=[],food=[],time=0,confused=0,paused=false,ended=false,playable=false,started=false,between=0,hexPaused=!!Hex.pending(),last=0,shake=0
+let wave=0,foes=[],burrows=[],shots=[],hazards=[],puddles=[],fx=[],orbs=[],food=[],time=0,confused=0,paused=false,ended=false,playable=false,started=false,between=0,hexPaused=!!Hex.pending(),last=0,shake=0,haste=0
 // Training is supplied by the trusted main runtime. Keep old standalone
 // branch compilers usable while adapting to the shared reward contract.
 const training=typeof Training==='undefined'?null:Training
@@ -90,7 +90,7 @@ const deck=createBladeDeck(()=>preview&&knight&&!started&&!paused&&!ended&&ready
 const {selectedCards,has,bookKey,bookClick,toggleBook}=deck
 const skills=level.skills.realtime({level,me,axis,held,has,lift,hit,stagger,alive,floor,width:W,
  get foes(){return foes},get boss(){return boss},get interrupted(){return ended||paused||rewardLocked()||bossLocked()},
- walkSpeed:()=>Hex.speed(350*movementScale()),maxHealth:e=>e.max,
+ walkSpeed:()=>Hex.speed(350*(haste>0?460/365:1)*movementScale()),maxHealth:e=>e.max,
  events:{pop,burst,effect,sound,ripple,quake,field:()=>ripple(me.x,floor-me.z-70,mint,340)},colors:{mint,gold,cream}})
 const {sword,flashCooldown}=skills
 const {drawBook,drawHero,bladeEffect}=createBladeView({ctx,art,me,skills,deck,floor,fighterFrame,
@@ -99,7 +99,7 @@ let boss=null,film=0,pool=0,poolOrigin=W/2
 const totalFoes=TOTAL+1
 function createFoe(kind,x,index=0){const t=TYPES[kind];return {...t,kind,id:nextId++,max:t.hp,x,z:0,vz:0,dx:0,dir:-1,state:'walk',left:0,duration:1,cd:.8+index*.35,blink:0,phase:index*1.8,attacks:0,dead:false}}
 function spawn(index){
- wave=index;shots=[];hazards=[];puddles=[];foes=[]
+ wave=index;shots=[];hazards=[];puddles=[];foes=[];haste=0;food=[{kind:"speed",x:[325,490,580][index],z:32}]
  const area=waves[index]
  burrows=area.groups.map(({x,members},id)=>({x,id,triggered:false,age:0,members:members.map(([kind,offset],j)=>({
    kind,x:clamp(x+offset,86,W-86),delay:j*BURROW.stagger,added:false,begun:false
@@ -138,13 +138,21 @@ function stepBurrows(dt){
 }
 function state(e,type,seconds){e.state=type;e.left=e.duration=seconds}
 function stagger(e,duration){if(!e.hp||e===boss&&bossLocked())return;e.dx=0;state(e,'dizzy',Math.max(duration,e.state==='dizzy'?e.left:0));e.cd=.45}
+function hexFieldActive(){return skills.field>0||!!(knight&&(sword.boost>0||skills.move?.type==='dragon'))}
+function hexReward(ev){
+ if(ev.fieldPlus)skills.field+=ev.fieldPlus
+ if(ev.heal)pop(me.x,floor-me.z-160,'+'+ev.heal,mint)
+ if(ev.bloom)pop(me.x,floor-me.z-205,'百花齐放 · 盛放！',gold)
+}
 function kill(e){if(e.dead)return;e.dead=true
+ hexReward(Hex.kill(p,{inField:hexFieldActive()}))
+ Combat.sync(p,level.kills)
  // Visual-only exit keeps the defeated silhouette readable until the particles open.
  // Children and kills are created exactly where the original gameplay creates them.
  effect('fungus-exit',e.x,floor-e.z,e.cap,.29,{kindName:e.kind,dir:e.dir,h:e.h,pose:monsterPose(e),split:e.kind==='enoki'})
  burst(e.x,floor-e.z-e.h*.6,e.cap,22);ripple(e.x,floor-e.z-30,e.col,80)
  if(Hex.shouldDrop(!!e.elite))orbs.push({x:e.x,z:28,hold:0})
- if(e.elite)food.push({x:e.x,z:24,kind:'heal'})
+ if(e.elite){food.push({x:e.x,z:24,kind:'heal'});if(Hex.rollsDrop('dice'))food.push({x:clamp(e.x+32,56,W-56),z:24,kind:'dice'})}
  if(e.kind==='enoki'){
    // The parent counts once through level.hit; each child is a genuinely new target with its own HP.
    for(let i=0;i<3;i++){const s=createFoe('sprout',clamp(e.x+(i-1)*74,65,W-65),i);s.z=20;s.vz=325+i*30;s.dx=(i-1)*100;s.spawnGuard=.45
@@ -163,8 +171,9 @@ function hit(e,a){
  try{
    p.attack=baseAttack*(mercy.poisoned?.85:1)*(block?BALANCE.blockScale:1)
    connected=skills.connect(a,e)
- }finally{if(level.kills===oldKills)p.attack=baseAttack;else Object.assign(p,Adventure.stats(run,level.kills))}
+ }finally{if(!connected)p.attack=baseAttack;else Object.assign(p,Adventure.stats(run,level.kills))}
  if(!connected)return
+ if(p.hexFieldPlus||p.hexBloom){hexReward({fieldPlus:p.hexFieldPlus,bloom:p.hexBloom});p.hexFieldPlus=0;p.hexBloom=false}
  recordOffense(e===boss&&e.state==='cry')
  pop(e.x,floor-e.z-e.h-8,String(oldBar!==e.bar?before:before-e.hp),block?'#9de7ff':a.heavy?gold:cream)
  burst(e.x,floor-e.z-e.h*.5,block?'#9de7ff':e.col,a.heavy?13:6)
@@ -178,14 +187,46 @@ function hit(e,a){
 }
 function hurt(amount,dir,source,kind='melee',reverse=false){
  if(ended||p.hp<=0||me.immune>0||debug?.invincible)return false
- skills.remember(dir);const d=Hex.taken(skills.defend(amount),kind);p.hp=Math.max(0,p.hp-d)
+ skills.remember(dir);const impact=Hex.hurt(p,Hex.taken(skills.defend(amount),kind),{inField:hexFieldActive(),kind})
+ const d=impact.damage
+ if(impact.crown)hexDamageNearest(impact.crown)
+ if(impact.absorbed)pop(me.x,floor-me.z-150,'护盾 -'+impact.absorbed,'#9fe8ff')
+ p.hp=Math.max(impact.saved?1:0,p.hp-d)
  if(skills.provoke(source))pop(me.x,floor-me.z-185,'F 发怒！',red)
- me.dx=dir*270;me.stun=.22;me.immune=.78;skills.interrupt()
+ me.dx=dir*270;me.stun=.22;me.immune=impact.saved?1.6:.78;skills.interrupt()
  pop(me.x,floor-me.z-164,'−'+d,red);burst(me.x,floor-me.z-63,red,12);quake(5)
  effect('fungus-hit',me.x,floor-me.z-73,reverse?'#dda5ff':source?.col||red,.24,{dir,r:reverse?56:40})
  if(source===boss&&boss?.bar===1&&boss.venom>0&&p.hp>0){mercy.weapon=5;pop(me.x,floor-me.z-205,'刀毒 5 秒','#cdeaa0')}
  if(reverse&&p.hp>0){confused=5;effect('spore-puff',me.x,floor-me.z-105,'#d8aaff',.46,{r:70,dir});pop(me.x,floor-me.z-205,'致幻！左右倒置 5 秒','#e6a5ff')}
  return true
+}
+function hexDamageNearest(amount){
+ if(!(amount>0))return
+ const e=alive().filter(t=>!t.spawnGuard&&!t.dead).sort((a,b)=>abs(a.x-me.x)-abs(b.x-me.x))[0]
+ if(!e)return
+ if(e===boss){if(!bossLocked())e.hp=Math.max(1,e.hp-amount);return}
+ e.hp=Math.max(0,e.hp-amount)
+ pop(e.x,floor-e.z-e.h-12,'荆棘 ×'+amount,'#ff9fb0')
+ if(!e.hp&&level.defeat(e,hexFieldActive()))kill(e)
+}
+function hexTick(dt){
+ const standing=me.z===0&&axis()===0&&me.stun<=0&&!skills.move&&!skills.charge&&!skills.running
+ const hx=Hex.tick(p,dt,{inField:hexFieldActive(),canField:!hexFieldActive()&&p.energy>=100,standing})
+ if(hx.heal)pop(me.x,floor-me.z-164,'+'+hx.heal,mint)
+ if(hx.openField&&!hexFieldActive()&&p.energy>=100)skills.press('field')
+ if(hx.auto){
+   const target=alive().filter(e=>!e.spawnGuard&&!e.dead).sort((a,b)=>abs(a.x-me.x)-abs(b.x-me.x))[0]
+   if(target){
+     const a={type:'auto',dir:sign(target.x-me.x),reach:9999,radial:true,life:.12,t:0,heavy:true,speed:0,attack:level.attack(Math.max(1,Math.round(14/(p.attack||1))),0)}
+     a.attack.type='auto';a.attack.heavy=true
+     hit(target,a)
+   }
+ }
+ for(const echo of hx.echoes){
+   const e=echo.target
+   if(e&&foes.includes(e)&&e!==boss&&!e.dead&&e.hp<=0&&level.defeat(e,hexFieldActive()))kill(e)
+   else if(e&&foes.includes(e)&&e.hp>0)pop(e.x,floor-e.z-e.h*.6-20,'残影 '+echo.amount,mint)
+ }
 }
 function fire(e,type){
  const x=e.x+e.dir*35,z=e.h*.68
@@ -509,6 +550,8 @@ function update(dt){
  if(boss?.hp>0&&bossLocked()){bossStep(dt);die();return}
  tickMercy(dt);if(die())return
  if(boss?.bar===2&&mercy.sins>=5){beginExecution();return}
+ haste=Math.max(0,haste-dt)
+ hexTick(dt);if(die()||rewardLocked()||film||between||bossLocked())return
  pool=Math.max(0,pool-dt)
  puddles=puddles.filter(zone=>(zone.left-=dt)>0)
  // Freeze timers when paused; the inversion affects physical walking input, not knockback.
@@ -545,7 +588,14 @@ function update(dt){
    if(near&&o.hold>=orbHoldTime&&!rewardLocked()&&Hex.open()){o.used=true;hexPaused=true;resetInputs();break}
  }
  orbs=orbs.filter(o=>!o.used);if(rewardLocked())return
- for(const f of food){if(abs(f.x-me.x)<Hex.pickupRadius(52)&&me.z<125){f.used=true;const gain=Math.min(p.maxHp-p.hp,25+Hex.fruitHeal());p.hp+=gain;pop(me.x,floor-me.z-165,'+'+gain,mint)}}food=food.filter(f=>!f.used)
+ for(const f of food){
+   if(abs(f.x-me.x)>=Hex.pickupRadius(52)||me.z>=Hex.pickupRadius(125))continue
+   if(f.kind==='dice'&&Hex.dice()>=Hex.MAX_DICE)continue
+   f.used=true
+   if(f.kind==='speed'){haste=6+Hex.speedFruit();pop(me.x,floor-me.z-165,'加速！',mint)}
+   else if(f.kind==='dice'){parent.postMessage({type:'hex-pickup',item:'dice'},'*');pop(me.x,floor-me.z-165,'重抽骰 +1',mint)}
+   else{const gain=Math.min(p.maxHp-p.hp,25+Hex.fruitHeal());p.hp+=gain;pop(me.x,floor-me.z-165,'+'+gain,mint)}
+ }food=food.filter(f=>!f.used)
  if(!boss&&!burrows.length&&!foes.length&&!shots.length&&!hazards.length&&!orbs.length){confused=0;between=1.15;skills.interrupt();pop(640,185,wave===waves.length-1?'审判者即将现身！':'区域清空',mint)}
 }
 // Input: physical keys and touch pads share the same raw axis, so hallucination affects both.
@@ -1606,7 +1656,7 @@ function hud(){
   label('海克斯 '+Hex.activeCount()+
     (Hex.keptCount()?'　永久 '+Hex.keptCount():'')+
     (Hex.luck()?'　幸运 '+Hex.luck():'')+
-    (Hex.dice()?'　重抽 '+Hex.dice():''),640,103,17,mint,'center',4)
+    (Hex.dice()?'　重抽 '+Hex.dice():'')+Hex.stackText(),640,103,17,mint,'center',4)
   rect(938,23,164,56,'#0e142eee',18,'#595070',2)
   label('击倒',978,50,19,cream)
   label(level.kills+' / '+totalFoes,1047,50,23,gold)
@@ -1817,7 +1867,7 @@ function drawPickups(){
       rect(x-24,y-24,48,48,cream,10,ink,4)
       for(const [px,py] of [[-11,-11],[11,-11],[0,0],[-11,11],[11,11]])oval(x+px,y+py,4.5,4.5,ink)
     }else{
-      const big=item.kind==='big',col=big?gold:red
+      const big=item.kind==='big',col=big||item.kind==='speed'?gold:red
       if(big){ctx.shadowColor=gold;ctx.shadowBlur=26}
       oval(x,y,big?46:38,big?46:38,big?'#ffe36a33':'#ffffff18',big?gold:'',big?3:0)
       ctx.shadowBlur=0
