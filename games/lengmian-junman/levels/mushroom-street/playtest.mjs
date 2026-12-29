@@ -1,13 +1,21 @@
 // Real browser keyboard route; no state mutation or fixture hooks.
-// From games/lengmian-junman, npm run dev -- mushroom-street first.
+// From games/lengmian-junman; compile a fresh isolated preview from the current source.
 import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {tmpdir} from 'node:os'
-import {mkdirSync,mkdtempSync} from 'node:fs'
+import {mkdirSync,mkdtempSync,writeFileSync} from 'node:fs'
+import {createHash} from 'node:crypto'
 const evidence=process.env.EVIDENCE_DIR||mkdtempSync(join(tmpdir(),'mushroom-play-'))
 mkdirSync(evidence,{recursive:true})
+// The formal build deliberately skips unpublished levels. Never mistake a
+// previously generated output/preview HTML for the currently tested draft.
+const {pack,launcher}=await import(pathToFileURL(join(process.cwd(),'platform/levels.mjs')).href)
+const preview=launcher([pack('mushroom-street')],true,true)
+const previewPath=join(evidence,'fresh-preview.html')
+writeFileSync(previewPath,preview)
+console.log('FRESH PREVIEW SHA256',createHash('sha256').update(preview).digest('hex'))
 const hero=process.env.HERO||'冷面俊男'
 const lv=process.env.LV||'10'
 const b=await chromium.launch({channel:'chrome',headless:true,args:['--mute-audio']})
@@ -15,7 +23,7 @@ const p=await b.newPage({viewport:{width:1280,height:720}});const errors=[]
 p.on('pageerror',e=>{errors.push(e.message);console.log('ERROR',e.message)})
 // Seed only randomness, never HP, positions, XP or skills.
 if(process.env.SEED!=='random')await p.addInitScript(seed=>{let x=seed>>>0;Math.random=()=>{x=(1664525*x+1013904223)>>>0;return x/4294967296}},Number(process.env.SEED||20261229))
-await p.goto(pathToFileURL(join(process.cwd(),'output/preview/mushroom-street.html')).href)
+await p.goto(pathToFileURL(previewPath).href)
 await p.locator('select').nth(0).selectOption(lv)
 if(process.env.INV==='1')await p.locator('input[type=checkbox]').first().check()
 if(process.env.ENERGY==='100')await p.locator('select').nth(1).selectOption('100')
