@@ -71,6 +71,30 @@ const enemyFrames=[
   [26,18,363,379],[398,51,330,347],[753,0,429,397],[1233,4,307,394],[1574,4,409,394],
   [0,430,391,337],[395,456,318,312],[709,432,519,336],[1153,451,379,317],[1515,437,468,331]
 ]
+// Approved V3, independent from foes.png. Source rect followed by body/foot pivot.
+const dalilangFrames=[
+  [18,18,708,661,436,661],[818,18,720,589,513,556],
+  [18,818,764,711,396,711],[818,818,741,430,396,430]
+]
+function dalilangSprite(pose,x,y,h,dir,sx=1,sy=1){
+  const [u,v,w,l,px,py]=dalilangFrames[pose],s=h/661
+  move(x,y,0,-dir*s*sx,s*sy)
+  c.drawImage(art.dalilang,u,v,w,l,-px,-py,w,l)
+  end()
+}
+function dalilang(e){
+  const sp=spawnPose(e.spawn),f=e.flight
+  const air=e.y<e.floor||f?.phase==='air'
+  const pose=air?2:e.swing>0?1:0
+  const crouch=f?.phase==='takeoff'?.1*(1-f.t/.22):f?.phase==='land'?.08*f.t/.18:0
+  oval(e.x,e.floor,48*sp.sh*(air?.7:1),7*sp.sh,'#100d316b')
+  spawnBurst(e.x,e.floor,sp,mint)
+  c.save()
+  if(e.flash)c.filter='brightness(3)'
+  if(e.buff){c.shadowColor=yellow;c.shadowBlur=15}
+  dalilangSprite(pose,e.x-e.dir*90*(1-sp.drop),e.y-(1-sp.drop)*(e.y+e.h+30),e.h,e.dir,sp.sx*(1+crouch),sp.sy*(1-crouch))
+  c.restore()
+}
 function boy(x,y,n,dir=1){
   const [u,v,w,h]=frames[n],s=.546
   // 麦给图集默认朝左，左右移动时要按 facing 再翻一次。
@@ -375,22 +399,28 @@ function monsters(){
     const idx=type+(attacking?5:0),[a,b,w,l]=enemyFrames[idx]
     const s=h/enemyFrames[type][3]
     const sp=spawnPose(e.spawn)
-    oval(x,e.floor,48*sp.sh,7*sp.sh,'#100d316b')
-    spawnBurst(x,e.floor,sp,type===3?yellow:mint)
+    if(type!==2){
+      oval(x,e.floor,48*sp.sh,7*sp.sh,'#100d316b')
+      spawnBurst(x,e.floor,sp,type===3?yellow:mint)
+    }
     const bob=sin(clock*(field?1:6)+type)
     const xDraw=x-e.dir*90*(1-sp.drop),yDraw=y-(1-sp.drop)*(y+h+30)
-    c.save()
-    move(xDraw,yDraw-abs(bob)*3,e.dir*.16*sp.st,-e.dir*s*sp.sx,s*sp.sy)
-    if(e.flash)c.filter='brightness(3)'
-    if(e.buff){c.shadowColor=yellow;c.shadowBlur=15}
-    // Keep weapons in their cells where the flag and hammer interlock.
-    if(idx===7)poly([0,-l,w-84,-l,w-84,-l+93,w-5,-47,w,0,0,0].map((v,i)=>i%2?v:v-w/2),null)
-    if(idx===8)poly([-w/2,-l,w/2,-l,w/2-22,0,-w/2+82,0,-w/2+65,-116,-w/2,-225],null)
-    if(idx===9)poly([-w/2,-l,w/2,-l,w/2,0,-w/2+34,0,-w/2+29,-108,-w/2,-159],null)
-    if(idx>=7)c.clip()
-    c.drawImage(art.foes,a,b,w,l,-w/2,-l+3,w,l)
-    end()
-    c.restore()
+    if(type===2){
+      dalilang(e)
+    }else{
+      c.save()
+      move(xDraw,yDraw-abs(bob)*3,e.dir*.16*sp.st,-e.dir*s*sp.sx,s*sp.sy)
+      if(e.flash)c.filter='brightness(3)'
+      if(e.buff){c.shadowColor=yellow;c.shadowBlur=15}
+      // Keep weapons in their cells where the flag and hammer interlock.
+      if(idx===7)poly([0,-l,w-84,-l,w-84,-l+93,w-5,-47,w,0,0,0].map((v,i)=>i%2?v:v-w/2),null)
+      if(idx===8)poly([-w/2,-l,w/2,-l,w/2-22,0,-w/2+82,0,-w/2+65,-116,-w/2,-225],null)
+      if(idx===9)poly([-w/2,-l,w/2,-l,w/2,0,-w/2+34,0,-w/2+29,-108,-w/2,-159],null)
+      if(idx>=7)c.clip()
+      c.drawImage(art.foes,a,b,w,l,-w/2,-l+3,w,l)
+      end()
+      c.restore()
+    }
     if(sp.t<.9)continue
     const bar=type===4?134:type===2?109:82
     const top=y-h-21
@@ -440,6 +470,15 @@ function deathCloud(x,y,r,m){
 }
 function drawDeaths(){
   for(const d of deaths){
+    if(d.type===2){
+      const fall=easeOutCubic(clamp(d.age/.3,0,1)),fade=clamp((d.age-.6)/.3,0,1)
+      const x=d.x+d.dir*26*fall,y=d.y+(d.floor-d.y)*fall
+      c.save();c.globalAlpha=1-fade
+      if(d.age<.075)c.filter='brightness(3.2)'
+      dalilangSprite(3,x,y,d.h,d.facing)
+      c.restore()
+      continue
+    }
     const p=deathPose(d)
     const x0=d.x+d.dir*(easeOutCubic(p.fly)*(d.hard?104:64)+(d.hard?18:10)*easeOutCubic(p.ground))
     const y=d.y-p.hop*(d.hard?64:42)-p.bounce*(d.hard?15:9)

@@ -70,6 +70,7 @@ function enter(n){
   enemies=team.map(([type,x,level=y],i)=>{
     return {type,x,y:level,floor:level,...enemyStats(type,chapter),
       dir:-1,vy:0,push:0,flash:0,delay:.45+type*.18,prep:0,swing:0,stun:0,buff:false,
+      ...type===2&&{flight:null,flightDelay:1.6},
       dying:0,tile:type===berryType?Math.floor(Math.random()*mahjongTiles):-1,
       form:type===berryType?+(Math.random()<.5):0,spawn:SPAWN_TIME+i*.09}
   })
@@ -134,6 +135,7 @@ function strike(a){
       e.prep=0;e.stun=max(e.stun,hard?.27:.105)
     }
     stunSurvivor(a,e)
+    if(e.type===2)cancelDalilangFlight(e)
     shake=hard?7:3;freeze=hard?.055:.022
     burst(e.x-dir*18,e.y-e.h*.56,hard?yellow:'#fff',hard?65:38)
     label(e.x+Math.random()*36-18,e.y-e.h-26,String(amount),hard?yellow:'#fff',hard?38:27)
@@ -146,7 +148,8 @@ function strike(a){
       Object.assign(e,{hp:0,dying:berryDying,prep:0,swing:0,stun:0,push:0,vy:max(0,e.vy)})
     }else if(e.hp<=0){
       defeated();burst(e.x,e.y-56,'#ff7359',86)
-      deaths.push({type:e.type,idx:e.type+(e.swing>0||e.type===3&&sin(clock*5)>0?5:0),x:e.x,y:e.y,floor:e.floor,h:e.h,dir,hard,age:0,end:hard?DEATH_TIME:DEATH_TIME-.08})
+      deaths.push({type:e.type,idx:e.type+(e.swing>0||e.type===3&&sin(clock*5)>0?5:0),x:e.x,y:e.y,floor:e.floor,h:e.h,dir,facing:e.dir,hard,age:0,end:e.type===2?.9:hard?DEATH_TIME:DEATH_TIME-.08})
+      if(e.type===2){e.flight=null;e.vy=0}
       if(e.type===2||e.type===4)fruit.push({x:e.x,y:e.floor-49,kind:'heal'})
       maybeDropLoot(e)
       maybeDropHex(e)
@@ -212,6 +215,32 @@ function poison(p,dt){
   p.poison=p.poisonLeft?min(berryPoison,max(0,(p.poisonLeft-1)*berryPoisonTick+p.poisonTick)):0
   if(!p.poisonLeft)p.poisonTick=0
 }
+// A short, interruptible wing-assisted leap closes distance; it never deals damage.
+// Gravity remains shared with knock-up, so hit stun cannot leave the beetle hovering.
+function cancelDalilangFlight(e){
+  if(!e.flight)return
+  e.flight=e.y<e.floor?{phase:'fall',t:0,vx:0}:null
+  e.flightDelay=3.4
+}
+function tickDalilangFlight(e,dt){
+  if(!e.flight)return false
+  if(e.stun&&e.flight.phase!=='fall')cancelDalilangFlight(e)
+  const f=e.flight
+  if(!f)return true
+  if(f.phase==='takeoff'){
+    f.t=max(0,f.t-dt)
+    if(!f.t){f.phase='air';e.vy=-600}
+  }else if(f.phase==='air'||f.phase==='fall'){
+    if(e.y===e.floor&&e.vy===0){
+      f.phase='land';f.t=.18;f.vx=0
+      e.flightDelay=3.4;e.delay=max(e.delay,.18)
+    }else if(f.phase==='air')e.x+=f.vx*dt
+  }else{
+    f.t=max(0,f.t-dt)
+    if(!f.t)e.flight=null
+  }
+  return true
+}
 function enemyTick(dt){
   const p=hero,road=roads[stage]
   const flag=enemies.find(e=>e.type===3)
@@ -221,6 +250,7 @@ function enemyTick(dt){
     if(e.spawn>0)continue
     e.flash=max(0,e.flash-dt);e.stun=max(0,e.stun-dt)
     e.delay-=dt;e.swing=max(0,e.swing-dt)
+    if(e.type===2)e.flightDelay=max(0,e.flightDelay-dt)
     e.x+=e.push*dt;e.push*=Math.exp(-10*dt)
     e.vy+=1850*dt;e.y=min(e.floor,e.y+e.vy*dt)
     if(e.y===e.floor)e.vy=0
@@ -233,6 +263,8 @@ function enemyTick(dt){
         e.dir=sign(dx)
         if(dist>36)e.x+=e.speed*berryRush*e.dir*dt
       }
+    }else if(e.type===2&&(tickDalilangFlight(e,dt)||e.y<e.floor)){
+      // Airborne and landing poses cannot release a ground slam.
     }else if(e.prep>0){
       e.prep=max(0,e.prep-dt)
       if(!e.prep){
@@ -251,7 +283,9 @@ function enemyTick(dt){
       }
     }else if(e.type!==3&&!e.stun&&!e.swing){
       e.dir=sign(dx)
-      if(dist<e.reach-9&&e.delay<=0)e.prep=e.wind
+      if(e.type===2&&e.flightDelay<=0&&e.delay<=0&&dist>e.reach+60&&dist<620&&abs(p.y-e.floor)<220){
+        e.flight={phase:'takeoff',t:.22,vx:e.dir*min(260,(dist-e.reach*.75)/.65)}
+      }else if(dist<e.reach-9&&e.delay<=0)e.prep=e.wind
       else if(dist>e.reach*.66)e.x+=e.speed*e.dir*dt
     }
     const pad=e.type===1?68:44
