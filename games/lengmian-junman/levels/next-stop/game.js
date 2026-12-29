@@ -79,7 +79,8 @@ function foeInReach(){
     if(!e||!(e.hp>0)||e.eaten||e.caught)return false
     const extra=e===boss&&boss.bar===2?99:e.elite?32:0
     const d=(e.x-me.x)*dir
-    if(d>basic.reach+extra||d<-(basic.rear+extra))return false
+    const back=Math.max(0,(basic.rear+extra)-(basic.backLoss||0))
+    if(d>basic.reach+extra+(basic.advance||0)||d<-back)return false
     return me.z<e.z+e.h+12&&e.z<me.z+155
   })
 }

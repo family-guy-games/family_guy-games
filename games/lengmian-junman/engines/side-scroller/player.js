@@ -27,16 +27,18 @@ function clearHexHold(){
 function basicProfile(p){
   if(sword()&&blade){
     const info=blade.normalInfo()
-    return {range:info.reach,rear:info.rear===128?128:0,dir:blade.aimDir()}
+    return {range:info.reach,rear:info.rear===128?128:0,dir:blade.aimDir(),advance:info.advance}
   }
   const hit=p.chain>0?p.combo:0
-  const range=(hit===4?155:122)*(typeof Hex!=='undefined'?Hex.rangeScale('hit'):1)
-  return {range,rear:0,dir:p.dir}
+  const last=hit===4,travel=last?46:22
+  const range=(last?155:122)*(typeof Hex!=='undefined'?Hex.rangeScale('hit'):1)
+  return {range,rear:0,dir:p.dir,advance:travel,backLoss:travel*.13}
 }
 function basicHits(p,basic,e,reach=0,rear=32){
   if(!e||!(e.hp>0)||e.spawn>0)return false
   const d=(e.x-p.x)*basic.dir
-  if(d>basic.range+reach||d<-(basic.rear||rear))return false
+  const back=Math.max(0,(basic.rear||rear)-(basic.backLoss||0))
+  if(d>basic.range+reach+(basic.advance||0)||d<-back)return false
   return e.y>=p.y-161&&e.y-e.h<=p.y+8
 }
 function foeInReach(p){

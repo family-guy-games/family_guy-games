@@ -17,7 +17,8 @@ const side={floor:()=>roads[stage][2],width:5550,air:airborne,
     if(boss){
       if(boss.hp<=0||airborne()||p.y<arenaY-212)return false
       const d=(boss.x-p.x)*basic.dir
-      return d<=basic.range+70&&d>=-(basic.rear||78)
+      const back=Math.max(0,(basic.rear||78)-(basic.backLoss||0))
+      return d<=basic.range+70+(basic.advance||0)&&d>=-back
     }
     return enemies.some(e=>basicHits(p,basic,e))
   }}

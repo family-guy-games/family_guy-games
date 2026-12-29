@@ -194,12 +194,14 @@ const side={
     if(bugs.some(bug=>{
       if(!bug.hp||bug.hp<=0||bug.spawn>0||abs(bug.y-p.y)>90)return false
       const d=(bug.x-p.x)*basic.dir
-      return d<=basic.range+20&&d>=-(basic.rear||28)
+      const back=Math.max(0,(basic.rear||28)-(basic.backLoss||0))
+      return d<=basic.range+20+(basic.advance||0)&&d>=-back
     }))return true
     if(boss){
       if(rabbitAir()||boss.hp<=0||p.y<boss.y-220)return false
       const d=(boss.x-p.x)*basic.dir
-      return d<=basic.range+80&&d>=-(basic.rear||70)
+      const back=Math.max(0,(basic.rear||70)-(basic.backLoss||0))
+      return d<=basic.range+80+(basic.advance||0)&&d>=-back
     }
     return enemies.some(e=>basicHits(p,basic,e))
   },

@@ -161,7 +161,7 @@ window.test={
       press('attack')
       act=hero.act?.type||null
     }
-    const out={pickupBefore,range:profile.range,dir:profile.dir,act}
+    const out={pickupBefore,range:profile.range,advance:profile.advance||0,dir:profile.dir,act}
     reset()
     return out
   },
@@ -1141,27 +1141,31 @@ try{
   await start(base+'debug.html',0)
   const fifthNoCard=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:150}))
   assert(!fifthNoCard.pickupBefore&&fifthNoCard.act==='hit',JSON.stringify(fifthNoCard))
-  const beyondBase=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:160}))
+  assert.equal(fifthNoCard.advance,46,JSON.stringify(fifthNoCard))
+  const beyondBase=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:205}))
   assert(beyondBase.pickupBefore&&beyondBase.act===null,JSON.stringify(beyondBase))
-  const reachHit=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:172,hex:['cold-reach']}))
+  const reachHit=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:200,hex:['cold-reach']}))
   assert(Math.abs(reachHit.range-173.6)<1e-9&&!reachHit.pickupBefore&&reachHit.act==='hit',JSON.stringify(reachHit))
-  const reachMiss=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:178,hex:['cold-reach']}))
+  const reachMiss=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:222,hex:['cold-reach']}))
   assert(reachMiss.pickupBefore&&reachMiss.act===null,JSON.stringify(reachMiss))
   const upperMiss=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:100,enemyY:-200,hex:['cold-reach']}))
   assert(upperMiss.pickupBefore,JSON.stringify(upperMiss))
   const upperHit=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:100,enemyY:-120,hex:['cold-reach']}))
   assert(!upperHit.pickupBefore&&upperHit.act==='hit',JSON.stringify(upperHit))
-  console.log('冷面俊男按实际普攻段数、拳风加成与上下层高度判定通过')
+  console.log('冷面俊男按实际普攻段数、前冲位移、拳风加成与上下层高度判定通过')
   await start(base+'debug.html',3)
   const bladeBaseHit=await run(()=>test.pickupCase({enemyX:148}))
   assert(bladeBaseHit.range===151&&!bladeBaseHit.pickupBefore&&bladeBaseHit.act==='jab',JSON.stringify(bladeBaseHit))
-  const bladeBaseMiss=await run(()=>test.pickupCase({enemyX:160}))
+  assert(Math.abs(bladeBaseHit.advance-94*.218*.77)<1e-9,JSON.stringify(bladeBaseHit))
+  const bladeAdvanceHit=await run(()=>test.pickupCase({enemyX:165}))
+  assert(bladeAdvanceHit.range===151&&!bladeAdvanceHit.pickupBefore&&bladeAdvanceHit.act==='jab',JSON.stringify(bladeAdvanceHit))
+  const bladeBaseMiss=await run(()=>test.pickupCase({enemyX:168}))
   assert(bladeBaseMiss.pickupBefore&&bladeBaseMiss.act===null,JSON.stringify(bladeBaseMiss))
-  const bladeReachHit=await run(()=>test.pickupCase({cards:['jReach'],taps:2,enemyX:190}))
+  const bladeReachHit=await run(()=>test.pickupCase({cards:['jReach'],taps:2,enemyX:225}))
   assert(bladeReachHit.range===195&&!bladeReachHit.pickupBefore&&bladeReachHit.act==='jab',JSON.stringify(bladeReachHit))
-  const bladeReachMiss=await run(()=>test.pickupCase({cards:['jReach'],taps:2,enemyX:198}))
+  const bladeReachMiss=await run(()=>test.pickupCase({cards:['jReach'],taps:2,enemyX:240}))
   assert(bladeReachMiss.pickupBefore&&bladeReachMiss.act===null,JSON.stringify(bladeReachMiss))
-  console.log('麦给按三段剑斩与长袖善舞真实范围判定，超过固定 175 的敌人仍优先出招通过')
+  console.log('麦给按三段剑斩、前冲位移与长袖善舞真实范围判定，超过固定 175 的敌人仍优先出招通过')
   await start(base+'debug.html')
   assert.deepEqual(await run(()=>test.hexAutoClear()),{kills:1,enemies:0,cleared:true,boss:false},
     '海克斯特效击杀最后一只小怪也要进入清场状态')

@@ -1000,7 +1000,9 @@ try{
     const foe=api.foes[0]
     clear()
     api.dropOrb(300)
-    foe.x=300+160
+    foe.x=300+165
+    const baseAdvance=api.pickupOrb()===null
+    foe.x=300+168
     const baseMiss=api.pickupOrb()===api.hexOrbs[0]
     foe.x=300+140
     const baseHit=api.pickupOrb()===null
@@ -1021,10 +1023,10 @@ try{
     api.me.x=300
     api.attach({active:['maigei-jReach'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
     api.dropOrb(300)
-    foe.x=300+190;foe.z=0
+    foe.x=300+225;foe.z=0
     const jInfo=api.skills.normalInfo()
     const jHit=api.pickupOrb()===null
-    foe.x=300+198
+    foe.x=300+240
     const jMiss=api.pickupOrb()===api.hexOrbs[0]
     clear()
     api.attach({active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
@@ -1072,21 +1074,23 @@ try{
     api.resetInputs()
     const cleared=api.hexOrbs[0].hold
     api.resetRush()
-    return {baseMiss,baseHit,baseAttack,highMiss,highHit,jReach:jInfo.reach,jLast:jInfo.last,jHit,jMiss,
+    return {baseAdvance,baseMiss,baseHit,baseAttack,highMiss,highHit,jReach:jInfo.reach,jAdvance:jInfo.advance,
+      jLast:jInfo.last,jHit,jMiss,
       holding,jumpBlocked,jumpHold,beforeRelease,releaseNow,reheld,beforePause,pauseNow,resumed,stunned,dash,charging,cleared}
   })
   assert.deepEqual({
-    baseMiss:heatRules.baseMiss,baseHit:heatRules.baseHit,baseAttack:heatRules.baseAttack,
+    baseAdvance:heatRules.baseAdvance,baseMiss:heatRules.baseMiss,baseHit:heatRules.baseHit,baseAttack:heatRules.baseAttack,
     highMiss:heatRules.highMiss,highHit:heatRules.highHit,jReach:heatRules.jReach,jLast:heatRules.jLast,
     jHit:heatRules.jHit,jMiss:heatRules.jMiss,jumpBlocked:heatRules.jumpBlocked,jumpHold:heatRules.jumpHold,
     releaseNow:heatRules.releaseNow,pauseNow:heatRules.pauseNow,stunned:heatRules.stunned,
     dash:heatRules.dash,charging:heatRules.charging,cleared:heatRules.cleared
   },{
-    baseMiss:true,baseHit:true,baseAttack:'jab',highMiss:true,highHit:true,
+    baseAdvance:true,baseMiss:true,baseHit:true,baseAttack:'jab',highMiss:true,highHit:true,
     jReach:195,jLast:true,jHit:true,jMiss:true,
     jumpBlocked:true,jumpHold:0,releaseNow:0,pauseNow:0,
     stunned:true,dash:{type:'flash',blocked:true},charging:{charge:true,blocked:true},cleared:0
   })
+  assert(Math.abs(heatRules.jAdvance-145*.35*.77)<1e-9,JSON.stringify(heatRules))
   assert(heatRules.holding>.25&&heatRules.holding<.4,JSON.stringify(heatRules))
   assert(heatRules.beforeRelease>.15&&heatRules.beforeRelease<.25,JSON.stringify(heatRules))
   assert(Math.abs(heatRules.beforePause-1.4)<.03,JSON.stringify(heatRules))

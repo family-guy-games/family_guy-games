@@ -465,7 +465,9 @@ function createRealtimeSkills(io){
     const air=me.z>0
     const reach=knight ? 151+(has('longJ')?18:0)+(last&&has('jReach')?44:0)+
       (has('highJ')&&air?30:0)+(has('edgeJ')&&chargedSword?32:0)+(sword.boost&&has('kJab')?42:0) : 130
-    return {reach:reach*rangeScale('jab'),rear:last&&has('backJ')?128:47,last}
+    const life=last?.35:has('swiftJ')?.192:.218
+    const speed=last?145:has('hop')?150:94
+    return {reach:reach*rangeScale('jab'),rear:last&&has('backJ')?128:47,last,advance:speed*life*.77}
   }
   function normal(){
     aim()
