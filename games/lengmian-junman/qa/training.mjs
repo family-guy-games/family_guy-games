@@ -229,12 +229,36 @@ try{
   const nextStage=await settleLevel.evaluate(()=>({stage:run.stage,skill:run.skillPending}))
   assert.deepEqual(nextStage,{stage:'carrot-rescue',skill:null})
   assert.equal(await settlePage.locator('.skill-layer').count(),0)
+  // 旧版三关已经完成的存档应自动进入新增第四关，并完整保留成长。
+  const oldRun=await settlePage.evaluate(()=>{
+    const key=Object.keys(localStorage).find(name=>name.startsWith('junman.v1:'))
+    const run=JSON.parse(localStorage.getItem(key))
+    const old={...run,done:true,pending:false,stage:'next-stop',
+      completed:['upside-down-street','carrot-rescue','next-stop'],xp:320,hp:137,
+      revivesLeft:3,boons:['life'],skillLevels:{jab:2,punch:3,kick:1,step:1,ultimate:1},
+      skillBase:1,skillPending:null,hex:{...run.hex,active:[],kept:['meat'],pending:null,luck:3,dice:2}}
+    localStorage.setItem(key,JSON.stringify(old))
+    return old
+  })
+  await settlePage.reload()
+  await settlePage.getByText('继续 · 黄金海岸俱乐部',{exact:true}).click()
+  await settlePage.locator('.loading').waitFor({state:'detached'})
+  const migratedRun=await savedRun()
+  for(const key of ['hero','completed','xp','hp','revivesLeft','boons','skillLevels','skillBase','hex'])
+    assert.deepEqual(migratedRun[key],oldRun[key],'旧版存档迁移 '+key)
+  assert.equal(migratedRun.stage,'gold-coast')
+  assert.equal(migratedRun.done,false)
+  const gold=settlePage.frames()[1]
+  await gold.waitForFunction(()=>typeof level!=='undefined'&&level.player.x===210)
+  assert.deepEqual(await gold.evaluate(()=>[run.stage,run.xp,level.player.hp,level.player.energy,run.revivesLeft]),
+    ['gold-coast',320,137,0,3])
+  console.log('旧三关已完成存档迁移至黄金海岸，全部成长与复活次数保留')
   // 整轮已完成但还欠着技能选择（旧存档/异常时序）：停在冒险完成，不能再进已结算关卡。
   await settlePage.evaluate(()=>{
     const key=Object.keys(localStorage).find(name=>name.startsWith('junman.v1:'))
     const run=JSON.parse(localStorage.getItem(key))
-    localStorage.setItem(key,JSON.stringify({...run,done:true,pending:false,stage:'next-stop',
-      completed:['upside-down-street','carrot-rescue','next-stop'],hp:100,
+    localStorage.setItem(key,JSON.stringify({...run,done:true,pending:false,stage:'gold-coast',
+      completed:['upside-down-street','carrot-rescue','next-stop','gold-coast'],hp:100,
       skillLevels:{jab:0,punch:0,kick:0,step:0,ultimate:0},skillBase:1,
       skillPending:{level:2,offer:['jab','punch','kick']},
       hex:{...run.hex,active:[],kept:[],pending:null}}))

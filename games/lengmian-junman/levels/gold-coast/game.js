@@ -365,7 +365,7 @@ function projectiles(dt){
       }
     }
     // 转阶段会替换整批弹丸，当前帧也不能让旧弹丸继续伤人。
-    if(mode!=='play'||shots!==active)break
+    if(mode!=='play'||Training.paused()||shots!==active)break
   }
   shots=shots.filter(s=>!s.used&&s.age<4&&abs(s.x-cam-640)<810)
   clearWave()
@@ -614,6 +614,7 @@ function step(dt){
   ghosts=ghosts.filter(g=>clock-g.t<.17)
   const prevY=p.y
   if(bossEscaped===undefined)stepSkills(dt)
+  if(mode!=='play'||hexPaused||Training.paused())return
   const [a,b,y]=roads[stage]
   if(boss)arenaBounds(p,dt)
   else p.x=clamp(p.x,a+32,cleared?side.width:b-46)
@@ -670,14 +671,14 @@ function step(dt){
     }
   }
   hexOrbs=hexOrbs.filter(orb=>!orb.used)
-  if(hexPaused)return
+  if(hexPaused||Training.paused())return
   const pace=field?.2:1
   if(boss)tickBoss(dt*(unscaledPhase()?1:pace))
   else{
     enemyTick(dt*pace)
     cam+=(clamp(p.x-450,0,arenaLeft)-cam)*(1-Math.exp(-dt*8))
   }
-  if(mode==='play'&&shots.length)projectiles(dt*pace)
+  if(mode==='play'&&!Training.paused()&&shots.length)projectiles(dt*pace)
 }
 
 const c=ctx,ink='#18132b',white='#fff9e8',yellow='#ffe047',mint='#63ffcb',red='#ff4265'
@@ -1296,6 +1297,19 @@ function activate(k){
   if(bossEscaped!==undefined&&mode==='play'||hexPaused||Training.paused())return
   if(k==='book'){deck.toggleBook();frame();return}
   if(!k)return
+  if(k==='mini'&&mode==='lost'&&canRevive()){
+    clearInput()
+    const duel=!!boss
+    openMini(art.gilded,()=>{
+      if(duel){
+        // Preserve the eight defeated opponents and all earned upgrades.
+        reset(true)
+        started=true
+      }
+      revive()
+    },hero.hp)
+    return
+  }
   if(k==='levels'&&mode!=='play'&&!practice){
     clearInput();send('exit');return
   }
@@ -1304,8 +1318,8 @@ function activate(k){
     if(!muted&&mode==='play')unlockSound()
   }else if(k==='reset'||k==='accept'&&(mode==='won'||mode==='lost')){
     clearInput()
-    const duel=k==='accept'&&mode==='lost'&&!!boss
-    if(!duel&&Hex.activeCount()){
+    const duel=k==='accept'&&mode==='lost'&&!!boss&&(preview||practice)
+    if(!duel&&!practice&&(!preview||Hex.activeCount())){
       // 公开预览使用 main 的关卡模板。没有封装接口时沿用前两关的重开消息。
       if(level.restart)level.restart()
       else send('restart')
@@ -1362,7 +1376,8 @@ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
 onkeydown=e=>{
   if(!playable)return
   if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&deckKey(e))return
-  const k=e.code==='KeyL'&&mode!=='play'&&!practice?'levels':keys[e.code]
+  const k=e.code==='KeyG'&&mode==='lost'&&canRevive()?'mini':
+    e.code==='KeyL'&&mode!=='play'&&!practice?'levels':keys[e.code]
   if(!k||e.metaKey||e.ctrlKey||e.altKey)return
   e.preventDefault()
   if(e.repeat)return
@@ -1530,15 +1545,18 @@ function modal(){
     text('黄金海岸　 /　击败 '+kills+' 个敌人　 /　用时 '+Math.floor(elapsed)+' 秒',640,422,24,ink)
   }
   function choice(x,key,title,color){
-    const y=key==='levels'?640:526
+    const y=key==='levels'||key==='mini'?640:526
     ribbon(x-120,y-33,240,65,color)
     text(title,x,y,26,ink)
     hit(x-120,y-35,240,70,key)
   }
-  if(!practice)choice(640,'levels',preview?'返回调试 [L]':'返回菜单 [L]',yellow)
-  const retry=boss&&!won
+  if(mode==='lost'&&canPlayMini)text(Adventure.reviveText(run),640,463,22,ink)
+  const bonus=mode==='lost'&&canRevive()
+  if(bonus)choice(496,'mini',touch?'玩小游戏变强':'玩小游戏变强 [G]',mint)
+  if(!practice)choice(bonus?775:640,'levels',preview?'返回调试 [L]':'返回菜单 [L]',yellow)
+  const retry=boss&&!won&&(preview||practice)
   if(pause||retry)choice(496,'reset','从头开始','#ddd5f0')
-  choice(pause||retry?775:640,'accept',pause?'继续战斗':retry?'重战金满贯':'再来一局',mint)
+  choice(pause||retry?775:640,'accept',pause?'继续战斗':retry?'重战金满贯':won?'再来一局':'重试本关',mint)
 }
 function frame(){
   c.setTransform(canvas.width/1280,0,0,canvas.height/720,0,0)
