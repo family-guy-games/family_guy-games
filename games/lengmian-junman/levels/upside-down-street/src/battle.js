@@ -10,7 +10,14 @@ const roads=[
 ]
 const floors=roads.flatMap(([a,b,y,ledges],i)=>[[a,y,b-a,i],...ledges.map(l=>[...l,i])])
 let cooldown,checkpoint=0
-const side={floor:()=>roads[stage][2],width:5550,air:airborne}
+const side={floor:()=>roads[stage][2],width:5550,air:airborne,
+  // Mini-game revive restarts the whole rooster fight: both combatants start full.
+  revive:()=>{
+    if(!boss)return false
+    reset(true);started=true
+    return true
+  }
+}
 let hero,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
 let hexOrbs=[],hexPaused=!!Hex.pending()
 const held=new Set()

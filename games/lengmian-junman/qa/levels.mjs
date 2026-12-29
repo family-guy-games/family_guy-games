@@ -94,6 +94,7 @@ try{
       await Promise.all(assets)
       started=true
       if(run.hero==='maigei'){
+        kills=4
         startBoss()
         boss.rage=true;boss.phase='rest';boss.hp=123
       }else if(run.hero==='xiao-cheng-xu'){
@@ -172,7 +173,17 @@ try{
     const boons=[life?'life':'power']
     assert.deepEqual(await scene.evaluate(()=>[run.hero,run.stage,run.boons,hero.hp,hero.maxHp,run.revivesLeft]),
       [heroId,stage,boons,hp+5,hp+5,left])
-    assert.deepEqual(await progress(),atDeath)
+    if(heroId==='maigei'){
+      // This death happened in the rooster arena. Revive restarts the whole duel
+      // instead of leaving the boss at its residual second-phase HP.
+      const restarted=await scene.evaluate(()=>({stage,kills,foes:enemies.length,hp:boss?.hp,
+        max:boss?.max,rage:boss?.rage,phase:boss?.phase,finale:boss?.finale,death:boss?.death,
+        heroHp:hero.hp,heroMax:hero.maxHp}))
+      assert.deepEqual([restarted.stage,restarted.kills,restarted.foes,restarted.hp,restarted.max,restarted.rage],
+        [3,4,0,520,520,false])
+      assert(restarted.phase!=='fallen'&&!restarted.finale&&!restarted.death)
+      assert.equal(restarted.heroHp,restarted.heroMax)
+    }else assert.deepEqual(await progress(),atDeath)
     assert(await scene.evaluate(life=>hero.level===2&&hero.attack===(life?1.04:1.19)&&hero.inv>0,life))
     if(heroId==='qiao-bu-re')assert(await scene.evaluate(()=>feed.phase==='play'&&feed.full===1&&feed.time>0&&carrots===feed.bank))
     const saved=await game.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)))

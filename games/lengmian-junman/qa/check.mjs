@@ -150,6 +150,20 @@ try{
     }
     check(landed&&mode==='lost'&&boss.phase==='fallen'&&boss.hp===1,'boss lands at 1 hp before the loss')
     check(hero.x!==deathX,'hero is knocked back during the death sequence')
+    function revived(label){
+      check(mode==='play'&&started,label+' resumes the fight')
+      check(hero.hp===hero.maxHp&&hero.x===cam+200&&hero.y===arenaY,label+' hero is full at the arena start')
+      check(boss.hp===520&&boss.max===520&&boss.phase==='intro'&&!boss.rage&&!boss.finale&&!boss.death,
+        label+' rooster restarts at full health in the first phase')
+      check(kills===0,label+' does not keep the previous boss kill')
+    }
+    revive()
+    revived('lethal finale revive')
+    // A death during the first bar also restarts the encounter instead of resuming at residual HP.
+    duel('rest',100);boss.hp=123;hero.hp=1;hero.inv=0;damage(999,1)
+    check(mode==='lost'&&boss.hp===123,'first-phase residual boss HP before revive')
+    revive()
+    revived('first-phase revive')
     duel('rest',100);boss.hp=20;advance(.5)
     check(boss.hp===20&&!boss.rage,'no healing before rage')
     action('hit',8,.2,0,122,25);strike(hero.act)
