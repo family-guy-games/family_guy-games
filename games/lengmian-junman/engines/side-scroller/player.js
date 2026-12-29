@@ -18,10 +18,17 @@ function attack(){
   action('hit',[8,9,10,9,10][n],n===4?.32:.19,n===4?46:22,n===4?155:122,kit.jab.damage[n],n===4?280:0)
   p.chain+=p.act.hexChainBonus;p.act.combo=n;p.act.last=n===4;p.act.heavy=false
 }
-// 靠近已落地的海克斯发球时，普攻键改为长按拾取：不再出招，直到松手或离开范围。
+// 站在已落地的海克斯发球旁按住普攻是长按拾取：期间不出招，到确认时间才拾起。
+// 走动中或普攻范围内还有活着的敌人时以战斗为先，路过发球、贴身打怪都不会被禁止攻击。
+function foeInReach(p){
+  const near=e=>e&&e.hp>0&&!(e.spawn>0)&&Math.abs(e.x-p.x)<170&&
+    (!(e.h>0)||e.y>=p.y-161&&e.y-e.h<=p.y+8)
+  return Boolean(boss&&near(boss))||(typeof enemies!=='undefined'&&enemies.some(near))
+}
 function pickupOrb(){
   if(mode!=='play'||hexPaused||Training.paused())return null
   const p=hero
+  if(walk()||foeInReach(p))return null
   for(const orb of hexOrbs){
     if(orb.used||orb.y<orb.floor)continue
     if(side.nearOrb(orb,p))return orb

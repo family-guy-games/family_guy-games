@@ -267,7 +267,7 @@ try{
     hero.energy=40
     step(1/120)
     const energyGain=hero.energy===60&&fruit[1].used
-    reset();started=true
+    reset();started=true;enemies=[] // 只看长按计时：清掉小怪，避免它们靠近后按“战斗优先”出招。
     hexOrbs=[{x:hero.x,y:hero.y-66,vy:0,floor:hero.y-66,phase:0,hold:0}]
     step(Hex.HOLD_TIME*2)
     const stand={paused:hexPaused,orbs:hexOrbs.length}
@@ -502,6 +502,25 @@ try{
   assert.equal(await level.evaluate(()=>Hex.activeCount()),4)
   await discardExtra()
 
+  // 敌人进入普攻范围时，按住普攻仍照常出拳，不会被脚边的发球禁止攻击；进度也不累计。
+  await focusGame()
+  await setupOrb(false)
+  await level.evaluate(()=>{
+    enter(0)
+    const e=enemies[0]
+    Object.assign(e,{x:hero.x+90,y:hero.y,floor:hero.y,spawn:0,hp:999,max:999,stun:0,prep:0,swing:0})
+    enemies=[e]
+  })
+  const beforeFight=await orbState()
+  await page.keyboard.down('KeyJ')
+  await level.waitForFunction(()=>hero.act||hero.combo!==0,null,{polling:20,timeout:3000})
+  const fight=await orbState()
+  assert.equal(fight.act!==null||fight.combo!==beforeFight.combo,true,
+    '普攻范围内有敌人时按住普攻仍照常出招')
+  assert.equal(fight.orb.hold,0,'有敌人贴近时不累计拾取进度')
+  assert.equal((await buttonTexts()).includes('拾取'),false,'战斗中普攻键不显示拾取')
+  await page.keyboard.up('KeyJ')
+
   // 按住 J 穿过拾取区：离开后进度清零，重新靠近继续长按才弹出。
   await focusGame()
   await setupOrb(false)
@@ -510,7 +529,9 @@ try{
   await page.keyboard.down('KeyD')
   await level.waitForFunction(()=>hexOrbs[0]&&Math.abs(hero.x-hexOrbs[0].x)>120&&hexOrbs[0].hold===0,
     null,{polling:20,timeout:3000})
-  assert.equal((await orbState()).paused,false)
+  const walking=await orbState()
+  assert.equal(walking.paused,false)
+  assert(walking.act!==null||walking.chain>0,'走动中按住普攻照常出招，不会被发球禁止攻击')
   assert.equal(await page.locator('.hex-layer').count(),0)
   await page.keyboard.up('KeyD')
   await page.keyboard.down('KeyA')
@@ -908,11 +929,24 @@ try{
     const api=window.arenaQA()
     api.attach({active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
     api.begin();api.resetRush();api.clearDrops()
+    api.me.stun=0
     api.me.x=300
     api.dropOrb(300)
     api.update(1/120)
     const advance=frames=>{for(let i=0;i<frames;i++)api.update(1/120)}
     const stand={paused:api.hexPaused,orbs:api.hexOrbs.length,meX:api.me.x}
+    // 敌人贴近时，按住普攻照常出招，不会因为脚边有发球被禁止攻击。
+    api.spawn(0)
+    api.foes[0].x=api.me.x+90
+    for(let i=1;i<api.foes.length;i++)api.foes[i].x=1600
+    api.holdJab(true)
+    advance(8)
+    const fighting={move:api.skills.move?.type||null,hold:api.hexOrbs[0]?.hold||0}
+    api.holdJab(false)
+    advance(40)
+    // 把敌人挪远但不清场（清场会进入波次间歇，停止推进模拟）。
+    for(const e of api.foes)e.x=1600
+    api.me.x=300
     api.holdJab(true)
     advance(Math.round(.3*120))
     const holding={paused:api.hexPaused,move:api.skills.move?.type||null,meX:api.me.x,
@@ -925,9 +959,11 @@ try{
     advance(12)
     const picked={paused:api.hexPaused,orbs:api.hexOrbs.length}
     api.holdJab(false)
-    return {stand,holding,shown,almost,picked}
+    return {stand,fighting,holding,shown,almost,picked}
   })
   assert.deepEqual(heatPick.stand,{paused:false,orbs:1,meX:300})
+  assert.deepEqual(heatPick.fighting,{move:'jab',hold:0},
+    '热量城普攻范围内有敌人时按住普攻照常出招')
   assert.deepEqual(heatPick.holding,{paused:false,move:null,meX:300,ui:0},
     '热量城长按普攻拾取时不出拳，0.8 秒前没有进度条')
   assert.equal(heatPick.shown.paused,false)

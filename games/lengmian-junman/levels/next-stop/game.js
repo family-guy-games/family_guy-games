@@ -69,8 +69,11 @@ const inputs=new Map()
 const held=name=>[...inputs.values()].includes(name)
 const axis=()=>Number(held('right'))-Number(held('left'))
 // 站在发球旁长按普攻是在拾取海克斯：这段时间普攻键不再出招，到 1.5 秒确认拾取。
+// 走动中或普攻范围内还有活着的敌人时以战斗为先，不会被身边的发球禁止攻击。
 function pickupOrb(){
   if(paused||ended||hexPaused||Training.paused())return null
+  if(axis())return null
+  if(foes.some(e=>e.hp>0&&!e.eaten&&!e.caught&&Math.abs(e.x-me.x)<175))return null
   for(const orb of hexOrbs)if(!orb.used&&Math.abs(orb.x-me.x)<52&&me.z<125)return orb
   return null
 }
@@ -926,7 +929,7 @@ function update(dt){
   }
   elapsed+=dt
   for(const orb of hexOrbs){
-    const near=Math.abs(orb.x-me.x)<52&&me.z<125
+    const near=pickupOrb()===orb
     if(near&&held('jab'))orb.hold=(orb.hold||0)+dt
     else orb.hold=0
     if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){

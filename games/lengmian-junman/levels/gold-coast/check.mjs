@@ -107,8 +107,16 @@ window.test={
     activate('pause')
     this.advance(.02)
     const afterResume=hexOrbs[0].hold
+    // 敌人走进普攻范围时按住普攻照常出招，不累计拾取进度。
+    const e=enemies[0]
+    Object.assign(e,{x:hero.x+90,y:hero.y,floor:hero.y,spawn:0,hp:999,max:999,stun:0,prep:0,swing:0})
+    enemies=[e]
+    held.add('attack')
+    const comboBefore=hero.combo
+    this.advance(.15)
+    const fighting={hold:hexOrbs[0]?.hold,attacked:hero.act!==null||hero.combo!==comboBefore,combat:hexPaused}
     held.delete('attack');reset()
-    return {air,landed,released,beforeLeave,left,beforePause,paused,afterResume,holdTime:Hex.HOLD_TIME,
+    return {air,landed,released,beforeLeave,left,beforePause,paused,afterResume,fighting,holdTime:Hex.HOLD_TIME,
       idle:hexPaused||hexOrbs.length>0}
   },
   arena(){reset(true);started=true;frame()},
@@ -297,11 +305,9 @@ window.test={
     for(let i=0;i<2400&&mode==='play'&&!hexPaused&&
       !(typeof Training!=='undefined'&&Training.paused())&&bossEscaped===undefined;i++){
       if(stopAtBoss&&boss||!attack&&boss?.phase==='dive'){clearInput();break}
-      // 看到海克斯发球后先清掉附近敌人，再等它落地按住普攻拾取，不绕过落地门控。
-      // 拾取时普攻键改为拾取，不能像以前那样一边按住一边出拳，所以不能在敌人贴脸时硬按。
+      // 看到海克斯发球后停下等它落地，再按住普攻拾取，不绕过落地门控。
       const orb=hexOrbs.find(orb=>!orb.used)
-      const hunted=boss||enemies.some(e=>e.hp>0&&Math.abs(e.x-hero.x)<420)
-      if(orb&&!hunted){
+      if(orb){
         const dx=orb.x-hero.x,dy=orb.y-hero.y+66
         const nearY=Math.abs(dy)<84
         let dir=dx>24?1:dx< -24?-1:0
@@ -998,6 +1004,7 @@ try{
   assert(gate.beforePause>.15)
   assert.equal(gate.paused,true)
   assert.equal(gate.afterResume,0)
+  assert.deepEqual(gate.fighting,{hold:0,attacked:true,combat:false},'普攻范围内有敌人时按住普攻照常出招')
   assert.equal(gate.idle,false)
   console.log('发球落地后才累计长按，松手、离开范围和暂停都会清零通过')
   // 同为 type 0 的拳手只有第三段是精英。0.18 高于普通发球概率、低于骰子概率。

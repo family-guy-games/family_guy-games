@@ -239,12 +239,11 @@ function step(dt){
   for(const orb of hexOrbs){
     if(orb.used)continue
     orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
-    // 发球落地前只下坠，不累计长按进度。
-    const landed=orb.y>=orb.floor
-    const near=landed&&side.nearOrb(orb,p)
-    if(near&&held.has('attack')&&!hexPaused)orb.hold=(orb.hold||0)+dt
+    // 发球落地后，只有站立且普攻范围内没有敌人时，按住普攻才累计拾取进度。
+    const near=pickupOrb()===orb
+    if(near&&held.has('attack'))orb.hold=(orb.hold||0)+dt
     else orb.hold=0
-    if(near&&orb.hold>=Hex.HOLD_TIME&&!hexPaused&&Hex.open()){
+    if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
       orb.used=true;hexPaused=true;clearInput();syncSound()
     }
   }
