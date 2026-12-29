@@ -7,6 +7,15 @@ import {runInNewContext} from 'node:vm'
 const source=readFileSync(new URL('../core/hex-cold-expansion.js',import.meta.url),'utf8')
 const {createColdExpansionCards:createCards,createColdExpansion:createRuntime}=runInNewContext(source+'\n;({createColdExpansionCards,createColdExpansion})')
 const cards=createCards()
+// Actual complete host-facing Hex module: no fake registry, no stubbed
+// modifier pipeline. Neutral retained card enables the runtime while priming
+// contact history; then actual attach toggles candidate card ownership.
+const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8')
+const actualSource=['characters/maigei/card-catalog.js','core/hex-common-expansion.js',
+  'core/hex-cold-expansion.js','core/hex.js'].map(read).join('\n')+'\n;createHex'
+const actualWindow={}
+const createHex=runInNewContext(actualSource,{window:actualWindow,parent:actualWindow,addEventListener(){}})
+assert.equal(createHex().poolFor('lengmian-junman').length,155)
 const oldCounts={
   连击:[2,1,1],身法:[0,0,0],冲拳蓄踢:[0,0,0],回牙:[1,0,1],牙印:[1,1,1],时停:[1,2,1],连招:[0,0,0]
 }
@@ -17,13 +26,22 @@ for(const [kind,old] of Object.entries(oldCounts)){
   for(let tier=0;tier<3;tier++)assert.equal(cards.filter(c=>c.kind===kind&&c.tier===tier).length+old[tier],5,kind+'-'+tier)
 }
 assert(cards.every(c=>c.owner==='lengmian-junman'&&c.unlock===1&&c.coldRules.length&&c.id.startsWith('cold-')))
-function fixture(card,rule,owned){
+function fixture(card,rule,owned,integrated=false){
   let active=false
   const p={hp:30,maxHp:120,energy:25,shield:0,cd:{punch:2,kick:2,step:2}}
   const target={hp:20,max:100,marks:10}
   const w=rule.when,e=rule.do
   const h=()=>{}
-  const rt=createRuntime({has:id=>owned&&active&&id===card.id,
+  const H=integrated?createHex():null
+  const attach=ids=>H.attach({...H.begin(),active:ids,stacks:{fist:25}})
+  if(H)attach(['gongji'])
+  const rt=H?{
+    ...H,hurt:(p,d,c)=>H.hurt(p,d,c).damage,afterHurt:(p,d)=>H.hurt(p,d,{kind:'melee'}),
+    hit:(p,c,e)=>Object.assign(e,H.hit(p,c)),
+    kill:(p,c,e)=>Object.assign(e,H.kill(p,c)),
+    tick:(p,n,c,e)=>Object.assign(e,H.tick(p,n,c)),
+    fieldStart:(p,gain)=>H.fieldStart(p)+gain
+  }:createRuntime({has:id=>owned&&active&&id===card.id,
     healPlayer(p,n){const got=Math.min(n,p.maxHp-p.hp);p.hp+=got;return got},
     mark:t=>t?.marks||0,markCap:()=>20,stack:id=>id==='fist'?25:0,gain:h,cards:[{...card,coldRules:[rule]}]})
   const actualType=t=>({normal:'hit',punchOnly:'punch',tooth:'upper',charged:'kick',heavySkill:'punch'})[t]||t
@@ -42,6 +60,7 @@ function fixture(card,rule,owned){
   if(w.idle)tick(w.idle+.1)
   if(w.fieldEnded)rt.tick(p,0,{inField:true},{})
   active=true
+  if(H)attach(owned?['gongji',card.id]:['gongji'])
   const snapshot=()=>({hp:p.hp,energy:p.energy,shield:p.shield,cd:{...p.cd},marks:target.marks})
   const before=snapshot(),ev={}
   const ctx={type,target,last:!!w.last,full:!!w.full,inField:!!w.inField,kind:w.kind||'melee'}
@@ -64,8 +83,8 @@ function fixture(card,rule,owned){
   return {before,after:snapshot(),actual,ev,rt,p,target,ctx}
 }
 let rules=0
-for(const card of cards)for(const rule of card.coldRules){
-  const {before,after,actual,ev}=fixture(card,rule,true),off=fixture(card,rule,false)
+for(const integrated of [false,true])for(const card of cards)for(const rule of card.coldRules){
+  const {before,after,actual,ev}=fixture(card,rule,true,integrated),off=fixture(card,rule,false,integrated)
   assert.deepEqual(off.after,off.before,card.id+' inactive mutations')
   const d=rule.do
   const eq=(a,b)=>assert(Math.abs(a-b)<1e-8,card.id+' '+rule.on+' expected '+b+', got '+a)
@@ -76,12 +95,12 @@ for(const card of cards)for(const rule of card.coldRules){
     case 'toothWindow':eq(actual,2+d.window);eq(off.actual,2);break
     case 'fieldBonus':eq(actual,d.seconds);eq(off.actual,0);break
     case 'fieldStart':eq(actual,10+(d.energy||0));eq(off.actual,10);break
-    case 'damage':eq(actual,Math.round(100*(1+(d.amp||0))+(d.flat||0)+(d.hurtFlat?Math.min(d.hurtFlat[1],Math.round(30*d.hurtFlat[0])):0)));eq(off.actual,100);break
+    case 'damage':eq(actual,Math.round(100*(1+(d.amp||0))+(integrated&&card.id==='cold-fistfinish'?12:d.flat||0)+(d.hurtFlat?Math.min(d.hurtFlat[1],Math.round(30*d.hurtFlat[0])):0)));eq(off.actual,100);break
     case 'hurt':eq(actual,100*(1-d.resist));eq(off.actual,100);break
     case 'cast':eq(actual.chainBonus,d.chain||0);eq(actual.travelScale,1+(d.travel||0));eq(actual.immuneBonus,d.immune||0);break
   }
   if(d.heal)eq(after.hp-before.hp,d.heal)
-  if(d.energy&&rule.on!=='fieldStart')eq(after.energy-before.energy,d.energy)
+  if(d.energy&&(rule.on!=='fieldStart'||integrated))eq(after.energy-before.energy,d.energy)
   if(d.shield)eq(after.shield-before.shield,d.shield)
   if(d.marks)eq(after.marks-before.marks,d.marks)
   if(d.consume)eq(before.marks-after.marks,d.consume)
@@ -110,7 +129,7 @@ assert(p.hp<=p.maxHp&&p.shield<=25&&p.energy<=100&&target.marks<=20&&target.mark
 assert(Object.values(p.cd).every(x=>x>=.3))
 assert(rt.chargeSpeed()<=1.3&&rt.rangeScale('blast')<=1.4&&rt.stepCharges(2)<=3)
 assert(rt.fieldBonus()<=2.5&&rt.toothWindow(2)<=2.9)
-console.log('冷面新增 '+cards.length+' 张海克斯、'+rules+' 个独立实际执行器正反例及资源组合边界通过')
+console.log('冷面新增 '+cards.length+' 张海克斯、'+rules+' 个独立和正式共享 Hex 执行器正反例及资源组合边界通过')
 // Explicit non-trigger windows and re-entry: no repeated same-frame mark,
 // stale sequence cannot trigger a third technique, partial charge is not full,
 // and removing an owned card cannot leave a new multiplier/or effect behind.
@@ -135,3 +154,17 @@ ctl.tick(ctrl,2,{},{});act('punch');act('step');act('hit');assert.equal(ctrl.ene
 act('punch');act('step');act('hit');assert.equal(ctrl.energy,37,'same-frame chain activation bounded')
 active.clear();assert.equal(ctl.damage(ctrl,100,{type:'blast',target:foe,full:true}),100)
 console.log('冷面边界：同帧去重、冷却窗口、非满蓄/不足牙印、护盾不倒扣、替换即时失效通过')
+// Strict full-core conditional card with and without its stack prerequisite.
+const live=createHex(),liveP={hp:70,maxHp:120,energy:0,cd:{punch:2,kick:2,step:2}}
+live.attach({...live.begin(),active:['cold-fistfinish']})
+assert.equal(live.damage(liveP,100,{type:'hit',last:true}),104)
+live.attach({...live.begin(),active:['cold-fistfinish'],stacks:{fist:25}})
+assert.equal(live.damage(liveP,100,{type:'hit',last:true}),112)
+live.attach({...live.begin(),active:['cold-fieldcharge']})
+assert.equal(live.fieldStart(liveP),8);assert.equal(liveP.energy,8,'field refund credited once')
+live.attach({...live.begin(),active:['cold-fieldcharge'],kept:['cold-fieldtime']})
+assert.equal(live.fieldBonus(),.5)
+live.attach({...live.begin(),kept:['cold-fieldtime']})
+assert.equal(live.fieldStart(liveP),0);assert.equal(liveP.energy,8)
+assert.equal(live.fieldBonus(),.5,'permanent card retained')
+console.log('正式共享 Hex：拳意门槛、能量单次结算、临时替换和永久持有确认通过')
