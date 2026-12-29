@@ -236,8 +236,8 @@ try{
   await settlePage.evaluate(()=>{
     const key=Object.keys(localStorage).find(name=>name.startsWith('junman.v1:'))
     const run=JSON.parse(localStorage.getItem(key))
-    localStorage.setItem(key,JSON.stringify({...run,done:true,pending:false,stage:'gold-coast',
-      completed:['upside-down-street','carrot-rescue','next-stop','gold-coast'],hp:100,
+    localStorage.setItem(key,JSON.stringify({...run,done:true,pending:false,stage:'mushroom-street',
+      completed:['upside-down-street','carrot-rescue','next-stop','gold-coast','mushroom-street'],hp:100,
       skillLevels:{jab:0,punch:0,kick:0,step:0,ultimate:0},skillBase:1,
       skillPending:{level:2,offer:['jab','punch','kick']},
       hex:{...run.hex,active:[],kept:[],pending:null}}))

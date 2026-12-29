@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url'
 const root=process.argv[2]||join(dirname(fileURLToPath(import.meta.url)),'..')
 const read=f=>readFileSync(join(root,f),'utf8')
 const heroes=['lengmian-junman','maigei','qiao-bu-re','xiao-cheng-xu']
-const stages=['upside-down-street','carrot-rescue','next-stop','gold-coast'].map(id=>({id}))
+const stages=['upside-down-street','carrot-rescue','next-stop','gold-coast','mushroom-street'].map(id=>({id}))
 const roster=Object.fromEntries(heroes.map(hero=>[hero,{...JSON.parse(read('characters/'+hero+'/character.json')),skills:JSON.parse(read('characters/'+hero+'/skills.json'))}]))
 const source=[
   'characters/maigei/card-catalog.js','core/hex-common-expansion.js','core/hex-cold-expansion.js',

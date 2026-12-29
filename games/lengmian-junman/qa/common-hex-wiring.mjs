@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8')
 const heroes=['lengmian-junman','maigei','qiao-bu-re','xiao-cheng-xu']
-const stages=['upside-down-street','carrot-rescue','next-stop','gold-coast'].map(id=>({id}))
+const stages=['upside-down-street','carrot-rescue','next-stop','gold-coast','mushroom-street'].map(id=>({id}))
 const readJson=f=>JSON.parse(read(f))
 const roster=Object.fromEntries(heroes.map(hero=>[hero,{
   ...readJson('characters/'+hero+'/character.json'),
