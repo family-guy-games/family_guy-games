@@ -28,6 +28,12 @@ function status(){
     ribbon(61,224,242*p.poison/berryPoison,10,'#9be15d',null)
     text('中毒  '+p.poison.toFixed(1)+'s',72,213,20,'#9be15d',0,210,'left')
   }
+  if(p.eggPoison){
+    const y=p.poison?248:196
+    ribbon(61,y,242,44,ink)
+    ribbon(61,y+28,242*min(1,p.eggPoison/stinkDuration),10,'#b7e36b',null)
+    text('臭蛋中毒  '+p.eggPoison.toFixed(1)+'s',72,y+17,20,'#b7e36b',0,220,'left')
+  }
   if(boss)bossStatus()
   else{
     move(928,24)
