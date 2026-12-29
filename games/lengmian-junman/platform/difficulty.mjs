@@ -16,6 +16,7 @@ export function checkDifficulty(profile,dir='level'){
     fail('coefficient 须为 .75–5，entryXp 为非负整数（标准入关经验）')
   if(!record(adjust)||!['normalHp','eliteHp','damage'].every(k=>
     Number.isFinite(adjust[k])&&adjust[k]>=.5&&adjust[k]<=3))fail('三项独立倍率须为 .5–3')
+  if(adjust.bossDamage!==undefined&&(!Number.isFinite(adjust.bossDamage)||adjust.bossDamage<.5||adjust.bossDamage>3))fail('独立Boss伤害倍率须为 .5–3')
   if(adjust.normalRest!==undefined&&(!Number.isFinite(adjust.normalRest)||adjust.normalRest<.8||adjust.normalRest>1.5))fail('普通怪收招恢复倍率须为 .8–1.5')
   if(!record(encounter))fail('缺少 encounter 预算')
   for(const name of ['normal','elite']){
@@ -30,6 +31,9 @@ export function checkDifficulty(profile,dir='level'){
     !Array.isArray(encounter.mechanics)||!encounter.mechanics.length||
     !encounter.mechanics.every(s=>typeof s==='string'&&s.trim()))
     fail('需要常规最高单击、额外伤害倍率、并发敌数、机制标签')
+  if(encounter.bossMaxHit!==undefined&&(!positive(encounter.bossMaxHit)||encounter.bossMaxHit>10000))fail('Boss常规最高基础单击须为正整数')
+  if(adjust.bossDamage!==undefined&&encounter.bossMaxHit===undefined)fail('独立Boss伤害倍率必须声明 bossMaxHit')
+  if(encounter.fixedMaxHit!==undefined&&(!nonnegative(encounter.fixedMaxHit)||encounter.fixedMaxHit>10000))fail('固定机关/地形最高单击须为非负整数')
   if(!record(exceptions)||Object.values(exceptions).some(s=>typeof s!=='string'||!s.trim()))
     fail('exceptions 必须是可审查的例外理由')
   const budget=summarizeDifficulty(profile)
@@ -59,7 +63,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     rows.push({order:meta.order,stage:meta.title,D:b.coefficient,index:r(i.index),delta:r(i.delta),Lv:b.reference.level,
       HP:b.reference.hp,atk:r(b.reference.attack),normalHP:b.regular.hp,eliteHP:b.elite.hp,
       bossHP:b.boss,normalHits:r(b.actual.normalMean),eliteHits:r(b.actual.eliteMean),
-      bossHits:r(b.actual.boss),maxHit:b.maxHit,peakHit:b.peakHit,peakEnemies:b.peakEnemies,
+      bossHits:r(b.actual.boss),normalMaxHit:b.normalMaxHit??'—',bossMaxHit:b.bossMaxHit??'—',fixedMaxHit:b.fixedMaxHit??'—',maxHit:b.maxHit,peakHit:b.peakHit,peakEnemies:b.peakEnemies,
       exceptions:b.outside.join(',')||'—'})
   }
   console.table(rows.sort((a,b)=>a.order-b.order))
