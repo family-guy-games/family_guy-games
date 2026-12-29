@@ -102,7 +102,7 @@ function strike(a){
     if(!connect(a,e))continue
     let amount=a.amount??Combat.damage(a.damage,p.attack,0,Combat.skillScale(p,a.slot))
     if(!a.skill){
-      amount=Hex.damage(p,amount,{type:a.type,target:e,inField:field>0,heavy:a.damage>=22,last:!!a.last})
+      amount=Hex.damage(p,amount,{type:a.type,target:e,inField:field>0,heavy:a.damage>=22,last:!!a.last,full:!!a.full,combo:a.combo})
       e.hp-=amount
     }
     e.flash=.12
@@ -118,7 +118,7 @@ function strike(a){
     shake=hard?7:3;freeze=hard?.055:.022
     burst(e.x-dir*18,e.y-e.h*.56,hard?yellow:'#fff',hard?65:38)
     label(e.x+Math.random()*36-18,e.y-e.h-26,String(amount),hard?yellow:'#fff',hard?38:27)
-    const hx=!a.skill&&Hex.hit(p,{type:a.type,target:e,inField:field>0,heavy:hard,amount,last:!!a.last,full:!!a.full})
+    const hx=!a.skill&&Hex.hit(p,{type:a.type,target:e,inField:field>0,heavy:hard,amount,last:!!a.last,full:!!a.full,combo:a.combo})
     Combat.sync(p,kills)
     if(hx?.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
     if(a.type==='hit'&&a.damage===25)label(e.x+dir*60,e.y-87,'砰！','#ffac38',51)

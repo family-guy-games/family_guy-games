@@ -201,7 +201,7 @@ function contact(a,e){
   // 麦给的连刺、拔刀和大招已由公共 connect 逐段扣血。
   let amount=a.amount??Combat.damage(a.damage,hero.attack,0,Combat.skillScale(hero,a.slot))
   if(!a.skill){
-    const ctx={type:a.type,target:e,inField:field>0||boostedReturn,heavy:a.damage>=22,last:!!a.last,full:!!a.full,bossEcho:e===boss}
+    const ctx={type:a.type,target:e,inField:field>0||boostedReturn,heavy:a.damage>=22,last:!!a.last,full:!!a.full,combo:a.combo,bossEcho:e===boss}
     amount=Hex.damage(hero,amount,ctx)
     e.hp=max(0,e.hp-amount)
     const hx=Hex.hit(hero,{...ctx,amount})

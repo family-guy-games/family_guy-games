@@ -157,10 +157,10 @@ try{
       badStacks:H.valid({active:[],kept:[],pending:null,stacks:{fist:-1}})
     }
   })
-  assert.equal(rules.cardCount,173)
-  assert.equal(rules.newCardCount,173)
+  assert.equal(rules.cardCount,289)
+  assert.equal(rules.newCardCount,289)
   assert.equal(rules.legacyCount,0)
-  assert.deepEqual(rules.pools,{'lengmian-junman':[19,11,9],'qiao-bu-re':[18,12,10],'xiao-cheng-xu':[19,12,10],maigei:[49,42,40]})
+  assert.deepEqual(rules.pools,{'lengmian-junman':[52,52,51],'qiao-bu-re':[21,22,21],'xiao-cheng-xu':[22,22,21],maigei:[52,52,51]})
   assert(rules.restored)
   for(const hero of ['lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei'])
     for(const count of rules.pools[hero])assert(count>=3,hero+' pool too small')

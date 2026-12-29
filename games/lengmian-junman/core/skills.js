@@ -9,9 +9,9 @@ function createRealtimeSkills(io){
   // Every realtime/turn adapter reads the official live shared pool; debug trial cards are optional.
   const has=id=>knight&&(trialHas(id)||hex('maigei-'+id))
   const stepMax=()=>typeof Hex!=='undefined'?Hex.stepCharges(2):2
-  const chargeScale=()=>typeof Hex!=='undefined'?Hex.chargeSpeed():1
+  const chargeScale=()=>typeof Hex!=='undefined'?Hex.chargeSpeed('kick'):1
   const rangeScale=type=>typeof Hex!=='undefined'?Hex.rangeScale(type):1
-  const hexFieldStart=player=>{if(typeof Hex!=='undefined')Hex.fieldStart(player)}
+  const hexFieldStart=player=>{if(typeof Hex!=='undefined'){Hex.cast?.(player,'field',{inField:true});Hex.fieldStart(player)}}
   let field=0,tooth=null,chargedSword=false,anger=null
   let move=null,charge=null,combo=0,chain=0,steps=stepMax(),running=false
   if(knight)p.cd.lasso=0
@@ -26,7 +26,7 @@ function createRealtimeSkills(io){
     return true
   }
   function remember(dir){
-    if(kit.counter==='tooth')tooth={x:me.x,z:me.z,dir:-dir,life:2}
+    if(kit.counter==='tooth')tooth={x:me.x,z:me.z,dir:-dir,life:typeof Hex!=='undefined'?(Hex.toothWindow?.(2)??2):2}
   }
   function connect(a,e){
     if(knight)a.attack.damage=swordDamage(a,e)
@@ -432,7 +432,8 @@ function createRealtimeSkills(io){
 
   // Every swing, including a dash through a group, owns a single Combat hit set.
   function strike(type,damage,life,reach,speed,pose,options={}){
-    move={type,dir:me.dir,life,t:0,reach:reach*rangeScale(type),speed,pose,heavy:damage>=22,...options}
+    const tune=typeof Hex!=='undefined'&&!knight?(Hex.cast?.(p,type,{inField:field>0,ground:me.z<=0})||{}):{}
+    move={type,dir:me.dir,life,t:0,reach:reach*rangeScale(type),speed:speed*(tune.travelScale||1),pose,heavy:damage>=22,hexChainBonus:tune.chainBonus||0,...options}
     if(knight)blade(move,damage)
     else{
       move.attack=level.attack(damage,Combat.skillSlot(type))
@@ -440,7 +441,7 @@ function createRealtimeSkills(io){
       move.attack.heavy=damage>=22
     }
     io.events.phase?.('start',move)
-    if(type==='step')me.immune=Math.max(me.immune,.32)
+    if(type==='step')me.immune=Math.max(me.immune,.32+(tune.immuneBonus||0))
     sound(type==='step'?615:295,79,.12,'triangle')
   }
   function aim(){
@@ -460,7 +461,7 @@ function createRealtimeSkills(io){
       (has('highJ')&&air?30:0)+(has('edgeJ')&&chargedSword?32:0)+(sword.boost&&has('kJab')?42:0) : 130
     strike('jab',damage[combo],last ? .35 : has('swiftJ') ? .192:.218,reach,last?145:has('hop')?150:94,
       knight?8+combo:[8,9,10,8,12][combo],{air,rear:last&&has('backJ')?128:47})
-    if(move){move.combo=combo;move.attack.last=last;move.attack.combo=combo}
+    if(move){chain+=move.hexChainBonus;move.combo=combo;move.attack.last=last;move.attack.combo=combo}
   }
   function finishCharge(blast){
     const power=Math.min(1,charge.time/1.05)
@@ -534,6 +535,7 @@ function createRealtimeSkills(io){
   }
   function recoverStep(){
     const max=stepMax()
+    steps=Math.min(steps,max)
     if(!p.cd.step&&steps<max){
       steps++
       if(steps<max)p.cd.step=flashCooldown()

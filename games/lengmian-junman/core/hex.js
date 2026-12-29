@@ -152,6 +152,8 @@ function createHex(){
       effect:'所有直接攻击伤害 +18%。',mods:{direct:.18}},
     {id:'reckless',owner:'common',tier:2,unlock:1,kind:'经典通用',name:'破釜沉舟',
       effect:'所有直接攻击伤害 +50%，受到的敌人伤害也提高 20%。',mods:{direct:.50,taken:.20}},
+    ...createCommonExpansionCards(),
+    ...createColdExpansionCards(),
     // 麦给 7×3×5 张技能卡，与调试试装共享原始目录/名称/说明。
     ...Object.entries(createMaigeiCardGroups()).flatMap(([kind,group])=>
       group.map(([id,,name,effect],index)=>({
@@ -415,6 +417,8 @@ function createHex(){
   // ---- live combat state (sandbox only; no-ops without cards) ----
   const has=id=>current.active.includes(id)||current.kept.includes(id)
   const cardsActive=()=>current.active.length+current.kept.length>0
+  const commonExpansion=createCommonExpansion({has,healPlayer})
+  const coldExpansion=createColdExpansion({has,healPlayer,mark,markCap,stack,gain,cards:createColdExpansionCards()})
   function postStacks(){
     if(!attached||typeof parent==='undefined'||parent===window)return
     parent.postMessage({type:'hex-stacks',stacks:current.stacks},'*')
@@ -507,7 +511,10 @@ function createHex(){
       if(!step&&(p.afterimage||0)>0&&has('canying'))p.afterimage=0
       if((p.breathReady||0)>0&&has('huaxi'))p.breathReady=0
     }
-    return Math.max(1,Math.round(amount*mul)+flat)
+    let resolved=Math.max(1,Math.round(amount*mul)+flat)
+    resolved=commonExpansion.damage(p,resolved,ctx)
+    resolved=coldExpansion.damage(p,resolved,ctx)
+    return Math.max(1,Math.round(resolved))
   }
   // Called after damage lands. Mutates player energy/health/timers and target marks.
   function hit(p,ctx={}){
@@ -572,6 +579,7 @@ function createHex(){
       if(type==='blast'&&has('zhongpao')&&ctx.full)add(10)
     }
     if(type==='auto'&&has('quanzidong'))add(4)
+    commonExpansion.hit(p,ctx,ev);coldExpansion.hit(p,ctx,ev)
     return ev
   }
   // Called after an enemy dies.
@@ -593,6 +601,7 @@ function createHex(){
     if(has('huazhong'))gain('seed',1)
     if(has('huahai'))p.seaBuff=4
     if(has('shizhiren')&&ctx.inField){ev.fieldPlus=.8;ev.events.push({kind:'fieldPlus'})}
+    commonExpansion.kill(p,ctx,ev);coldExpansion.kill(p,ctx,ev)
     return ev
   }
   // Called before hp is subtracted. Shields, flat reduction and death saves live here.
@@ -606,6 +615,8 @@ function createHex(){
       if(has('juedui'))d*=.65
     }
     if(has('changakai')&&p.standing)d*=.7
+    d=commonExpansion.hurt(p,d,ctx,ev)
+    d=coldExpansion.hurt(p,d,ctx,ev)
     if((p.shield||0)>0&&d>0){
       const absorbed=Math.min(p.shield,Math.max(0,d))
       p.shield-=absorbed
@@ -628,6 +639,8 @@ function createHex(){
       ev.events.push({kind:'steadfast'})
     }
     ev.damage=Math.max(0,Math.round(d))
+    commonExpansion.afterHurt?.(p,ev.damage,ctx,ev)
+    coldExpansion.afterHurt?.(p,ev.damage,ctx,ev)
     return ev
   }
   // Called once per simulation frame. Returns auto-attack, auto-field, echoes.
@@ -696,6 +709,7 @@ function createHex(){
       }
     }
     echoes=echoes.filter(echo=>!echo.done)
+    commonExpansion.tick(p,dt,ctx,ev);coldExpansion.tick(p,dt,ctx,ev)
     return ev
   }
   function fieldBonus(){
@@ -704,24 +718,34 @@ function createHex(){
     if(has('diejiaolong')&&(current.stacks.dragon||0)>=50)extra+=1
     if(has('juedui'))extra+=2
     if(has('xuya-long')&&(current.stacks.pressure||0)>=50)extra+=2
-    return extra
+    return extra+(commonExpansion.fieldBonus?.()||0)+(coldExpansion.fieldBonus?.()||0)
   }
   function fieldStart(p){
     if(!cardsActive())return 0
     let gain=0
     if(has('juneng'))gain+=20
     if(has('xunhuan'))gain+=45
+    gain=commonExpansion.fieldStart(p,gain)
+    gain=coldExpansion.fieldStart(p,gain)
     if(gain)p.energy=Math.min(100,(p.energy||0)+gain)
     return gain
   }
-  function chargeSpeed(){
-    return has('xuli')?1.25:1
+  function chargeSpeed(type){
+    return (has('xuli')?1.25:1)*(commonExpansion.chargeSpeed?.(type)||1)*(coldExpansion.chargeSpeed?.(type)||1)
   }
   function rangeScale(type){
-    return type==='blast'&&has('zhongpao')?1.4:1
+    return (type==='blast'&&has('zhongpao')?1.4:1)*(commonExpansion.rangeScale?.(type)||1)*(coldExpansion.rangeScale?.(type)||1)
   }
   function stepCharges(base=2){
-    return base+(has('lianshan')?1:0)
+    let count=base+(has('lianshan')?1:0)
+    count=commonExpansion.stepCharges?.(count)??count
+    return coldExpansion.stepCharges?.(count)??count
+  }
+  function cast(p,type,ctx={}){
+    return coldExpansion.cast?.(p,type,ctx)||{}
+  }
+  function toothWindow(base=2){
+    return coldExpansion.toothWindow?.(base)??base
   }
   function stackList(){
     const out=[]
@@ -772,7 +796,7 @@ function createHex(){
     draw,offer,pick,replace,discard,keep,reroll,addDice,pruneStacks,availableTiers,tierChances,rollsDrop,modifiers,taken,speed,pickupRadius,
     fruitHeal,speedFruit,shouldDrop,pool,poolFor,
     has,cap,gain,stack,stacks,markCap,damage,hit,kill,hurt,tick,fieldBonus,fieldStart,chargeSpeed,rangeScale,
-    stepCharges,stackList,stackText,heal:healPlayer,
+    stepCharges,stackList,stackText,cast,toothWindow,heal:healPlayer,
     attach,open,onChange,pending:()=>current.pending,activeCount:()=>current.active.length,
     keptCount:()=>current.kept.length,luck:()=>current.luck,dice:()=>current.dice,state:()=>current}
 }

@@ -890,6 +890,10 @@
       node.srcdoc=pages.get(item.id).replace('/* runtime */',()=>{
         const shared='const Training=('+createSkillTraining.toString()+')();\n'+
           'const createMaigeiCardGroups='+createMaigeiCardGroups.toString()+';\n'+
+          'const createCommonExpansionCards='+createCommonExpansionCards.toString()+';\n'+
+          'const createCommonExpansion='+createCommonExpansion.toString()+';\n'+
+          'const createColdExpansionCards='+createColdExpansionCards.toString()+';\n'+
+          'const createColdExpansion='+createColdExpansion.toString()+';\n'+
           'const Hex=('+createHex.toString()+')();\n'+
           'const Adventure=('+createAdventure.toString()+')('+JSON.stringify(Adventure.roster)+',Hex,Training)'
         return shared+';\n'+runtime.replace('/* session */',()=>init)
