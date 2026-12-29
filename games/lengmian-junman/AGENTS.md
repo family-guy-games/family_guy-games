@@ -42,6 +42,8 @@ output/        自动生成的试玩文件、发布包和测试截图
 
 整关重开使用 `level.restart()`。宿主调用 `Adventure.retryHex()` 后重建关卡，保持存档与游戏中的临时卡一致。局部首领重战可保留本关进度。
 
+横版关卡可用 `side.revive()` 接管小游戏复活并返回 `true`，复用本关的首领重战；未接管时沿用原地满血复活。调用顺序与结算边界见[小游戏插件](docs/关卡协作.md#小游戏插件)，共享入口回归在 `qa/revive.mjs`，随 `npm test` 执行。开发预览使用 main 的共享引擎。
+
 ## 开发与提交
 
 关卡开发分支固定为 `level/<关卡代号>`，例如 `level/gravity-factory` 对应 `levels/gravity-factory/`。推送该分支会公开调试页面。其他任务的分支命名不受此规则约束。

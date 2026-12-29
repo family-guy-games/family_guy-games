@@ -97,7 +97,10 @@ function press(k){
 }
 function revive(){
   clearInput()
-  Combat.revive(hero,kills)
+  // Levels with a boss arena can restart the whole encounter instead of resuming
+  // at the exact spot where the hero fell. Other levels keep the shared revive.
+  const restarted=side.revive?.()
+  if(!restarted)Combat.revive(hero,kills)
   Object.assign(hero,{stun:0,knock:0,vy:0,inv:2})
   cooldown=Combat.cooldown(hero)
   mode='play'
