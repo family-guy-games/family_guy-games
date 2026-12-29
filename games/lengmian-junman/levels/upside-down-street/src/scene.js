@@ -363,24 +363,52 @@ function drawFighter(){
     end()
   }
 }
+const HEX_ORB_STYLES=[
+  {glow:'#8fe0ff',edge:'#72d7ff',fill:'#c8efff',mark:'#3f9fe0',ink:'#123a5e'},
+  {glow:'#ffd23f',edge:'#ffb300',fill:'#ffe98a',mark:'#ffc21a',ink:'#5a3200'},
+  {glow:'#c59bff',edge:'#e979ff',fill:'#e2c4ff',mark:'#ff8fd0',ink:'#2c1559'}
+]
+const hexOrbStyle=tier=>HEX_ORB_STYLES[tier]||HEX_ORB_STYLES[0]
+const hexTierName=tier=>(Hex.tiers[tier]||Hex.tiers[0])+'法球'
+const hexOrbNear=orb=>orb.y>=orb.floor&&side.nearOrb(orb,hero)
+function drawHexOrb(orb){
+  const tier=Number.isInteger(orb.tier)?orb.tier:0,style=hexOrbStyle(tier)
+  move(orb.x,orb.y+sin(clock*5+orb.phase)*7)
+  c.shadowColor=style.glow;c.shadowBlur=tier===2?30:24
+  poly([-29,-15,-8,-31,20,-23,30,5,8,29,-20,20],style.edge+'55',style.edge,3)
+  c.shadowBlur=0
+  poly([-20,-10,-5,-22,14,-16,21,3,5,20,-14,14],style.fill,ink,3)
+  star(0,0,13,tier===1?4:6,style.mark,ink,2)
+  text('?',0,1,18,style.ink)
+  if(tier===2){
+    for(let i=0;i<3;i++){
+      const a=clock*2.4+i*PI*2/3
+      oval(cos(a)*35,sin(a)*35,4.5,4.5,['#66f7ff','#ff8fd0','#ffe873'][i],ink,2)
+    }
+  }else if(tier===1){
+    star(-27,-24,7,4,'#fff6c9',ink,2)
+    star(29,-20,5,4,'#fff6c9',ink,2)
+  }else{
+    oval(-27,-24,4,4,'#eaf8ff',ink,2)
+    oval(29,-20,3,3,'#eaf8ff',ink,2)
+  }
+  if(hexOrbNear(orb)){
+    c.beginPath();c.arc(0,0,46,0,PI*2);paint(null,style.glow+'88',4)
+  }
+  end()
+}
+function drawHexPrompt(orb){
+  const tier=Number.isInteger(orb.tier)?orb.tier:0,style=hexOrbStyle(tier)
+  move(orb.x,orb.y+sin(clock*5+orb.phase)*7,0,1)
+  ribbon(-112,-124,224,38,ink,style.edge)
+  text(hexTierName(tier)+' · 长按普攻拾取',0,-105,16,white,5,210)
+  end()
+}
 function scene(){
   city()
   move(-cam+shake*sin(clock*177),shake*cos(clock*212))
   landscape()
-  for(const orb of hexOrbs){
-    move(orb.x,orb.y+sin(clock*5+orb.phase)*7)
-    c.shadowColor=mint;c.shadowBlur=24
-    poly([-29,-15,-8,-31,20,-23,30,5,8,29,-20,20],'#63ffcb55',mint,3)
-    c.shadowBlur=0
-    poly([-20,-10,-5,-22,14,-16,21,3,5,20,-14,14],'#fff6dc',ink,3)
-    star(0,0,13,6,orb.x>hero.x?yellow:mint,ink,2)
-    text('?',0,1,18,ink)
-    // 拾取提示与进度改画在右下角普攻键上，球体旁只保留可拾取范围的淡圈，避免被人挡住。
-    if(orb.y>=orb.floor&&abs(orb.x-hero.x)<56&&abs(orb.y-hero.y+66)<92){
-      c.beginPath();c.arc(0,0,46,0,PI*2);paint(null,'#fff6df66',4)
-    }
-    end()
-  }
+  for(const orb of hexOrbs)drawHexOrb(orb)
   if(boss)drawBoss()
   else monsters()
   drawDeaths()
@@ -397,5 +425,6 @@ function scene(){
     }
     end()
   }
+  for(const orb of hexOrbs)if(!orb.used&&hexOrbNear(orb))drawHexPrompt(orb)
   end()
 }

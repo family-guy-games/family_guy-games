@@ -51,6 +51,7 @@ try{
       }
     },order)
     await page.waitForSelector('.hex-layer')
+    await page.waitForSelector('.hex-layer .hex-choice')
     await page.waitForFunction(()=>{
       const run=JSON.parse(localStorage.getItem('junman.v1:'+location.pathname))
       return Object.values(run.skillLevels).reduce((sum,n)=>sum+n,0)===1&&!!run.hex.pending
@@ -76,7 +77,7 @@ try{
     await page.reload()
     await page.waitForSelector('iframe')
     await page.locator('.loading').waitFor({state:'detached',timeout:8000})
-    await page.waitForSelector('.hex-layer')
+    await page.waitForSelector('.hex-layer .hex-choice')
     assert.equal(await page.locator('.skill-layer').count(),0)
     await page.waitForFunction(()=>{
       const run=JSON.parse(localStorage.getItem('junman.v1:'+location.pathname))

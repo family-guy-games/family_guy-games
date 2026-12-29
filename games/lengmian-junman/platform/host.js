@@ -410,7 +410,8 @@
   const beat=ms=>new Promise(done=>setTimeout(done,calm()?0:ms))
   async function dismissOverlay(overlay){
     if(!overlay)return
-    document.removeEventListener('keydown',overlay.onKey,true)
+    if(overlay.timer)clearTimeout(overlay.timer)
+    if(overlay.onKey)document.removeEventListener('keydown',overlay.onKey,true)
     overlay.layer.classList.add('hex-closing')
     await beat(230)
     overlay.layer.remove()
@@ -487,7 +488,8 @@
   }
   function closeHex(){
     if(!hexOpen)return
-    document.removeEventListener('keydown',hexOpen.onKey,true)
+    if(hexOpen.timer)clearTimeout(hexOpen.timer)
+    if(hexOpen.onKey)document.removeEventListener('keydown',hexOpen.onKey,true)
     hexOpen.layer.remove()
     hexOpen=null
     if(!hexOpening)sealGame(false)
@@ -511,16 +513,83 @@
       }
     }
   }
+  function pendingTier(pending){
+    if(Number.isInteger(pending?.tier)&&pending.tier>=0&&pending.tier<Hex.tiers.length)return pending.tier
+    const card=Hex.card(pending?.offer?.[0])
+    return card&&Number.isInteger(card.tier)?card.tier:0
+  }
+  function hexTierName(tier){return (Hex.tiers[tier]||Hex.tiers[0])+'法球'}
+  function hexIntro(tier,layer){
+    const intro=element('div','',layer)
+    intro.className='hex-intro t'+tier
+    intro.setAttribute('role','status')
+    intro.setAttribute('aria-label',hexTierName(tier)+'开启')
+    const orb=element('div','',intro)
+    orb.className='hex-orb'
+    orb.setAttribute('aria-hidden','true')
+    const prism=['#66f7ff','#b79bff','#ff8fd0','#ffe873','#7dffd1']
+    if(tier>0){
+      element('i','',orb).className='hex-aura'
+      element('i','',orb).className='hex-burst'
+    }
+    for(const cls of ['hex-halo','hex-ring r1','hex-ring r2']){
+      const node=element('i','',orb)
+      node.className=cls
+    }
+    if(tier>0)element('i','',orb).className='hex-ring r3'
+    element('i','?',orb).className='hex-orb-core'
+    if(tier>0){
+      for(const rot of tier===2?[0,60,120]:[0,90]){
+        const beam=element('i','',orb)
+        beam.className='hex-beam'
+        beam.style.setProperty('--rot',rot+'deg')
+      }
+      const sparkCount=tier===2?14:6
+      for(let i=0;i<sparkCount;i++){
+        const spark=element('i','',orb)
+        spark.className='hex-spark'
+        spark.style.setProperty('--a',(i*360/sparkCount+(tier===2?i*11:0))+'deg')
+        spark.style.setProperty('--d',((i%4)*28)+'ms')
+        spark.style.setProperty('--r',(tier===2?[128,100,148][i%3]:[96,78][i%2])+'px')
+        spark.style.setProperty('--s',tier===2?(i%3===0?1.35:i%3===1?1.05:1.6):(i%2?0.95:1.2))
+        if(tier===2)spark.style.setProperty('--c',prism[i%prism.length])
+      }
+    }
+    const shards=[6,10,16][tier]||6
+    for(let i=0;i<shards;i++){
+      const shard=element('i','',orb)
+      shard.className='hex-shard'
+      shard.style.setProperty('--a',(i*360/shards+(tier===2?i*6:0))+'deg')
+      shard.style.setProperty('--d',((i%5)*22)+'ms')
+      if(tier===2)shard.style.setProperty('--c',prism[i%prism.length])
+    }
+    element('b',hexTierName(tier),intro).className='hex-intro-name'
+    return intro
+  }
   function mountHex(){
     hexBusy=false
     const pending=run.hex.pending
+    const tier=pendingTier(pending)
     const layer=element('div','',document.body)
     layer.className='hex-layer'
     // A double click on the dialog must not select text or zoom the page.
     layer.addEventListener('dblclick',event=>event.preventDefault())
     layer.setAttribute('role','dialog')
     layer.setAttribute('aria-modal','true')
-    layer.setAttribute('aria-labelledby','hex-title')
+    layer.setAttribute('aria-label',hexTierName(tier)+'开启')
+    const intro=hexIntro(tier,layer)
+    const overlay={layer,onKey:null,timer:0}
+    hexOpen=overlay
+    overlay.timer=setTimeout(()=>{
+      if(hexOpen!==overlay)return
+      overlay.timer=0
+      intro.remove()
+      layer.removeAttribute('aria-label')
+      layer.setAttribute('aria-labelledby','hex-title')
+      mountHexPanel(layer,pending,overlay)
+    },calm()?0:500)
+  }
+  function mountHexPanel(layer,pending,overlay){
     const panel=element('section','',layer)
     panel.className='hex-panel'
     const title=element('h1',pending.pick?'满 '+Hex.MAX_ACTIVE+' 格了，换哪一张？':'海克斯发球拆开了！',panel)
@@ -582,7 +651,7 @@
       focusTarget=grid.firstChild
     }
     document.addEventListener('keydown',onKey,true)
-    hexOpen={layer,onKey}
+    overlay.onKey=onKey
     focusTarget.focus()
   }
   async function rerollHex(){
@@ -671,11 +740,11 @@
     if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-cancel'},'*')
     pumpReward()
   }
-  async function requestHex(){
-    if(hexOpen)return
+  async function requestHex(tier){
+    if(hexOpen||hexOpening)return
     if(run?.hex?.pending)return showHex()
     const stage=Math.max(1,list.findIndex(item=>item.id===run?.stage)+1)
-    const next=run?Adventure.offerHex(run,stage,undefined,HEX_BAN[run.stage]):null
+    const next=run?Adventure.offerHex(run,stage,undefined,HEX_BAN[run.stage],tier):null
     if(!next)return cancelHex()
     if(!await persist(next,true))return closeHex()
     showHex()
@@ -779,7 +848,8 @@
       node.title=item.title
       node.sandbox='allow-scripts'
       node.inert=true
-      const init=JSON.stringify({run,debug,practice,canPlayMini:!practice&&minis.length>0,preview:preview&&!single}).replaceAll('<','\\u003c')
+      const init=JSON.stringify({run,debug,practice,canPlayMini:!practice&&minis.length>0,preview:preview&&!single,
+        hexStage:Math.max(1,list.findIndex(l=>l.id===item.id)+1),hexBan:HEX_BAN[item.id]||[]}).replaceAll('<','\\u003c')
       node.srcdoc=pages.get(item.id).replace('/* runtime */',()=>{
         const shared='const Training=('+createSkillTraining.toString()+')();\n'+
           'const createMaigeiCardGroups='+createMaigeiCardGroups.toString()+';\n'+
@@ -905,7 +975,7 @@
     if(msg?.type==='error')return failure('关卡运行出错')
     if(msg?.type==='lose'){miniChance=!practice;return failRun('挑战失败')}
     if(msg?.type==='restart')return restartStage()
-    if(msg?.type==='hex-open')return serializeReward(requestHex)
+    if(msg?.type==='hex-open')return serializeReward(()=>requestHex(msg.tier))
     if(msg?.type==='skill-open')return serializeReward(()=>requestSkill(msg.level))
     if(msg?.type==='hex-pickup')return pickupHex(msg)
     if(msg?.type==='hex-stacks'&&run?.hex){

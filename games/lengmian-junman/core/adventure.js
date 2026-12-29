@@ -74,9 +74,9 @@ function createAdventure(roster,hex=null,training=null){
     out.hp=stats(out).maxHp
     return out
   }
-  function offerHex(run,stage,random,ban){
+  function offerHex(run,stage,random,ban,tier){
     if(!hex||run.pending||run.done||run.completed.includes(run.stage))return null
-    const next=hex.offer(run.hex||hex.begin(),run.hero,stage,random,ban)
+    const next=hex.offer(run.hex||hex.begin(),run.hero,stage,random,ban,tier)
     return next?{...run,hex:{...next,pending:{...next.pending,stage:run.stage}}}:null
   }
   function pickHex(run,id){

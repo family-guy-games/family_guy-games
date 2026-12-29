@@ -111,6 +111,7 @@ try{
   await page.getByRole('button',{name:'重试本关'}).click()
   let frame=await ready()
   await page.waitForSelector('.hex-layer:not(.skill-layer)',{timeout:5000})
+  await page.waitForSelector('.hex-layer .hex-choice',{timeout:5000})
   assert.deepEqual(await page.locator('.hex-layer .hex-choice').evaluateAll(els=>els.map(el=>el.dataset.hexId)),offered,
     'retry reopens the same unopened hex offer')
   const kept=await saved()
