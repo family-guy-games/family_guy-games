@@ -1,7 +1,62 @@
 {
   "title": "黄金海岸俱乐部",
-  "characters": ["lengmian-junman", "qiao-bu-re", "xiao-cheng-xu", "maigei"],
+  "characters": [
+    "lengmian-junman",
+    "qiao-bu-re",
+    "xiao-cheng-xu",
+    "maigei"
+  ],
   "published": true,
   "order": 3,
-  "maxKills": 9
+  "maxKills": 9,
+  "difficulty": {
+    "version": 1,
+    "coefficient": 1.5,
+    "entryXp": 310,
+    "adjust": {
+      "normalHp": 2.2,
+      "eliteHp": 2.0,
+      "damage": 1.4,
+      "normalRest": 0.9
+    },
+    "encounter": {
+      "normal": [
+        [
+          76,
+          2
+        ],
+        [
+          56,
+          3
+        ]
+      ],
+      "elite": [
+        [
+          76,
+          1
+        ],
+        [
+          92,
+          2
+        ]
+      ],
+      "bossBars": [
+        1200,
+        1320
+      ],
+      "maxHit": 17,
+      "peakMultiplier": 1,
+      "peakEnemies": 2,
+      "mechanics": [
+        "回击球",
+        "撒币预警",
+        "折返扇",
+        "游泳逃脱；最后20%血3.6秒窗口"
+      ]
+    },
+    "exceptions": {
+      "boss": "保留已批准1200/1320双血条与20%潜逃阈值，不靠继续加血制造难度。",
+      "eliteMean": "本关精英靠飞人冲锋和回击球机制；首轮适度加血，不强行补成高血量精英。"
+    }
+  }
 }
