@@ -99,7 +99,7 @@ let boss=null,film=0,pool=0,poolOrigin=W/2
 const totalFoes=TOTAL+1
 function createFoe(kind,x,index=0){const t=TYPES[kind];return {...t,kind,id:nextId++,max:t.hp,x,z:0,vz:0,dx:0,dir:-1,state:'walk',left:0,duration:1,cd:.8+index*.35,blink:0,phase:index*1.8,attacks:0,dead:false}}
 function spawn(index){
- wave=index;shots=[];hazards=[];puddles=[];foes=[];haste=0;food=[{kind:"speed",x:[325,490,580][index],z:32}]
+ wave=index;shots=[];hazards=[];puddles=[];foes=[];food=[{kind:"speed",x:[325,490,580][index],z:32}]
  const area=waves[index]
  burrows=area.groups.map(({x,members},id)=>({x,id,triggered:false,age:0,members:members.map(([kind,offset],j)=>({
    kind,x:clamp(x+offset,86,W-86),delay:j*BURROW.stagger,added:false,begun:false
@@ -217,7 +217,8 @@ function hexTick(dt){
  if(hx.auto){
    const target=alive().filter(e=>!e.spawnGuard&&!e.dead).sort((a,b)=>abs(a.x-me.x)-abs(b.x-me.x))[0]
    if(target){
-     const a={type:'auto',dir:sign(target.x-me.x),reach:9999,radial:true,life:.12,t:0,heavy:true,speed:0,attack:level.attack(Math.max(1,Math.round(14/(p.attack||1))),0)}
+     const strength=Math.max(1,Math.round(14/(p.attack||1)))
+     const a={type:'auto',dir:sign(target.x-me.x),reach:9999,radial:true,life:.12,t:0,heavy:true,speed:0,base:strength,attack:level.attack(strength,0)}
      a.attack.type='auto';a.attack.heavy=true
      hit(target,a)
    }
@@ -1640,6 +1641,7 @@ function hud(){
   rect(124,54,231,20,'#54283e',6)
   rect(124,54,231*p.hp/p.maxHp,20,mint,6)
   label(p.hp+' / '+p.maxHp,239,64,15,cream,'center',3)
+  if(p.shield>0)label('护盾 '+Math.ceil(p.shield),124,108,15,'#9fe8ff','left',3)
   rect(124,81,231,10,'#3c3850',5)
   if(p.energy||skills.field)rect(124,81,231*(skills.field?skills.field/fieldDuration:p.energy/100),10,skills.field?'#bc93ff':gold,5)
   for(let i=1;i<5;i++)rect(124+231*i/5,81,2,10,ink)
