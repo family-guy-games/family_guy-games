@@ -61,7 +61,7 @@ try{
     })
     assert(combat)
     for(const pose of ['idle','attack','hit','defeat']){
-      await level.evaluate(pose=>{
+      const rendered=await level.evaluate(pose=>{
         reset();started=true;clock=1;cam=0
         for(const e of enemies)e.spawn=0
         const e=enemies[0];e.x=650;hero.x=460;hero.dir=1
@@ -72,8 +72,17 @@ try{
           action('hit',8,.2,0,120,25);strike(hero.act)
           deaths[0].age=deaths[0].end*.62;freeze=shake=0;fx=[]
         }
-        frame()
+        const draw=c.drawImage,used=[]
+        c.drawImage=function(source,...args){
+          if(source===art.boxer)used.push(args.slice(0,4))
+          return draw.call(this,source,...args)
+        }
+        try{frame()}finally{c.drawImage=draw}
+        return used
       },pose)
+      const cell=pose==='attack'?1:pose==='defeat'?2:0
+      assert(rendered.some(([x,y,w,h])=>x===cell*768&&y===0&&w===768&&h===640),
+        pose+' must draw the matching V5 cell instead of the legacy V4 atlas')
       if(!online)await page.screenshot({path:screenshotDir+'/boxer-'+pose+'.png'})
     }
     const mirrored=await level.evaluate(()=>{

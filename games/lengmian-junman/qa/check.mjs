@@ -283,7 +283,7 @@ try{
     }
     check(berryPoop({form:1,dying:0})&&!berryPoop({form:1,dying:1}),'poop look only while alive')
     e=lone()
-    check(e.hp===45&&e.power===6&&e.wind===.8&&e.speed===90&&e.blast===11&&e.radius===120,'calibrated berry stats')
+    check(e.hp===45&&e.power===6&&e.wind===.8&&e.speed===90&&e.blast===11&&e.radius===120,'berry stats')
     hero.x=e.x-330;e.delay=0;advance(1.7)
     check(hero.hp===94,'lob hits a player who stands still')
     e=lone();hero.x=e.x-330;e.delay=0;advance(.82)
@@ -321,7 +321,7 @@ try{
       for(let j=0;j<Math.round(time*hz);j++)step(1/hz)
       frame()
     }
-    function startPoison(blast=14,hz=120){
+    function startPoison(blast=11,hz=120){
       const b=lone();b.form=1;b.blast=blast;b.hp=0;b.dying=.1;hero.x=b.x-80;advanceAt(.2,hz)
       return b
     }
@@ -333,21 +333,21 @@ try{
       check(hero.hp===100-Math.round(e.blast*i/berryPoisonTicks),'poison tick '+i+' hp '+hero.hp)
       if(i<berryPoisonTicks)check(hero.poison>0&&hero.poisonLeft===berryPoisonTicks-i,'poison lasts until the final tick')
     }
-    check(hero.hp===86&&!hero.poison&&!hero.poisonLeft,'poison ends after the final tick')
+    check(hero.hp===89&&!hero.poison&&!hero.poisonLeft,'poison ends after the final tick')
     // High refresh rates must not lose the last tick to a second duration timer.
-    e=startPoison(14,240)
+    e=startPoison(11,240)
     for(let i=1;i<=berryPoisonTicks;i++){
       advanceAt(berryPoisonTick,240)
       check(hero.hp===100-Math.round(e.blast*i/berryPoisonTicks),'240Hz poison tick '+i+' hp '+hero.hp)
     }
-    check(hero.hp===86&&!hero.poison&&!hero.poisonLeft,'240Hz poison completes all seven ticks')
+    check(hero.hp===89&&!hero.poison&&!hero.poisonLeft,'240Hz poison completes all seven ticks')
     // The poison total scales with the same chapter-scaled blast as the regular form.
-    e=startPoison(19)
+    e=startPoison(15)
     for(let i=1;i<=berryPoisonTicks;i++){
       advance(berryPoisonTick)
-      check(hero.hp===100-Math.round(19*i/berryPoisonTicks),'scaled poison tick '+i+' hp '+hero.hp)
+      check(hero.hp===100-Math.round(15*i/berryPoisonTicks),'scaled poison tick '+i+' hp '+hero.hp)
     }
-    check(hero.hp===81&&!hero.poison,'scaled poison total is 19')
+    check(hero.hp===85&&!hero.poison,'scaled poison total is 15')
     // Invulnerability skips poison damage without stopping the effect.
     e=startPoison()
     hero.inv=99
@@ -355,7 +355,7 @@ try{
     check(hero.hp===100&&hero.poisonLeft===berryPoisonTicks-1,'invulnerable hero takes no poison damage')
     hero.inv=0
     advance(berryPoisonTick)
-    check(hero.hp===98,'poison damage resumes after invulnerability')
+    check(hero.hp===99,'poison damage resumes after invulnerability')
     // Existing damage reduction applies to each tick.
     const taken=Hex.taken
     Hex.taken=d=>Math.max(1,Math.round(d*.5))

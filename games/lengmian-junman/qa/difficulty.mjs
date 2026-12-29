@@ -64,7 +64,7 @@ try{
 const d=createDifficulty(p);assert.equal(d.health(70),84);assert.equal(d.hit(10),12)
 assert.equal(d.hit(1),1);assert.equal(d.hit(0),0)
 assert.equal(summarizeDifficulty(profile('gold-coast')).boss,2772)
-assert(Math.abs(budgetIndex(summarizeDifficulty(profile('upside-down-street'))).index-.985)<.01)
+assert(Math.abs(budgetIndex(summarizeDifficulty(profile('upside-down-street'))).index-.99)<.01)
 assert.equal(identity.recovery(1.2),1.2)
 assert.equal(createDifficulty(profile('gold-coast')).recovery(1.2),1.2)
 assert.equal(createDifficulty(profile('gold-coast')).recovery(1.2,true),1.2)

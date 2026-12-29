@@ -42,7 +42,7 @@ function line(pts,s,w){poly(pts,null,s,w,false)}
 function oval(x,y,a,b,f,s,w){c.beginPath();c.ellipse(x,y,a,b,0,0,PI*2);paint(f,s,w)}
 function rect(x,y,w,h,f){c.fillStyle=f;c.fillRect(x,y,w,h)}
 function text(v,x,y,size,f=white,w=0,limit=900,align='center',stroke=ink){
-  c.font='1000 '+size+'px "PingFang SC","Microsoft YaHei",system-ui,sans-serif'
+  c.font='1000 '+size+'px "Heiti SC","STHeiti","PingFang SC","Microsoft YaHei",system-ui,sans-serif'
   c.textAlign=align;c.textBaseline='middle'
   if(w){c.lineWidth=w;c.strokeStyle=stroke;c.strokeText(v,x,y,limit)}
   c.fillStyle=f;c.fillText(v,x,y,limit)
@@ -71,10 +71,6 @@ const enemyFrames=[
   [26,18,363,379],[398,51,330,347],[753,0,429,397],[1233,4,307,394],[1574,4,409,394],
   [0,430,391,337],[395,456,318,312],[709,432,519,336],[1153,451,379,317],[1515,437,468,331]
 ]
-// GPT raster poses: idle, punch, defeated. Each cell shares the same foot anchor.
-function drawBoxer(pose){
-  c.drawImage(art.boxer,pose*768,0,768,640,-384,-600,768,640)
-}
 function boy(x,y,n,dir=1){
   const [u,v,w,h]=frames[n],s=.546
   // 麦给图集默认朝左，左右移动时要按 facing 再翻一次。
@@ -247,96 +243,75 @@ function mahjong(n,w,h){
 function berryThrowing(e){return e.type===berryType&&(e.prep>0||e.swing>0)}
 // Living berries scowl, dying ones look sweet, then turn furious for the last berryWarn seconds.
 function berryPoop(e){return e.form===1&&!e.dying}
+const monsterKinds=['boxer','gunner','roach','chick','hen']
+function berryPose(e){
+  if(e.dying>berryWarn)return 'sweet'
+  if(e.dying>0)return e.dying>.17?'raise':'smash'
+  return e.prep>0?'charge':e.swing>0?'throw':'idle'
+}
+function monsterPose(e,dead=false){
+  if(e.type===berryType)return (e.form?'berry-sick':'berry')+'-'+(dead?'burst':berryPose(e))
+  const kind=monsterKinds[e.type]
+  if(!kind)return null
+  if(dead)return kind+'-defeated'
+  if(e.type===2&&e.flight?.phase==='air')return 'roach-fly'
+  const attack=e.swing>0||e.type===3&&sin(clock*5)>0
+  if(gunnerWeak(e))return attack?'gunner-weak-attack':'gunner-weak'
+  return kind+'-'+(attack?'attack':'idle')
+}
+function spriteTileFace(n,face,dir){
+  const [a,b,d]=face
+  c.save()
+  c.transform((b[0]-a[0])/64,(b[1]-a[1])/64,(d[0]-a[0])/88,(d[1]-a[1])/88,a[0],a[1])
+  c.translate(32,44)
+  // The body can face either way; a tile face must remain readable, never mirrored.
+  c.scale(-dir,1);mahjong(n,64,88)
+  c.restore()
+}
+function monsterSprite(key,h,dir=-1,tile=0){
+  const boxerPose={'boxer-idle':0,'boxer-attack':1,'boxer-defeated':2}[key]
+  if(boxerPose!==undefined){
+    // V5 corrects the shoulder and tail while retaining the shared monster timing.
+    const s=h/540
+    c.save();c.scale(-dir*s,s)
+    c.drawImage(art.boxer,boxerPose*768,0,768,640,-384,-600,768,640)
+    c.restore()
+    return
+  }
+  const f=monsterFrames[key]
+  if(!f)return
+  const [x,y,w,l]=f.rect,[ax,ay]=f.anchor,s=h/f.body
+  c.save();c.scale(-dir*s,s);c.translate(-ax,-ay)
+  c.drawImage(art.monsters,x,y,w,l,0,0,w,l)
+  if(f.face)spriteTileFace(tile,f.face,dir)
+  c.restore()
+}
 function berry(e){
-  const {x,y,dir}=e,warn=e.dying&&e.dying<=berryWarn?1-e.dying/berryWarn:0
-  const cute=e.dying>berryWarn,angry=e.dying>0&&!cute,poop=berryPoop(e)
-  const smash=warn>.72?(warn-.72)/.28:0,lift=angry?min(1,warn/.5):0
-  const stride=angry?0:sin(clock*(field?2:11)+x*.01),holding=poop&&!e.dying
-  oval(x,e.floor,46,7,'#100d316b')
-  move(x,y-abs(stride)*3+(holding?sin(clock*18)*1.5:0),0,dir,1)
-  if(e.flash)c.filter='brightness(3)'
+  const {x,y,h,dir}=e,sp=spawnPose(e.spawn),cute=e.dying>berryWarn,poop=berryPoop(e)
+  oval(x,e.floor,46*sp.sh,7*sp.sh,'#100d316b')
+  spawnBurst(x,e.floor,sp,mint)
+  const bob=e.dying&&e.dying<=berryWarn?0:abs(sin(clock*(field?2:7)+x*.01))*2
+  move(x-dir*90*(1-sp.drop),y-(1-sp.drop)*(y+h+30)-bob,0,sp.sx,sp.sy)
+  if(e.flash)c.filter='brightness(2)'
   if(e.buff){c.shadowColor=yellow;c.shadowBlur=15}
-  // Holding it: feet turn inward and the knees press together.
-  for(const side of [-1,1])oval(side*(holding?8:16)+stride*side*4,-6,13,7,'#1c1f4f',ink,3)
-  const g=c.createRadialGradient(-12,-62,6,0,-46,48)
-  g.addColorStop(0,angry?'#b46cff':'#7189ff')
-  g.addColorStop(1,angry?'#43106e':'#26308e')
-  oval(0,-46+smash*8,42+smash*9,40-smash*11,g,ink,5)
-  oval(-16,-64,12,7,'#ffffff3d')
-  star(0,-84+smash*14,13,5,'#1b1f57',ink,3)
-  if(cute){
-    for(const ex of [-4,20]){oval(ex,-52,9,10,ink);oval(ex-3,-56,3.5,3.5,white);oval(ex+3,-48,1.8,1.8,white)}
-    oval(-16,-36,8,4.5,'#ff8fc4aa');oval(34,-36,8,4.5,'#ff8fc4aa')
-    c.beginPath();c.arc(4,-34,4,0,PI);c.moveTo(16,-34);c.arc(12,-34,4,0,PI);paint(null,ink,3)
-  }else if(holding){
-    // Watery eyes, raised inner brows and a bitten lip.
-    for(const ex of [-4,20]){oval(ex,-49,9,10,white,ink,2.5);oval(ex+1,-47,4.5,5.5,ink);oval(ex-1,-51,2,2,white)}
-    line([-16,-58,4,-68],ink,5);line([32,-58,12,-68],ink,5)
-    c.beginPath();c.arc(8,-22,10,PI*1.05,PI*1.95);paint(null,ink,4)
-    oval(-16,-35,9,5,'#ff8fc488');oval(34,-35,9,5,'#ff8fc488')
-  }else{
-    const lid=angry?6:5
-    for(const ex of [-4,20]){oval(ex,-49,8,7,white,ink,2.5);oval(ex+2,-48,angry?2.2:3.5,angry?2.2:4,ink)}
-    line([-16,-64-lid,4,-55],ink,lid);line([32,-64-lid,12,-55],ink,lid)
-    if(angry){
-      oval(8,-27,11,8,'#5a0b23',ink,3);rect(1,-34,14,4,white)
-      for(const [a,b] of [[-1,-1],[1,-1],[-1,1],[1,1]])line([-26+a*3,-74+b*8,-26+a*3,-74+b*3,-26+a*8,-74+b*3],red,3.5)
-    }else{c.beginPath();c.arc(8,-24,9,PI*1.15,PI*1.85);paint(null,ink,4)}
-  }
-  if(poop){
-    // Sweat, a trembling pose and the same thought bubble explain the form.
-    for(const side of [-1,1]){
-      oval(side*37,-82,6,10,'#b9ecff',ink,2);oval(side*37,-74,4,5,'#b9ecff')
-      line([side*54,-54,side*44,-66,side*54,-78], '#c99b63',3)
-    }
-    for(const side of [-1,1])line([side*27,-73,side*27+5,-73],ink,3)
-  }
-  const tileY=angry?-100-68*lift+118*smash*smash:-100
-  if(angry)for(const side of [-1,1])line([side*34,-58,side*20,tileY+20],ink,7)
-  else if(cute)for(const side of [-1,1])line([side*36,-46,side*54,-62+sin(clock*8+side)*6],ink,7)
-  else if(berryThrowing(e)){
-    // Wind up with the tile above the head, then swing the hand forward on release.
-    const prep=e.prep>0,hx=prep?-52:64,hy=prep?-100:-32
-    line([36,-44,hx,hy],ink,7)
-    oval(hx,hy,7,7,'#1c1f4f')
-    line([-36,-46,-48,prep?-38:-62],ink,7)
-    oval(-48,prep?-38:-62,7,7,'#1c1f4f')
-    if(prep){move(hx,hy-20,clock*4);slab(18,24,4,'#2f9e57',ink,3);end()}
-    else if(e.swing>.12){
-      c.globalAlpha=(e.swing-.12)/.18
-      line([12,-86,66,-38], '#b9ecff',3)
-      line([26,-96,72,-50], '#b9ecff',2)
-      c.globalAlpha=1
-    }
-  }else if(holding){
-    line([36,-44,24,-28],ink,7);line([-36,-46,-24,-28],ink,7)
-    oval(26,-26,7,7,'#1c1f4f');oval(-26,-26,7,7,'#1c1f4f')
-  }else{
-    line([36,-44,50,-30],ink,7)
-    line([-36,-46,-50,-30],ink,7)
-  }
-  move(0,tileY,angry?smash*2.4:-.15,dir,1);mahjong(e.tile,36,46);end()
+  monsterSprite(monsterPose(e),h,dir,e.dying?e.tile:e.throwTile)
   end()
+  if(sp.t<.9)return
   if(poop){
-    // The thought bubble makes the form readable before it explodes.
-    const bx=x+dir*56
-    oval(bx,y-150,54,20,'#fff3fbee','#9a6a4a',3)
-    oval(x+dir*20,y-132,6,6,'#fff3fbee','#9a6a4a',2)
-    text('想拉屎',bx,y-149,16,'#7a4a2a')
+    const bx=x+dir*70
+    oval(bx,y-207,54,20,'#fff3fbee','#9a6a4a',3)
+    oval(x+dir*28,y-184,6,6,'#fff3fbee','#9a6a4a',2)
+    text('想拉屎',bx,y-206,16,'#7a4a2a')
   }
   if(cute){
-    for(let i=0;i<2;i++){
-      const t=(clock*.8+i*.5)%1,bx=x+(i?36:-34)+sin(clock*3+i*2)*8,by=y-140-t*78
-      c.globalAlpha=min(1,(1-t)*2.5)
-      oval(bx,by,50,17,'#fff3fbee','#ff8cc8',3);oval(bx+(i?-44:44),by+20,6,6,'#fff3fbcc','#ff8cc8',2)
-      text('香香软软',bx,by+1,15,'#ff4fa6')
-      c.globalAlpha=1
-    }
+    const by=y-165-sin(clock*4)*4
+    oval(x,by,53,18,'#fff3fbee','#ff8cc8',3)
+    text('香香软软',x,by+1,15,'#ff4fa6')
   }
   if(e.dying)return
-  const top=y-e.h-21
+  const top=y-h-21
   rect(x-43,top-3,86,11,ink);rect(x-41,top,82*e.hp/e.max,5,red)
-  text(e.name+(poop?' · 想拉屎':'')+(e.buff?' ↑':''),x,top-19,17,e.buff?yellow:white,5)
+  text(e.name+(e.buff?' ↑':''),x,top-19,17,e.buff?yellow:white,5)
   if(e.prep)text('!',x,top-52,38,yellow,6)
 }
 function monsters(){
@@ -353,13 +328,10 @@ function monsters(){
       c.restore()
     }
     if(e.dying&&e.dying<=berryWarn)targetRing(e.x,e.radius,1-e.dying/berryWarn,e.floor)
-    if(!e.prep||!ready)continue
+    if(!e.prep||!ready||e.type===1)continue
     const power=1-e.prep/e.wind
     c.save()
-    if(e.type===1){
-      c.setLineDash([8,8])
-      line([e.x,e.y-55,hero.x,hero.y-60],'#ff254f',2+power*3);c.setLineDash([])
-    }else if(e.type===berryType){
+    if(e.type===berryType){
       const sx=e.x+e.dir*24,sy=e.y-78,tx=hero.x,ty=hero.y-50
       c.setLineDash([8,8]);c.beginPath();c.moveTo(sx,sy)
       c.quadraticCurveTo((sx+tx)/2,min(sy,ty)-150,tx,ty);paint(null,'#3ee07acc',2+power*3);c.setLineDash([])
@@ -377,23 +349,31 @@ function monsters(){
     if(type===berryType){berry(e);continue}
     const attacking=e.swing>0||type===3&&sin(clock*5)>0
     const idx=type+(attacking?5:0),[a,b,w,l]=enemyFrames[idx]
-    const s=h/(type===0?540:enemyFrames[type][3])
+    const s=h/enemyFrames[type][3]
     const sp=spawnPose(e.spawn)
     oval(x,e.floor,48*sp.sh,7*sp.sh,'#100d316b')
     spawnBurst(x,e.floor,sp,type===3?yellow:mint)
     const bob=sin(clock*(field?1:6)+type)
     const xDraw=x-e.dir*90*(1-sp.drop),yDraw=y-(1-sp.drop)*(y+h+30)
     c.save()
-    move(xDraw,yDraw-abs(bob)*3,e.dir*.16*sp.st,-e.dir*s*sp.sx,s*sp.sy)
+    move(xDraw,yDraw-abs(bob)*3,e.dir*.16*sp.st,sp.sx,sp.sy)
     if(e.flash)c.filter='brightness(3)'
     if(e.buff){c.shadowColor=yellow;c.shadowBlur=15}
+    const key=monsterPose(e)
+    if(key){
+      // Entry animation and foot anchors apply equally to every approved pose.
+      const squash=e.flight?.phase==='takeoff'?.88:e.flight?.phase==='land'?.92:1
+      c.scale(1/squash,squash)
+      monsterSprite(key,h,e.dir)
+    }else{
+    c.scale(-e.dir*s,s)
     // Keep weapons in their cells where the flag and hammer interlock.
     if(idx===7)poly([0,-l,w-84,-l,w-84,-l+93,w-5,-47,w,0,0,0].map((v,i)=>i%2?v:v-w/2),null)
     if(idx===8)poly([-w/2,-l,w/2,-l,w/2-22,0,-w/2+82,0,-w/2+65,-116,-w/2,-225],null)
     if(idx===9)poly([-w/2,-l,w/2,-l,w/2,0,-w/2+34,0,-w/2+29,-108,-w/2,-159],null)
     if(idx>=7)c.clip()
-    if(type===0)drawBoxer(attacking?1:0)
-    else c.drawImage(art.foes,a,b,w,l,-w/2,-l+3,w,l)
+    c.drawImage(art.foes,a,b,w,l,-w/2,-l+3,w,l)
+    }
     end()
     c.restore()
     if(sp.t<.9)continue
@@ -401,8 +381,8 @@ function monsters(){
     const top=y-h-21
     rect(x-bar/2-2,top-3,bar+4,11,ink)
     rect(x-bar/2,top,bar*e.hp/e.max,5,type===3?yellow:red)
-    if(type===0||type>=2||e.buff)text(e.name+(e.buff?' ↑':''),x,top-19,17,e.buff||type===3?yellow:white,5)
-    if(e.prep)text('!',x,top-(type===0||type>=2||e.buff?52:27),38,yellow,6)
+    text(e.name+(gunnerWeak(e)?' · 虚弱':'')+(e.buff?' ↑':''),x,top-19,17,e.buff||type===3?yellow:white,5)
+    if(e.prep)text('!',x,top-52,38,yellow,6)
     if(e.buff){
       for(let i=0;i<3;i++){
         const py=y-(clock*68+i*34)%105
@@ -412,14 +392,19 @@ function monsters(){
   }
   for(const s of shots){
     if(s.g){
-      move(s.x,s.y,s.spin);slab(20,26,4,'#2f9e57',ink,3);slab(13,18,3,'#5fe08c');end()
+      move(s.x,s.y,s.spin);mahjong(s.tile??0,23,31);end()
       continue
     }
     move(s.x,s.y,Math.atan2(s.vy,s.vx))
-    poly([-66,0,0,-11,0,11],'#81ffffb0')
-    oval(0,0,16,12,'#16d1ef',ink,4);star(0,0,11,5,white);end()
+    c.globalAlpha=.45
+    poly([-42,0,-10,-9,-10,9],s.kind==='stinkEgg'?'#b7e36b':'#fff2c2')
+    c.globalAlpha=1
+    const key=s.kind==='stinkEgg'?'stink-egg':'egg'
+    c.translate(0,13);monsterSprite(key,26,-1)
+    end()
   }
 }
+
 function deathPose(d){
   const t=clamp(d.age/d.end,0,1)
   const fly=clamp(t/.52,0,1),hop=sin(fly*PI)
@@ -445,40 +430,25 @@ function deathCloud(x,y,r,m){
 }
 function drawDeaths(){
   for(const d of deaths){
-    const p=deathPose(d)
-    const x0=d.x+d.dir*(easeOutCubic(p.fly)*(d.hard?104:64)+(d.hard?18:10)*easeOutCubic(p.ground))
-    const y=d.y-p.hop*(d.hard?64:42)-p.bounce*(d.hard?15:9)
-    const rot=d.dir*(p.fly*(d.hard?1.6:1)+p.ground*(d.hard?.35:.2))
-    const sx=1+.1*p.land-.04*p.hop,sy=1-.1*p.land+.05*p.hop
-    if(p.ground>0&&p.ground<1){
-      c.save();c.globalAlpha=(1-p.ground)*(1-p.ground)*.9
-      for(const s of [-1,1])for(let i=0;i<2;i++)oval(x0+s*(20+i*18+42*p.ground),d.floor-4-6*p.ground-i*3,(9-i*2)*(1-p.ground*.5),(7-i)*(1-p.ground*.5),'#fff3d6',ink,2)
-      oval(x0,d.floor,30+46*easeOutCubic(p.ground),6+8*easeOutCubic(p.ground),null,d.hard?yellow:white,3)
-      c.restore()
-    }
-    deathCloud(x0,d.y-d.h*.5-10*p.poof,d.h*.34+10,p.poof)
-    if(p.t>=.82)continue
-    if(d.type===0){
-      // This pose already lies down; keep the shared flight/landing timing,
-      // without rotating the tail upright as if this were a standing sprite.
-      oval(x0,d.floor,48*(1-p.hop*.5-p.bounce*.3),7*(1-p.hop*.4),'#100d316b')
-      const s=d.h/540
-      move(x0,y,-d.dir*.18*p.hop,-d.dir*s*sx,s*sy)
-      if(d.age<.075)c.filter='brightness(3.2)'
-      drawBoxer(2);end()
+    if(d.type===berryType){
+      move(d.x,d.y);c.globalAlpha=1-clamp((d.age-.26)/.44,0,1)
+      monsterSprite(monsterPose(d,true),d.h*1.45,d.dir);end()
       continue
     }
-    const [a,b,w,l]=enemyFrames[d.idx],s=d.h/enemyFrames[d.type][3]
-    c.save()
-    oval(x0,d.floor,48*(1-p.hop*.5-p.bounce*.3),7*(1-p.hop*.4),'#100d316b')
-    c.translate(x0,y-d.h*.5);c.rotate(rot);c.scale(-d.dir*s*sx,s*sy);c.translate(0,l/2)
-    if(d.age<.075)c.filter='brightness(3.2)'
-    if(d.idx===7)poly([0,-l,w-84,-l,w-84,-l+93,w-5,-47,w,0,0,0].map((v,i)=>i%2?v:v-w/2),null)
-    if(d.idx===8)poly([-w/2,-l,w/2,-l,w/2-22,0,-w/2+82,0,-w/2+65,-116,-w/2,-225],null)
-    if(d.idx===9)poly([-w/2,-l,w/2,-l,w/2,0,-w/2+34,0,-w/2+29,-108,-w/2,-159],null)
-    if(d.idx>=7)c.clip()
-    c.drawImage(art.foes,a,b,w,l,-w/2,-l+3,w,l)
+    const p=deathPose(d),key=monsterPose(d,true)
+    const x=d.x+d.dir*easeOutCubic(p.fly)*(d.hard?58:32)
+    const y=d.y+(d.floor-d.y)*easeOutCubic(p.fly)-p.hop*(d.hard?36:24)
+    oval(x,d.floor,46,7,'#100d316b')
+    move(x,y,d.dir*.12*p.hop)
+    c.globalAlpha=1-clamp((p.t-.65)/.35,0,1)
+    if(d.age<.05)c.filter='brightness(2)'
+    if(key)monsterSprite(key,d.h,-d.dir)
+    else{
+      const [a,b,w,l]=enemyFrames[d.idx],s=d.h/enemyFrames[d.type][3]
+      c.scale(-d.dir*s,s);c.drawImage(art.foes,a,b,w,l,-w/2,-l+3,w,l)
+    }
     end()
+    deathCloud(x,d.floor-d.h*.3,d.h*.28,p.poof)
   }
 }
 function drawFighter(){

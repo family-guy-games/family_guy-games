@@ -1,6 +1,5 @@
 const arenaLeft=roads[3][1]-1280,arenaY=roads[3][2]
 const blastRadius=101,impactRadius=132
-const roosterBars=Difficulty.bars([520,520])
 // 我们的羁绊在背后: first-use durations in seconds. The second use divides them by boss.dig.
 const dig={burrow:.6,tunnel:1.4,lock:.75,burst:.35,land:.4,escape:1.15}
 const digging=Object.keys(dig)
@@ -9,6 +8,7 @@ const digging=Object.keys(dig)
 // Only the beak counts, and only up to beakCap above the floor.
 const digSpeed=255,butt=58,behind=48,beakCap=96,beakReach=42,burstTop=250
 const digRadius=beakCap*behind/butt/2+beakReach,beakTip=143,dust='#c99a68'
+const roosterBars=Difficulty.bars([520,520])
 let boss
 
 function startBoss(){

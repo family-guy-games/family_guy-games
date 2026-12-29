@@ -9,6 +9,7 @@
 | 想做什么 | 看哪里 |
 | --- | --- |
 | 新建或修改关卡 | 先读[关卡作者规则](levels/AGENTS.md)，再进入自己的 `levels/<关卡代号>/` |
+| 核对难度倍率与预算 | [统一难度工具](platform/difficulty.mjs)读取各关 `level.json`；第一关构建同时保留怪物图集和 `maxKills`，见[第一关说明](levels/upside-down-street/README.md) |
 | 查角色原图或新增角色 | [共享角色库](characters/README.md)。新增档案不会自动成为可玩角色 |
 | 了解游戏规则 | [游戏设计](docs/游戏设计.md) · [战斗设计](docs/战斗设计.md) · [成长与强化](docs/成长与强化设计.md) |
 | 找已有实现 | [倒悬街区](levels/upside-down-street/README.md)是第一关，新关从 [公共模板](platform/template/) 开始 |

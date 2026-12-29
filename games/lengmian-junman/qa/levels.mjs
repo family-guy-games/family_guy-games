@@ -329,10 +329,9 @@ try{
     hero.hp=50
     for(let i=0;i<4;i++)defeated()
   })
-  // Main now grants a random upgrade automatically; wait for its scene update.
-  await child().waitForFunction(()=>Object.values(hero.skill).reduce((sum,item)=>sum+item.level,0)===1)
-  assert.equal(await page.locator('.skill-choice').count(),0)
-  assert.equal(await child().evaluate(()=>Training.paused()),false)
+  // Main grants level-up training automatically; wait for its state sync.
+  await child().waitForFunction(()=>!Training.paused())
+  assert.equal(await page.locator('.skill-choice').count(),0,'automatic training has no choice modal')
   await child().evaluate(()=>{
     startBoss();started=true;boss.phase='rest';boss.rage=true;boss.hp=1
     hero.x=boss.x-85;attack();strike(hero.act)
