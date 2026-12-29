@@ -49,7 +49,7 @@ Object.defineProperty(window,'fixture',{value:{
     const single=mercy.value
     resetMercy();for(let i=0;i<10;i++)fire(true)
     const multi=mercy.value
-    for(let i=10;i<66;i++)fire(true)
+    for(let i=10;i<49;i++)fire(true)
     const beforeEmpty={value:mercy.value,sins:mercy.sins}
     fire(true);const depleted={value:mercy.value,sins:mercy.sins,poisoned:mercy.poisoned}
     // Same targets still alive; isolate recovery with no new attack.
@@ -59,6 +59,26 @@ Object.defineProperty(window,'fixture',{value:{
     tick(120);const recovered=mercy.value
     const result={single,multi,beforeEmpty,depleted,beforeWait,waitBoundary,recovered,kills:level.kills}
     spawn(0);resetMercy();return result
+  },
+  fiveDepletions(){
+    // Isolate the real damage→offense→mercy clock, without scripting the sin
+    // count itself. Keep the existing phase-two boss alive and out of attacks.
+    clearAction();pool=0;resetMercy()
+    Object.assign(boss,{state:'walk',cd:90,stun:0})
+    let ticks=0,cycles=[]
+    const tick=n=>{for(let i=0;i<n;i++){tickMercy(1/120);ticks++}}
+    for(let i=0;i<5;i++){
+      const from=mercy.value,start=ticks
+      for(let j=0;j<100&&mercy.value>0;j++){qaHit(1);tick(12)}
+      const empty={value:mercy.value,sins:mercy.sins,poisoned:mercy.poisoned,t:ticks/120,seconds:(ticks-start)/120,from}
+      let purified=null
+      if(i<4){
+        for(let j=0;j<600&&mercy.poisoned;j++)tick(1)
+        purified={value:mercy.value,sins:mercy.sins,poisoned:mercy.poisoned,t:ticks/120}
+      }
+      cycles.push({empty,purified})
+    }
+    render();return {cycles,seconds:ticks/120,hp:p.hp,bossHP:boss.hp}
   },
   setPuddles(v){puddles=v},
   advance:qaAdvance,hit:qaHit,
@@ -117,9 +137,9 @@ try{
  latent=await snap();check(latent.foes.length===0&&latent.burrows.every(g=>!g.triggered)&&latent.kills===0,'new street spawn rebuilds dormant groups')
  const rates=await ev(()=>fixture.sampleMercyRate())
  console.log('MERCY RATE',JSON.stringify(rates))
- check(Math.abs(rates.single-85)<1e-7,'continuous effective hits drain exactly 15 points in one second')
+ check(Math.abs(rates.single-80)<1e-7,'continuous effective hits drain exactly 20 points in one second')
  check(Math.abs(rates.multi-rates.single)<1e-7&&rates.kills===0,'multi-target and duplicate hits renew one window, not stacked rates')
- check(Math.abs(rates.beforeEmpty.value-1)<1e-7&&rates.beforeEmpty.sins===0&&rates.depleted.value===0&&rates.depleted.sins===1&&rates.depleted.poisoned,'100→0 after approximately 6.67s continuous hits, one sin')
+ check(Math.abs(rates.beforeEmpty.value-2)<1e-7&&rates.beforeEmpty.sins===0&&rates.depleted.value===0&&rates.depleted.sins===1&&rates.depleted.poisoned,'100→0 at 5s continuous hits, one sin')
  check(Math.abs(rates.beforeWait-rates.waitBoundary)<.13&&Math.abs(rates.recovered-rates.waitBoundary-15)<.13,'stopping retains 1.5s wait and 15 points per second recovery')
  const layouts=await ev(()=>fixture.street())
  check(layouts.slice(1).every(w=>w.foes.some(x=>x<w.entry)&&w.foes.some(x=>x>w.entry)),'second and third areas use actual flanking positions')
@@ -167,7 +187,12 @@ try{
  await ev(()=>{fixture.setPool(0);fixture.setPuddles([{x:440,r:250,left:3},{x:440,r:250,left:3}]);fixture.setPlayer({x:400,z:0,vz:0,dx:0,stun:0});fixture.press('right');fixture.advance(.5);fixture.release('right')})
  const local=(await snap()).x-400;check(Math.abs(local/dry-.85)<.005,'overlapping local soup puddles apply only one 15% slow')
  await ev(()=>{fixture.setPuddles([])})
- await ev(()=>{fixture.setPool(0);fixture.setMercy({sins:5,value:0,poisoned:true});fixture.advance(.02)})
+ const five=await ev(()=>fixture.fiveDepletions())
+ console.log('FIVE REAL DEPLETIONS',JSON.stringify(five))
+ check(five.cycles.every((c,i)=>c.empty.value===0&&c.empty.sins===i+1&&c.empty.poisoned),'five independent real-hit depletion cycles increment exactly once each')
+ check(five.cycles.slice(0,4).every((c,i)=>c.purified.value>=30&&!c.purified.poisoned&&c.purified.sins===i+1),'each distinct cycle requires actual recovery to 30 before next sin')
+ check(five.seconds>=22&&five.seconds<26&&five.hp>0&&five.bossHP>0,'continuous-hit controlled-clock five-cycle sequence remains alive')
+ await ev(()=>fixture.advance(.02))
  s=await snap();check(s.boss.state==='executePull','sin ×5 immediately triggers execution')
  await ev(()=>fixture.advance(.75));s=await snap();check(s.boss.state==='executeRaise'&&Math.abs(s.x-(s.boss.x+s.boss.dir*110))<1,'execution pulls player in front then raises sword')
  await p.waitForTimeout(120);await p.screenshot({path:join(evidence,'execute-raise.png')})
@@ -184,6 +209,27 @@ try{
  await f.waitForFunction(()=>mushroomDebug.snapshot().boss?.bar===1&&!mushroomDebug.snapshot().ended)
  s=await snap();check(s.boss.hp===760&&s.mercy.sins===0&&s.mercy.value===100&&s.hp===s.maxHP&&s.kills===17&&s.vfx.active===0&&s.vfx.kick===0,'shared mini reward revives to full phase one, preserves seventeen kills and resets guilt')
  check((await f.evaluate(()=>run.revivesLeft))===4,'exactly one shared revive consumed')
+ // Phase-one fifth sin comes from a genuine effective hit, then the
+ // exact transform boundary must lock before any player input or ordinary P2 attack.
+ await ev(()=>{fixture.setBoss({state:'walk',cd:90});fixture.setMercy({sins:4,value:.1,poisoned:false,drain:0,rest:0});fixture.hit(1);fixture.advance(.1)})
+ s=await snap();check(s.boss.bar===1&&s.mercy.sins===5&&s.mercy.poisoned&&!s.ended,'phase-one real hit crosses sin 4→5 but does not execute until phase two')
+ await ev(()=>{fixture.setHP(mushroomDebug.snapshot().maxHP);fixture.hit(10000);fixture.advance(2.79)})
+ s=await snap();check(s.film>0&&s.boss.bar===2&&s.boss.hp===1260&&s.kills===17&&s.mercy.sins===5,'five accumulated sins persist through locked transform')
+ await ev(()=>{fixture.press('jab');fixture.hit(10000);fixture.advance(.03)})
+ s=await snap();check(!s.film&&s.boss.state==='executePull'&&s.boss.hp===1260&&s.kills===17&&!s.move,'same transform completion tick begins execution before ordinary attack or player damage')
+ await ev(()=>{fixture.press('punch');fixture.press('field');fixture.hit(10000);fixture.advance(.7)})
+ s=await snap();check(s.boss.state==='executeRaise'&&s.boss.hp===1260&&s.hp===s.maxHP&&!s.move,'execution locks all attempted attacks and raises sword over a full-HP player')
+ await ev(()=>fixture.advance(1.6))
+ await p.getByText('挑战失败',{exact:true}).waitFor({timeout:8000});s=await snap()
+ check(s.ended&&s.hp===0&&s.kills===17,'phase-one sins execute full-health player through regular defeat')
+ await p.getByText('玩小游戏变强').click()
+ await p.frameLocator('iframe:visible').locator('#start').waitFor({timeout:10000})
+ const mini2=p.frames().find(k=>k!==f&&k!==p.mainFrame())
+ await mini2.evaluate(()=>miniGame.win())
+ await p.getByRole('button',{name:/体魄/}).click()
+ await f.waitForFunction(()=>mushroomDebug.snapshot().boss?.bar===1&&!mushroomDebug.snapshot().ended)
+ s=await snap();check(s.boss.hp===760&&s.mercy.sins===0&&s.mercy.value===100&&s.kills===17&&s.hp===s.maxHP,'second revive again resets full phase one and sin count')
+ check((await f.evaluate(()=>run.revivesLeft))===3,'two ordinary defeats consume exactly two revives')
  // Boss bar transition after revive, final bar counts once.
  await ev(()=>{fixture.hit(10000);fixture.advance(2.9);fixture.prepareGuard();fixture.hit(10000)})
  s=await snap();check(s.kills===18&&s.boss.hp===0,'lethal hit through guard settles exactly eighteen kills')
