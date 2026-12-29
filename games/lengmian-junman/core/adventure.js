@@ -51,6 +51,11 @@ function createAdventure(roster,hex=null,training=null){
         if(out.skillPending===undefined)out={...out,skillPending:null}
         if(out.skillBase===undefined)out={...out,skillBase:1}
       }
+      // 旧存档停在技能三选一的进度：读档时直接随机补学，不再弹窗。
+      if(out.skillPending){
+        const settled=autoSkill(out,out.skillPending.level)
+        if(settled)out=settled.run
+      }
     }
     if(!out.done)return out
     const next=list.find(l=>!out.completed.includes(l.id))
@@ -123,22 +128,29 @@ function createAdventure(roster,hex=null,training=null){
     const base=Number.isInteger(run?.skillBase)?run.skillBase:1
     return Math.max(0,level-base-training.total(run?.skillLevels))
   }
-  function offerSkill(run,level,random=Math.random){
-    if(!training||!run||run.skillPending||run.done||skillOwed(run,level)<=0)return null
-    const levels=training.normalize(run.skillLevels)
-    const pool=training.slots.filter(id=>levels[id]<training.MAX)
-    if(!pool.length)return null
-    for(let i=pool.length-1;i>0;i--){
-      const j=Math.min(i,Math.floor(random()*(i+1)))
-      ;[pool[i],pool[j]]=[pool[j],pool[i]]
+  // 升级不弹三选一：每次欠下的等级从还没满级的技能里随机强化一项。
+  // 旧存档里遗留的候选从当时的三张里随机补一张，再结算后面欠下的等级。
+  function autoSkill(run,level=stats(run).level,random=Math.random){
+    if(!training||!run?.skillLevels)return null
+    let out=run
+    const ids=[]
+    const learn=pool=>{
+      const levels=training.normalize(out.skillLevels)
+      const open=pool.filter(id=>levels[id]<training.MAX)
+      if(!open.length)return false
+      const id=open[Math.min(open.length-1,Math.floor(random()*open.length))]
+      out={...out,skillLevels:{...levels,[id]:levels[id]+1},skillPending:null}
+      ids.push(id)
+      return true
     }
-    return {...run,skillPending:{level,offer:pool.slice(0,Math.min(3,pool.length))}}
-  }
-  function pickSkill(run,id){
-    if(!training||!run?.skillPending||!run.skillPending.offer.includes(id))return null
-    const levels=training.normalize(run.skillLevels)
-    if(levels[id]>=training.MAX)return null
-    return {...run,skillLevels:{...levels,[id]:levels[id]+1},skillPending:null}
+    if(out.skillPending){
+      const legacy=out.skillPending
+      level=Math.max(level,legacy.level||0)
+      if(!learn(legacy.offer))out={...out,skillPending:null}
+    }
+    let owed=skillOwed(out,level)
+    while(owed-->0&&ids.length<training.MAX*training.slots.length)if(!learn(training.slots))break
+    return out===run?null:{run:out,ids}
   }
   function skillInfo(run,id){
     if(!training||!training.slots.includes(id))return null
@@ -169,7 +181,7 @@ function createAdventure(roster,hex=null,training=null){
           pendingSkill.offer.every(id=>training.slots.includes(id)&&run.skillLevels[id]<training.MAX)))
   }
   return {roster,MAX_REVIVES,reviveText,upgrades,stats,begin,clear,choose,grant,offerHex,pickHex,replaceHex,discardHex,rerollHex,addHexDice,keepHex,retryHex,
-    skillOwed,offerSkill,pickSkill,skillInfo,valid,resume,hex,training}
+    skillOwed,autoSkill,skillInfo,valid,resume,hex,training}
 }
 const Adventure=createAdventure(/* roster */,typeof createHex==='function'?createHex():null,
   typeof createSkillTraining==='function'?createSkillTraining():null)

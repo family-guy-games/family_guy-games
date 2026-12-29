@@ -329,9 +329,10 @@ try{
     hero.hp=50
     for(let i=0;i<4;i++)defeated()
   })
-  // Main now pauses combat for the level-up choice; finish it before the finale.
-  await page.locator('.skill-choice').first().tap()
-  await child().waitForFunction(()=>!Training.paused())
+  // Main now grants a random upgrade automatically; wait for its scene update.
+  await child().waitForFunction(()=>Object.values(hero.skill).reduce((sum,item)=>sum+item.level,0)===1)
+  assert.equal(await page.locator('.skill-choice').count(),0)
+  assert.equal(await child().evaluate(()=>Training.paused()),false)
   await child().evaluate(()=>{
     startBoss();started=true;boss.phase='rest';boss.rage=true;boss.hp=1
     hero.x=boss.x-85;attack();strike(hero.act)
