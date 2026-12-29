@@ -101,6 +101,18 @@ try{
     page.on('pageerror',error=>errors.push(error.message))
     await slow(page)
     await page.goto(item.url)
+    if(item.name==='next-stop'){
+      // Hold the actual post-fade callback so we can deliver input in the real
+      // unsealed-but-not-yet-go interval, without racing a fixed 260ms window.
+      await page.evaluate(()=>{
+        const schedule=window.setTimeout
+        window.setTimeout=function(fn,delay,...args){
+          if(delay===260&&document.querySelector('.loading.done'))
+            return schedule(()=>{window.__qaReleaseReveal=()=>fn(...args)},delay)
+          return schedule(fn,delay,...args)
+        }
+      })
+    }
     if(item.select)await page.getByText('麦给',{exact:true}).click({timeout:5000})
     await page.waitForSelector('iframe')
     const frame=page.frames()[1]
@@ -124,6 +136,27 @@ try{
       await frame.evaluate(()=>window.__qaReleaseAudio?.())
       await frame.waitForFunction(()=>window.__qaLoad.audio.resolved>0,null,{polling:20,timeout:6000})
       assert.equal(await isPlayable(frame),false,item.name+' waits for the final load gate')
+    }
+    if(item.name==='next-stop'){
+      await page.waitForFunction(()=>typeof window.__qaReleaseReveal==='function',null,{polling:20,timeout:6000})
+      assert.equal(await page.evaluate(()=>document.querySelector('iframe').inert),false,'fade has unsealed the iframe')
+      assert.equal(await frame.evaluate(()=>window.__qaLoad.go),0,'the actual host go is still held')
+      assert.equal(await isPlayable(frame),false,'an unsealed iframe is not yet playable')
+      const beforeReveal=await state(frame)
+      await frame.evaluate(()=>{
+        window.__qaRaw={keys:0,pointers:0}
+        addEventListener('keydown',()=>window.__qaRaw.keys++)
+        addEventListener('pointerdown',()=>window.__qaRaw.pointers++)
+      })
+      const box=await frame.locator('canvas').boundingBox()
+      await page.mouse.click(box.x+box.width*1190/1280,box.y+box.height*628/720)
+      await page.keyboard.press('KeyJ')
+      await page.keyboard.press('KeyD')
+      const raw=await frame.evaluate(()=>window.__qaRaw)
+      assert(raw.keys>=2&&raw.pointers>=1,'real input reached the unsealed child: '+JSON.stringify(raw))
+      assert.deepEqual(await state(frame),beforeReveal,'real input before go cannot start or alter the game')
+      await page.evaluate(()=>window.__qaReleaseReveal())
+      console.log('Third-stage unsealed fade still rejects real pointer and keyboard input')
     }
     await waitPlayable(page,frame)
     assert.equal(await frame.evaluate(()=>window.__qaLoad.go),1,item.name+' starts exactly once')
@@ -297,11 +330,22 @@ try{
         await game.getByRole('button',{name:'重试本关'}).click()
       }
       async function getHeat(){
-        await game.locator('iframe').waitFor()
-        const frame=game.frames()[1]
-        await frame.waitForFunction(()=>window.__qaLoad?.images.started>0,null,{polling:20,timeout:6000})
-        await game.locator('.loading').waitFor()
-        return frame
+        try{
+          // Navigation may attach a blank iframe before its large inline bundle is parsed.
+          // Check canvas construction separately from the decode gate; both must succeed.
+          await game.frameLocator('iframe').locator('canvas').waitFor({timeout:10000})
+          const frame=game.frames()[1]
+          await frame.waitForFunction(()=>window.__qaLoad?.images.started>0,null,{polling:20,timeout:6000})
+          await game.locator('.loading').waitFor()
+          return frame
+        }catch(error){
+          const host=await game.evaluate(()=>({
+            text:document.querySelector('main')?.innerText,loader:document.querySelector('.loading')?.innerText,
+            events:window.__qaLoad.messages,frames:document.querySelectorAll('iframe').length
+          }))
+          console.error('Third-stage load diagnostic',heroId,host,errors)
+          throw error
+        }
       }
       let heat=await getHeat()
       assert.equal(await isPlayable(heat),false)
