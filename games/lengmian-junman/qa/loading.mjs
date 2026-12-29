@@ -14,9 +14,12 @@ const slow=page=>page.addInitScript(()=>{
   const Audio=window.AudioContext||window.webkitAudioContext
   if(Audio){
     const decodeAudio=Audio.prototype.decodeAudioData
+    window.__audioDecodeWait=[]
     Audio.prototype.decodeAudioData=function(...args){
       const pending=decodeAudio.apply(this,args)
-      return new Promise((resolve,reject)=>setTimeout(()=>pending.then(resolve,reject),900))
+      return new Promise((resolve,reject)=>{
+        window.__audioDecodeWait.push(()=>pending.then(resolve,reject))
+      })
     }
   }
 })
@@ -46,6 +49,16 @@ async function spam(page){
 async function waitPlayable(page,frame){
   await page.locator('.loading').waitFor({state:'detached',timeout:8000})
   await frame.waitForFunction(()=>{try{return playable}catch{return false}},null,{polling:30,timeout:6000})
+}
+async function holdAudio(frame){
+  await frame.waitForFunction(()=>window.__audioDecodeWait?.length>0,null,{polling:20,timeout:8000})
+}
+async function releaseAudio(frame){
+  await frame.evaluate(()=>{
+    const wait=window.__audioDecodeWait||[]
+    window.__audioDecodeWait=[]
+    for(const release of wait)release()
+  })
 }
 const browser=await chromium.launch({channel:'chrome'})
 try{
@@ -77,11 +90,12 @@ try{
     await spam(page)
     assert.deepEqual(await state(frame),beforeImage,item.name+' ignores input while decoding')
     if(item.audio){
-      await page.waitForTimeout(420)
+      await holdAudio(frame)
       assert.equal(await isPlayable(frame),false,item.name+' waits for audio prewarm')
       const beforeAudio=await state(frame)
       await spam(page)
       assert.deepEqual(await state(frame),beforeAudio,item.name+' ignores input while audio prewarms')
+      await releaseAudio(frame)
     }
     await waitPlayable(page,frame)
     assert.equal(await page.evaluate(()=>document.activeElement?.tagName),'IFRAME',item.name+' takes focus after reveal')
@@ -100,7 +114,7 @@ try{
   await page.waitForSelector('iframe')
   let frame=page.frames()[1]
   await frame.waitForFunction(()=>typeof startCarrot==='function',null,{polling:20,timeout:6000})
-  await page.waitForTimeout(420)
+  await holdAudio(frame)
   await page.getByText('取消加载',{exact:true}).click()
   await page.locator('iframe').waitFor({state:'detached'})
   assert.equal(await page.evaluate(()=>document.activeElement?.tagName==='IFRAME'),false)
@@ -111,6 +125,8 @@ try{
   await page.waitForSelector('iframe')
   frame=page.frames()[1]
   await frame.waitForFunction(()=>typeof startCarrot==='function',null,{polling:20,timeout:6000})
+  await holdAudio(frame)
+  await releaseAudio(frame)
   await waitPlayable(page,frame)
   assert.equal(await page.locator('iframe').count(),1)
   assert.equal(await page.evaluate(()=>document.activeElement?.tagName),'IFRAME')
