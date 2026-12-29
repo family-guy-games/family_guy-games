@@ -257,7 +257,7 @@ function projectiles(dt){
 }
 // ----- 菌街专属机制：善良值、菌毒、审判者 -----
 // Numbers are isolated here for later real difficulty balancing.
-const BALANCE=Object.freeze({mercyDrain:10,mercyRecovery:15,recoveryWait:1.5,drainWindow:.65,
+const BALANCE=Object.freeze({mercyDrain:15,mercyRecovery:15,recoveryWait:1.5,drainWindow:.65,
   tauntLoss:14,tauntGate:.45,poisonTick:2,purifyAt:30,bossHealth:[760,1260],
   blockScale:.18,chainHeight:54,chainSpeed:1180,poolTime:7})
 const mercy={value:100,sins:0,poisoned:false,weapon:0,drain:0,rest:0,tauntCD:0,tick:0}

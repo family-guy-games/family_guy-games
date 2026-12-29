@@ -34,6 +34,32 @@ Object.defineProperty(window,'fixture',{value:{
   nearBurrow(){const g=burrows.find(g=>!g.triggered);me.x=g.x-100;me.z=me.vz=0},
   leaveBurrow(){me.x=100;me.z=me.vz=0},
   probeHidden(){const e=createFoe('belly',burrows[0].x);const attack=level.attack(10000);hit(e,{type:'jab',dir:1,attack,heavy:false});return {hp:e.hp,kills:level.kills}},
+  sampleMercyRate(){
+    // Actual damage hits renew the same .65s window; tick deterministically
+    // to distinguish continuous rate, multi-target dedup and stopped recovery.
+    spawn(0);me.x=burrows[0].x;stepBurrows(.95)
+    const targets=foes.slice(),tick=n=>{for(let i=0;i<n;i++)tickMercy(1/120)}
+    const fire=(multi)=>{
+      const a={type:'jab',dir:1,attack:level.attack(1),heavy:false}
+      hit(targets[0],a)
+      if(multi){hit(targets[0],a);hit(targets[1],a)}
+      tick(12)
+    }
+    resetMercy();for(let i=0;i<10;i++)fire(false)
+    const single=mercy.value
+    resetMercy();for(let i=0;i<10;i++)fire(true)
+    const multi=mercy.value
+    for(let i=10;i<66;i++)fire(true)
+    const beforeEmpty={value:mercy.value,sins:mercy.sins}
+    fire(true);const depleted={value:mercy.value,sins:mercy.sins,poisoned:mercy.poisoned}
+    // Same targets still alive; isolate recovery with no new attack.
+    resetMercy();for(let i=0;i<10;i++)fire(false)
+    tick(167);const beforeWait=mercy.value
+    tick(1);const waitBoundary=mercy.value
+    tick(120);const recovered=mercy.value
+    const result={single,multi,beforeEmpty,depleted,beforeWait,waitBoundary,recovered,kills:level.kills}
+    spawn(0);resetMercy();return result
+  },
   setPuddles(v){puddles=v},
   advance:qaAdvance,hit:qaHit,
   dedup(){const a=qaHit(12);let before=boss.hp;qaHit(12,a);return before===boss.hp},
@@ -89,6 +115,12 @@ try{
  await p.screenshot({path:join(evidence,'burrow-emerged.png')})
  await ev(()=>{fixture.restartStreet();fixture.advance(.2)})
  latent=await snap();check(latent.foes.length===0&&latent.burrows.every(g=>!g.triggered)&&latent.kills===0,'new street spawn rebuilds dormant groups')
+ const rates=await ev(()=>fixture.sampleMercyRate())
+ console.log('MERCY RATE',JSON.stringify(rates))
+ check(Math.abs(rates.single-85)<1e-7,'continuous effective hits drain exactly 15 points in one second')
+ check(Math.abs(rates.multi-rates.single)<1e-7&&rates.kills===0,'multi-target and duplicate hits renew one window, not stacked rates')
+ check(Math.abs(rates.beforeEmpty.value-1)<1e-7&&rates.beforeEmpty.sins===0&&rates.depleted.value===0&&rates.depleted.sins===1&&rates.depleted.poisoned,'100→0 after approximately 6.67s continuous hits, one sin')
+ check(Math.abs(rates.beforeWait-rates.waitBoundary)<.13&&Math.abs(rates.recovered-rates.waitBoundary-15)<.13,'stopping retains 1.5s wait and 15 points per second recovery')
  const layouts=await ev(()=>fixture.street())
  check(layouts.slice(1).every(w=>w.foes.some(x=>x<w.entry)&&w.foes.some(x=>x>w.entry)),'second and third areas use actual flanking positions')
  check(JSON.stringify(layouts.map(w=>w.health))===JSON.stringify([[260,210,260,210],[235,260,225,210],[570,210,260,225,650,260]]),'high-health baseline across all waves')
