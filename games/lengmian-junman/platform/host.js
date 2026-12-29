@@ -2,6 +2,7 @@
   const {list,preview,single,runtime,minis,stickers}=/* config */
   const pages=new Map(),miniPages=new Map()
   const Hex=Adventure.hex
+  const Training=Adventure.training
   const HEX_BAN={'next-stop':['sugar']}
   window.registerLevel=(id,page)=>pages.set(id,page)
   window.registerMiniGame=(id,page)=>miniPages.set(id,page)
@@ -11,6 +12,9 @@
   const key='junman.v1:'+location.pathname
   let miniBackground=null,suspended=null,remainingHp=0
   let run,active,frame,debug,storage=true,snapshot=null,miniChance=false,mini=false,hexOpen=null,hexBusy=false
+  let stackTimer=0
+  let rewardQueue=Promise.resolve()
+  let screenEpoch=0
   function restore(){
     snapshot=localStorage.getItem(key)
     if(snapshot!==null)return JSON.parse(snapshot)
@@ -60,12 +64,14 @@
   function clearScreen(keep=suspended){
     for(const node of [...root.children])if(node!==keep)node.remove()
   }
-  function screen(title){
+  function screen(title,followCanvas=false){
+    screenEpoch++
     closeLoader()
     closeHex()
     frame=active=null
     mini=false
     clearScreen()
+    root.classList.toggle('follow-canvas',followCanvas)
     element('h1',title)
     if(!storage)element('p','浏览器未开放存储，进度仅保留到本页关闭')
   }
@@ -97,6 +103,10 @@
     if(!loader)return
     loader.close()
     loader=null
+  }
+  function serializeReward(task){
+    rewardQueue=rewardQueue.then(task).catch(()=>{})
+    return rewardQueue
   }
   function createLoader(title,onCancel,onArm,onReveal){
     closeLoader()
@@ -218,10 +228,12 @@
     const s=Adventure.stats(run)
     element('p',Adventure.roster[run.hero].name+' · Lv.'+s.level+' · 生命 '+hp+'/'+s.maxHp+' · 经验 '+run.xp)
     if(run.hex)element('p','本关海克斯 '+run.hex.active.length+' / '+Hex.MAX_ACTIVE+' · 本轮永久保留 '+run.hex.kept.length+' · 幸运 '+(run.hex.luck||0))
+    const learned=Training?.slots.map(id=>Adventure.skillInfo(run,id)).filter(info=>info.level>0)
+    if(learned?.length)element('p','技能强化 · '+learned.map(info=>info.name+' Lv.'+info.level).join(' / '))
   }
   function select(){
     screen(preview?(single?'单关试玩 · ':'单关调试 · ')+list[0].title:'冷面俊男历险记')
-    if(!preview)element('p','选一位冒险者，连闯 '+list.length+' 关 · 拾取海克斯发球三选一 · 每关首领后永久保留 1 张 · 途中不能换人')
+    if(!preview)element('p','选一位冒险者，连闯 '+list.length+' 关 · 每关通关后强化一次 · 途中不能换人')
     else element('p',single?'1 级满血开局 · 无前关强化 · 不影响冒险存档':'选择冒险者 · 本轮途中不能更换')
     if(minis.length)element('p','每轮冒险共可满血复活 '+Adventure.MAX_REVIVES+' 次，各关共享')
     let lv,energy,invincible,infinite
@@ -254,6 +266,7 @@
         const start=Adventure.begin(id,list[0].id)
         if(preview&&!single){
           start.xp=(Number(lv.value)-1)*40
+          if(Training)start.skillBase=Adventure.stats(start).level
           start.hp=Adventure.stats(start).maxHp
           debug={energy:infinite.checked?100:Number(energy.value),invincible:invincible.checked,infinite:infinite.checked}
         }
@@ -281,8 +294,12 @@
   function home(){
     suspended=null
     if(!run||preview)return select()
-    if(run.hex?.pending)return play()
-    if(run.pending)return reward()
+    if(run.pending){
+      reward()
+      pumpReward()
+      return
+    }
+    if(!run.done&&run.hex?.pending)return play()
     screen(run.done?'冒险完成':'继续冒险')
     summary()
     if(minis.length&&!run.done)element('p',Adventure.reviveText(run))
@@ -297,8 +314,8 @@
       button('返回',home)
     })
   }
-  function pickUpgrade(title,note,done,hp){
-    screen(title)
+  function pickUpgrade(title,note,done,hp,followCanvas=true){
+    screen(title,followCanvas)
     summary(hp)
     element('p',note)
     const row=element('section','')
@@ -309,13 +326,13 @@
   }
   function reward(){
     if(single){
-      screen('单关试玩完成')
+      screen('单关试玩完成',true)
       summary()
       button('重新选人',home).focus()
       return
     }
     if(run.hex){
-      screen('通关成功 · 保留一个海克斯')
+      screen('通关成功 · 保留一个海克斯',true)
       summary()
       element('p','本关临时海克斯将在下一关重置；只能从当前持有的海克斯里选 1 张永久保留到整轮结束，被替换掉的海克斯已经丢弃。之前保留的能力不占本关 4 格。')
       if(!run.hex.active.length)element('p','本关没有获得海克斯，可以直接继续冒险。')
@@ -357,39 +374,53 @@
         frame.hidden=false
         frame.contentWindow.postMessage({type:'revive',run},'*')
         frame.contentWindow.focus()
+        pumpReward()
       })
-    },remainingHp)
+    },remainingHp,false)
   }
-  function closeHex(){
-    if(!hexOpen)return
-    document.removeEventListener('keydown',hexOpen.onKey,true)
-    hexOpen.layer.remove()
-    hexOpen=null
+  // The iframe spans the viewport under each reward dialog. Seal both hit
+  // testing and focus before waiting for a compositor frame to land.
+  function sealGame(sealed){
+    if(!frame)return
+    frame.inert=sealed
+    frame.style.pointerEvents=sealed?'none':''
+  }
+  const sealedPaint=()=>new Promise(done=>{
+    const from=performance.now()
+    let finished=false
+    const end=()=>{if(finished)return;finished=true;clearTimeout(cap);done()}
+    const cap=setTimeout(end,160)
+    requestAnimationFrame(function tick(){
+      if(performance.now()-from>=34)return end()
+      requestAnimationFrame(tick)
+    })
+  })
+  let hexOpening=false
+  function focusRewardFallback(){
+    if(frame)return frame.focus({preventScroll:true})
+    root.querySelector('button:not([disabled]),[tabindex]:not([tabindex="-1"])')?.focus({preventScroll:true})
+  }
+  function pumpReward(){
+    if(loader||hexOpen||hexOpening)return
+    if(frame&&run?.hex?.pending)return showHex()
     sealGame(false)
+    focusRewardFallback()
   }
   const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches
   const beat=ms=>new Promise(done=>setTimeout(done,calm()?0:ms))
-  // The game iframe spans the viewport under the popup: hand focus and pointer
-  // input to the dialog while it is up, and give it back once the layer is gone.
-  function sealGame(sealed){
-    if(frame)frame.inert=sealed
-  }
-  const trace=line=>{if(Array.isArray(window.__hexTrace))window.__hexTrace.push(Math.round(performance.now())+' '+line)}
-  async function dismissHex(){
-    if(!hexOpen)return
-    trace('dismiss start')
-    const layer=hexOpen.layer
-    document.removeEventListener('keydown',hexOpen.onKey,true)
-    hexOpen=null
-    layer.classList.add('hex-closing')
+  async function dismissOverlay(overlay){
+    if(!overlay)return
+    document.removeEventListener('keydown',overlay.onKey,true)
+    overlay.layer.classList.add('hex-closing')
     await beat(230)
-    layer.remove()
-    sealGame(false)
-    trace('dismiss gone')
+    overlay.layer.remove()
+    if(hexOpen===overlay)hexOpen=null
+    if(!hexOpen&&!hexOpening)sealGame(false)
   }
-  function markChoice(id,label){
-    if(!hexOpen)return
-    const layer=hexOpen.layer
+  const dismissHex=()=>dismissOverlay(hexOpen)
+  function markChoice(overlay,id,label){
+    if(!overlay)return
+    const layer=overlay.layer
     layer.classList.add('hex-locking')
     const target=layer.querySelector('.hex-choice[data-hex-id="'+id+'"]')
     if(!target)return
@@ -398,18 +429,24 @@
     stamp.className='hex-stamp'
     stamp.setAttribute('aria-hidden','true')
   }
-  function announceHex(cardId,tag){
-    const card=Hex.card(cardId)
-    if(!card)return
+  function toast(tag,title,className){
     for(const old of document.querySelectorAll('.hex-toast-wrap'))old.remove()
     const wrap=element('div','',document.body)
     wrap.className='hex-toast-wrap'
     const node=element('div','',wrap)
-    node.className='hex-toast t'+card.tier
+    node.className='hex-toast '+className
     node.setAttribute('role','status')
     element('span',tag,node)
-    element('strong',card.name,node)
+    element('strong',title,node)
     setTimeout(()=>wrap.remove(),calm()?1400:1750)
+  }
+  function announceHex(cardId,tag){
+    const card=Hex.card(cardId)
+    if(card)toast(tag,card.name,'t'+card.tier)
+  }
+  function ownerLabel(card){
+    if(card.legacy)return '旧版兼容'
+    return card.owner==='common'?'通用':(Adventure.roster[card.owner]?.name||'专属')
   }
   function sparkle(card,parent){
     if(card.tier!==2)return
@@ -426,40 +463,57 @@
     choice.dataset.hexId=id
     choice.setAttribute('aria-label',card.name+'：'+card.effect)
     element('strong',card.name,choice)
-    element('small',card.kind+' · '+card.effect,choice)
+    element('small',ownerLabel(card)+' · '+card.kind+' · '+card.effect,choice)
     sparkle(card,choice)
     return choice
   }
-  // Hit testing follows the last frame the compositor committed: a dialog built
-  // in the same frame as the seal can still lose its first press to the iframe
-  // underneath. Seal first, let that frame land, then build the dialog.
-  const sealedPaint=()=>new Promise(done=>{
-    const from=performance.now()
-    let finished=false
-    const end=()=>{if(finished)return;finished=true;clearTimeout(cap);done()}
-    const cap=setTimeout(end,160)
-    requestAnimationFrame(function tick(){
-      if(performance.now()-from>=34)return end()
-      requestAnimationFrame(tick)
-    })
-  })
-  let hexOpening=false
+  // 升级不弹窗：直接随机强化一项还没满级的技能，存档后把新等级发回关卡刷新属性。
+  async function requestSkill(level){
+    const owner=frame
+    const next=run?Adventure.autoSkill(run,level):null
+    if(!next){
+      owner?.contentWindow?.postMessage({type:'skill-cancel'},'*')
+      return
+    }
+    if(!await persist(next.run,true)){
+      owner?.contentWindow?.postMessage({type:'skill-cancel'},'*')
+      return
+    }
+    if(frame!==owner)return
+    const names=next.ids.map(id=>Adventure.skillInfo(next.run,id)).filter(Boolean).map(info=>info.name+' Lv.'+info.level)
+    if(names.length)toast('技能升级！',names.join(' · '),'skill-toast')
+    owner.contentWindow?.postMessage({type:'skill-apply',skills:next.run.skillLevels,id:next.ids.at(-1)||null},'*')
+    pumpReward()
+  }
+  function closeHex(){
+    if(!hexOpen)return
+    document.removeEventListener('keydown',hexOpen.onKey,true)
+    hexOpen.layer.remove()
+    hexOpen=null
+    if(!hexOpening)sealGame(false)
+  }
   async function showHex(){
     if(hexOpen||hexOpening||!run?.hex?.pending)return
     hexOpening=true
-    const owner=frame,state=run
+    const owner=frame,epoch=screenEpoch
+    let again=false
     try{
       sealGame(true)
       await sealedPaint()
-      if(hexOpen||frame!==owner||run!==state)return
-      if(!run?.hex?.pending){sealGame(false);return}
+      if(hexOpen||frame!==owner||screenEpoch!==epoch)return
+      if(!run?.hex?.pending){again=true;return}
       mountHex()
-    }finally{hexOpening=false}
+    }finally{
+      hexOpening=false
+      if(again&&!hexOpening){
+        sealGame(false)
+        pumpReward()
+      }
+    }
   }
   function mountHex(){
     hexBusy=false
     const pending=run.hex.pending
-    trace('show '+pending.offer.join('/')+(pending.pick?' pick='+pending.pick:''))
     const layer=element('div','',document.body)
     layer.className='hex-layer'
     // A double click on the dialog must not select text or zoom the page.
@@ -479,7 +533,7 @@
       chip.className='hex-new t'+fresh.tier
       element('span','新',chip)
       element('strong',fresh.name,chip)
-      element('small',fresh.kind+' · '+fresh.effect,chip)
+      element('small',ownerLabel(fresh)+' · '+fresh.kind+' · '+fresh.effect,chip)
       sparkle(fresh,chip)
       const grid=element('div','',panel)
       grid.className='hex-grid hex-swap'
@@ -532,8 +586,7 @@
     focusTarget.focus()
   }
   async function rerollHex(){
-    trace('reroll busy='+hexBusy+' dice='+run?.hex?.dice)
-    if(!hexOpen||hexBusy||!run?.hex?.pending||run.hex.dice<=0)return
+    if(!hexOpen||hexBusy||run?.hex?.pending?.pick||!run?.hex?.pending||run.hex.dice<=0)return
     const stage=Math.max(1,list.findIndex(item=>item.id===run.stage)+1)
     const next=Adventure.rerollHex(run,stage,undefined,HEX_BAN[run.stage])
     if(!next)return
@@ -547,45 +600,44 @@
       }
       if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-sync',hex:next.hex},'*')
       closeHex()
-      showHex()
-    }finally{hexBusy=false}
+      pumpReward()
+    }finally{
+      hexBusy=false
+    }
   }
   async function takeHex(id){
-    trace('take '+id+' open='+!!hexOpen+' busy='+hexBusy)
     if(!hexOpen||hexBusy||run?.hex?.pending?.pick)return
     const next=Adventure.pickHex(run,id)
-    trace('take next='+!!next+' active='+(next?.hex.active.length))
     if(!next)return
     hexBusy=true
     try{
-      markChoice(id,next.hex.pending?.pick?'到手！':'拿下！')
+      markChoice(hexOpen,id,next.hex.pending?.pick?'到手！':'拿下！')
       const [saved]=await Promise.all([persist(next,true),beat(430)])
-      trace('take saved='+saved)
       if(!saved){
         closeHex()
         return
       }
       if(next.hex.pending?.pick){
         await dismissHex()
-        showHex()
+        pumpReward()
         return
       }
       await dismissHex()
       announceHex(id,'海克斯生效')
       if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-apply',hex:next.hex,cardId:id},'*')
-      trace('apply posted '+id)
-      frame?.contentWindow?.focus()
-    }finally{hexBusy=false}
+      pumpReward()
+    }finally{
+      hexBusy=false
+    }
   }
   async function replaceHex(removeId){
-    trace('replace '+removeId+' busy='+hexBusy)
     if(!hexOpen||hexBusy||!run?.hex?.pending?.pick)return
     const cardId=run.hex.pending.pick
     const next=Adventure.replaceHex(run,removeId)
     if(!next)return
     hexBusy=true
     try{
-      markChoice(removeId,'换掉！')
+      markChoice(hexOpen,removeId,'换掉！')
       const [saved]=await Promise.all([persist(next,true),beat(430)])
       if(!saved){
         closeHex()
@@ -594,11 +646,12 @@
       await dismissHex()
       announceHex(cardId,'海克斯生效')
       if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-apply',hex:next.hex,cardId},'*')
-      frame?.contentWindow?.focus()
-    }finally{hexBusy=false}
+      pumpReward()
+    }finally{
+      hexBusy=false
+    }
   }
   async function discardPick(){
-    trace('discard busy='+hexBusy)
     if(!hexOpen||hexBusy||!run?.hex?.pending?.pick)return
     const next=Adventure.discardHex(run)
     if(!next)return
@@ -610,22 +663,21 @@
       }
       await dismissHex()
       cancelHex()
-    }finally{hexBusy=false}
+    }finally{
+      hexBusy=false
+    }
   }
   function cancelHex(){
     if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-cancel'},'*')
-    frame?.contentWindow?.focus()
+    pumpReward()
   }
   async function requestHex(){
-    trace('request open='+hexOpen+' pending='+!!run?.hex?.pending)
     if(hexOpen)return
     if(run?.hex?.pending)return showHex()
     const stage=Math.max(1,list.findIndex(item=>item.id===run?.stage)+1)
-    const next=run?Adventure.offerHex(run,stage,undefined,HEX_BAN[run?.stage]):null
-    trace('request offer='+(next?next.hex.pending?.offer.join('/'):'none'))
+    const next=run?Adventure.offerHex(run,stage,undefined,HEX_BAN[run.stage]):null
     if(!next)return cancelHex()
     if(!await persist(next,true))return closeHex()
-    trace('request saved')
     showHex()
   }
   async function pickupHex(msg){
@@ -635,8 +687,8 @@
     if(!await persist(next,true))return
     frame?.contentWindow?.postMessage({type:'hex-sync',hex:next.hex},'*')
   }
-  function failure(title){
-    screen(title)
+  function failure(title,followCanvas=true){
+    screen(title,followCanvas)
     // A suspended battle keeps its cards until the player abandons it.
     function leave(next){
       const state=suspended?Adventure.retryHex(run):run
@@ -655,16 +707,16 @@
     screen('选择小游戏')
     const first=button(minis[0].title,()=>playMini(minis[0]))
     for(const item of minis.slice(1))button(item.title,()=>playMini(item))
-    button('返回',()=>failure('挑战失败'))
+    button('返回',()=>failure('挑战失败',false))
     first.focus()
   }
   function playMini(item){
     screen(item.title)
-    button('取消加载',()=>failure('挑战失败'))
+    button('取消加载',()=>failure('挑战失败',false))
     const session=active={}
     function start(){
       if(session!==active)return
-      if(!miniPages.has(item.id))return failure('小游戏加载失败')
+      if(!miniPages.has(item.id))return failure('小游戏加载失败',false)
       mini=true
       frame=document.createElement('iframe')
       frame.title=item.title
@@ -710,14 +762,13 @@
       closeLoader()
       home()
     },()=>{
-      if(active!==session||!frame||hexOpen||hexOpening)return
-      frame.inert=false
-      frame.focus({preventScroll:true})
+      if(active!==session||!frame)return
+      if(hexOpen||hexOpening)return
+      sealGame(false)
     },()=>{
       if(active!==session||!frame)return
       try{frame.contentWindow?.postMessage({type:'go'},'*')}catch{}
-      if(run.hex?.pending)showHex()
-      else if(!hexOpen)frame.contentWindow.focus()
+      pumpReward()
     })
     function start(){
       if(session!==active)return
@@ -730,8 +781,20 @@
       node.inert=true
       const init=JSON.stringify({run,debug,practice,canPlayMini:!practice&&minis.length>0,preview:preview&&!single}).replaceAll('<','\\u003c')
       node.srcdoc=pages.get(item.id).replace('/* runtime */',()=>{
-        const shared='const Hex=('+createHex.toString()+')();\n'+
-          'const Adventure=('+createAdventure.toString()+')('+JSON.stringify(Adventure.roster)+',Hex)'
+        const shared='const Training=('+createSkillTraining.toString()+')();\n'+
+          'const createMaigeiCardGroups='+createMaigeiCardGroups.toString()+';\n'+
+          'const createCommonExpansionCards='+createCommonExpansionCards.toString()+';\n'+
+          'const createCommonExpansion='+createCommonExpansion.toString()+';\n'+
+          'const createColdExpansionCards='+createColdExpansionCards.toString()+';\n'+
+          'const createColdExpansion='+createColdExpansion.toString()+';\n'+
+          'const createUniversalACards='+createUniversalACards.toString()+';\n'+
+          'const createUniversalA='+createUniversalA.toString()+';\n'+
+          'const createUniversalBCards='+createUniversalBCards.toString()+';\n'+
+          'const createUniversalB='+createUniversalB.toString()+';\n'+
+          'const createUniversalCCards='+createUniversalCCards.toString()+';\n'+
+          'const createUniversalC='+createUniversalC.toString()+';\n'+
+          'const Hex=('+createHex.toString()+')();\n'+
+          'const Adventure=('+createAdventure.toString()+')('+JSON.stringify(Adventure.roster)+',Hex,Training)'
         return shared+';\n'+runtime.replace('/* session */',()=>init)
       })
       node.onload=()=>{
@@ -805,7 +868,7 @@
     const msg=e.data
     if(mini){
       if(msg?.type==='win')return miniReward()
-      if(msg?.type==='lose'||msg?.type==='exit'||msg?.type==='error')return failure('挑战失败')
+      if(msg?.type==='lose'||msg?.type==='exit'||msg?.type==='error')return failure('挑战失败',false)
       return
     }
     if((msg?.type==='mini'||msg?.type==='lose'&&msg.resume)&&!practice&&minis.length&&run.revivesLeft>0){
@@ -842,12 +905,24 @@
     if(msg?.type==='error')return failure('关卡运行出错')
     if(msg?.type==='lose'){miniChance=!practice;return failRun('挑战失败')}
     if(msg?.type==='restart')return restartStage()
-    if(msg?.type==='hex-open')return requestHex()
+    if(msg?.type==='hex-open')return serializeReward(requestHex)
+    if(msg?.type==='skill-open')return serializeReward(()=>requestSkill(msg.level))
     if(msg?.type==='hex-pickup')return pickupHex(msg)
+    if(msg?.type==='hex-stacks'&&run?.hex){
+      run={...run,hex:{...run.hex,stacks:Hex.normalizeStacks(msg.stacks)}}
+      // Coalesce rapid stack changes (one per hit) into a single save.
+      if(!stackTimer)stackTimer=setTimeout(()=>{
+        stackTimer=0
+        if(run?.hex)persist(run,true)
+      },200)
+      return
+    }
     if(msg?.type!=='win'||practice)return
     const next=Adventure.clear(run,msg,list.find(l=>l.id===run.stage).maxKills)
-    if(!next)return failRun('关卡结算数据无效')
-    save(next,reward)
+    if(!next)return failure('关卡结算数据无效')
+    // A killing blow can also level the hero up. Reward screens detach the
+    // frame, so reopen any skill choice owed from this level above the reward.
+    save(next,()=>{reward();pumpReward()})
   })
   addEventListener('DOMContentLoaded',()=>{
     if(practice){run=Adventure.begin(Object.keys(Adventure.roster)[0],list[0].id);play();return}

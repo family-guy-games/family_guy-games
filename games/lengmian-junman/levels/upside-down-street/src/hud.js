@@ -12,7 +12,7 @@ function status(){
   ribbon(61,39,267,22,'#4e3253')
   if(p.hp)ribbon(61,39,267*p.hp/p.maxHp,22,p.hp<30?red:mint,null)
   ribbon(62,67,242,12,'#4b3852')
-  if(field||p.energy)ribbon(62,67,242*(field?field/6:p.energy/100),12,field?'#73eaff':yellow,null)
+  if(field||p.energy)ribbon(62,67,242*(field?field/Combat.ultimateDuration(p,kit.ultimate.duration):p.energy/100),12,field?'#73eaff':yellow,null)
   // Keep the name and level in separate top-row slots; HP belongs on its bar.
   text(fighter.name,110,21,20,white,0,112,'left')
   text('Lv.'+p.level,309,21,18,yellow,0,77,'right')
@@ -50,20 +50,26 @@ function status(){
   if(started)text('海克斯 '+Hex.activeCount()+
     (Hex.keptCount()?'　永久 '+Hex.keptCount():'')+
     (Hex.luck()?'　幸运 '+Hex.luck():'')+
-    (Hex.dice()?'　重抽 '+Hex.dice():''),632,91,18,mint,5)
+    (Hex.dice()?'　重抽 '+Hex.dice():'')+Hex.stackText(),632,91,18,mint,5)
 }
 function skill(key,x,y,w,binding,name,col){
   if(key==='back'&&canEquip()){key='book';binding='H';name='海克斯'}
   const pressed=held.has(key),cd=hero.cd[key==='back'&&sword()?'lasso':key]
   const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:teeth)||key==='field'&&(field||hero.energy<100||sword()&&blade.sword.boost)
+  // 靠近发球并按住普攻 0.8 秒后，普攻键显示「拾取」和到 1.5 秒确认的进度条。
+  const pick=key==='attack'?Hex.holdUi(pickupOrb()?.hold):0
   hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
   move(x,y+(pressed?4:0),0,1,touch?1.32:1)
   ribbon(-w/2+3,-29,w-7,70,ink)
   ribbon(-w/2+3,-36,w-7,70,off?'#5b536c':col)
   const t=key==='field'?(sword()?blade.sword.boost:field):cd
   if(key==='field')name=sword()?kit.ultimate.name:hero.energy===100?'力场就绪':'力场 '+hero.energy+'%'
-  const desc=off&&t?t.toFixed(1):name
-  text(desc,0,touch?0:8,touch?23:21,off?white:ink,0,w-26)
+  const desc=pick?'拾取':off&&t?t.toFixed(1):name
+  text(desc,0,touch?pick?-9:0:pick?-2:8,pick?22:touch?23:21,off&&!pick?white:ink,0,w-26)
+  if(pick){
+    rect(-w/2+20,touch?9:13,w-40,10,ink)
+    rect(-w/2+23,touch?11:15,(w-46)*pick,6,yellow)
+  }
   if(!touch){
     ribbon(-26,-46,52,26,ink)
     text(key==='back'&&!sword()&&run.hero!=='lengmian-junman'?'被动':binding,0,-33,16,white)

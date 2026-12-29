@@ -86,7 +86,16 @@ const stats=[
 ]
 const arenaLeft=roads[3][1]-1280,arenaY=roads[3][2]
 const mainHP=1200,poolHP=Math.round(mainHP*1.1),segments=10,limit=3.6
-const side={floor:()=>roads[stage][2],width:roads[3][1],air:airborne}
+const side={floor:()=>roads[stage][2],width:roads[3][1],air:airborne,
+  // 站在这个范围内长按普攻才是拾取海克斯，而不是出拳；「外卖送到」同样扩大这里。
+  nearOrb:(orb,p)=>abs(orb.x-p.x)<Hex.pickupRadius(56)&&abs(orb.y-p.y+66)<Hex.pickupRadius(92),
+  foeInReach(p,basic){
+    if(boss){
+      if(boss.hp<=0||boss.spawn>0||airborne())return false
+      return basicHits(p,basic,boss,53,73)
+    }
+    return enemies.some(e=>basicHits(p,basic,e))
+  }}
 let hero,boss,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
 let cooldown,checkpoint=0,hexOrbs,hexPaused,bossEscaped
 const held=new Set()
@@ -103,8 +112,18 @@ function applyHex(event){
   frame()
 }
 Hex.onChange(applyHex)
+Training.onChange(event=>{
+  clearHexHold()
+  if(event.cancelled){frame();return}
+  Object.assign(hero,Adventure.stats(run,kills))
+  cooldown=Combat.cooldown(hero)
+  label(hero.x,hero.y-176,'技能升级',mint,32)
+  frame()
+})
 
 function enter(n){
+  clearHexHold()
+  if(n&&sword())blade?.startWave()
   stage=n;cleared=false
   const [a,,y,,team]=roads[n]
   enemies=team.map(([type,x,floor=y],i)=>({
@@ -190,8 +209,15 @@ function contact(a,e){
   const boostedReturn=!a.skill&&sword()&&(blade.sword.boost>0||blade.move?.type==='dragon')
   if(!(boostedReturn?Combat.hit(hero,a,e,true):connect(a,e)))return
   // 麦给的连刺、拔刀和大招已由公共 connect 逐段扣血。
-  const amount=a.amount??Combat.damage(a.damage,hero.attack)
-  if(!a.skill)e.hp=max(0,e.hp-amount)
+  let amount=a.amount??Combat.damage(a.damage,hero.attack,0,Combat.skillScale(hero,a.slot))
+  if(!a.skill){
+    const ctx={type:a.type,target:e,inField:field>0||boostedReturn,heavy:a.damage>=22,last:!!a.last,full:!!a.full,combo:a.combo,bossEcho:e===boss}
+    amount=Hex.damage(hero,amount,ctx)
+    e.hp=max(0,e.hp-amount)
+    const hx=Hex.hit(hero,{...ctx,amount})
+    Combat.sync(hero,kills)
+    if(hx.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
+  }
   const hard=a.damage>=22,dir=sign(e.x-hero.x)
   e.flash=.115
   if(a.hit.size===1)sfx(hard?'heavy':'hit',1+hero.combo*.045)
@@ -221,7 +247,7 @@ function contact(a,e){
   deaths.push({type:e.type,idx:e.type+(e.swing>0?3:0),x:e.x,y:e.y,floor:e.floor,h:e.h,dir,hard,age:0,end:DEATH_TIME})
   // contact 在死亡后拒绝后续命中。满四张时也能拾取第五个发球进行替换。
   if(Hex.shouldDrop(e.elite))
-    hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013})
+    hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013,hold:0})
   if(e.elite){
     fruit.push({x:e.x,y:e.floor-49,kind:'heal'})
     if(Hex.rollsDrop('dice'))fruit.push({x:e.x+22,y:e.floor-49,kind:'dice'})
@@ -357,7 +383,7 @@ function projectiles(dt){
       }
     }
     // 转阶段会替换整批弹丸，当前帧也不能让旧弹丸继续伤人。
-    if(mode!=='play'||shots!==active)break
+    if(mode!=='play'||Training.paused()||shots!==active)break
   }
   shots=shots.filter(s=>!s.used&&s.age<4&&abs(s.x-cam-640)<810)
   clearWave()
@@ -590,7 +616,7 @@ function arenaBounds(p,dt){
   p.x=clamp(p.x,cam+48,shore-(shore-lip+98)*retreat)
 }
 function step(dt){
-  if(mode!=='play'||hexPaused||deck?.book)return
+  if(mode!=='play'||hexPaused||Training.paused()||deck?.book)return
   clock+=dt
   for(const e of enemies)if(e.spawn>0&&e.x<cam+1360)e.spawn=max(0,e.spawn-dt)
   if(!started)return
@@ -606,6 +632,8 @@ function step(dt){
   ghosts=ghosts.filter(g=>clock-g.t<.17)
   const prevY=p.y
   if(bossEscaped===undefined)stepSkills(dt)
+  if(!boss&&!cleared&&!enemies.length)clearWave()
+  if(mode!=='play'||hexPaused||Training.paused())return
   const [a,b,y]=roads[stage]
   if(boss)arenaBounds(p,dt)
   else p.x=clamp(p.x,a+32,cleared?side.width:b-46)
@@ -652,21 +680,23 @@ function step(dt){
   for(const orb of hexOrbs){
     if(orb.used)continue
     orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
-    if(abs(orb.x-p.x)<Hex.pickupRadius(56)&&abs(orb.y-p.y+66)<Hex.pickupRadius(92)&&!hexPaused){
-      if(Hex.open()){
-        orb.used=true;hexPaused=true;clearInput();syncSound()
-      }
+    // 发球落地后，只有站立且普攻范围内没有敌人时，按住普攻才累计拾取进度。
+    const near=pickupOrb()===orb
+    if(near&&held.has('attack'))orb.hold=(orb.hold||0)+dt
+    else orb.hold=0
+    if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
+      orb.used=true;hexPaused=true;clearInput();syncSound()
     }
   }
   hexOrbs=hexOrbs.filter(orb=>!orb.used)
-  if(hexPaused)return
+  if(hexPaused||Training.paused())return
   const pace=field?.2:1
   if(boss)tickBoss(dt*(unscaledPhase()?1:pace))
   else{
     enemyTick(dt*pace)
     cam+=(clamp(p.x-450,0,arenaLeft)-cam)*(1-Math.exp(-dt*8))
   }
-  if(mode==='play'&&shots.length)projectiles(dt*pace)
+  if(mode==='play'&&!Training.paused()&&shots.length)projectiles(dt*pace)
 }
 
 const c=ctx,ink='#18132b',white='#fff9e8',yellow='#ffe047',mint='#63ffcb',red='#ff4265'
@@ -1193,6 +1223,10 @@ function scene(){
     poly([-20,-10,-5,-22,14,-16,21,3,5,20,-14,14],'#fff6dc',ink,3)
     star(0,0,13,6,orb.x>hero.x?yellow:mint,ink,2)
     text('?',0,1,18,ink)
+    // 拾取提示与进度改画在右下角普攻键上，球体旁只保留可拾取范围的淡圈，避免被人挡住。
+    if(orb.y>=orb.floor&&side.nearOrb(orb,hero)){
+      c.beginPath();c.arc(0,0,46,0,PI*2);paint(null,'#fff6df66',4)
+    }
     end()
   }
   if(boss)drawBoss()
@@ -1274,12 +1308,26 @@ const pointers=new Map(),down=new Map()
 let buttons=[]
 function clearInput(){
   cancelCharge()
+  clearHexHold()
   pointers.clear();down.clear();held.clear()
 }
 function activate(k){
-  if(bossEscaped!==undefined&&mode==='play'||hexPaused)return
+  if(bossEscaped!==undefined&&mode==='play'||hexPaused||Training.paused())return
   if(k==='book'){deck.toggleBook();frame();return}
   if(!k)return
+  if(k==='mini'&&mode==='lost'&&canRevive()){
+    clearInput()
+    const duel=!!boss
+    openMini(art.gilded,()=>{
+      if(duel){
+        // Preserve the eight defeated opponents and all earned upgrades.
+        reset(true)
+        started=true
+      }
+      revive()
+    },hero.hp)
+    return
+  }
   if(k==='levels'&&mode!=='play'&&!practice){
     clearInput();send('exit');return
   }
@@ -1288,8 +1336,8 @@ function activate(k){
     if(!muted&&mode==='play')unlockSound()
   }else if(k==='reset'||k==='accept'&&(mode==='won'||mode==='lost')){
     clearInput()
-    const duel=k==='accept'&&mode==='lost'&&!!boss
-    if(!duel&&Hex.activeCount()){
+    const duel=k==='accept'&&mode==='lost'&&!!boss&&(preview||practice)
+    if(!duel&&!practice&&(!preview||Hex.activeCount())){
       // 公开预览使用 main 的关卡模板。没有封装接口时沿用前两关的重开消息。
       if(level.restart)level.restart()
       else send('restart')
@@ -1309,6 +1357,7 @@ function release(k){
   if(!k)return
   if([...pointers.values(),...down.values()].includes(k))return
   held.delete(k)
+  if(k==='attack')clearHexHold()
   if(k==='kick'&&hero.charge&&mode==='play')finishCharge(false)
 }
 function point(e){
@@ -1346,7 +1395,8 @@ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
 onkeydown=e=>{
   if(!playable)return
   if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&deckKey(e))return
-  const k=e.code==='KeyL'&&mode!=='play'&&!practice?'levels':keys[e.code]
+  const k=e.code==='KeyG'&&mode==='lost'&&canRevive()?'mini':
+    e.code==='KeyL'&&mode!=='play'&&!practice?'levels':keys[e.code]
   if(!k||e.metaKey||e.ctrlKey||e.altKey)return
   e.preventDefault()
   if(e.repeat)return
@@ -1354,7 +1404,7 @@ onkeydown=e=>{
   down.set(e.code,k);activate(k)
 }
 onkeyup=e=>{const k=down.get(e.code);down.delete(e.code);release(k)}
-onblur=()=>{if(playable&&!hexPaused&&!deck?.book&&started&&mode==='play')activate('pause');clearInput()}
+onblur=()=>{if(playable&&!hexPaused&&!Training.paused()&&!deck?.book&&started&&mode==='play')activate('pause');clearInput()}
 document.onvisibilitychange=()=>{if(document.hidden)onblur()}
 function resize(){
   const z=clamp(max(innerWidth,innerHeight)*devicePixelRatio/1280,1,2)
@@ -1427,14 +1477,20 @@ function skill(key,x,y,w,binding,name,col){
   if(key==='back'&&canEquip()){key='book';binding='H';name='海克斯'}
   const pressed=held.has(key),cd=hero.cd[key==='back'&&sword()?'lasso':key]
   const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:teeth)||key==='field'&&(field||hero.energy<100||sword()&&blade.sword.boost)
+  // 靠近发球并按住普攻 0.8 秒后，普攻键显示「拾取」和到 1.5 秒确认的进度条。
+  const pick=key==='attack'?Hex.holdUi(pickupOrb()?.hold):0
   hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
   move(x,y+(pressed?4:0),0,1,touch?1.32:1)
   ribbon(-w/2+3,-29,w-7,70,ink)
   ribbon(-w/2+3,-36,w-7,70,off?'#5b536c':col)
   const t=key==='field'?(sword()?blade.sword.boost:field):cd
   if(key==='field')name=sword()?kit.ultimate.name:hero.energy===100?'力场就绪':'力场 '+hero.energy+'%'
-  const desc=off&&t?t.toFixed(1):name
-  text(desc,0,touch?0:8,touch?23:21,off?white:ink,0,w-26)
+  const desc=pick?'拾取':off&&t?t.toFixed(1):name
+  text(desc,0,touch?pick?-9:0:pick?-2:8,pick?22:touch?23:21,off&&!pick?white:ink,0,w-26)
+  if(pick){
+    rect(-w/2+20,touch?9:13,w-40,10,ink)
+    rect(-w/2+23,touch?11:15,(w-46)*pick,6,yellow)
+  }
   if(!touch){
     ribbon(-26,-46,52,26,ink)
     text(key==='back'&&!sword()&&run.hero!=='lengmian-junman'?'被动':binding,0,-33,16,white)
@@ -1514,15 +1570,18 @@ function modal(){
     text('黄金海岸　 /　击败 '+kills+' 个敌人　 /　用时 '+Math.floor(elapsed)+' 秒',640,422,24,ink)
   }
   function choice(x,key,title,color){
-    const y=key==='levels'?640:526
+    const y=key==='levels'||key==='mini'?640:526
     ribbon(x-120,y-33,240,65,color)
     text(title,x,y,26,ink)
     hit(x-120,y-35,240,70,key)
   }
-  if(!practice)choice(640,'levels',preview?'返回调试 [L]':'返回菜单 [L]',yellow)
-  const retry=boss&&!won
+  if(mode==='lost'&&canPlayMini)text(Adventure.reviveText(run),640,463,22,ink)
+  const bonus=mode==='lost'&&canRevive()
+  if(bonus)choice(496,'mini',touch?'玩小游戏变强':'玩小游戏变强 [G]',mint)
+  if(!practice)choice(bonus?775:640,'levels',preview?'返回调试 [L]':'返回菜单 [L]',yellow)
+  const retry=boss&&!won&&(preview||practice)
   if(pause||retry)choice(496,'reset','从头开始','#ddd5f0')
-  choice(pause||retry?775:640,'accept',pause?'继续战斗':retry?'重战金满贯':'再来一局',mint)
+  choice(pause||retry?775:640,'accept',pause?'继续战斗':retry?'重战金满贯':won?'再来一局':'重试本关',mint)
 }
 function frame(){
   c.setTransform(canvas.width/1280,0,0,canvas.height/720,0,0)

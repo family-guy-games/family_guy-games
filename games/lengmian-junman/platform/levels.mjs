@@ -36,7 +36,8 @@ for(const file of readdirSync('characters/maigei/assets').filter(f=>f.endsWith('
 }
 const adventure=read('core/adventure.js').replace('/* roster */',()=>json(roster))
 const validId=id=>/^[a-z][a-z0-9-]{0,39}$/.test(id??'')
-const hexCode=read('core/hex.js')
+const trainingCode=read('core/training.js')
+const hexCode=['characters/maigei/card-catalog.js','core/hex-common-expansion.js','core/hex-cold-expansion.js','core/hex-universal-a.js','core/hex-universal-b.js','core/hex-universal-c.js','core/hex.js'].map(read).join('\n')
 function folder(id){
   if(!validId(id))throw Error('关卡 ID 请用小写字母开头，最多 40 位，可带数字和短横线')
   return 'levels/'+id
@@ -106,7 +107,7 @@ export function launcher(levels,offline,preview=false,single=false,minis=miniCat
     read('characters/maigei/cards.js')+'\n'+read('characters/maigei/view.js')
   new Script(runtime.replace('/* session */','{}'),{filename:'shared-runtime.js'})
   const host=read('platform/host.js').replace('/* config */',()=>json({list,preview,single,runtime,stickers:released.length?stickers:{},minis:released.map(({id,title,file})=>({id,title,file}))}))
-  const source=[hexCode,adventure,host,...(offline?levels:[]).map(l=>l.bundle),...(offline?released:[]).map(m=>m.bundle)].join(';\n')
+  const source=[trainingCode,hexCode,adventure,host,...(offline?levels:[]).map(l=>l.bundle),...(offline?released:[]).map(m=>m.bundle)].join(';\n')
   return read('platform/index.html').replace('/* source */',()=>source)
 }
 

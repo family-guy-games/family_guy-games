@@ -8,7 +8,7 @@ function startBoss(){
   enemies=[];fruit=[];fx=[];deaths=[];shots=[];ghosts=[];teeth=null;hexOrbs=[]
   field=shake=freeze=0
   Object.assign(hero,{x:cam+200,y:arenaY,dir:1,vy:0,move:false,ground:true,jumps:0,
-    act:null,charge:0,stun:0,inv:0,chain:0,steps:2,cd:{punch:0,kick:0,step:0}})
+    act:null,charge:0,stun:0,inv:0,chain:0,steps:Hex.stepCharges(2),cd:{punch:0,kick:0,step:0}})
   resetSkills()
   boss={x:cam+995,y:arenaY,dir:-1,hp:520,max:520,phase:'intro',t:0,lastSpecial:'',
     rage:false,regen:0,flash:0,bombs:[],speed:1,rate:1,defense:.2}
@@ -23,12 +23,19 @@ function hitBoss(a){
   if(d>a.range+70||d<-(a.area?a.range+70:a.rear||78)||p.y<arenaY-212)return
   if(!connect(a,b))return
   sfx(a.damage>=22?'heavy':'hit',1+p.combo*.045)
-  const amount=a.amount??Combat.damage(a.damage,p.attack,b.defense)
-  if(!a.skill)b.hp=max(0,b.hp-amount)
+  let amount=a.amount??Combat.damage(a.damage,p.attack,b.defense,Combat.skillScale(p,a.slot))
+  const heavy=a.damage>=22
+  if(!a.skill){
+    amount=Hex.damage(p,amount,{type:a.type,target:b,inField:field>0,heavy,last:!!a.last,full:!!a.full,combo:a.combo})
+    b.hp=max(0,b.hp-amount)
+  }
   b.flash=.115
   shake=a.damage>=22?7:3;freeze=a.damage>=22?.048:.02
   burst(b.x-sign(b.x-p.x)*65,b.y-97,yellow,44)
   label(b.x,b.y-230,String(amount),b.rage?yellow:white,32)
+  const hx=!a.skill&&Hex.hit(p,{type:a.type,target:b,inField:field>0,heavy,amount,last:!!a.last,full:!!a.full,combo:a.combo,bossEcho:true})
+  Combat.sync(p,kills)
+  if(hx?.detonate)label(b.x,b.y-270,'万牙归宗 '+hx.detonate,yellow,32)
   if(b.hp>0){stunSurvivor(a,b);return}
   if(!b.rage){
     b.hp=b.max;b.stun=0;b.rage=true;b.rate=1.4;b.speed=1.35;b.defense=0

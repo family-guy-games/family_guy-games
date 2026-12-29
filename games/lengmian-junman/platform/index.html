@@ -155,6 +155,9 @@ small{font-size:14px}
 @media(orientation:portrait){
   .hex-layer{inset:auto;left:50%;top:50%;width:100dvh;height:100vw;max-width:none;transform:translate(-50%,-50%) rotate(90deg)}
   .hex-toast-wrap{inset:auto;left:50%;top:50%;width:100dvh;height:100vw;padding-top:clamp(10px,4vmin,36px);transform:translate(-50%,-50%) rotate(90deg)}
+  main.follow-canvas{position:fixed;inset:auto;left:50%;top:50%;width:100dvh;height:100vw;min-height:0;overflow:auto;justify-content:flex-start;gap:clamp(6px,2.2vmin,14px);padding:clamp(8px,2.2vmin,16px) 24px;transform:translate(-50%,-50%) rotate(90deg)}
+  main.follow-canvas>*:first-child{margin-top:auto}
+  main.follow-canvas>*:last-child{margin-bottom:auto}
 }
 @media(orientation:portrait) and (max-width:680px){
   .hex-layer{padding:8px}
@@ -190,6 +193,13 @@ small{font-size:14px}
 .loading.ready button{pointer-events:none;opacity:.55}
 @keyframes load-sweep{to{transform:translateX(110%)}}
 @media(prefers-reduced-motion:reduce){.load-bar i{transition:none}.load-bar::after{animation:none}.loading{transition:none}}
+/* 竖屏时关卡画布、结算和加载页都转成横向，避免加载页竖着出现在横屏战斗之间。 */
+@media(orientation:portrait){
+  .loading{inset:auto;left:50%;top:50%;width:100dvh;height:100vw;max-width:none;padding:12px 24px;transform:translate(-50%,-50%) rotate(90deg)}
+  .loading section{width:min(84%,540px)}
+}
+.hex-toast.skill-toast{background:#d8ffe8;box-shadow:5px 5px 0 #14372f,0 0 0 4px #f1fff8}
+.hex-toast.skill-toast span{background:#14372f}
 </style>
 <body><main></main>
 <script>

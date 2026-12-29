@@ -12,6 +12,9 @@ const offline=readFileSync(offlineFile,'utf8')
 const entry={id:entryId,title:'倒悬街区',maxKills:13,file:readdirSync(webDir).find(f=>f.startsWith('level-'+entryId+'.'))}
 assert(entry.file&&online.includes(entry.file))
 const levels=catalog()
+// Published order is intentional; draft levels must stay out of the main run.
+assert.deepEqual([entryId,...levels.filter(l=>l.published).map(l=>l.id)],
+  ['upside-down-street','carrot-rescue','next-stop','gold-coast'])
 assert.equal(online,launcher([entry,...levels.filter(l=>l.published)],false))
 for(const item of levels){
   assert.equal(online.includes(item.file),item.published)

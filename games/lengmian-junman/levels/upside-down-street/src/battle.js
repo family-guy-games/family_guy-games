@@ -10,7 +10,18 @@ const roads=[
 ]
 const floors=roads.flatMap(([a,b,y,ledges],i)=>[[a,y,b-a,i],...ledges.map(l=>[...l,i])])
 let cooldown,checkpoint=0
-const side={floor:()=>roads[stage][2],width:5550,air:airborne}
+const side={floor:()=>roads[stage][2],width:5550,air:airborne,
+  // 站在这个范围内长按普攻才是拾取海克斯，而不是出拳。
+  nearOrb:(orb,p)=>abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92,
+  foeInReach(p,basic){
+    if(boss){
+      if(boss.hp<=0||airborne()||p.y<arenaY-212)return false
+      const d=(boss.x-p.x)*basic.dir
+      const back=Math.max(0,(basic.rear||78)-(basic.backLoss||0))
+      return d<=basic.range+70+(basic.advance||0)&&d>=-back
+    }
+    return enemies.some(e=>basicHits(p,basic,e))
+  }}
 let hero,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
 let hexOrbs=[],hexPaused=!!Hex.pending()
 const held=new Set()
@@ -25,11 +36,19 @@ function applyHex(event){
   frame()
 }
 Hex.onChange(applyHex)
+Training.onChange(event=>{
+  clearHexHold()
+  if(event.cancelled){frame();return}
+  Object.assign(hero,Adventure.stats(run,kills))
+  cooldown=Combat.cooldown(hero)
+  label(hero.x,hero.y-176,'技能升级',mint,30)
+  frame()
+})
 function maybeDropHex(e){
   if(e.hexRolled)return
   e.hexRolled=true
   if(!Hex.shouldDrop(e.type===2||e.type===4))return
-  hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013})
+  hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013,hold:0})
 }
 function maybeDropLoot(e){
   if(e.type===3)fruit.push({x:e.x,y:e.floor-49,kind:'speed'})
@@ -37,6 +56,8 @@ function maybeDropLoot(e){
   else if((e.type===2||e.type===4)&&Hex.rollsDrop('dice'))fruit.push({x:e.x+22,y:e.floor-49,kind:'dice'})
 }
 function enter(n){
+  clearHexHold()
+  if(n&&sword())blade?.startWave()
   stage=n
   cleared=false
   const [a,b,y,,team]=roads[n]
@@ -57,7 +78,7 @@ function reset(duel=false){
   if(!duel)checkpoint=0
   kills=checkpoint
   hero={...Combat.player(),x:210,y:554,dir:1,vy:0,ground:true,jumps:0,move:false,
-    act:null,inv:0,stun:0,combo:0,chain:0,steps:2,charge:0,haste:0,edge:0,cd:{punch:0,kick:0,step:0}}
+    act:null,inv:0,stun:0,combo:0,chain:0,steps:Hex.stepCharges(2),charge:0,haste:0,edge:0,cd:{punch:0,kick:0,step:0}}
   if(duel){
     Object.assign(hero,Adventure.stats(run,kills))
     hero.hp=hero.maxHp
@@ -91,8 +112,11 @@ function strike(a){
     const d=(e.x-p.x)*p.dir
     if(a.hit.has(e)||d>a.range||d<-(a.area?a.range:a.rear||32)||e.y<p.y-161||e.y-e.h>p.y+8)continue
     if(!connect(a,e))continue
-    const amount=a.amount??Combat.damage(a.damage,p.attack)
-    if(!a.skill)e.hp-=amount
+    let amount=a.amount??Combat.damage(a.damage,p.attack,0,Combat.skillScale(p,a.slot))
+    if(!a.skill){
+      amount=Hex.damage(p,amount,{type:a.type,target:e,inField:field>0,heavy:a.damage>=22,last:!!a.last,full:!!a.full,combo:a.combo})
+      e.hp-=amount
+    }
     e.flash=.12
     const hard=a.damage>=22
     if(a.hit.size===1)sfx(hard?'heavy':'hit',1+p.combo*.045)
@@ -106,6 +130,9 @@ function strike(a){
     shake=hard?7:3;freeze=hard?.055:.022
     burst(e.x-dir*18,e.y-e.h*.56,hard?yellow:'#fff',hard?65:38)
     label(e.x+Math.random()*36-18,e.y-e.h-26,String(amount),hard?yellow:'#fff',hard?38:27)
+    const hx=!a.skill&&Hex.hit(p,{type:a.type,target:e,inField:field>0,heavy:hard,amount,last:!!a.last,full:!!a.full,combo:a.combo})
+    Combat.sync(p,kills)
+    if(hx?.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
     if(a.type==='hit'&&a.damage===25)label(e.x+dir*60,e.y-87,'砰！','#ffac38',51)
     if(e.hp<=0){
       defeated();burst(e.x,e.y-56,'#ff7359',86)
@@ -165,7 +192,7 @@ function enemyTick(dt){
   shots=shots.filter(s=>!s.used&&s.y<740&&abs(s.x-p.x)<1050)
 }
 function step(dt){
-  if(mode!=='play'||hexPaused)return
+  if(mode!=='play'||hexPaused||Training.paused())return
   clock+=dt
   for(const e of enemies)if(e.spawn>0&&e.x<cam+1360)e.spawn=max(0,e.spawn-dt)
   if(!started)return
@@ -223,13 +250,16 @@ function step(dt){
   for(const orb of hexOrbs){
     if(orb.used)continue
     orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
-    if(abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92&&!hexPaused){
-      if(Hex.open()){
-        orb.used=true;hexPaused=true;clearInput();syncSound()
-      }
+    // 发球落地后，只有站立且普攻范围内没有敌人时，按住普攻才累计拾取进度。
+    const near=pickupOrb()===orb
+    if(near&&held.has('attack'))orb.hold=(orb.hold||0)+dt
+    else orb.hold=0
+    if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
+      orb.used=true;hexPaused=true;clearInput();syncSound()
     }
   }
   hexOrbs=hexOrbs.filter(orb=>!orb.used)
+  if(hexPaused)return
   if(boss){
     tickBoss(dt*(field&&boss.phase!=='reveal'&&boss.phase!=='defeated'?.2:1))
     return
