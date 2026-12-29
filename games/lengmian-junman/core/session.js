@@ -1,4 +1,4 @@
-const {run:initialRun,practice,preview,debug,canPlayMini}=/* session */
+const {run:initialRun,practice,preview,debug,canPlayMini,hexStage,hexBan}=/* session */
 function freezeRun(state){
   Object.freeze(state.boons)
   Object.freeze(state.completed)
@@ -19,7 +19,7 @@ function freezeRun(state){
   return Object.freeze(state)
 }
 let run=freezeRun(initialRun)
-Hex.attach(run.hex)
+Hex.attach(run.hex,{stage:hexStage,ban:hexBan})
 Training.attach(run.skillLevels,!!run.skillPending,run.skillBase)
 let resumeLevel=null
 const canRevive=()=>canPlayMini&&run.revivesLeft>0

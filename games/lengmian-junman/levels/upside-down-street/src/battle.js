@@ -48,7 +48,8 @@ function maybeDropHex(e){
   if(e.hexRolled)return
   e.hexRolled=true
   if(!Hex.shouldDrop(e.type===2||e.type===4))return
-  hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013,hold:0})
+  hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013,hold:0,
+    tier:Hex.rollOrbTier(run.hero)??0})
 }
 function maybeDropLoot(e){
   if(e.type===3)fruit.push({x:e.x,y:e.floor-49,kind:'speed'})
@@ -254,7 +255,7 @@ function step(dt){
     const near=pickupOrb()===orb
     if(near&&held.has('attack'))orb.hold=(orb.hold||0)+dt
     else orb.hold=0
-    if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
+    if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open(orb.tier)){
       orb.used=true;hexPaused=true;clearInput();syncSound()
     }
   }

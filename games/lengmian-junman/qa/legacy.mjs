@@ -49,7 +49,7 @@ try{
 
   await write({active:[],kept:['meat'],pending:{stage:'carrot-rescue',offer:['fist','skin','shoes']},
     luck:1,dice:2})
-  await page.waitForSelector('.hex-layer')
+  await page.waitForSelector('.hex-layer .hex-choice')
   assert.deepEqual(await page.locator('.hex-choice strong').allTextContents(),['拳头硬了','脸皮加厚','鞋底抹油'])
   await page.keyboard.press('Digit1')
   await page.waitForFunction(()=>{

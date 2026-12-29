@@ -197,7 +197,7 @@ try{
       'loading accepts no reward or game input')
     await frame.evaluate(()=>window.__qaReleaseAudio?.())
     await waitPlayable(page,frame)
-    await page.waitForSelector('.hex-layer')
+    await page.waitForSelector('.hex-layer .hex-choice')
     assert.equal(await page.locator('.hex-layer').count(),1,'pending rewards mount only after reveal')
     assert.equal(await page.evaluate(()=>document.querySelector('iframe').inert),true,'pending reward keeps the sandbox sealed')
     assert.equal(await page.locator('.hex-layer').getAttribute('class'),'hex-layer')

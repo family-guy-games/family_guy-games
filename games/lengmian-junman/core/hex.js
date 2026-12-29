@@ -166,6 +166,7 @@ function createHex(){
   ].map(card=>Object.freeze({...card,mods:Object.freeze({...card.mods})})))
   const byId=new Map(cards.map(card=>[card.id,card]))
   let current=begin(),attached=false,locked=false,listening=false,echoes=[]
+  let attachedStage=5,attachedBan=[]
   const listeners=new Set()
 
   function begin(){
@@ -186,11 +187,14 @@ function createHex(){
       if(byId.has(id)&&active.length<MAX_ACTIVE&&!active.includes(id))active.push(id)
     if(Array.isArray(state.kept))for(const id of state.kept)
       if(byId.has(id)&&!kept.includes(id)&&!active.includes(id))kept.push(id)
+    const tierOk=n=>Number.isInteger(n)&&n>=0&&n<tiers.length
     const pending=state.pending&&typeof state.pending.stage==='string'&&
       Array.isArray(state.pending.offer)&&state.pending.offer.length===3&&
       new Set(state.pending.offer).size===3&&state.pending.offer.every(id=>
         byId.has(id)&&!active.includes(id)&&!kept.includes(id))
-      ?{stage:state.pending.stage,offer:[...state.pending.offer],
+      ?{stage:state.pending.stage,
+        tier:tierOk(state.pending.tier)?state.pending.tier:byId.get(state.pending.offer[0]).tier,
+        offer:[...state.pending.offer],
         ...(state.pending.offer.includes(state.pending.pick)?{pick:state.pending.pick}:{})}:null
     const luck=Number.isInteger(state.luck)?Math.max(0,Math.min(MAX_LUCK,state.luck)):0
     const dice=Number.isInteger(state.dice)?Math.max(0,Math.min(MAX_DICE,state.dice)):0
@@ -213,6 +217,7 @@ function createHex(){
     return !!pending&&typeof pending==='object'&&typeof pending.stage==='string'&&
       Array.isArray(pending.offer)&&pending.offer.length===3&&new Set(pending.offer).size===3&&
       pending.offer.every(id=>byId.has(id)&&!value.active.includes(id)&&!value.kept.includes(id))&&
+      (pending.tier===undefined||Number.isInteger(pending.tier)&&pending.tier>=0&&pending.tier<tiers.length)&&
       (pending.pick===undefined||pending.offer.includes(pending.pick))
   }
   function shuffle(list,random){
@@ -258,7 +263,28 @@ function createHex(){
     const unlocked=poolFor(hero,state,stage,ban)
     return [0,1,2].map(tier=>unlocked.some(card=>card.tier===tier))
   }
-  function draw(state,hero,stage=1,random=Math.random,exclude=[],ban=[]){
+  function pickTier(owned,unlocked,random){
+    const available=[0,1,2].map(tier=>unlocked.some(card=>card.tier===tier))
+    const chances=tierChances(owned.luck,available)
+    const roll=random()
+    let tier=2,acc=0
+    for(let i=0;i<3;i++){
+      acc+=chances[i]
+      if(roll<acc){tier=i;break}
+    }
+    if(!available[tier])tier=available.lastIndexOf(true)
+    return tier
+  }
+  function rollTier(state,hero,stage=1,random=Math.random,ban=[]){
+    const owned=normalize(state)
+    const unlocked=poolFor(hero,owned,stage,ban)
+    if(unlocked.length<3)return null
+    return pickTier(owned,unlocked,random)
+  }
+  function rollOrbTier(hero,random=Math.random){
+    return rollTier(current,hero,attachedStage,random,attachedBan)
+  }
+  function draw(state,hero,stage=1,random=Math.random,exclude=[],ban=[],forcedTier=null){
     if(typeof hero==='number'){
       ban=exclude
       exclude=random
@@ -271,15 +297,8 @@ function createHex(){
     if(unlocked.length<3)return null
     const skip=new Set(exclude)
     const fresh=unlocked.filter(card=>!skip.has(card.id))
-    const available=[0,1,2].map(tier=>unlocked.some(card=>card.tier===tier))
-    const chances=tierChances(owned.luck,available)
-    const roll=random()
-    let tier=2,acc=0
-    for(let i=0;i<3;i++){
-      acc+=chances[i]
-      if(roll<acc){tier=i;break}
-    }
-    if(!available[tier])tier=available.lastIndexOf(true)
+    const tier=Number.isInteger(forcedTier)&&forcedTier>=0&&forcedTier<tiers.length
+      ?forcedTier:pickTier(owned,unlocked,random)
     const order=tier===0?[0,1,2]:tier===1?[1,0,2]:[2,1,0]
     const picked=[]
     const take=list=>{
@@ -292,7 +311,7 @@ function createHex(){
     if(!take(fresh))take(unlocked.filter(card=>skip.has(card.id)))
     return picked.slice(0,3)
   }
-  function offer(state,hero,stage,random=Math.random,ban=[]){
+  function offer(state,hero,stage,random=Math.random,ban=[],tier=null){
     if(typeof hero==='number'){
       ban=random
       random=stage
@@ -301,9 +320,12 @@ function createHex(){
     }
     const owned=normalize(state)
     if(owned.pending)return null
-    const picked=draw(owned,hero,stage,random,[],ban)
+    const unlocked=poolFor(hero,owned,stage,ban)
+    if(unlocked.length<3)return null
+    const chosen=Number.isInteger(tier)&&tier>=0&&tier<tiers.length?tier:pickTier(owned,unlocked,random)
+    const picked=draw(owned,hero,stage,random,[],ban,chosen)
     if(!picked)return null
-    return {...owned,pending:{stage:String(stage),offer:picked.map(card=>card.id)}}
+    return {...owned,pending:{stage:String(stage),tier:chosen,offer:picked.map(card=>card.id)}}
   }
   function pruneStacks(state){
     const kept=new Set(state.kept),out={}
@@ -352,9 +374,9 @@ function createHex(){
     }
     const owned=normalize(state)
     if(!owned.pending||owned.pending.pick||owned.dice<=0)return null
-    const picked=draw(owned,hero,stage,random,owned.pending.offer,ban)
+    const picked=draw(owned,hero,stage,random,owned.pending.offer,ban,owned.pending.tier)
     if(!picked)return null
-    return {...owned,dice:owned.dice-1,pending:{stage:owned.pending.stage,offer:picked.map(card=>card.id)}}
+    return {...owned,dice:owned.dice-1,pending:{stage:owned.pending.stage,tier:owned.pending.tier,offer:picked.map(card=>card.id)}}
   }
   function addDice(state,n=1){
     const owned=normalize(state)
@@ -829,8 +851,10 @@ function createHex(){
     return stackList().map(([name,value,max])=>'　'+name+' '+value+'/'+max).join('')
   }
 
-  function attach(value){
+  function attach(value,options){
     current=normalize(value)
+    attachedStage=Number.isInteger(options?.stage)?Math.max(1,Math.min(5,options.stage)):5
+    attachedBan=Array.isArray(options?.ban)?options.ban.filter(id=>typeof id==='string'):[]
     syncExpansionOwnership()
     echoes=[]
     attached=true
@@ -853,10 +877,11 @@ function createHex(){
       }
     })
   }
-  function open(){
+  function open(tier){
     if(!attached||locked||current.pending)return false
     locked=true
-    parent.postMessage({type:'hex-open'},'*')
+    const chosen=Number.isInteger(tier)&&tier>=0&&tier<tiers.length?tier:null
+    parent.postMessage(chosen===null?{type:'hex-open'}:{type:'hex-open',tier:chosen},'*')
     return true
   }
   // 普攻键上的拾取进度：0.8 秒前不显示，之后从 0 填满到 1.5 秒确认。
@@ -869,7 +894,7 @@ function createHex(){
     return ()=>listeners.delete(listener)
   }
   return {MAX_ACTIVE,MAX_LUCK,MAX_DICE,SHOW_TIME,HOLD_TIME,holdUi,tiers,owners:OWNERS,cards,card:id=>byId.get(id),valid,begin,normalize,normalizeStacks,
-    draw,offer,pick,replace,discard,keep,reroll,addDice,pruneStacks,availableTiers,tierChances,rollsDrop,modifiers,taken,speed,pickupRadius,
+    draw,offer,rollTier,rollOrbTier,pick,replace,discard,keep,reroll,addDice,pruneStacks,availableTiers,tierChances,rollsDrop,modifiers,taken,speed,pickupRadius,
     fruitHeal,speedFruit,shouldDrop,pool,poolFor,
     has,cap,gain,stack,stacks,markCap,damage,hit,kill,hurt,tick,fieldBonus,fieldStart,chargeSpeed,rangeScale,
     stepCharges,stackList,stackText,cast,toothWindow,heal:healPlayer,

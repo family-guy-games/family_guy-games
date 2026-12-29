@@ -295,7 +295,8 @@ function maybeDropHex(e){
   if(e.hexRolled)return
   e.hexRolled=true
   if(!Hex.shouldDrop(!!e.elite))return
-  hexOrbs.push({x:clamp(e.x,72,W-72),z:55,phase:e.x*.013,hold:0})
+  hexOrbs.push({x:clamp(e.x,72,W-72),z:55,phase:e.x*.013,hold:0,
+    tier:Hex.rollOrbTier(run.hero)??0})
 }
 function maybeDropLoot(e){
   const x=clamp(e.x,72,W-72)
@@ -949,7 +950,7 @@ function update(dt){
     const near=pickupOrb()===orb
     if(near&&held('jab'))orb.hold=(orb.hold||0)+dt
     else orb.hold=0
-    if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
+    if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open(orb.tier)){
       orb.used=true;hexPaused=true;resetInputs()
       break
     }
@@ -1749,19 +1750,49 @@ function drawFx(){
   ctx.globalAlpha=1
 }
 
+const HEX_ORB_STYLES=[
+  {glow:'#8fe0ff',edge:'#72d7ff',fill:'#c8efff',mark:'#3f9fe0',ink:'#123a5e'},
+  {glow:'#ffd23f',edge:'#ffb300',fill:'#ffe98a',mark:'#ffc21a',ink:'#5a3200'},
+  {glow:'#c59bff',edge:'#e979ff',fill:'#e2c4ff',mark:'#ff8fd0',ink:'#2c1559'}
+]
+const hexOrbStyle=tier=>HEX_ORB_STYLES[tier]||HEX_ORB_STYLES[0]
+const hexTierName=tier=>(Hex.tiers[tier]||Hex.tiers[0])+'法球'
+const hexOrbNear=orb=>Math.abs(orb.x-me.x)<52&&me.z<125
 function drawHexOrbs(){
   for(const orb of hexOrbs){
+    const tier=Number.isInteger(orb.tier)?orb.tier:0,style=hexOrbStyle(tier)
     const x=orb.x,y=floor-orb.z-Math.sin(time*4+orb.phase)*7
     ctx.save()
-    ctx.shadowColor=mint;ctx.shadowBlur=24
-    oval(x,y,43,43,'#63ffcb33',mint,3)
+    ctx.shadowColor=style.glow;ctx.shadowBlur=tier===2?30:24
+    oval(x,y,43,43,style.edge+'44',style.edge,3)
     ctx.shadowBlur=0
-    path([x,y-29,x+25,y-15,x+25,y+15,x,y+29,x-25,y+15,x-25,y-15],cream,ink,4)
-    path([x,y-19,x+16,y-10,x+16,y+10,x,y+19,x-16,y+10,x-16,y-10],mint,ink,2)
-    label('?',x,y+1,24,ink)
-    // 拾取进度显示在右下角普攻键上，球体旁只保留可拾取范围的淡圈，避免提示被人物遮挡。
-    if(Math.abs(orb.x-me.x)<52&&me.z<125)oval(x,y,54,54,'',cream+'66',4)
+    path([x,y-29,x+25,y-15,x+25,y+15,x,y+29,x-25,y+15,x-25,y-15],style.fill,ink,4)
+    path([x,y-19,x+16,y-10,x+16,y+10,x,y+19,x-16,y+10,x-16,y-10],style.mark,ink,2)
+    label('?',x,y+1,24,style.ink)
+    if(tier===2){
+      for(let i=0;i<3;i++){
+        const a=time*2.4+i*TAU/3
+        oval(x+Math.cos(a)*52,y+Math.sin(a)*52,4.5,4.5,['#66f7ff','#ff8fd0','#ffe873'][i],ink,2)
+      }
+    }else if(tier===1){
+      for(const [dx,dy,r] of [[-33,-30,7],[35,-25,5]])
+        path([x+dx,y+dy-r,x+dx+r,y+dy,x+dx,y+dy+r,x+dx-r,y+dy],'#fff6c9',ink,2)
+    }else{
+      oval(x-33,y-30,4,4,'#eaf8ff',ink,2)
+      oval(x+35,y-25,3,3,'#eaf8ff',ink,2)
+    }
+    // 拾取进度显示在右下角普攻键上，球体旁保留可拾取范围的淡圈与品质提示。
+    if(hexOrbNear(orb))oval(x,y,54,54,'',style.glow+'88',4)
     ctx.restore()
+  }
+}
+function drawHexOrbPrompt(){
+  for(const orb of hexOrbs){
+    if(orb.used||!hexOrbNear(orb))continue
+    const tier=Number.isInteger(orb.tier)?orb.tier:0,style=hexOrbStyle(tier)
+    const x=orb.x,y=floor-orb.z-Math.sin(time*4+orb.phase)*7
+    rect(x-112,y-124,224,38,'#0c1025f2',14,style.edge,3)
+    label(hexTierName(tier)+' · 长按普攻拾取',x,y-105,16,cream,'center',5)
   }
 }
 
@@ -2044,6 +2075,7 @@ function render(){
     for(let i=-1;i<=1;i++)pearl(me.x+i*32,floor-me.z-9-6*Math.sin(time*8+i),6)
   }
   drawHero()
+  drawHexOrbPrompt()
   for(const e of foes)if(e.state==='lash')drawWhip(e)
   for(const a of shots)drawShot(a)
   for(const h of hazards)drawHazard(h)
