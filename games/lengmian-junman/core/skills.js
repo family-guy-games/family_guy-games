@@ -5,8 +5,13 @@ function createRealtimeSkills(io){
   const {mint,gold,cream}=io.colors
   const p=level.player, knight=kit.style==='blade',slash=kit.ultimate
   const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),sign=x=>x<0?-1:1
+  const hex=(id)=>typeof Hex!=='undefined'&&Hex.has(id)
+  const stepMax=()=>typeof Hex!=='undefined'?Hex.stepCharges(2):2
+  const chargeScale=()=>typeof Hex!=='undefined'?Hex.chargeSpeed():1
+  const rangeScale=type=>typeof Hex!=='undefined'?Hex.rangeScale(type):1
+  const hexFieldStart=player=>{if(typeof Hex!=='undefined')Hex.fieldStart(player)}
   let field=0,tooth=null,chargedSword=false,anger=null
-  let move=null,charge=null,combo=0,chain=0,steps=2,running=false
+  let move=null,charge=null,combo=0,chain=0,steps=stepMax(),running=false
   if(knight)p.cd.lasso=0
   function eligible(e){
     return !!e&&e.hp>0&&!e.eaten&&io.foes.includes(e)&&!io.interrupted&&(!io.eligible||io.eligible(e))
@@ -28,7 +33,7 @@ function createRealtimeSkills(io){
     io.events.phase?.('hit',a,e)
     return true
   }
-  const sword={boost:0,maxBoost:slash.duration,ui:0,ou:0,ji:0,oj:0,ik:0,double:0,turn:1}
+  const sword={boost:0,maxBoost:Combat.ultimateDuration(p,slash.duration),ui:0,ou:0,ji:0,oj:0,ik:0,double:0,turn:1}
   function clearLinks(){
     anger=null
     for(const key of swordTimers)if(key!=='boost')sword[key]=0
@@ -148,7 +153,8 @@ function createRealtimeSkills(io){
   function blade(a,damage){
     a.swordBonus=chargedSword&&a.type!=='flash'
     a.base=damage+(a.swordBonus?(has('edge')?8:kit.edge):0)
-    a.attack=level.attack(a.base)
+    a.attack=level.attack(a.base,Combat.skillSlot(a.type))
+    a.attack.type=a.type
     a.heavy=damage>=22
   }
   function swordMove(type,life,reach,damage,data={}){
@@ -267,7 +273,7 @@ function createRealtimeSkills(io){
     me.z=me.vz=me.jumps=0
     swordContact(a)
     const hits=a.attack.hit.size
-    sword.maxBoost=slash.duration+(has('kTime') ? .4:0)
+    sword.maxBoost=Combat.ultimateDuration(p,slash.duration)+(has('kTime') ? .4:0)
     sword.boost=sword.maxBoost
     if(has('kStep'))reduceCD('step',.75)
     if(has('kHeart'))chargedSword=true
@@ -398,7 +404,7 @@ function createRealtimeSkills(io){
     if(move?.type==='dragon'||move?.type==='lasso')return
     if(key==='lasso'&&anger)return beginLasso()
     if(key==='field'){
-      if(!sword.boost&&level.ultimate())beginDragon()
+      if(!sword.boost&&level.ultimate()){beginDragon();hexFieldStart(p)}
       return
     }
     if(me.stun>0)return
@@ -421,9 +427,13 @@ function createRealtimeSkills(io){
 
   // Every swing, including a dash through a group, owns a single Combat hit set.
   function strike(type,damage,life,reach,speed,pose,options={}){
-    move={type,dir:me.dir,life,t:0,reach,speed,pose,heavy:damage>=22,...options}
+    move={type,dir:me.dir,life,t:0,reach:reach*rangeScale(type),speed,pose,heavy:damage>=22,...options}
     if(knight)blade(move,damage)
-    else move.attack=level.attack(damage)
+    else{
+      move.attack=level.attack(damage,Combat.skillSlot(type))
+      move.attack.type=type
+      move.attack.heavy=damage>=22
+    }
     io.events.phase?.('start',move)
     if(type==='step')me.immune=Math.max(me.immune,.32)
     sound(type==='step'?615:295,79,.12,'triangle')
@@ -445,6 +455,7 @@ function createRealtimeSkills(io){
       (has('highJ')&&air?30:0)+(has('edgeJ')&&chargedSword?32:0)+(sword.boost&&has('kJab')?42:0) : 130
     strike('jab',damage[combo],last ? .35 : has('swiftJ') ? .192:.218,reach,last?145:has('hop')?150:94,
       knight?8+combo:[8,9,10,8,12][combo],{air,rear:last&&has('backJ')?128:47})
+    if(move){move.combo=combo;move.attack.last=last;move.attack.combo=combo}
   }
   function finishCharge(blast){
     const power=Math.min(1,charge.time/1.05)
@@ -453,6 +464,7 @@ function createRealtimeSkills(io){
     if(blast)p.cd.punch=Combat.cooldown(p).punch
     const [base,bonus,...motion]=blast?kit.arena.blast:kit.arena.kick
     strike(blast?'blast':'kick',Math.round(base+power*bonus),...motion,{radial:blast})
+    if(move&&!knight){move.full=power>=.9;move.attack.last=false;move.attack.full=power>=.9;move.attack.heavy=true}
     if(blast){
       ripple(me.x,floor-me.z-66,gold,237)
       quake(6)
@@ -461,15 +473,17 @@ function createRealtimeSkills(io){
   function action(key){
     if(knight)return swordAction(key)
     if(key==='field'&&!field&&level.ultimate()){
-      field=slash.arena
+      field=Combat.ultimateDuration(p,slash.arena)
+      hexFieldStart(p)
       io.events.field()
       sound(92,812,.48,'triangle',.16)
       ripple(me.x,floor-me.z-84,mint,405)
       pop(me.x,floor-me.z-190,'动漫力场',mint)
       return
     }
-    if(key==='tooth'&&tooth){
-      Object.assign(me,{x:tooth.x,z:tooth.z,dir:tooth.dir,vz:364,dx:0,immune:.45,stun:0})
+    if(key==='tooth'&&(tooth||(hex('huimaqiang')&&(p.toothAgain||0)>0))){
+      if(tooth)Object.assign(me,{x:tooth.x,z:tooth.z,dir:tooth.dir,vz:364,dx:0,immune:.45,stun:0})
+      else p.toothAgain=0
       tooth=charge=null
       strike('counter',...kit.arena.tooth,{radial:true,launch:true})
       return
@@ -488,6 +502,7 @@ function createRealtimeSkills(io){
       charge=null
       me.dx=0
       strike('step',...kit.arena.step,{radial:true})
+      if(hex('canying'))p.afterimage=1.5
       return
     }
     if(key==='punch'&&!p.cd.punch){
@@ -513,9 +528,10 @@ function createRealtimeSkills(io){
     if(key==='jab'&&!move&&!charge)normal()
   }
   function recoverStep(){
-    if(!p.cd.step&&steps<2){
+    const max=stepMax()
+    if(!p.cd.step&&steps<max){
       steps++
-      if(steps<2)p.cd.step=flashCooldown()
+      if(steps<max)p.cd.step=flashCooldown()
     }
   }
   function updateHero(dt){
@@ -531,7 +547,7 @@ function createRealtimeSkills(io){
       for(const key of swordTimers)sword[key]=sword[key]>dt+1e-9?sword[key]-dt:0
       if(move&&move.type!=='jab')return updateSword(move,dt)
       if(charge){
-        charge.time+=dt
+        charge.time+=dt*chargeScale()
         if(charge.time+1e-9>=charge.duration)charge.time=charge.duration
         if(axis())me.dir=axis()
         if(has('iWalk'))me.x+=axis()*90*dt
@@ -542,7 +558,7 @@ function createRealtimeSkills(io){
     const dir=axis()
     if(!me.stun&&!move&&!charge&&held('jab'))normal()
     if(charge){
-      charge.time+=dt
+      charge.time+=dt*chargeScale()
       if(dir)me.dir=dir
       me.x+=me.dir*(130+Math.min(1,charge.time)*255)*dt
       running=true

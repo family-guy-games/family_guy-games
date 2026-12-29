@@ -19,9 +19,6 @@ try{
   await p.addInitScript(()=>{window.requestAnimationFrame=()=>0})
   let levelPage=await enterScene(p,url+'?practice=1')
   console.log(await levelPage.evaluate(()=>{
-    // Mechanics here are deterministic: a random hex orb dropped by a nearby
-    // kill would otherwise pause the level mid-sequence and stall these checks.
-    Hex.open=()=>false
     function check(test,key){if(!test)throw Error(key)}
     function advance(time){
       for(let j=0;j<Math.round(time*120);j++)step(1/120)
@@ -41,6 +38,8 @@ try{
     reset();started=true;hero.x=410;advance(2.2);check(shots.length,'ranged')
     advance(2.4);check(teeth&&hero.hp<100,'damage');const x=teeth.x;activate('back')
     check(hero.x===x&&hero.act.type==='upper'&&!teeth,'return')
+    const random=Math.random
+    Math.random=()=>.99
     reset();enter(2);started=true;enemyTick(0);check(enemies[0].buff&&enemies[1].buff,'buff')
     enemies.forEach(e=>e.spawn=0)
     const flag=enemies[2];hero.x=flag.x-16;flag.hp=1;attack();advance(.07)
@@ -48,6 +47,7 @@ try{
     check(deaths.length===1&&deaths[0].type===3,'death anim plays')
     advance(.3);check(deaths.length===1&&deaths[0].age>.3,'death anim advances')
     advance(.5);check(deaths.length===0&&kills===1,'death anim ends without extra kill')
+    Math.random=random
     reset();activate('attack');advance(.06);activate('punch')
     check(hero.act?.type==='punch','cancel attack')
     reset();activate('field');release('field')
@@ -728,7 +728,7 @@ try{
   await p.goto(adventure)
   await p.evaluate(()=>{
     const run=Adventure.begin('qiao-bu-re','carrot-rescue')
-    run.xp=130;run.hp=50;run.completed=['upside-down-street']
+    run.xp=130;run.hp=50;run.completed=['upside-down-street'];run.skillBase=99
     localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(run))
   })
   await p.reload()
@@ -776,6 +776,7 @@ try{
   await p.goto(adventure)
   await p.evaluate(()=>{
     const run=Adventure.begin('qiao-bu-re','upside-down-street')
+    run.skillBase=99
     localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(run))
   })
   await p.reload()
@@ -856,7 +857,7 @@ try{
     await page.goto(adventureMenu)
     await page.evaluate(()=>{
       const run=Adventure.begin('maigei','carrot-rescue')
-      run.completed=['upside-down-street'];run.hp=100;run.boons=['power']
+      run.completed=['upside-down-street'];run.hp=100;run.boons=['power'];run.skillBase=99
       localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(run))
     })
     await page.reload()

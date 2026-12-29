@@ -1,7 +1,7 @@
 function walk(){return +held.has('right')-held.has('left')}
 function action(type,pose,time,travel,range,damage,lift=0,area=false){
   const p=hero
-  p.act={type,pose,time,left:time,travel,range,damage,lift,area,hit:new Set()}
+  p.act={type,pose,time,left:time,travel,range:range*Hex.rangeScale(type),damage,lift,area,slot:Combat.skillSlot(type),hit:new Set()}
   if(type==='hit')sfx('swing',damage>=22?1.15:1.65,.55)
   else if(type==='upper'||type==='step')sfx('dash',1.4)
   else sfx('swing',type==='kick'?.78:1.03)
@@ -13,6 +13,7 @@ function attack(){
   const n=p.chain>0?p.combo:0
   p.combo=(n+1)%5;p.chain=.62
   action('hit',[8,9,10,9,10][n],n===4?.32:.19,n===4?46:22,n===4?155:122,kit.jab.damage[n],n===4?280:0)
+  p.act.combo=n;p.act.last=n===4;p.act.heavy=false
 }
 function finishCharge(punch){
   if(sword()){blade.release();syncBlade();return}
@@ -24,23 +25,27 @@ function finishCharge(punch){
     p.cd.punch=cooldown.punch
     action('blast',13,.34,62,spec.range+q*spec.extra,damage,400,true)
     p.act.charged=true
+    p.act.full=q>=.9;p.act.heavy=true
     label(p.x,p.y-150,'蓄力冲击拳！',yellow)
   }else{
     action('kick',12,.34,spec.travel+spec.extra*q,123,damage,310)
     p.act.charged=q>=.35
+    p.act.full=q>=.9;p.act.heavy=true
   }
 }
 function press(k){
-  if(mode!=='play'||hexPaused)return
+  if(mode!=='play'||hexPaused||Training.paused())return
   const p=hero
   if(k==='field'&&(field||p.energy<100))return
   started=true
   if(side.feed?.(k))return
   if(sword())engaged=true
   if(sword())return bladeInput(({attack:'jab',back:'lasso'})[k]||k)
-  if(k==='back'&&teeth){
-    p.x=teeth.x;p.y=teeth.y;p.dir=teeth.dir;p.stun=0;p.inv=.45
-    p.charge=0;p.vy=-440;p.ground=false;teeth=null
+  if(k==='back'&&(teeth||(Hex.has('huimaqiang')&&(p.toothAgain||0)>0))){
+    if(teeth){
+      p.x=teeth.x;p.y=teeth.y;p.dir=teeth.dir;p.stun=0;p.inv=.45
+      p.charge=0;p.vy=-440;p.ground=false;teeth=null
+    }else p.toothAgain=0
     action('upper',...kit.scroll.tooth);label(p.x,p.y-140,'回牙！',yellow)
     return
   }
@@ -52,7 +57,9 @@ function press(k){
   if(k==='field'){
     sfx('boom',.72);sfx('spark',.78)
     if(!Combat.ultimate(p))return
-    field=kit.ultimate.duration;shake=8;label(p.x,p.y-235,'动漫力场！',yellow,37)
+    field=Combat.ultimateDuration(p,kit.ultimate.duration);shake=8
+    Hex.fieldStart(p)
+    label(p.x,p.y-235,'动漫力场！',yellow,37)
     return
   }
   if(k==='kick'&&p.act?.type==='punch'&&!p.cd.kick){
@@ -81,6 +88,7 @@ function press(k){
     if(walk())p.dir=walk()
     p.steps--;p.cd.step=cooldown.step;p.inv=.25
     action('step',...kit.scroll.step)
+    if(Hex.has('canying'))p.afterimage=1.5
   }
 }
 function revive(){
@@ -95,11 +103,23 @@ function revive(){
 function damage(d,dir,fall=false,source=null,kind='melee'){
   const p=hero
   if(debug?.invincible||!fall&&(p.inv>0||mode!=='play'))return false
-  if(!fall)d=Hex.taken(d,kind)
+  let saved=false
+  if(!fall){
+    d=Hex.taken(d,kind)
+    const hurt=Hex.hurt(p,d,{inField:field>0,kind})
+    d=hurt.damage
+    saved=hurt.saved
+    if(hurt.crown)hexDamage(hexNearest(),hurt.crown,'荆棘 ×'+hurt.crown,'#ff9fb0')
+    if(hurt.absorbed)label(p.x,p.y-150,'护盾 -'+hurt.absorbed,'#9fe8ff',24)
+  }
   sfx('hit',.68)
   if(!fall&&kit.counter==='tooth')teeth={x:p.x,y:p.y,dir:-dir,life:2}
   if(sword()&&!fall)d=blade.defend(d)
   p.hp=max(0,p.hp-d);p.inv=1.12;p.stun=.24;p.knock=dir*420
+  if(saved){
+    p.hp=max(1,p.hp);p.inv=1.6
+    label(p.x,p.y-176,'不屈！',yellow,32)
+  }
   p.vy=-230;p.ground=false;p.act=null;p.charge=p.chain=0
   if(sword()){
     engaged=true
@@ -129,7 +149,91 @@ function connect(a,target){
   return true
 }
 function defeated(){
-  if(Combat.reward(hero,++kills))label(hero.x,hero.y-198,'升级！Lv.'+hero.level,mint)
+  const p=hero
+  const ev=Hex.kill(p,{inField:field>0})
+  if(ev.fieldPlus)field+=ev.fieldPlus
+  if(ev.heal)label(p.x,p.y-158,'+'+ev.heal,mint,24)
+  if(ev.bloom)label(p.x,p.y-224,'百花齐放 · 盛放！',yellow,32)
+  if(Combat.reward(p,++kills))label(p.x,p.y-198,'升级！Lv.'+p.level,mint)
+  Combat.sync(p,kills)
+}
+// Kills caused by hex effects still need the level's drop rolls.
+function dropAfterHexKill(e){
+  if(!e||e.hexRolled)return
+  if(typeof maybeDropLoot==='function')maybeDropLoot(e)
+  if(typeof maybeDropHex==='function')maybeDropHex(e)
+  else e.hexRolled=true
+}
+function hexNearest(){
+  const list=(typeof enemies!=='undefined'&&Array.isArray(enemies)?enemies:[]).filter(e=>e.hp>0)
+  if(typeof boss!=='undefined'&&boss&&boss.hp>0)list.push(boss)
+  return list.sort((a,b)=>Math.abs(a.x-hero.x)-Math.abs(b.x-hero.x))[0]||null
+}
+function hexDamage(target,amount,text,color='#fff'){
+  if(!target||target.hp<=0||!(amount>0))return
+  if(target===boss){target.hp=Math.max(1,target.hp-amount);return}
+  target.hp=max(0,target.hp-amount)
+  label(target.x,target.y-(target.h||110)*.6-20,text||String(amount),color,26)
+  if(target.hp<=0){
+    defeated();burst(target.x,target.y-56,'#ff7359',80)
+    dropAfterHexKill(target)
+    if(Array.isArray(enemies))enemies=enemies.filter(e=>e.hp>0)
+  }
+}
+function hexAuto(){
+  const target=hexNearest()
+  if(!target)return
+  const p=hero
+  label(p.x,p.y-176,'自动拳套！',mint,24)
+  const a={type:'auto',pose:8,time:.2,left:.2,travel:0,range:9999,rear:9999,area:true,
+    damage:14,lift:0,slot:null,hit:new Set(),dir:sign(target.x-p.x),heavy:true}
+  if(target===boss){
+    if(typeof hitBoss==='function')hitBoss(a)
+    return
+  }
+  if(!connect(a,target))return
+  let amount=Combat.damage(14,p.attack,0,1)
+  amount=Hex.damage(p,amount,{type:'auto',target,heavy:true,inField:field>0})
+  target.hp=max(0,target.hp-amount)
+  target.flash=.12
+  label(target.x,target.y-(target.h||110)*.6-26,'自动 '+amount,mint,24)
+  Hex.hit(p,{type:'auto',target,heavy:true,inField:field>0,amount})
+  Combat.sync(p,kills)
+  if(target.hp<=0){
+    defeated();burst(target.x,target.y-56,'#ff7359',80)
+    dropAfterHexKill(target)
+    if(Array.isArray(enemies))enemies=enemies.filter(e=>e.hp>0)
+  }else target.stun=max(target.stun||0,.2)
+}
+function hexStep(dt){
+  if(typeof Hex==='undefined')return
+  const p=hero
+  const hx=Hex.tick(p,dt,{inField:field>0,canField:!field&&p.energy>=100,
+    standing:!!(p.ground&&!p.move&&!p.act&&!p.charge&&!p.stun&&!(held.has('attack')&&!sword()))})
+  if(hx.openField&&!field&&p.energy>=100&&Combat.ultimate(p)){
+    field=Combat.ultimateDuration(p,kit.ultimate.duration);shake=8
+    Hex.fieldStart(p)
+    label(p.x,p.y-230,'自动力场！',yellow,30)
+  }
+  if(hx.auto)hexAuto()
+  if(hx.echoes.length){
+    const dead=new Set()
+    const live=typeof enemies!=='undefined'&&Array.isArray(enemies)?enemies:null
+    for(const echo of hx.echoes){
+      const t=echo.target
+      if(!t||(live&&!live.includes(t)))continue
+      if(t.hp<=0&&t!==boss){
+        if(dead.has(t))continue
+        dead.add(t);burst(t.x,t.y-56,'#ff7359',80)
+        dropAfterHexKill(t)
+      }
+      else if(t&&t.hp>0)label(t.x,t.y-(t.h||110)*.6-24,'残影 12',mint,22)
+    }
+    if(dead.size){
+      for(let i=0;i<dead.size;i++)defeated()
+      if(Array.isArray(enemies))enemies=enemies.filter(e=>e.hp>0)
+    }
+  }
 }
 
 // Adapt the arena's upward z axis to scrolling y. Targets retain their identity
@@ -158,12 +262,17 @@ function resetSkills(){
   }
   for(const k of ['x','dir','stun','jumps'])Object.defineProperty(me,k,{get:()=>p[k],set:v=>p[k]=v})
   const targets=()=>boss?[boss,...(side.adds?.()||[])]:enemies
-  const level={player:p,attack:damage=>({damage,hit:new Set()}),ultimate:()=>Combat.ultimate(p),
+  const level={player:p,attack:(damage,skill)=>({damage,hit:new Set(),skill}),ultimate:()=>Combat.ultimate(p),
     hit(a,e,blocked){
       if(!Combat.hit(p,a,e,field||blocked))return false
       // Resolve damage before the shared on-kill effects, just like level.hit.
-      a.amount=Combat.damage(a.damage,p.attack,e===boss?e.defense:0)
+      a.amount=Combat.damage(a.damage,p.attack,e===boss?e.defense:0,Combat.skillScale(p,a.skill))
+      const type=a.type||a.skill?.type||''
+      a.amount=Hex.damage(p,a.amount,{type,target:e,inField:!!field||!!blocked,heavy:a.damage>=22})
       e.hp=max(0,e.hp-a.amount)
+      const ev=Hex.hit(p,{type,target:e,inField:!!field||!!blocked,heavy:a.damage>=22,amount:a.amount})
+      Combat.sync(p,kills)
+      if(ev.detonate)label(e.x,e.y-180,'万牙归宗 '+ev.detonate,yellow,30)
       return true
     }}
   const contact=a=>strike(sideAction(a))
@@ -245,10 +354,10 @@ function bladeStatus(){
 
 function stepSkills(dt){
   const p=hero
-  if(sword())return stepBlade(dt)
+  if(sword()){stepBlade(dt);hexStep(dt);return}
   if(teeth&&(teeth.life-=dt)<=0)teeth=null
   for(const k in p.cd)p.cd[k]=max(0,p.cd[k]-dt)
-  if(!p.cd.step)p.steps=2
+  if(!p.cd.step)p.steps=Hex.stepCharges(2)
   p.stun=max(0,p.stun-dt);p.inv=max(0,p.inv-dt);p.chain-=dt
   const dir=walk(),speed=field?2:1
   p.move=false
@@ -266,7 +375,7 @@ function stepSkills(dt){
     }else{
       if(dir)p.dir=dir
       if(p.charge){
-        p.charge=min(1,p.charge+dt)
+        p.charge=min(1,p.charge+dt*Hex.chargeSpeed())
         p.x+=p.dir*(80+350*p.charge)*dt*speed;p.move=true
         if(!held.has('kick'))finishCharge(false)
       }else{
@@ -274,4 +383,5 @@ function stepSkills(dt){
       }
     }
   }
+  hexStep(dt)
 }
