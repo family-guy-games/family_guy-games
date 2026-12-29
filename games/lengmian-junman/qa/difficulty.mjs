@@ -21,7 +21,7 @@ const expected={
  'carrot-rescue':[1.15,130,306,543,1120,21],
  'next-stop':[1.30,200,648,720,2240,18],
  'gold-coast':[1.50,310,825,493,2772,26],
- 'mushroom-street':[1.75,460,2987,1220,2020,20]
+ 'mushroom-street':[1.75,460,2987,1220,2020,26]
 }
 const profile=id=>JSON.parse(read('levels/'+id+'/level.json')).difficulty
 for(const [id,want] of Object.entries(expected)){
@@ -130,5 +130,6 @@ const mp=profile('mushroom-street')
 assert.equal(fungusPeak,mp.encounter.peakEnemies)
 assert.equal(Math.max(...Object.values(fungusTypes).map(e=>e.damage)),mp.encounter.maxHit)
 assert.deepEqual(mp.encounter.bossBars,[760,1260])
-assert.equal(mp.encounter.bossMaxHit,20)
+assert.equal(mp.encounter.bossMaxHit,Math.round(20*1.28))
+assert.equal(checkDifficulty(mp).peakHit,48)
 console.log('Static difficulty profile budgets, safety caps, validation, rounding and legacy identity OK')

@@ -344,7 +344,7 @@ function projectiles(dt){
 // ----- 菌街专属机制：善良值、菌毒、审判者 -----
 // Numbers are isolated here for later real difficulty balancing.
 const BALANCE=Object.freeze({mercyDrain:20,mercyRecovery:15,recoveryWait:1.5,drainWindow:.65,
-  tauntDrain:40,poisonTick:2,purifyAt:30,bossHealth:Difficulty.bars([760,1260]),
+  tauntDrain:40,poisonTick:2,purifyAt:30,sinDamageStep:.07,bossHealth:Difficulty.bars([760,1260]),
   blockScale:.18,chainHeight:54,chainSpeed:1180,poolTime:7})
 const mercy={value:100,sins:0,poisoned:false,stacks:0,purify:0,weapon:0,drain:0,rest:0,tick:0}
 // Fist O is primarily an evasive dash. A contact still renews the same
@@ -432,6 +432,10 @@ function tickMercy(dt){
    effect('spore-puff',me.x,floor-me.z-80,'#aedc76',.33,{r:42,dir:1})
  }
 }
+// Only ordinary P2 blade attacks scale with permanent sins; toxin layers,
+// P1 damage, fixed max-HP chain barrage and soup remain separate.
+const judgmentBonus=()=>Math.min(4,mercy.sins)*BALANCE.sinDamageStep
+const bladeDamage=(e,base)=>Math.round(Difficulty.bossHit(base)*(e.bar===2?1+judgmentBonus():1))
 const bossName=()=>boss?.bar===2?'菌菇审判者':'善良的菌菇'
 const bossLocked=()=>film>0||!!(boss&&['pull','barrage','executePull','executeRaise','executeSlash'].includes(boss.state))
 const inSoup=()=>pool>0&&me.z<24
@@ -505,7 +509,7 @@ function attackRelease(e){
  const d=e.dir,kind=e.attack,r=e.bar===1?150:245
  if(kind==='slash'){
    bossFx('boss-slash',e.x,floor-e.h*.48,e.bar===2?'#c888ff':'#ffbf6a',.36,{dir:d,r,phase:e.bar,venom:e.venom>0})
-   if((me.x-e.x)*d>=-48&&abs(me.x-e.x)<r&&me.z<e.h*.72){if(hurt(Difficulty.bossHit(e.bar===1?13:18),d,e)){bossFx('boss-hit-spark',me.x,floor-me.z-77,'#ffc67d',.34,{r:e.bar===2?100:65,dir:d});impactKick(e.bar===2?10:6,.14)}}
+   if((me.x-e.x)*d>=-48&&abs(me.x-e.x)<r&&me.z<e.h*.72){if(hurt(bladeDamage(e,e.bar===1?13:18),d,e)){bossFx('boss-hit-spark',me.x,floor-me.z-77,'#ffc67d',.34,{r:e.bar===2?100:65,dir:d});impactKick(e.bar===2?10:6,.14)}}
    sound(210,45,.2,'triangle');recoverBoss(e,.68)
  }else if(kind==='jump'){e.from=e.x;e.dest=clamp(e.target,85,W-85);state(e,'leap',.7);effect('foot-dust',e.x,floor,e.col,.3,{r:55,dir:d})}
  else if(kind==='cry'){state(e,'cry',2.3);pop(me.x,floor-me.z-190,'被嘲讽：攻击消耗善良 ×2','#eac7ff')}
@@ -578,7 +582,7 @@ function bossStep(dt){
  }
  if(e.state==='thrust'){
    e.x=clamp(e.x+e.dir*645*dt,100,W-100)
-   if(!e.hitOnce&&abs(me.x-e.x)<174&&(me.x-e.x)*e.dir>=-60&&me.z<100){e.hitOnce=true;if(hurt(Difficulty.bossHit(20),e.dir,e)){bossFx('boss-hit-spark',me.x,floor-me.z-73,'#f0b3ff',.32,{r:115,dir:e.dir});impactKick(12,.16)}}
+   if(!e.hitOnce&&abs(me.x-e.x)<174&&(me.x-e.x)*e.dir>=-60&&me.z<100){e.hitOnce=true;if(hurt(bladeDamage(e,20),e.dir,e)){bossFx('boss-hit-spark',me.x,floor-me.z-73,'#f0b3ff',.32,{r:115,dir:e.dir});impactKick(12,.16)}}
    e.left=Math.max(0,e.left-dt);if(!e.left||e.x===100||e.x===W-100){effect('foot-dust',e.x,floor,e.col,.3,{r:110,dir:e.dir});recoverBoss(e,.75)}return
  }
  if(e.state==='chain'){
@@ -1414,9 +1418,36 @@ function bossFlashFX(f,ratio,u){
  }
  ctx.restore()
 }
+// Permanent sin is visualised behind the judge, not as an attack warning.
+// Four steady layered gold/violet arcs; the fifth blends into the existing
+// execution flare. No gameplay state, collision, randomness or flashing.
+function judgmentAura(e){
+ if(e.bar!==2||e.hp<=0||e.state==='dead'||film>1.05)return
+ const sins=mercy.sins,n=Math.min(4,sins)
+ if(!n)return
+ const x=e.x,y=floor-e.z-e.h*.54,executing=sins>=5
+ ctx.save()
+ localBloom(x,y,142+n*16,'#9b67eb',.08+n*.045)
+ // Elliptical ornamental rings are behind the sprite and above the ground
+ // warnings, so the character face, blade silhouette and chain remain clear.
+ for(let i=0;i<n;i++){
+   const rx=111+i*17,ry=79+i*12,twist=Math.sin(time*.6+i*.7)*.07
+   const goldRing=i%2===0,col=goldRing?'#f2c56c':'#b583ff',core=goldRing?'#fff0b7':'#ecd8ff'
+   glowStroke(()=>ctx.ellipse(x,y,rx,ry,twist,0,TAU),col,2.4+n*.58,.22+n*.14,core)
+   const a=time*.48+i*1.72
+   for(let k=0;k<4;k++){
+     const t=a+k*TAU/4,xx=x+Math.cos(t)*rx,yy=y+Math.sin(t)*ry
+     ctx.save();ctx.globalAlpha=.38+n*.10
+     path([xx,yy-6-n,xx+4+n,yy,xx,yy+6+n,xx-4-n,yy],core,col,1.2);ctx.restore()
+   }
+ }
+ if(executing){localBloom(x,y,202,'#d5a3ff',.17);glowStroke(()=>ctx.ellipse(x,y,183,130,0,0,TAU),'#f7d38a',5,.78,'#fff3c6')}
+ ctx.restore()
+}
 function bossStageAura(){
  if(!boss)return
  const e=boss
+ judgmentAura(e)
  if(film>0){
    const elapsed=2.8-film,charge=clamp(elapsed/1.75,0,1),r=100+100*charge
    localBloom(e.x,floor-e.h*.44,r,'#a878e9',.31+.12*charge)
@@ -1706,7 +1737,8 @@ function bossFilm(){
 }
 function bossHUD(){
  const x=917,y=92,w=321
- rect(x,y,w,mercy.poisoned?86:66,'#141e29e9',12,mercy.poisoned?'#b9e569':'#beac77',2)
+ const judgeHint=boss?.bar===2&&mercy.sins>0
+ rect(x,y,w,(mercy.poisoned?86:66)+(judgeHint?19:0),'#141e29e9',12,mercy.poisoned?'#b9e569':'#beac77',2)
  label('善良值 '+Math.ceil(mercy.value)+' / 100',x+13,y+17,18,cream,'left')
  label('罪孽 ×'+mercy.sins,x+w-14,y+17,20,mercy.sins>=4?red:gold,'right')
  rect(x+12,y+34,w-24,11,'#312541',4)
@@ -1714,6 +1746,7 @@ function bossHUD(){
  const desc=mercy.poisoned?'菌毒 ×'+mercy.stacks+' · 每秒 −'+(mercy.stacks*BALANCE.poisonTick)+'HP · 攻击 −15%':cryActive()?'被嘲讽 · 攻击消耗善良 ×2':mercy.weapon>0?'刀毒 '+Math.ceil(mercy.weapon)+' 秒':inSoup()?'菌汤 · 移速 −30%':inPuddle()?'菌汤 · 移速 −15%':mercy.rest>0?'停止攻击后恢复':'善良逐渐恢复'
  label(desc,x+w/2,y+54,14,mercy.poisoned?'#d7ef96':cryActive()?'#efcafa':cream)
  if(mercy.poisoned)label(cryActive()?'被嘲讽 · 攻击消耗善良 ×2':'停手净化 '+Math.floor(mercy.purify)+' / '+BALANCE.purifyAt,x+w/2,y+73,14,cryActive()?'#efcafa':cream)
+ if(judgeHint)label(mercy.sins>=5?'罪孽 ×5 · 审判处决':'审判剑伤 +'+Math.round(judgmentBonus()*100)+'% · 锁链不变',x+w/2,y+(mercy.poisoned?92:72),14,'#efd195')
  if(!boss)return
  const bx=392,by=128,bw=490
  rect(bx-11,by-12,bw+22,52,'#141527f0',13,'#c4aa70',2)
