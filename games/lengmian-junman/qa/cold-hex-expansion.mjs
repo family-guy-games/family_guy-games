@@ -1,0 +1,137 @@
+// Fast isolated actual expansion executor tests, all 92 cards/each rule.
+// Fixtures construct the relevant contacts/timing while inactive; then toggle
+// ownership and verify the exact advertised effect and absence without ownership.
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
+const source=readFileSync(new URL('../core/hex-cold-expansion.js',import.meta.url),'utf8')
+const {createColdExpansionCards:createCards,createColdExpansion:createRuntime}=runInNewContext(source+'\n;({createColdExpansionCards,createColdExpansion})')
+const cards=createCards()
+const oldCounts={
+  连击:[2,1,1],身法:[0,0,0],冲拳蓄踢:[0,0,0],回牙:[1,0,1],牙印:[1,1,1],时停:[1,2,1],连招:[0,0,0]
+}
+assert.equal(cards.length,92)
+assert.equal(new Set(cards.map(c=>c.id)).size,92)
+assert.equal(new Set(cards.map(c=>c.name)).size,92)
+for(const [kind,old] of Object.entries(oldCounts)){
+  for(let tier=0;tier<3;tier++)assert.equal(cards.filter(c=>c.kind===kind&&c.tier===tier).length+old[tier],5,kind+'-'+tier)
+}
+assert(cards.every(c=>c.owner==='lengmian-junman'&&c.unlock===1&&c.coldRules.length&&c.id.startsWith('cold-')))
+function fixture(card,rule,owned){
+  let active=false
+  const p={hp:30,maxHp:120,energy:25,shield:0,cd:{punch:2,kick:2,step:2}}
+  const target={hp:20,max:100,marks:10}
+  const w=rule.when,e=rule.do
+  const h=()=>{}
+  const rt=createRuntime({has:id=>owned&&active&&id===card.id,
+    healPlayer(p,n){const got=Math.min(n,p.maxHp-p.hp);p.hp+=got;return got},
+    mark:t=>t?.marks||0,markCap:()=>20,stack:id=>id==='fist'?25:0,gain:h,cards:[{...card,coldRules:[rule]}]})
+  const actualType=t=>({normal:'hit',punchOnly:'punch',tooth:'upper',charged:'kick',heavySkill:'punch'})[t]||t
+  const tick=(n=.25,ctx={})=>rt.tick(p,n,ctx,{})
+  const hit=(type,ctx={})=>rt.hit(p,{type:actualType(type),target,...ctx},{})
+  if(w.recentHurt!==undefined)rt.afterHurt(p,30)
+  if(w.recentStep!==undefined)rt.cast(p,'step')
+  if(w.recentFull!==undefined)hit('kick',{full:true})
+  if(w.nth)for(let i=1;i<w.nth;i++){hit('normal');tick(.08)}
+  if(w.prev)hit(w.prev)
+  if(w.prevLast)hit('normal',{last:true})
+  let type=actualType(w.type||'normal')
+  if(w.notNormal)type='punch'
+  if(w.variety){hit('punch');tick(.08);hit('step');tick(.08);type='hit'}
+  if(w.marks)target.marks=Math.max(w.marks,10)
+  if(w.idle)tick(w.idle+.1)
+  if(w.fieldEnded)rt.tick(p,0,{inField:true},{})
+  active=true
+  const snapshot=()=>({hp:p.hp,energy:p.energy,shield:p.shield,cd:{...p.cd},marks:target.marks})
+  const before=snapshot(),ev={}
+  const ctx={type,target,last:!!w.last,full:!!w.full,inField:!!w.inField,kind:w.kind||'melee'}
+  let actual
+  switch(rule.on){
+    case 'range':actual=rt.rangeScale(type);break
+    case 'charge':actual=rt.chargeSpeed(type);break
+    case 'charges':actual=rt.stepCharges(2);break
+    case 'toothWindow':actual=rt.toothWindow(2);break
+    case 'fieldBonus':actual=rt.fieldBonus();break
+    case 'fieldStart':actual=rt.fieldStart(p,10);break
+    case 'damage':actual=rt.damage(p,100,ctx);break
+    case 'hurt':actual=rt.hurt(p,100,ctx,ev);break
+    case 'hit':rt.hit(p,ctx,ev);break
+    case 'kill':rt.kill(p,ctx,ev);break
+    case 'tick':rt.tick(p,rule.gap||.1,ctx,ev);break
+    case 'cast':actual=rt.cast(p,type,ctx);break
+    default:assert.fail('unhandled '+rule.on)
+  }
+  return {before,after:snapshot(),actual,ev,rt,p,target,ctx}
+}
+let rules=0
+for(const card of cards)for(const rule of card.coldRules){
+  const {before,after,actual,ev}=fixture(card,rule,true),off=fixture(card,rule,false)
+  assert.deepEqual(off.after,off.before,card.id+' inactive mutations')
+  const d=rule.do
+  const eq=(a,b)=>assert(Math.abs(a-b)<1e-8,card.id+' '+rule.on+' expected '+b+', got '+a)
+  const same=JSON.stringify
+  switch(rule.on){
+    case 'range':case 'charge':eq(actual,1+d.scale);eq(off.actual,1);break
+    case 'charges':eq(actual,2+d.charges);eq(off.actual,2);break
+    case 'toothWindow':eq(actual,2+d.window);eq(off.actual,2);break
+    case 'fieldBonus':eq(actual,d.seconds);eq(off.actual,0);break
+    case 'fieldStart':eq(actual,10+(d.energy||0));eq(off.actual,10);break
+    case 'damage':eq(actual,Math.round(100*(1+(d.amp||0))+(d.flat||0)+(d.hurtFlat?Math.min(d.hurtFlat[1],Math.round(30*d.hurtFlat[0])):0)));eq(off.actual,100);break
+    case 'hurt':eq(actual,100*(1-d.resist));eq(off.actual,100);break
+    case 'cast':eq(actual.chainBonus,d.chain||0);eq(actual.travelScale,1+(d.travel||0));eq(actual.immuneBonus,d.immune||0);break
+  }
+  if(d.heal)eq(after.hp-before.hp,d.heal)
+  if(d.energy&&rule.on!=='fieldStart')eq(after.energy-before.energy,d.energy)
+  if(d.shield)eq(after.shield-before.shield,d.shield)
+  if(d.marks)eq(after.marks-before.marks,d.marks)
+  if(d.consume)eq(before.marks-after.marks,d.consume)
+  if(d.cd){
+    const [slot,val]=d.cd
+    for(const k of ['punch','kick','step'])eq(before.cd[k]-after.cd[k],
+      slot===k||slot==='all'||slot==='both'&&k!=='step'?val:0)
+  }
+  if(d.fieldPlus)eq(ev.fieldPlus,d.fieldPlus)
+  assert(same(after)!==same(off.after)||same(actual)!==same(off.actual)||same(ev)!==same(off.ev),card.id+' no observed effect')
+  rules++
+}
+// Whole-deck combination boundaries test, intentionally beyond a live save's
+// ownership limit: guards/cooldowns must keep resource values finite.
+const p={hp:112,maxHp:120,energy:96,shield:24,cd:{punch:.31,kick:.31,step:.31}}
+const target={hp:10,max:100,marks:20}
+const rt=createRuntime({has:()=>true,healPlayer(p,n){const got=Math.min(p.maxHp-p.hp,n);p.hp+=got;return got},
+  mark:t=>t?.marks||0,markCap:()=>20,stack:()=>50,gain(){},cards})
+const fieldGain=rt.fieldStart(p,0);assert(fieldGain<=14)
+assert(p.hp<=p.maxHp&&p.shield<=25)
+for(let i=0;i<100;i++){
+  rt.cast(p,'step');rt.hit(p,{type:'step',target},{});rt.hit(p,{type:'kick',full:true,target},{});rt.hit(p,{type:'hit',last:true,target},{})
+  rt.damage(p,100,{type:'hit',last:true,target,inField:true});rt.tick(p,.03,{inField:true},{})
+}
+assert(p.hp<=p.maxHp&&p.shield<=25&&p.energy<=100&&target.marks<=20&&target.marks>=0)
+assert(Object.values(p.cd).every(x=>x>=.3))
+assert(rt.chargeSpeed()<=1.3&&rt.rangeScale('blast')<=1.4&&rt.stepCharges(2)<=3)
+assert(rt.fieldBonus()<=2.5&&rt.toothWindow(2)<=2.9)
+console.log('冷面新增 '+cards.length+' 张海克斯、'+rules+' 个独立实际执行器正反例及资源组合边界通过')
+// Explicit non-trigger windows and re-entry: no repeated same-frame mark,
+// stale sequence cannot trigger a third technique, partial charge is not full,
+// and removing an owned card cannot leave a new multiplier/or effect behind.
+let active=new Set(['cold-markstep','cold-chainvar','cold-fullblast','cold-markpop','cold-fieldentry'])
+const ctrl={hp:80,maxHp:120,energy:30,shield:40,cd:{punch:2,kick:2,step:2}}
+const foe={hp:80,max:100,marks:0}
+const ctl=createRuntime({has:id=>active.has(id),healPlayer(p,n){const got=Math.min(n,p.maxHp-p.hp);p.hp+=got;return got},
+  mark:t=>t?.marks||0,markCap:()=>20,stack:()=>0,gain(){},cards})
+const act=type=>ctl.hit(ctrl,{type,target:foe},{})
+act('step');act('step');assert.equal(foe.marks,1)
+ctl.tick(ctrl,1.3,{},{});act('step');assert.equal(foe.marks,2)
+assert.equal(ctl.damage(ctrl,100,{type:'kick',target:foe}),100)
+assert.equal(foe.marks,2)
+foe.marks=3;assert.equal(ctl.damage(ctrl,100,{type:'kick',target:foe}),109)
+assert.equal(foe.marks,0)
+assert.equal(ctl.damage(ctrl,100,{type:'blast',target:foe,full:false}),100)
+assert.equal(ctl.damage(ctrl,100,{type:'blast',target:foe,full:true}),135)
+ctl.fieldStart(ctrl,0);assert.equal(ctrl.shield,40,'must not remove existing shield above cap')
+ctl.tick(ctrl,2,{},{});act('punch');ctl.tick(ctrl,2,{},{});act('step');act('hit')
+assert.equal(ctrl.energy,30,'stale technique cannot proc chain')
+ctl.tick(ctrl,2,{},{});act('punch');act('step');act('hit');assert.equal(ctrl.energy,37)
+act('punch');act('step');act('hit');assert.equal(ctrl.energy,37,'same-frame chain activation bounded')
+active.clear();assert.equal(ctl.damage(ctrl,100,{type:'blast',target:foe,full:true}),100)
+console.log('冷面边界：同帧去重、冷却窗口、非满蓄/不足牙印、护盾不倒扣、替换即时失效通过')
