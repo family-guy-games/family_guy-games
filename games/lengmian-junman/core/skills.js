@@ -453,6 +453,20 @@ function createRealtimeSkills(io){
     if(axis())me.dir=axis()
     else if(near)me.dir=sign(near.x-me.x)
   }
+  function aimDir(){
+    const near=alive().sort((a,b)=>Math.abs(me.x-a.x)-Math.abs(me.x-b.x))[0]
+    return axis()||(near?sign(near.x-me.x):me.dir)
+  }
+  function normalInfo(){
+    const damage=kit.jab.damage
+    let next=chain>0?(combo+1)%damage.length:0
+    if(sword.oj&&has('ojEnd'))next=2
+    const last=next===damage.length-1
+    const air=me.z>0
+    const reach=knight ? 151+(has('longJ')?18:0)+(last&&has('jReach')?44:0)+
+      (has('highJ')&&air?30:0)+(has('edgeJ')&&chargedSword?32:0)+(sword.boost&&has('kJab')?42:0) : 130
+    return {reach:reach*rangeScale('jab'),rear:last&&has('backJ')?128:47,last}
+  }
   function normal(){
     aim()
     const damage=kit.jab.damage
@@ -623,6 +637,7 @@ function createRealtimeSkills(io){
     turn,press:action,tick:updateHero,release(){if(charge)knight?releaseDraw():finishCharge(false)},
     defend:damage=>knight?defendSword(damage):damage,connect,provoke,remember,
     sword,clearLinks,startWave,drawRadius,flashCooldown,rearReach,interrupt,
+    normalInfo,aimDir,
     get move(){return move},set move(value){move=value},
     get charge(){return charge},set charge(value){charge=value},
     get chain(){return chain},set chain(value){chain=value},

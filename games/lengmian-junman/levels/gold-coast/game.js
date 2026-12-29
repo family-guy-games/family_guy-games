@@ -88,7 +88,14 @@ const arenaLeft=roads[3][1]-1280,arenaY=roads[3][2]
 const mainHP=1200,poolHP=Math.round(mainHP*1.1),segments=10,limit=3.6
 const side={floor:()=>roads[stage][2],width:roads[3][1],air:airborne,
   // 站在这个范围内长按普攻才是拾取海克斯，而不是出拳；「外卖送到」同样扩大这里。
-  nearOrb:(orb,p)=>abs(orb.x-p.x)<Hex.pickupRadius(56)&&abs(orb.y-p.y+66)<Hex.pickupRadius(92)}
+  nearOrb:(orb,p)=>abs(orb.x-p.x)<Hex.pickupRadius(56)&&abs(orb.y-p.y+66)<Hex.pickupRadius(92),
+  foeInReach(p,basic){
+    if(boss){
+      if(boss.hp<=0||boss.spawn>0||airborne())return false
+      return basicHits(p,basic,boss,53,73)
+    }
+    return enemies.some(e=>basicHits(p,basic,e))
+  }}
 let hero,boss,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
 let cooldown,checkpoint=0,hexOrbs,hexPaused,bossEscaped
 const held=new Set()
@@ -106,6 +113,7 @@ function applyHex(event){
 }
 Hex.onChange(applyHex)
 Training.onChange(event=>{
+  clearHexHold()
   if(event.cancelled){frame();return}
   Object.assign(hero,Adventure.stats(run,kills))
   cooldown=Combat.cooldown(hero)
@@ -114,6 +122,7 @@ Training.onChange(event=>{
 })
 
 function enter(n){
+  clearHexHold()
   if(n&&sword())blade?.startWave()
   stage=n;cleared=false
   const [a,,y,,team]=roads[n]
@@ -1299,6 +1308,7 @@ const pointers=new Map(),down=new Map()
 let buttons=[]
 function clearInput(){
   cancelCharge()
+  clearHexHold()
   pointers.clear();down.clear();held.clear()
 }
 function activate(k){
@@ -1347,6 +1357,7 @@ function release(k){
   if(!k)return
   if([...pointers.values(),...down.values()].includes(k))return
   held.delete(k)
+  if(k==='attack')clearHexHold()
   if(k==='kick'&&hero.charge&&mode==='play')finishCharge(false)
 }
 function point(e){

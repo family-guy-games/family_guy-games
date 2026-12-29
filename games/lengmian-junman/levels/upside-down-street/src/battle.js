@@ -12,7 +12,15 @@ const floors=roads.flatMap(([a,b,y,ledges],i)=>[[a,y,b-a,i],...ledges.map(l=>[..
 let cooldown,checkpoint=0
 const side={floor:()=>roads[stage][2],width:5550,air:airborne,
   // 站在这个范围内长按普攻才是拾取海克斯，而不是出拳。
-  nearOrb:(orb,p)=>abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92}
+  nearOrb:(orb,p)=>abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92,
+  foeInReach(p,basic){
+    if(boss){
+      if(boss.hp<=0||airborne()||p.y<arenaY-212)return false
+      const d=(boss.x-p.x)*basic.dir
+      return d<=basic.range+70&&d>=-(basic.rear||78)
+    }
+    return enemies.some(e=>basicHits(p,basic,e))
+  }}
 let hero,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
 let hexOrbs=[],hexPaused=!!Hex.pending()
 const held=new Set()
@@ -28,6 +36,7 @@ function applyHex(event){
 }
 Hex.onChange(applyHex)
 Training.onChange(event=>{
+  clearHexHold()
   if(event.cancelled){frame();return}
   Object.assign(hero,Adventure.stats(run,kills))
   cooldown=Combat.cooldown(hero)
@@ -46,6 +55,7 @@ function maybeDropLoot(e){
   else if((e.type===2||e.type===4)&&Hex.rollsDrop('dice'))fruit.push({x:e.x+22,y:e.floor-49,kind:'dice'})
 }
 function enter(n){
+  clearHexHold()
   if(n&&sword())blade?.startWave()
   stage=n
   cleared=false

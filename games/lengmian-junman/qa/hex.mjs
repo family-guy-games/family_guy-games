@@ -790,6 +790,7 @@ try{
     'hitEnemy(e,a){return level.hit(a,e,false)},hurtMe(n){me.immune=0;return hurt(n,1,null)},'+
     'hexHit(ctx){return Hex.hit(p,ctx)},pickCard(event){applyHex(event)},'+
     'clearDrops(){hexOrbs=[];pickups=[]},dropOrb(x){hexOrbs.push({x,z:55,phase:0,hold:0})},'+
+    'pickupOrb(){return pickupOrb()},press(id,key){press(id,key)},release(id){release(id)},resetInputs(){resetInputs()},'+
     'holdJab(on){if(on)inputs.set(\'KeyJ\',\'jab\');else inputs.delete(\'KeyJ\')},'+
     'resetRush(){between=0;film=null;stop=0}});')
   mkdirSync(screenshotDir,{recursive:true})
@@ -974,6 +975,125 @@ try{
   assert.deepEqual(heatPick.picked,{paused:true,orbs:0})
   await heatPickPage.waitForSelector('.hex-layer:not(.skill-layer)',{timeout:4000})
   await heatPickPage.close()
+
+  // 热量城：普攻范围与状态边界必须走真实技能参数，暂停/松手要在事件当帧清空进度。
+  const heatRulePage=await context.newPage()
+  heatRulePage.on('pageerror',error=>errors.push(error.stack))
+  await heatRulePage.addInitScript(()=>{window.requestAnimationFrame=()=>0})
+  await heatRulePage.goto(pathToFileURL(heatFile).href)
+  await heatRulePage.getByText('麦给',{exact:true}).click()
+  await heatRulePage.frameLocator('iframe').locator('canvas').waitFor()
+  const heatRuleLevel=heatRulePage.frames()[1]
+  await heatRuleLevel.waitForFunction(()=>window.arenaQA?.().ready,null,{polling:30})
+  const heatRules=await heatRuleLevel.evaluate(()=>{
+    const api=window.arenaQA()
+    const advance=frames=>{for(let i=0;i<frames;i++)api.update(1/120)}
+    const clear=()=>{
+      api.resetRush();api.resetInputs();api.clearDrops()
+      api.me.x=300;api.me.z=0;api.me.vz=0;api.me.dx=0;api.me.stun=0
+      api.me.jumps=0;api.me.immune=999;api.me.dir=1
+      api.skills.interrupt();api.skills.running=false
+      for(const e of api.foes){e.x=1600;e.z=0}
+    }
+    api.attach({active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    api.begin();api.resetRush();api.clearDrops();api.spawn(0)
+    const foe=api.foes[0]
+    clear()
+    api.dropOrb(300)
+    foe.x=300+160
+    const baseMiss=api.pickupOrb()===api.hexOrbs[0]
+    foe.x=300+140
+    const baseHit=api.pickupOrb()===null
+    api.press('KeyJ','jab')
+    const baseAttack=api.skills.move?.type||null
+    api.release('KeyJ')
+    api.skills.interrupt()
+    foe.x=300+100;foe.z=200
+    const highMiss=api.pickupOrb()===api.hexOrbs[0]
+    foe.z=0
+    const highHit=api.pickupOrb()===null
+    clear()
+    const jabOnce=()=>{
+      api.press('KeyJ','jab');api.release('KeyJ')
+      for(let i=0;i<80&&api.skills.move;i++)api.update(1/120)
+    }
+    jabOnce();jabOnce()
+    api.me.x=300
+    api.attach({active:['maigei-jReach'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    api.dropOrb(300)
+    foe.x=300+190;foe.z=0
+    const jInfo=api.skills.normalInfo()
+    const jHit=api.pickupOrb()===null
+    foe.x=300+198
+    const jMiss=api.pickupOrb()===api.hexOrbs[0]
+    clear()
+    api.attach({active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    api.dropOrb(300)
+    api.press('KeyJ','jab')
+    advance(36)
+    const holding=api.hexOrbs[0].hold
+    api.press('Space','jump')
+    const jumpBlocked=api.pickupOrb()===null
+    api.release('Space')
+    api.update(1/120)
+    const jumpHold=api.hexOrbs[0].hold
+    clear();api.dropOrb(300)
+    api.press('KeyJ','jab')
+    advance(24)
+    const beforeRelease=api.hexOrbs[0].hold
+    api.release('KeyJ')
+    const releaseNow=api.hexOrbs[0].hold
+    api.press('KeyJ','jab')
+    api.update(1/120)
+    const reheld=api.hexOrbs[0].hold
+    clear();api.dropOrb(300)
+    api.press('KeyJ','jab')
+    advance(168)
+    const beforePause=api.hexOrbs[0].hold
+    api.press('KeyP','pause')
+    const pauseNow=api.hexOrbs[0].hold
+    api.press('KeyP','pause')
+    api.press('KeyJ','jab')
+    api.update(1/120)
+    const resumed=api.hexOrbs[0].hold
+    clear();api.dropOrb(300)
+    api.me.stun=.3
+    const stunned=api.pickupOrb()===null
+    clear();api.dropOrb(300)
+    api.skills.press('step')
+    const dash={type:api.skills.move?.type||null,blocked:api.pickupOrb()===null}
+    api.skills.interrupt()
+    api.skills.press('kick')
+    const charging={charge:!!api.skills.charge,blocked:api.pickupOrb()===null}
+    api.skills.interrupt()
+    clear();api.dropOrb(300)
+    api.press('KeyJ','jab')
+    advance(12)
+    api.resetInputs()
+    const cleared=api.hexOrbs[0].hold
+    api.resetRush()
+    return {baseMiss,baseHit,baseAttack,highMiss,highHit,jReach:jInfo.reach,jLast:jInfo.last,jHit,jMiss,
+      holding,jumpBlocked,jumpHold,beforeRelease,releaseNow,reheld,beforePause,pauseNow,resumed,stunned,dash,charging,cleared}
+  })
+  assert.deepEqual({
+    baseMiss:heatRules.baseMiss,baseHit:heatRules.baseHit,baseAttack:heatRules.baseAttack,
+    highMiss:heatRules.highMiss,highHit:heatRules.highHit,jReach:heatRules.jReach,jLast:heatRules.jLast,
+    jHit:heatRules.jHit,jMiss:heatRules.jMiss,jumpBlocked:heatRules.jumpBlocked,jumpHold:heatRules.jumpHold,
+    releaseNow:heatRules.releaseNow,pauseNow:heatRules.pauseNow,stunned:heatRules.stunned,
+    dash:heatRules.dash,charging:heatRules.charging,cleared:heatRules.cleared
+  },{
+    baseMiss:true,baseHit:true,baseAttack:'jab',highMiss:true,highHit:true,
+    jReach:195,jLast:true,jHit:true,jMiss:true,
+    jumpBlocked:true,jumpHold:0,releaseNow:0,pauseNow:0,
+    stunned:true,dash:{type:'flash',blocked:true},charging:{charge:true,blocked:true},cleared:0
+  })
+  assert(heatRules.holding>.25&&heatRules.holding<.4,JSON.stringify(heatRules))
+  assert(heatRules.beforeRelease>.15&&heatRules.beforeRelease<.25,JSON.stringify(heatRules))
+  assert(Math.abs(heatRules.beforePause-1.4)<.03,JSON.stringify(heatRules))
+  assert(heatRules.reheld>0&&heatRules.reheld<.05,JSON.stringify(heatRules))
+  assert(heatRules.resumed>0&&heatRules.resumed<.05,JSON.stringify(heatRules))
+  await heatRulePage.close()
+  console.log('热量城实际普攻范围、上下层判定、跳跃/受击/冲刺/蓄力及松手暂停即时清零通过')
 
   const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
   const phone=await mobile.newPage()

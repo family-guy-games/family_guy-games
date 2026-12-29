@@ -190,10 +190,24 @@ const side={
   floor:()=>path[stage][2],width:6200,air:rabbitAir,adds:()=>bugs,
   // 站在这个范围内长按普攻才是拾取海克斯，而不是出拳。
   nearOrb:(orb,p)=>abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92,
+  foeInReach(p,basic){
+    if(bugs.some(bug=>{
+      if(!bug.hp||bug.hp<=0||bug.spawn>0||abs(bug.y-p.y)>90)return false
+      const d=(bug.x-p.x)*basic.dir
+      return d<=basic.range+20&&d>=-(basic.rear||28)
+    }))return true
+    if(boss){
+      if(rabbitAir()||boss.hp<=0||p.y<boss.y-220)return false
+      const d=(boss.x-p.x)*basic.dir
+      return d<=basic.range+80&&d>=-(basic.rear||70)
+    }
+    return enemies.some(e=>basicHits(p,basic,e))
+  },
   feed(k){if(!feed||feed.done)return false;feedPress(k);return true}
 }
 /* side-scroller */
 function enter(n){
+  clearHexHold()
   if(n&&sword())blade?.startWave()
   stage=n
   cleared=false
@@ -497,6 +511,7 @@ function applyHex(event){
 }
 Hex.onChange(applyHex)
 Training.onChange(event=>{
+  clearHexHold()
   if(event.cancelled){frame();return}
   Object.assign(hero,Adventure.stats(run,kills))
   cooldown=Combat.cooldown(hero)
@@ -1494,6 +1509,7 @@ function frame(){
   else {buttons=[];modal()}
 }
 function clearInput(){
+  clearHexHold()
   pointers.clear();down.clear();held.clear()
   if(feed){feed.charge=false;feed.drag=null}
   cancelCharge()
@@ -1540,6 +1556,7 @@ function activate(k){
 function release(k){
   if([...pointers.values(),...down.values()].includes(k))return
   held.delete(k)
+  if(k==='attack')clearHexHold()
   if(k==='kick'&&hero.charge&&mode==='play')finishCharge(false)
   if(k==='attack')feedRelease(k)
 }

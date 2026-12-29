@@ -87,7 +87,8 @@ window.test={
     held.add('attack')
     advanceNear(.30)
     const air={landed:hexOrbs[0].y>=floor,hold:hexOrbs[0].hold,paused:hexPaused}
-    advanceNear(.25)
+    // 发球落地时可能还在上一记普攻里；必须等这一记收招后再开始累计完整进度。
+    advanceNear(.42)
     const landed={landed:hexOrbs[0].y>=floor,hold:hexOrbs[0].hold,paused:hexPaused}
     held.delete('attack')
     this.advance(.02)
@@ -99,6 +100,8 @@ window.test={
     this.advance(.02)
     const left={hold:hexOrbs[0].hold,paused:hexPaused}
     hero.x-=300
+    held.delete('attack')
+    this.advance(.25)
     held.add('attack')
     advanceNear(.2)
     const beforePause=hexOrbs[0].hold
@@ -118,6 +121,111 @@ window.test={
     held.delete('attack');reset()
     return {air,landed,released,beforeLeave,left,beforePause,paused,afterResume,fighting,holdTime:Hex.HOLD_TIME,
       idle:hexPaused||hexOrbs.length>0}
+  },
+  pickupCase(opts={}){
+    reset()
+    Hex.attach({active:opts.hex||[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    started=true
+    const floor=roads[0][2]
+    Object.assign(hero,{x:300,y:floor,vy:0,ground:true,stun:0,act:null,charge:0,
+      combo:opts.combo||0,chain:opts.chain||0,dir:1})
+    if(sword()){
+      deck.selectedCards.clear()
+      for(const id of opts.cards||[])deck.selectedCards.add(id)
+      blade.move=null
+      blade.charge=null
+    }
+    if(sword()&&opts.taps){
+      hexOrbs=[];enemies=[]
+      for(let i=0;i<opts.taps;i++){
+        bladeInput('jab')
+        for(let n=0;n<120&&blade.move;n++){blade.tick(1/120);syncBlade()}
+      }
+      hero.x=300;hero.y=floor;hero.ground=true;hero.vy=0;hero.act=null
+    }
+    hexOrbs=[{x:hero.x,y:floor-43,vy:0,floor:floor-43,phase:0,hold:0}]
+    enemies=[]
+    if(opts.enemyX!==undefined){
+      enemies=[{type:0,x:hero.x+opts.enemyX,y:floor+(opts.enemyY||0),floor:floor+(opts.enemyY||0),
+        h:opts.enemyH||110,hp:999,max:999,spawn:0,stun:0,prep:0,swing:0,push:0,vy:0,flash:0,dir:-1}]
+    }
+    if(opts.ground===false){hero.ground=false;hero.vy=-400;hero.y=floor-20}
+    if(opts.stun)hero.stun=1
+    if(opts.charge)hero.charge=.5
+    if(opts.act)hero.act={type:'step',pose:12,time:.34,left:.2,travel:100,range:120,damage:20,hit:new Set()}
+    const profile=basicProfile(hero)
+    const pickupBefore=pickupOrb()===hexOrbs[0]
+    let act=null
+    if(!opts.probeOnly){
+      held.add('attack')
+      press('attack')
+      act=hero.act?.type||null
+    }
+    const out={pickupBefore,range:profile.range,dir:profile.dir,act}
+    reset()
+    return out
+  },
+  pickupStates(){
+    reset()
+    Hex.attach({active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    started=true
+    const floor=roads[0][2]
+    const prep=()=>{
+      Object.assign(hero,{x:300,y:floor,vy:0,ground:true,stun:0,act:null,charge:0,combo:0,chain:0,dir:1})
+      hexOrbs=[{x:300,y:floor-43,vy:0,floor:floor-43,phase:0,hold:0}]
+      enemies=[]
+      held.clear()
+    }
+    const holdNear=t=>{
+      for(let i=0;i<Math.round(t*120);i++){
+        hero.x=hexOrbs[0].x
+        step(1/120)
+      }
+    }
+    prep()
+    held.add('attack')
+    holdNear(.2)
+    const steady=hexOrbs[0].hold
+    press('jump')
+    const jumpState={ground:hero.ground,pickup:pickupOrb()===hexOrbs[0]}
+    step(1/120)
+    const jumpHold=hexOrbs[0].hold
+    prep()
+    held.add('attack')
+    holdNear(.2)
+    release('attack')
+    const releaseNow=hexOrbs[0].hold
+    held.add('attack')
+    press('attack')
+    step(1/120)
+    const reheld=hexOrbs[0].hold
+    prep()
+    held.add('attack')
+    holdNear(1.4)
+    const beforePause=hexOrbs[0].hold
+    activate('pause')
+    const pauseNow={hold:hexOrbs[0].hold,mode,held:held.size}
+    activate('pause')
+    held.add('attack')
+    press('attack')
+    step(1/120)
+    const resumed=hexOrbs[0].hold
+    prep()
+    hero.stun=.3
+    const stunned=pickupOrb()===hexOrbs[0]
+    prep()
+    press('kick')
+    const charging={charge:hero.charge>0,pickup:pickupOrb()===hexOrbs[0]}
+    prep()
+    press('step')
+    const dashing={act:hero.act?.type||null,pickup:pickupOrb()===hexOrbs[0]}
+    prep()
+    held.add('attack')
+    holdNear(.1)
+    clearInput()
+    const cleared=hexOrbs[0].hold
+    reset()
+    return {steady,jumpState,jumpHold,releaseNow,reheld,beforePause,pauseNow,resumed,stunned,charging,dashing,cleared}
   },
   arena(){reset(true);started=true;frame()},
   until(phase){
@@ -1016,6 +1124,44 @@ try{
   assert.deepEqual(gate.fighting,{hold:0,attacked:true,combat:false},'普攻范围内有敌人时按住普攻照常出招')
   assert.equal(gate.idle,false)
   console.log('发球落地后才累计长按，松手、离开范围和暂停都会清零通过')
+  const pickStates=await run(()=>test.pickupStates())
+  assert(pickStates.steady>.15,JSON.stringify(pickStates))
+  assert.deepEqual(pickStates.jumpState,{ground:false,pickup:false})
+  assert.equal(pickStates.jumpHold,0)
+  assert.equal(pickStates.releaseNow,0)
+  assert(pickStates.reheld>0&&pickStates.reheld<.05,JSON.stringify(pickStates))
+  assert(pickStates.beforePause>1.35)
+  assert.deepEqual(pickStates.pauseNow,{hold:0,mode:'pause',held:0})
+  assert(pickStates.resumed>0&&pickStates.resumed<.05,JSON.stringify(pickStates))
+  assert.equal(pickStates.stunned,false)
+  assert.deepEqual(pickStates.charging,{charge:true,pickup:false})
+  assert.deepEqual(pickStates.dashing,{act:'step',pickup:false})
+  assert.equal(pickStates.cleared,0)
+  console.log('跳跃、受击、蓄力、冲锋、松手同帧重按与暂停 1.4 秒都会立即清空拾取进度通过')
+  await start(base+'debug.html',0)
+  const fifthNoCard=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:150}))
+  assert(!fifthNoCard.pickupBefore&&fifthNoCard.act==='hit',JSON.stringify(fifthNoCard))
+  const beyondBase=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:160}))
+  assert(beyondBase.pickupBefore&&beyondBase.act===null,JSON.stringify(beyondBase))
+  const reachHit=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:172,hex:['cold-reach']}))
+  assert(Math.abs(reachHit.range-173.6)<1e-9&&!reachHit.pickupBefore&&reachHit.act==='hit',JSON.stringify(reachHit))
+  const reachMiss=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:178,hex:['cold-reach']}))
+  assert(reachMiss.pickupBefore&&reachMiss.act===null,JSON.stringify(reachMiss))
+  const upperMiss=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:100,enemyY:-200,hex:['cold-reach']}))
+  assert(upperMiss.pickupBefore,JSON.stringify(upperMiss))
+  const upperHit=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:100,enemyY:-120,hex:['cold-reach']}))
+  assert(!upperHit.pickupBefore&&upperHit.act==='hit',JSON.stringify(upperHit))
+  console.log('冷面俊男按实际普攻段数、拳风加成与上下层高度判定通过')
+  await start(base+'debug.html',3)
+  const bladeBaseHit=await run(()=>test.pickupCase({enemyX:148}))
+  assert(bladeBaseHit.range===151&&!bladeBaseHit.pickupBefore&&bladeBaseHit.act==='jab',JSON.stringify(bladeBaseHit))
+  const bladeBaseMiss=await run(()=>test.pickupCase({enemyX:160}))
+  assert(bladeBaseMiss.pickupBefore&&bladeBaseMiss.act===null,JSON.stringify(bladeBaseMiss))
+  const bladeReachHit=await run(()=>test.pickupCase({cards:['jReach'],taps:2,enemyX:190}))
+  assert(bladeReachHit.range===195&&!bladeReachHit.pickupBefore&&bladeReachHit.act==='jab',JSON.stringify(bladeReachHit))
+  const bladeReachMiss=await run(()=>test.pickupCase({cards:['jReach'],taps:2,enemyX:198}))
+  assert(bladeReachMiss.pickupBefore&&bladeReachMiss.act===null,JSON.stringify(bladeReachMiss))
+  console.log('麦给按三段剑斩与长袖善舞真实范围判定，超过固定 175 的敌人仍优先出招通过')
   await start(base+'debug.html')
   assert.deepEqual(await run(()=>test.hexAutoClear()),{kills:1,enemies:0,cleared:true,boss:false},
     '海克斯特效击杀最后一只小怪也要进入清场状态')

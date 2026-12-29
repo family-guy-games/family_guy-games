@@ -20,15 +20,40 @@ function attack(){
 }
 // 站在已落地的海克斯发球旁按住普攻是长按拾取：期间不出招，到确认时间才拾起。
 // 走动中或普攻范围内还有活着的敌人时以战斗为先，路过发球、贴身打怪都不会被禁止攻击。
+function clearHexHold(){
+  if(typeof hexOrbs==='undefined')return
+  for(const orb of hexOrbs)orb.hold=0
+}
+function basicProfile(p){
+  if(sword()&&blade){
+    const info=blade.normalInfo()
+    return {range:info.reach,rear:info.rear===128?128:0,dir:blade.aimDir()}
+  }
+  const hit=p.chain>0?p.combo:0
+  const range=(hit===4?155:122)*(typeof Hex!=='undefined'?Hex.rangeScale('hit'):1)
+  return {range,rear:0,dir:p.dir}
+}
+function basicHits(p,basic,e,reach=0,rear=32){
+  if(!e||!(e.hp>0)||e.spawn>0)return false
+  const d=(e.x-p.x)*basic.dir
+  if(d>basic.range+reach||d<-(basic.rear||rear))return false
+  return e.y>=p.y-161&&e.y-e.h<=p.y+8
+}
 function foeInReach(p){
-  const near=e=>e&&e.hp>0&&!(e.spawn>0)&&Math.abs(e.x-p.x)<170&&
-    (!(e.h>0)||e.y>=p.y-161&&e.y-e.h<=p.y+8)
-  return Boolean(boss&&near(boss))||(typeof enemies!=='undefined'&&enemies.some(near))
+  const basic=basicProfile(p)
+  if(side.foeInReach)return side.foeInReach(p,basic)
+  return Boolean(boss&&basicHits(p,basic,boss))||
+    (typeof enemies!=='undefined'&&enemies.some(e=>basicHits(p,basic,e)))
+}
+function canPickupOrb(p){
+  if(mode!=='play'||hexPaused||Training.paused())return false
+  if(deck?.book)return false
+  if(!p.ground||p.vy!==0||p.stun>0||p.act||p.charge||walk())return false
+  return !(sword()&&(blade?.move||blade?.charge))
 }
 function pickupOrb(){
-  if(mode!=='play'||hexPaused||Training.paused())return null
   const p=hero
-  if(walk()||foeInReach(p))return null
+  if(!canPickupOrb(p)||foeInReach(p))return null
   for(const orb of hexOrbs){
     if(orb.used||orb.y<orb.floor)continue
     if(side.nearOrb(orb,p))return orb
@@ -59,7 +84,10 @@ function press(k){
   if(k==='field'&&(field||p.energy<100))return
   started=true
   if(side.feed?.(k))return
-  if(k==='attack'&&pickupOrb())return
+  if(k==='attack'){
+    if(pickupOrb())return
+    clearHexHold()
+  }
   if(sword())engaged=true
   if(sword())return bladeInput(({attack:'jab',back:'lasso'})[k]||k)
   if(k==='back'&&(teeth||(Hex.has('huimaqiang')&&(p.toothAgain||0)>0))){

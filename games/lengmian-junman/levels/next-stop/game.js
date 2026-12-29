@@ -70,11 +70,24 @@ const held=name=>[...inputs.values()].includes(name)
 const axis=()=>Number(held('right'))-Number(held('left'))
 // 站在发球旁长按普攻是在拾取海克斯：这段时间普攻键不再出招，到 1.5 秒确认拾取。
 // 走动中或普攻范围内还有活着的敌人时以战斗为先，不会被身边的发球禁止攻击。
+function clearOrbHold(){
+  for(const orb of hexOrbs)orb.hold=0
+}
+function foeInReach(){
+  const basic=skills.normalInfo(),dir=skills.aimDir()
+  return foes.some(e=>{
+    if(!e||!(e.hp>0)||e.eaten||e.caught)return false
+    const extra=e===boss&&boss.bar===2?99:e.elite?32:0
+    const d=(e.x-me.x)*dir
+    if(d>basic.reach+extra||d<-(basic.rear+extra))return false
+    return me.z<e.z+e.h+12&&e.z<me.z+155
+  })
+}
 function pickupOrb(){
-  if(paused||ended||hexPaused||Training.paused())return null
-  if(axis())return null
-  if(foes.some(e=>e.hp>0&&!e.eaten&&!e.caught&&Math.abs(e.x-me.x)<175))return null
-  for(const orb of hexOrbs)if(!orb.used&&Math.abs(orb.x-me.x)<52&&me.z<125)return orb
+  if(paused||ended||hexPaused||Training.paused()||between||film)return null
+  if(axis()||me.z>0||me.vz>0||me.stun>0||Math.abs(me.dx)>=1)return null
+  if(skills.move||skills.charge||foeInReach())return null
+  for(const orb of hexOrbs)if(!orb.used&&Math.abs(orb.x-me.x)<52)return orb
   return null
 }
 const alive=()=>foes.filter(e=>e.hp>0)
@@ -104,6 +117,7 @@ const {drawBook,drawHero,bladeEffect}=createBladeView({
 })
 
 function spawn(index){
+  clearOrbHold()
   sticky=0
   wave=index
   if(knight)clearLinks()
@@ -300,6 +314,7 @@ function applyHex(event){
 }
 Hex.onChange(applyHex)
 Training.onChange(event=>{
+  clearOrbHold()
   if(event.cancelled){render();return}
   Object.assign(p,Adventure.stats(run,level.kills))
   pop(me.x,floor-me.z-176,'技能升级',mint)
@@ -348,6 +363,7 @@ const oilHealPerSecond=30
 let boss=null, film=null, pool=null
 const bossName=()=>boss.bar===1?'88斤神秘女人':'碳水教母'
 function startBoss(){
+  clearOrbHold()
   sticky=0
   wave=waves.length
   if(knight)clearLinks()
@@ -1003,6 +1019,7 @@ function update(dt){
     return
   }
   if(!foes.length&&!hazards.length){
+    clearOrbHold()
     sticky=0
     shots=[]
     between=1.65
@@ -1034,6 +1051,7 @@ if(knight)pads.push(['book',...(touch?[400,638,127]:[491,641,53]),'H','海克斯
 if(counter)pads.push(['tooth',...(touch?[400,638,127]:[501,643,45]),'F','回牙',cream])
 const topKeys=touch?[['mute',416,55,39],['pause',1220,55,41]]:[['mute',1153,51,30],['pause',1230,51,30]]
 function resetInputs(){
+  clearOrbHold()
   inputs.clear()
   skills.charge=null
   skills.running=false
@@ -1062,12 +1080,16 @@ function press(id,key){
   if(held(key)){inputs.set(id,key);return}
   inputs.set(id,key)
   started=true
-  if(key==='jab'&&pickupOrb())return
+  if(key==='jab'){
+    if(pickupOrb())return
+    clearOrbHold()
+  }
   skills.press(key)
 }
 function release(id,cancel=false){
   const key=inputs.get(id)
   inputs.delete(id)
+  if(key==='jab')clearOrbHold()
   if(key==='kick'&&!held('kick')&&skills.charge){
     if(cancel)skills.charge=null
     else skills.release()
