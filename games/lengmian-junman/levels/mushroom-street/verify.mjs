@@ -18,14 +18,22 @@ const qaAdvance=n=>{for(let i=0;i<Math.ceil(n*120);i++){if(ended)break;update(Ma
 const qaHit=(damage=10,a=null)=>{const attack=a||{type:'jab',dir:sign(boss.x-me.x),attack:level.attack(damage),base:damage,heavy:false};hit(boss,attack);return attack}
 Object.defineProperty(window,'fixture',{value:{
   start(){started=true;resetMercy();startBoss();me.immune=0;render()},
+  restartStreet(){spawn(0);started=true;render()},
   street(){
     const layouts=[]
     for(let i=0;i<waves.length;i++){
-      spawn(i);layouts.push({entry:me.x,foes:foes.map(e=>e.x),health:foes.map(e=>e.hp)})
+      spawn(i);const entry=me.x
+      for(const g of [...burrows]){
+        me.x=g.x;stepBurrows(.95)
+      }
+      layouts.push({entry,foes:foes.map(e=>e.x),health:foes.map(e=>e.hp),damage:foes.map(e=>e.damage)})
       for(let e of foes){e.spawnGuard=0;hit(e,{type:'jab',dir:sign(e.x-me.x),attack:level.attack(10000),heavy:false});if(e.kind==='enoki')layouts[i].sprouts=foes.filter(f=>f.kind==='sprout').map(f=>f.hp)}
     }
     return layouts
   },
+  nearBurrow(){const g=burrows.find(g=>!g.triggered);me.x=g.x-100;me.z=me.vz=0},
+  leaveBurrow(){me.x=100;me.z=me.vz=0},
+  probeHidden(){const e=createFoe('belly',burrows[0].x);const attack=level.attack(10000);hit(e,{type:'jab',dir:1,attack,heavy:false});return {hp:e.hp,kills:level.kills}},
   setPuddles(v){puddles=v},
   advance:qaAdvance,hit:qaHit,
   dedup(){const a=qaHit(12);let before=boss.hp;qaHit(12,a);return before===boss.hp},
@@ -66,11 +74,27 @@ const ev=fn=>f.evaluate(fn),snap=()=>ev(()=>mushroomDebug.snapshot())
 let tests=0
 const check=(cond,name)=>{assert.ok(cond,name);console.log('PASS',name);tests++}
 try{
+ await ev(()=>{fixture.restartStreet();fixture.advance(3)})
+ let latent=await snap()
+ check(latent.foes.length===0&&latent.burrows.length===2&&latent.burrows.every(g=>!g.triggered)&&latent.kills===0,'distant caps stay dormant and never attack')
+ check(JSON.stringify(await ev(()=>fixture.probeHidden()))==='{"hp":260,"kills":0}','hidden enemies cannot be hit through shared pipeline')
+ await p.screenshot({path:join(evidence,'burrow-static.png')})
+ await ev(()=>{fixture.nearBurrow();fixture.advance(.26)})
+ latent=await snap();check(latent.burrows[0].triggered&&latent.foes.length===0&&latent.burrows[1].triggered===false,'only nearby group wakes, emergence not yet hittable')
+ await p.screenshot({path:join(evidence,'burrow-rising.png')})
+ await ev(()=>{fixture.setPaused(true);fixture.advance(2)})
+ let frozen=await snap();check(frozen.burrows[0].age===latent.burrows[0].age,'pause freezes rising creatures')
+ await ev(()=>{fixture.setPaused(false);fixture.leaveBurrow();fixture.advance(.8)})
+ latent=await snap();check(latent.foes.length===2&&latent.burrows.length===1&&latent.burrows[0].triggered===false,'leaving triggered group does not reset two emergent enemies')
+ await p.screenshot({path:join(evidence,'burrow-emerged.png')})
+ await ev(()=>{fixture.restartStreet();fixture.advance(.2)})
+ latent=await snap();check(latent.foes.length===0&&latent.burrows.every(g=>!g.triggered)&&latent.kills===0,'new street spawn rebuilds dormant groups')
  const layouts=await ev(()=>fixture.street())
  check(layouts.slice(1).every(w=>w.foes.some(x=>x<w.entry)&&w.foes.some(x=>x>w.entry)),'second and third areas use actual flanking positions')
- check(JSON.stringify(layouts.map(w=>w.health))===JSON.stringify([[260,210],[225,235],[650,570,260]]),'high-health baseline across all waves')
+ check(JSON.stringify(layouts.map(w=>w.health))===JSON.stringify([[260,210,260,210],[235,260,225,210],[570,210,260,225,650,260]]),'high-health baseline across all waves')
+ check(JSON.stringify(layouts.map(w=>w.damage))===JSON.stringify([[7,6,7,6],[5,7,4,6],[8,6,7,4,12,7]]),'enemy damage reduced without changing boss damage')
  check(JSON.stringify(layouts[1].sprouts)==='[54,54,54]','each real split child inherits 54 maximum HP')
- await ev(()=>fixture.start());let s=await snap();check(s.boss.bar===1&&s.kills===10,'fixture cleared ten real hit targets, boss first bar begins at ten kills')
+ await ev(()=>fixture.start());let s=await snap();check(s.boss.bar===1&&s.kills===17,'fixture cleared seventeen real hit targets, boss first bar begins at seventeen kills')
  // Taunt penalty then dedup repeated application to same attack.
  await ev(()=>{fixture.prepareCry();fixture.hit(10)})
  s=await snap();check(s.mercy.value===86,'taunt penalty −14')
@@ -85,7 +109,7 @@ try{
  await ev(()=>{fixture.setPaused(false);fixture.advance(4)});s=await snap();check(!s.mercy.poisoned&&s.mercy.value>=30&&s.mercy.sins===1,'rest restores mercy and clears poison')
  await ev(()=>{fixture.setBoss({venom:9});fixture.damagePlayer(10)});s=await snap();check(s.mercy.weapon===5&&s.mercy.sins===1,'blade poison separate from sins')
  // Stage transition is via the real level.boss + level.hit, not mutation of stage.
- await ev(()=>fixture.hit(10000));s=await snap();check(s.boss.bar===2&&s.boss.hp===1260&&s.film>0&&s.kills===10,'phase one HP zero is transition, not kill')
+ await ev(()=>fixture.hit(10000));s=await snap();check(s.boss.bar===2&&s.boss.hp===1260&&s.film>0&&s.kills===17,'phase one HP zero is transition, not kill')
  await ev(()=>{fixture.setPaused(true);fixture.advance(.8)});check((await snap()).film===s.film,'pause freezes film');await ev(()=>{fixture.setPaused(false);fixture.advance(1.8)});await p.waitForTimeout(120);await p.screenshot({path:join(evidence,'film.png')})
  await ev(()=>fixture.advance(1.1));s=await snap();check(!s.film&&s.boss.h===330&&s.boss.bar===2,'phase two growth and film complete')
  // Guard hit uses same shared hit pipeline and must still refresh mercy drain.
@@ -118,7 +142,7 @@ try{
  await ev(()=>fixture.advance(.8));s=await snap();check(s.boss.state==='executeSlash','execution uses a heavy slash, no dialog')
  await p.waitForTimeout(120);await p.screenshot({path:join(evidence,'execute-slash.png')})
  await ev(()=>fixture.advance(1))
- await p.getByText('挑战失败',{exact:true}).waitFor({timeout:8000});s=await snap();check(s.hp===0&&s.ended&&s.kills===10,'execution triggers regular host defeat')
+ await p.getByText('挑战失败',{exact:true}).waitFor({timeout:8000});s=await snap();check(s.hp===0&&s.ended&&s.kills===17,'execution triggers regular host defeat')
  await p.getByText('玩小游戏变强').click()
  await p.frameLocator('iframe:visible').locator('#start').waitFor({timeout:10000})
  const mini=p.frames().find(k=>k!==f&&k!==p.mainFrame())
@@ -126,11 +150,11 @@ try{
  await mini.evaluate(()=>miniGame.win())
  await p.getByRole('button',{name:/体魄/}).click()
  await f.waitForFunction(()=>mushroomDebug.snapshot().boss?.bar===1&&!mushroomDebug.snapshot().ended)
- s=await snap();check(s.boss.hp===760&&s.mercy.sins===0&&s.mercy.value===100&&s.hp===s.maxHP&&s.kills===10&&s.vfx.active===0&&s.vfx.kick===0,'shared mini reward revives to full phase one, preserves ten kills and resets guilt')
+ s=await snap();check(s.boss.hp===760&&s.mercy.sins===0&&s.mercy.value===100&&s.hp===s.maxHP&&s.kills===17&&s.vfx.active===0&&s.vfx.kick===0,'shared mini reward revives to full phase one, preserves seventeen kills and resets guilt')
  check((await f.evaluate(()=>run.revivesLeft))===4,'exactly one shared revive consumed')
  // Boss bar transition after revive, final bar counts once.
  await ev(()=>{fixture.hit(10000);fixture.advance(2.9);fixture.prepareGuard();fixture.hit(10000)})
- s=await snap();check(s.kills===11&&s.boss.hp===0,'lethal hit through guard settles exactly eleven kills')
+ s=await snap();check(s.kills===18&&s.boss.hp===0,'lethal hit through guard settles exactly eighteen kills')
  check(s.boss.sprite.phase===2&&s.boss.sprite.pose==='dead'&&s.boss.sprite.asset==='boss-p2','final fallen sprite uses phase two atlas')
  await p.waitForTimeout(90);await p.screenshot({path:join(evidence,'face-p2-dead.png')})
  const fallenAudit={name:'face-p2-dead',sprite:s.boss.sprite,x:s.boss.x,z:s.boss.z,h:s.boss.h}

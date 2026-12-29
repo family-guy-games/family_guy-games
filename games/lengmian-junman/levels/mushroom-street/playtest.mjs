@@ -24,7 +24,7 @@ await p.locator('.loading').waitFor({state:'detached'})
 let f=p.frames()[1];await f.waitForFunction(()=>window.mushroomDebug)
 await f.locator('canvas').click({position:{x:205,y:635}})
 const snap=()=>f.evaluate(()=>mushroomDebug.snapshot())
-let captured=new Set(),logState='',resting=false,won=false,eleven=false,recoveries=0,lowMercy=100,lastHP=0,lastSins=0
+let captured=new Set(),logState='',resting=false,won=false,allKills=false,recoveries=0,lowMercy=100,lastHP=0,lastSins=0
 const started=Date.now()
 const release=async()=>{for(const k of ['a','d','j','i'])await p.keyboard.up(k)}
 try{
@@ -36,7 +36,7 @@ for(let i=0;i<2200;i++){
    won=await p.getByText(/通关成功|挑战完成/).first().waitFor({timeout:2000}).then(()=>true,()=>false)
    console.log('FRAME END',await p.locator('body').innerText());break
  }
- if(s.kills===11)eleven=true
+ if(s.kills===s.totalKills)allKills=true
  lowMercy=Math.min(lowMercy,s.mercy.value);lastHP=s.hp;lastSins=s.mercy.sins
  if(s.mercy.poisoned||s.mercy.value<32)resting=true
  if(s.mercy.value>=72&&!s.mercy.poisoned&&resting){resting=false;recoveries++;console.log('MERCY RECOVERED',JSON.stringify({t:(Date.now()-started)/1000,w:s.wave,k:s.kills,hp:s.hp,mercy:s.mercy.value,sins:s.mercy.sins}))}
@@ -44,10 +44,11 @@ for(let i=0;i<2200;i++){
  if(label!==logState){console.log(JSON.stringify({t:(Date.now()-started)/1000,k:s.kills,w:s.wave,hp:s.hp,mercy:Math.round(s.mercy.value),sin:s.mercy.sins,b:s.boss&&[s.boss.bar,s.boss.hp,s.boss.state,s.boss.attack,s.boss.chainDodges,s.boss.chainHits,s.boss.guardHits],foes:s.foes.length}));logState=label}
  if(s.ended){console.log('END',JSON.stringify(s));break}
  if(s.paused){await p.keyboard.press('p');continue}
+ if(!s.boss&&s.burrows.some(g=>g.triggered)&&!captured.has('rise'+s.wave)){captured.add('rise'+s.wave);await p.screenshot({path:join(evidence,hero+'-rise-'+(s.wave+1)+'.png')})}
  if(!s.boss&&!captured.has('wave'+s.wave)){captured.add('wave'+s.wave);await p.screenshot({path:join(evidence,hero+'-wave-'+(s.wave+1)+'.png')})}
  if(s.film||s.boss&&['pull','barrage','executePull','executeRaise','executeSlash'].includes(s.boss.state)){await release();await p.waitForTimeout(120);continue}
  const e=s.foes.filter(e=>e.hp>0).sort((a,b)=>Math.abs(a.x-s.x)-Math.abs(b.x-s.x))[0]
- let target=e?.x??s.orbs[0]?.x??s.x
+ let target=e?.x??s.orbs[0]?.x??s.burrows.filter(g=>!g.triggered).sort((a,b)=>Math.abs(a.x-s.x)-Math.abs(b.x-s.x))[0]?.x??s.x
  if(s.boss&&!captured.has('bar'+s.boss.bar)){captured.add('bar'+s.boss.bar);await p.screenshot({path:join(evidence,hero+'-bar-'+s.boss.bar+'.png')})}
  if(s.boss){
     const boss=s.boss,dist=Math.abs(boss.x-s.x),away=boss.x>s.x?'a':'d',toward=boss.x>s.x?'d':'a'
@@ -108,5 +109,5 @@ for(let i=0;i<2200;i++){
 }finally{
 await release();console.log('LAST',JSON.stringify(await snap().catch(()=>null)),'ERRORS',errors);console.log('PAGE',await p.locator('body').innerText());await p.screenshot({path:join(evidence,hero+'-result-Lv'+lv+'.png')});await b.close()
 }
-assert.ok(won&&eleven&&errors.length===0,'Normal route must complete exactly eleven kills without page errors')
+assert.ok(won&&allKills&&errors.length===0,'Normal route must complete all configured kills without page errors')
 console.log('PASS real keyboard',hero,'Lv'+lv,JSON.stringify({elapsed:(Date.now()-started)/1000,recoveries,lowMercy,lastHP,lastSins,invincible:process.env.INV==='1',forcedEnergy:process.env.ENERGY==='100'}),'evidence:',evidence)

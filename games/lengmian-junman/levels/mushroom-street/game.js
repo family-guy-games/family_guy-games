@@ -16,22 +16,32 @@ document.head.append(style)
 const ink='#0c1025',cream='#fff6df',gold='#ffdb58',mint='#63f7cc',red='#ff5758'
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),abs=Math.abs,sign=v=>v<0?-1:1,TAU=Math.PI*2
 const TYPES=Object.freeze({
- belly:{name:'大肚蘑菇',hp:260,h:122,speed:99,range:265,wind:.68,cd:2.4,damage:11,col:'#ec9053',cap:'#e86942'},
- umbrella:{name:'菌汤伞菇',hp:210,h:142,speed:78,range:425,wind:.85,cd:2.8,damage:9,col:'#f5d792',cap:'#ca694a'},
- illusion:{name:'致幻菌菇',hp:225,h:128,speed:84,range:380,wind:.72,cd:3.2,damage:7,col:'#bfa4f4',cap:'#9264e8'},
- enoki:{name:'金针菇',hp:235,h:151,speed:110,range:105,wind:.55,cd:1.75,damage:8,col:'#f7e7b4',cap:'#e6ab47'},
- sprout:{name:'小金针菇',hp:54,h:72,speed:145,range:72,wind:.4,cd:1.9,damage:4,col:'#fcebc7',cap:'#ecbc55'},
- giant:{name:'巨型菇',hp:650,h:208,speed:65,range:200,wind:1.13,cd:3.0,damage:18,col:'#f2b686',cap:'#b34851',elite:true},
- fusion:{name:'蘑菇融合体',hp:570,h:184,speed:84,range:420,wind:.82,cd:2.7,damage:13,col:'#bdcc91',cap:'#6fa372',elite:true}
+ belly:{name:'大肚蘑菇',hp:260,h:122,speed:99,range:265,wind:.68,cd:2.4,damage:7,col:'#ec9053',cap:'#e86942'},
+ umbrella:{name:'菌汤伞菇',hp:210,h:142,speed:78,range:425,wind:.85,cd:2.8,damage:6,col:'#f5d792',cap:'#ca694a'},
+ illusion:{name:'致幻菌菇',hp:225,h:128,speed:84,range:380,wind:.72,cd:3.2,damage:4,col:'#bfa4f4',cap:'#9264e8'},
+ enoki:{name:'金针菇',hp:235,h:151,speed:110,range:105,wind:.55,cd:1.75,damage:5,col:'#f7e7b4',cap:'#e6ab47'},
+ sprout:{name:'小金针菇',hp:54,h:72,speed:145,range:72,wind:.4,cd:1.9,damage:3,col:'#fcebc7',cap:'#ecbc55'},
+ giant:{name:'巨型菇',hp:650,h:208,speed:65,range:200,wind:1.13,cd:3.0,damage:12,col:'#f2b686',cap:'#b34851',elite:true},
+ fusion:{name:'蘑菇融合体',hp:570,h:184,speed:84,range:420,wind:.82,cd:2.7,damage:8,col:'#bdcc91',cap:'#6fa372',elite:true}
 })
+// Each visible cap represents one concealed group. Actual enemies do not enter
+// the shared target list until they finish emerging; no hidden hit or XP.
+const BURROW=Object.freeze({radius:155,rise:.58,stagger:.22,recovery:.72,maxWind:2})
 const waves=[
- {name:'雨林入口',entry:180,tip:'前方冲撞＋后排菌汤，跳离局部菌汤避免减速。',group:[['belly',735,.8],['umbrella',1060,1.45]]},
- {name:'孢子栈道',entry:435,tip:'前后夹击！致幻左右倒置 5 秒，金针死后分裂。',group:[['illusion',1030,1.7],['enoki',135,.85]]},
- {name:'巨菌聚落',entry:520,tip:'融合体背后喷汤，前方冲撞和重砸错峰来袭。',group:[['giant',1000,1.1],['fusion',145,2.1],['belly',790,1.65]]}
+ {name:'雨林入口',entry:180,tip:'接近地上的蘑菇，隐藏菌群才会破土。',groups:[
+  {x:590,members:[['belly',-72],['umbrella',76]]},
+  {x:1040,members:[['belly',-76],['umbrella',72]]}]},
+ {name:'孢子栈道',entry:570,tip:'两侧菌群可分别引出；致幻左右倒置 5 秒。',groups:[
+  {x:245,members:[['enoki',-78],['belly',78]]},
+  {x:1030,members:[['illusion',-80],['umbrella',80]]}]},
+ {name:'巨菌聚落',entry:635,tip:'三个菌群错峰出土，精英重砸需跳跃躲避。',groups:[
+  {x:220,members:[['fusion',-72],['umbrella',74]]},
+  {x:865,members:[['belly',-68],['illusion',70]]},
+  {x:1120,members:[['giant',-62],['belly',70]]}]}
 ]
-const TOTAL=waves.reduce((n,w)=>n+w.group.reduce((s,[kind])=>s+1+(kind==='enoki'?3:0),0),0)
+const TOTAL=waves.reduce((n,w)=>n+w.groups.reduce((sum,g)=>sum+g.members.reduce((k,[kind])=>k+1+(kind==='enoki'?3:0),0),0),0)
 const me={x:180,z:0,vz:0,dx:0,dir:1,jumps:0,stun:0,immune:0}
-let wave=0,foes=[],shots=[],hazards=[],puddles=[],fx=[],orbs=[],food=[],time=0,confused=0,paused=false,ended=false,playable=false,started=false,between=0,hexPaused=!!Hex.pending(),last=0,shake=0
+let wave=0,foes=[],burrows=[],shots=[],hazards=[],puddles=[],fx=[],orbs=[],food=[],time=0,confused=0,paused=false,ended=false,playable=false,started=false,between=0,hexPaused=!!Hex.pending(),last=0,shake=0
 let nextId=1
 const inputs=new Map(),held=key=>[...inputs.values()].includes(key)
 const rawAxis=()=>Number(held('right'))-Number(held('left'))
@@ -84,15 +94,42 @@ let boss=null,film=0,pool=0,poolOrigin=W/2
 const totalFoes=TOTAL+1
 function createFoe(kind,x,index=0){const t=TYPES[kind];return {...t,kind,id:nextId++,max:t.hp,x,z:0,vz:0,dx:0,dir:-1,state:'walk',left:0,duration:1,cd:.8+index*.35,blink:0,phase:index*1.8,attacks:0,dead:false}}
 function spawn(index){
- wave=index;shots=[];hazards=[];puddles=[]
- const group=waves[index];foes=group.group.map(([kind,x,delay],i)=>Object.assign(createFoe(kind,x,i),{cd:delay,dir:sign(group.entry-x)}))
+ wave=index;shots=[];hazards=[];puddles=[];foes=[]
+ const area=waves[index]
+ burrows=area.groups.map(({x,members},id)=>({x,id,triggered:false,age:0,members:members.map(([kind,offset],j)=>({
+   kind,x:clamp(x+offset,86,W-86),delay:j*BURROW.stagger,added:false,begun:false
+ }))}))
  confused=0;between=0;skills.clearLinks()
- Object.assign(me,{x:group.entry,z:0,vz:0,dx:0,dir:1,stun:0,immune:.65,jumps:0})
- pop(640,177,group.name,gold)
- if(index>0){
-   // Announce actual flanking positions; no surprise contact while loading in.
-   for(const e of foes)effect('spore-puff',e.x,floor-e.h*.55,e.col,.52,{r:35,dir:e.dir})
+ Object.assign(me,{x:area.entry,z:0,vz:0,dx:0,dir:1,stun:0,immune:.65,jumps:0})
+ pop(640,177,area.name,gold)
+}
+function stepBurrows(dt){
+ for(const group of burrows){
+   if(!group.triggered){
+     if(abs(me.x-group.x)>BURROW.radius)continue
+     group.triggered=true;group.age=0
+     pop(group.x,floor-98,'菌群苏醒！',gold)
+     effect('spore-puff',group.x,floor-18,'#e1cc87',.58,{r:70,dir:sign(me.x-group.x)})
+   }
+   group.age+=dt
+   for(const [i,m] of group.members.entries()){
+     const age=group.age-m.delay
+     if(m.added||age<0)continue
+     if(!m.begun){
+       m.begun=true;burst(m.x,floor-13,TYPES[m.kind].cap,10)
+       effect('foot-dust',m.x,floor,TYPES[m.kind].col,.44,{r:68,dir:sign(me.x-m.x)})
+       effect('spore-puff',m.x,floor-12,TYPES[m.kind].col,.45,{r:48,dir:sign(me.x-m.x)})
+     }
+     if(age<BURROW.rise)continue
+     m.added=true
+     const e=createFoe(m.kind,m.x,i)
+     e.dir=sign(me.x-e.x);e.cd=BURROW.recovery+i*.47
+     state(e,'recover',BURROW.recovery+i*.18)
+     foes.push(e)
+     ripple(e.x,floor-9,e.col,52)
+   }
  }
+ burrows=burrows.filter(g=>g.members.some(m=>!m.added))
 }
 function state(e,type,seconds){e.state=type;e.left=e.duration=seconds}
 function stagger(e,duration){if(!e.hp||e===boss&&bossLocked())return;e.dx=0;state(e,'dizzy',Math.max(duration,e.state==='dizzy'?e.left:0));e.cd=.45}
@@ -113,7 +150,7 @@ function kill(e){if(e.dead)return;e.dead=true
  }
 }
 function hit(e,a){
- if(!e.hp||e.dead||ended||e.spawnGuard>0||bossLocked())return
+ if(!foes.includes(e)||!e.hp||e.dead||ended||e.spawnGuard>0||bossLocked())return
  const before=e.hp,oldBar=e.bar,oldKills=level.kills,baseAttack=p.attack,block=e===boss&&e.state==='block'
  // The shared hit and sword pipeline still owns damage, energy, growth and dedup.
  // Scoped multipliers apply to this hit only; never overwrite stat growth on a kill.
@@ -187,7 +224,10 @@ function enemyStep(e,dt){
  }
  if(e.caught)return
  const d=me.x-e.x;if(abs(d)>15)e.dir=sign(d)
- if(abs(d)<e.range&&e.cd<=0)beginAttack(e)
+ if(abs(d)<e.range&&e.cd<=0){
+   if(foes.filter(f=>f!==e&&['wind','rush'].includes(f.state)).length<BURROW.maxWind)beginAttack(e)
+   else e.cd=.19
+ }
  else if(abs(d)>Math.min(e.range*.68,190))e.x=clamp(e.x+e.dir*e.speed*dt,52,W-52)
 }
 function projectiles(dt){
@@ -269,7 +309,7 @@ function clearAction(){
  me.dx=me.vz=me.stun=0
 }
 function startBoss(revive=false){
- clearAction();between=film=pool=0;shots=[];hazards=[];puddles=[];orbs=[];food=[];confused=0
+ clearAction();between=film=pool=0;shots=[];hazards=[];puddles=[];orbs=[];food=[];burrows=[];confused=0
  fx=fx.filter(f=>!bossFxKind(f.kind));impactCam.left=impactCam.power=0
  wave=waves.length
  boss=Object.assign(level.boss(...BALANCE.bossHealth),{kind:'boss',max:BALANCE.bossHealth[0],h:170,
@@ -468,6 +508,7 @@ function update(dt){
  if(boss?.bar===2&&mercy.sins>=5){beginExecution();return}
  confused=confused>dt+1e-9?confused-dt:0
  foes=alive()
+ if(!boss)stepBurrows(dt)
  for(const e of foes){
    const previous=e.x
    if(e===boss)bossStep(dt*(skills.field?.2:1));else enemyStep(e,dt*(skills.field?.2:1))
@@ -488,7 +529,7 @@ function update(dt){
  for(const o of orbs){if(abs(o.x-me.x)<Hex.pickupRadius(52)&&me.z<125&&Hex.open()){o.used=true;hexPaused=true;resetInputs();break}}
  orbs=orbs.filter(o=>!o.used);if(hexPaused)return
  for(const f of food){if(abs(f.x-me.x)<Hex.pickupRadius(52)&&me.z<125){f.used=true;const gain=Math.min(p.maxHp-p.hp,25+Hex.fruitHeal());p.hp+=gain;pop(me.x,floor-me.z-165,'+'+gain,mint)}}food=food.filter(f=>!f.used)
- if(!boss&&!foes.length&&!shots.length&&!hazards.length&&!orbs.length){confused=0;between=1.15;skills.interrupt();pop(640,185,wave===waves.length-1?'审判者即将现身！':'区域清空',mint)}
+ if(!boss&&!burrows.length&&!foes.length&&!shots.length&&!hazards.length&&!orbs.length){confused=0;between=1.15;skills.interrupt();pop(640,185,wave===waves.length-1?'审判者即将现身！':'区域清空',mint)}
 }
 // Input: physical keys and touch pads share the same raw axis, so hallucination affects both.
 const bindings={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',Space:'jump',
@@ -860,6 +901,60 @@ function windMotif(e,x,y,u){
    ctx.save();ctx.globalAlpha=.15+u*.4
    line(cx-e.dir*12,cy,cx+e.dir*(10+18*u),cy-8,'#ffe29a',2.3)
    ctx.restore()
+ }
+}
+function drawBurrows(){
+ // A static in-world mushroom with the same palette and outlines as the sprites.
+ // During emergence the existing artwork rises from below the actual floor;
+ // no face, floating name or HP is visible before proximity activation.
+ for(const g of burrows){
+   if(!g.triggered){
+     const x=g.x,y=floor,sg=wave*3+g.id
+     const colors=[['#ffca83','#d76b39','#793b29'],['#e4b097','#c65d49','#74362d'],
+       ['#c8a4f2','#8b60b0','#47366a'],['#f6d49e','#bd7948','#70452d'],
+       ['#cfbe89','#9c875a','#514b3c']]
+     const [light,mid,dark]=colors[sg%colors.length]
+     ctx.save();ctx.translate(x,y);ctx.scale(1+(sg%3)*.09,1+(sg%2)*.08)
+     oval(0,3,51,9,'#10271d85')
+     // Ink-edged, mottled stem with ground roots rather than a flat icon.
+     const stem=ctx.createLinearGradient(-13,0,13,0)
+     stem.addColorStop(0,'#71553e');stem.addColorStop(.38,'#dbbf8f');stem.addColorStop(.67,'#f8dfb0');stem.addColorStop(1,'#8e6845')
+     ctx.beginPath();ctx.moveTo(-13,-39);ctx.bezierCurveTo(-9,-24,-9,-12,-18,-2);ctx.quadraticCurveTo(-3,4,16,-1);ctx.bezierCurveTo(7,-16,9,-26,12,-39);ctx.closePath()
+     ctx.fillStyle=stem;ctx.fill();ctx.strokeStyle='#4e392c';ctx.lineWidth=2.5;ctx.stroke()
+     for(let j=0;j<6;j++){const xx=-9+j*3.7;line(xx,-31,xx*(1.2+(.1*(j%2))),-4,'#84624772',1)}
+     oval(-10,-1,11,3,'#82674b78');oval(13,1,11,3,'#71553e70')
+     const cap=ctx.createLinearGradient(-25,-79,21,-28)
+     cap.addColorStop(0,light);cap.addColorStop(.25,mid);cap.addColorStop(.78,mid);cap.addColorStop(1,dark)
+     ctx.beginPath();ctx.moveTo(-49,-35);ctx.bezierCurveTo(-50,-61,-24,-86,-3,-86)
+     ctx.bezierCurveTo(23,-85,48,-61,47,-35);ctx.quadraticCurveTo(27,-25,1,-29);ctx.quadraticCurveTo(-24,-25,-49,-35)
+     ctx.closePath();ctx.fillStyle=cap;ctx.fill();ctx.strokeStyle='#50382b';ctx.lineWidth=3;ctx.stroke()
+     ctx.save();ctx.clip()
+     // Deterministic dry-brush flecks and subtle ridges follow the dome.
+     for(let j=0;j<43;j++){const xx=Math.sin(j*17.3+sg*.8)*46,yy=-35-(j*19%49);oval(xx,yy,1+j%3*.65,.6+j%2*.45,j%4===0?'#fff0b977':'#4c302f35')}
+     for(let j=0;j<7;j++){const xx=-37+j*12;line(xx,-52,xx*1.25,-36,'#57382c45',1.4)}
+     for(const [xx,yy,rx,ry] of [[-20,-67,11,6],[10,-75,7,4],[27,-52,9,5],[-34,-46,5,3],[-2,-49,4,3]]){
+       oval(xx,yy,rx,ry,'#ad765b7a');oval(xx-1,yy-1,rx*.85,ry*.65,'#ffe4b4b8','#fff2d45a',1)
+     }
+     ctx.restore()
+     const gills=ctx.createLinearGradient(0,-43,0,-26);gills.addColorStop(0,'#74503a');gills.addColorStop(.6,'#dfb88b');gills.addColorStop(1,'#f1cda5')
+     oval(-1,-35,46,7,gills,'#654432',2)
+     for(let j=0;j<19;j++){const xx=-43+j*4.7;line(xx,-35+Math.sin(j*Math.PI/18)*4,xx*.25,-32,'#8a62485c',1)}
+     line(-36,-42,-20,-39,'#ffe4b7aa',2);ctx.restore()
+     continue
+   }
+   for(const m of g.members){
+     if(m.added||!m.begun)continue
+     const t=clamp((g.age-m.delay)/BURROW.rise,0,1),h=TYPES[m.kind].h,offset=h*(1-ease(t))
+     oval(m.x,floor+2,h*.30,7,'#10281d80')
+     ctx.save();ctx.beginPath();ctx.rect(0,0,W,floor);ctx.clip();ctx.translate(m.x,floor+offset);ctx.scale(sign(me.x-m.x),1)
+     if(art.mushrooms)fungusSprite(art.mushrooms,mushrooms[m.kind][0],900,600,h)
+     ctx.restore()
+     // Broken soil remains anchored at ground level.
+     for(let j=0;j<7;j++){
+       const q=j/6,dx=(q-.5)*(35+70*t),y=floor-Math.sin(t*Math.PI)*(12+j%3*8)
+       oval(m.x+dx,y,3+j%3,2+j%2,'#a27c4d')
+     }
+   }
  }
 }
 function mushroom(e){
@@ -1578,7 +1673,7 @@ function controls(){
     for(const pad of pads)touchButton(pad)
   }else desktopButtons()
   const tip=!started?'按 A / D 或点方向键开打　·　按住 J 连击　·　P 暂停查看招式':
-    !foes.length&&orbs.length?'本区已清场！靠近发光海克斯球继续。':boss?'停止攻击可恢复善良；良知锁链须跳跃躲开。':waves[wave].tip
+    !foes.length&&orbs.length?'靠近发光海克斯球继续。':!boss&&burrows.length&&!foes.length?'靠近地面菌帽 '+(burrows[0].x<me.x?'←':'→')+' 触发隐藏菌群':boss?'停止攻击可恢复善良；良知锁链须跳跃躲开。':waves[wave].tip
   ctx.font='900 19px "Microsoft YaHei", system-ui'
   const hint=knight&&preview&&!started?(touch?'点海克斯试装  ':'H 海克斯试装  ')+selectedCards.size+
     (touch?'/2　·　方向键开战　·　暂停查看连招':'/2　·　方向键开战　·　P 查看连招'):tip
@@ -1787,7 +1882,7 @@ function render(){
  rect(0,550,W,170,gradient(550,170,[[0,'#10142d00'],[1,'#060c20ed']]))
  if(skills.field)rect(0,0,W,550,'#2d146f40')
  if(film||boss&&['executePull','executeRaise','executeSlash','barrage'].includes(boss.state))rect(0,115,W,433,'#170d302b')
- drawSoup();bossStageAura()
+ drawSoup();bossStageAura();drawBurrows()
  for(const e of foes)e===boss?bossWarning(e):warning(e)
  for(const h of hazards){
    const duration=h.type==='slam'?.25:.32,u=1-clamp(h.left/duration,0,1),col=h.type==='slam'?'#ffbd79':'#ffda77'
@@ -1840,7 +1935,7 @@ let running=false
 function frame(now){const dt=clamp((now-last)/1000,0,.075);last=now;const n=Math.max(1,Math.ceil(dt*120));for(let i=0;i<n&&!ended;i++)update(dt/n);render();if(!ended)requestAnimationFrame(frame)}
 function runGame(){if(running)return;running=playable=true;last=performance.now();requestAnimationFrame(frame)}
 // Debug-only introspection, no formal-save mutation. The local test uses actual controls.
-if(preview)Object.defineProperty(window,'mushroomDebug',{value:Object.freeze({snapshot:()=>({wave,started,paused,ended,confused,x:me.x,z:me.z,hp:p.hp,kills:level.kills,hexPaused,mercy:{...mercy},attack:p.attack,energy:p.energy,pool,puddles:puddles.map(z=>({...z})),movementScale:movementScale(),film,immune:me.immune,maxHP:p.maxHp,dir:me.dir,cd:{...p.cd},move:skills.move?.type,boss:boss&&{hp:boss.hp,max:boss.max,bar:boss.bar,state:boss.state,attack:boss.attack,left:boss.left,duration:boss.duration,dir:boss.dir,x:boss.x,z:boss.z,h:boss.h,chainX:boss.chainX,target:boss.target,chainCount:boss.chainCount,chainDodges:boss.chainDodges,chainHits:boss.chainHits,guardHits:boss.guardHits,lastGuardDamage:boss.lastGuardDamage,stun:boss.stun,venom:boss.venom,barrageHits:boss.barrageHits,pose:bossPose(boss),sprite:(()=>{const f=bossSpriteSpec(boss);return {phase:f.phase,pose:f.pose,asset:f.asset,dir:f.dir,flipX:f.flipX,frame:{...f.frame}}})()},orbs:orbs.map(o=>({x:o.x})),foes:foes.map(e=>({id:e.id,kind:e.kind,hp:e.hp,x:e.x,state:e.state,attack:e.attack,left:e.left,duration:e.duration,gait:e.gait||0,z:e.z,travelling:!!e.travelling,pose:e===boss?bossPose(e):monsterPose(e)})),fx:fx.map(f=>f.kind),vfx:{active:fx.filter(f=>bossFxKind(f.kind)).length,kick:impactCam.left,pose:boss&&bossPose(boss)},hazards:hazards.map(h=>({type:h.type,left:h.left})),shots:shots.map(s=>({type:s.type,x:s.x,z:s.z}))})})})
+if(preview)Object.defineProperty(window,'mushroomDebug',{value:Object.freeze({snapshot:()=>({wave,totalKills:totalFoes,burrows:burrows.map(g=>({x:g.x,triggered:g.triggered,age:g.age,members:g.members.map(m=>({...m}))})),started,paused,ended,confused,x:me.x,z:me.z,hp:p.hp,kills:level.kills,hexPaused,mercy:{...mercy},attack:p.attack,energy:p.energy,pool,puddles:puddles.map(z=>({...z})),movementScale:movementScale(),film,immune:me.immune,maxHP:p.maxHp,dir:me.dir,cd:{...p.cd},move:skills.move?.type,boss:boss&&{hp:boss.hp,max:boss.max,bar:boss.bar,state:boss.state,attack:boss.attack,left:boss.left,duration:boss.duration,dir:boss.dir,x:boss.x,z:boss.z,h:boss.h,chainX:boss.chainX,target:boss.target,chainCount:boss.chainCount,chainDodges:boss.chainDodges,chainHits:boss.chainHits,guardHits:boss.guardHits,lastGuardDamage:boss.lastGuardDamage,stun:boss.stun,venom:boss.venom,barrageHits:boss.barrageHits,pose:bossPose(boss),sprite:(()=>{const f=bossSpriteSpec(boss);return {phase:f.phase,pose:f.pose,asset:f.asset,dir:f.dir,flipX:f.flipX,frame:{...f.frame}}})()},orbs:orbs.map(o=>({x:o.x})),foes:foes.map(e=>({id:e.id,kind:e.kind,hp:e.hp,x:e.x,state:e.state,attack:e.attack,left:e.left,duration:e.duration,gait:e.gait||0,z:e.z,travelling:!!e.travelling,pose:e===boss?bossPose(e):monsterPose(e)})),fx:fx.map(f=>f.kind),vfx:{active:fx.filter(f=>bossFxKind(f.kind)).length,kick:impactCam.left,pose:boss&&bossPose(boss)},hazards:hazards.map(h=>({type:h.type,left:h.left})),shots:shots.map(s=>({type:s.type,x:s.x,z:s.z}))})})})
 addEventListener('message',e=>{if(e.source===parent&&e.data?.type==='go'&&artNames.every(name=>art[name]))runGame()})
 rect(0,0,W,H,'#15352a');label('菌街  ·  美术资源加载中',640,360,30,gold)
 loadArt().then(()=>{
