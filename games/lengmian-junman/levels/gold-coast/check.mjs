@@ -123,6 +123,12 @@ window.test={
     strike(a);strike(a)
     return [boss.hp,hero.energy,kills]
   },
+  diveAt(maxHp){
+    this.move('bubble')
+    boss.hp=boss.max=maxHp
+    this.hit(maxHp)
+    return [boss.phase,boss.hp]
+  },
   power(){hero.energy=100;press('field')},
   move(name,n=1){
     this.arena()
@@ -231,7 +237,7 @@ window.test={
       for(let x=48;x<=(suited?708:873);x+=30){
         if(!suited&&abs(x-bx)<98)continue
         this.arena()
-        if(suited){boss.bar=2;boss.hp=boss.max=520}
+        if(suited){boss.bar=2;boss.hp=boss.max=poolHP}
         boss.x=cam+bx;hero.x=cam+x;boss.chain=boss.count=1;beginMove('rain')
         const g1=boss.rain.gap
         let g2
@@ -309,7 +315,8 @@ window.test={
       const until=land?(land-boss.t)/(field?.2:1):Infinity
       if(jumping||hero.ground&&until<.24&&until>0)press('jump')
       hold('attack',!!e&&Math.abs(dx)<120&&!higher&&!faceEnemy&&(!boss||!airborne()))
-      if(held.has('attack')&&hero.energy>=100&&boss?.bar!==2)press('field')
+      // 潜水形态攒能量，等「先潜为敬」再开大打完最后两格。
+      if(held.has('attack')&&hero.energy>=100&&(boss?.bar!==2||boss.phase==='dive'))press('field')
       for(let j=0;j<6;j++)step(1/120)
     }
     frame();return this.state
@@ -558,21 +565,23 @@ try{
   assert(smash2.bx>4400)
   await screen('smash-return')
   await run(()=>test.until('rally'))
+  const secondHP=1320,diveHP=secondHP*2/10
   assert.deepEqual(await run(()=>test.hit(10)),[1190,5,0])
-  assert.deepEqual(await run(()=>test.hit(1500)),[520,15,0])
-  assert.deepEqual(await run(()=>test.hit(1500)),[520,15,0])
+  assert.deepEqual(await run(()=>test.hit(1500)),[secondHP,15,0])
+  assert.deepEqual(await run(()=>test.hit(1500)),[secondHP,15,0])
   assert.equal((await tick(.4)).phase,'reveal');await screen('reveal')
   assert.equal((await tick(1.1)).phase,'bubble')
   const active=await tick(1.64)
-  assert.equal(active.bubbles,3);assert.equal(active.hpBoss,520);await screen('bubbles')
-  assert.deepEqual(await run(()=>test.hit(415)),[105,25,0])
+  assert.equal(active.bubbles,3);assert.equal(active.hpBoss,secondHP);await screen('bubbles')
+  assert.deepEqual(await run(n=>test.hit(n),secondHP-diveHP-1),[diveHP+1,25,0])
   assert.equal((await tick(0)).phase,'bubble')
   assert(!(await run(()=>test.labels())).includes('他要逃跑！快阻止他'))
-  assert.deepEqual(await run(()=>test.hit(1)),[104,30,0])
+  assert.deepEqual(await run(()=>test.hit(1)),[diveHP,30,0])
   const warning=await tick(.4)
-  assert.equal(warning.phase,'dive');assert.equal(warning.maxBoss,520);assert.equal(warning.shotCount,0)
+  assert.equal(warning.phase,'dive');assert.equal(warning.maxBoss,secondHP);assert.equal(warning.shotCount,0)
   const callout=await run(()=>test.labels())
   assert(callout.includes('他要逃跑！快阻止他')&&callout.includes('先潜为敬！'))
+  assert(callout.includes(diveHP+' / '+secondHP))
   await screen('escape-warning')
   await page.keyboard.press('p')
   const timer=await tick(0)
@@ -580,7 +589,10 @@ try{
   await page.keyboard.press('p')
   await run(()=>test.power())
   assert.equal((await tick(0)).energy,0)
-  assert.deepEqual(await run(()=>test.hit(103)),[1,0,0])
+  // 经过 140 点时倒计时已经开始，不能再次触发或重置。
+  assert.deepEqual(await run(n=>test.hit(n),diveHP-140),[140,0,0])
+  assert.equal((await tick(0)).t,warning.t)
+  assert.deepEqual(await run(()=>test.hit(139)),[1,0,0])
   const aim=await tick(2.65)
   assert(aim.field>3&&aim.t>3.04&&aim.t<3.06)
   await screen('dive')
@@ -597,12 +609,15 @@ try{
   await tick(1.6)
   await run(()=>test.hit(1500))
   await tick(1.5)
-  assert.deepEqual(await run(()=>test.hit(1500)),[104,20,0])
+  assert.deepEqual(await run(()=>test.hit(1500)),[diveHP,20,0])
   await tick(.4);await screen('gate')
   assert.equal((await tick(3.15)).phase,'dive')
-  assert.deepEqual(await run(()=>test.hit(104)),[0,30,1])
+  assert.deepEqual(await run(n=>test.hit(n),diveHP),[0,30,1])
   assert.equal((await tick(.3)).bossEscaped,false)
   assert.deepEqual(await run(()=>test.hit(99)),[0,30,1])
+  // 改变当前血条上限，跨线后仍须保留十格中的两格。
+  assert.deepEqual(await run(()=>test.diveAt(1500)),['dive',300])
+  console.log('金满贯二阶段',secondHP,'血，剩',diveHP+1,'继续战斗，剩',diveHP,'触发潜逃，跨线保留两格通过')
   // 扣杀、折返冲刺按整组抽一次喘气，跨过六成血线后可打第三段。
   assert.deepEqual(await run(()=>test.rainAccess()),[])
   assert.deepEqual(await run(()=>test.patterns()),[50,[2,3,2,2,3,2]])
@@ -641,7 +656,7 @@ try{
   await page.keyboard.down('j');await tick(.4);await screen('bubble-counter')
   const refund=await tick(.55)
   await page.keyboard.up('j')
-  assert.deepEqual([refund.hp,refund.hpBoss,refund.energy],[100,494,10])
+  assert.deepEqual([refund.hp,refund.hpBoss,refund.energy],[100,secondHP-26,10])
   await run(()=>test.move('bubble'))
   assert.equal((await tick(1.9)).bubbles,3)
   assert.equal((await tick(.76)).hp,91);await screen('bubbles2')
@@ -655,9 +670,9 @@ try{
   })
   assert.equal(immediate.bubbles,0);assert.equal(immediate.shotCount,24)
   const pool=await tick(1.04)
-  assert.equal(pool.maxBoss,520);assert.equal(pool.shotCount,24)
+  assert.equal(pool.maxBoss,secondHP);assert.equal(pool.shotCount,24)
   await screen('dive-money')
-  assert.deepEqual(await run(()=>test.hit(599)),[104,10,0])
+  assert.deepEqual(await run(n=>test.hit(n),secondHP),[diveHP,10,0])
   assert.equal((await tick(.1)).shotCount,0)
   console.log('扣杀、折返、喘气概率、两波金币、回旋钞、泡泡反击和潜逃边界通过')
   assert.equal(await run(()=>test.ram(true)),14)

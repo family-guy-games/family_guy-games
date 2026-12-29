@@ -85,7 +85,7 @@ const stats=[
   {name:'金条飞人',hp:92,h:116,reach:428,wind:.74,rest:1.27,power:12,speed:192}
 ]
 const arenaLeft=roads[3][1]-1280,arenaY=roads[3][2]
-const mainHP=1200,poolHP=520,segments=10,lastHP=poolHP*2/segments,limit=3.6
+const mainHP=1200,poolHP=Math.round(mainHP*1.1),segments=10,limit=3.6
 const side={floor:()=>roads[stage][2],width:roads[3][1],air:airborne}
 let hero,boss,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
 let cooldown,checkpoint=0,hexOrbs,hexPaused,bossEscaped
@@ -205,11 +205,12 @@ function contact(a,e){
   if(a.hit.size===1)sfx(hard?'heavy':'hit',1+hero.combo*.045)
   shake=hard?7:3;freeze=hard?.048:.019
   burst(e.x-dir*29,e.y-e.h*.53,hard?yellow:white,hard?62:38)
-  const reserve=e===boss&&e.bar===2&&e.phase!=='dive'?lastHP:0
+  // 以当前这条血的上限和 HUD 分格计算，跨线的一击最多打到最后两格。
+  const reserve=e===boss&&e.bar===2&&e.phase!=='dive'?Math.floor(e.max*2/segments):0
   label(e.x,e.y-e.h-24,String(min(amount,before-reserve)),hard?yellow:white,hard?35:27)
   if(e===boss){
     if(e.bar===1&&!e.hp)changeSuit()
-    else if(e.bar===2&&e.phase!=='dive'&&e.hp<=lastHP)prepareDive()
+    else if(reserve>0&&e.hp<=reserve)prepareDive(reserve)
     else if(!e.hp)settle(false)
     else if(e.phase!=='dive')stunSurvivor(a,e)
     return
@@ -435,10 +436,9 @@ function changeSuit(){
   sfx('spark');shake=8
   burst(b.x,b.y-94,yellow,112)
 }
-function prepareDive(){
+function prepareDive(reserve){
   const b=boss
-  // 第二条血的最后两格留给伤害检测，跨线的一击不能同时跳过它。
-  b.hp=lastHP;b.stun=0;b.rain=null;b.dir=1
+  b.hp=reserve;b.stun=0;b.rain=null;b.dir=1
   shots=[];freeze=0;phase('dive')
   fx.push({loot:2,x:b.x,y:b.y-125,r:190,age:0,end:.34})
   sfx('whistle',1.21)
