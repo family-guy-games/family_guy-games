@@ -623,6 +623,7 @@ function step(dt){
   ghosts=ghosts.filter(g=>clock-g.t<.17)
   const prevY=p.y
   if(bossEscaped===undefined)stepSkills(dt)
+  if(!boss&&!cleared&&!enemies.length)clearWave()
   if(mode!=='play'||hexPaused||Training.paused())return
   const [a,b,y]=roads[stage]
   if(boss)arenaBounds(p,dt)

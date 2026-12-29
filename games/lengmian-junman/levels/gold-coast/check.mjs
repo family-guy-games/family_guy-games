@@ -295,6 +295,15 @@ window.test={
     return {x:hero.x,kills,stage,enemies:enemies.map(e=>e.hp),hex:Hex.state(),xp:run.xp,skills:run.skillLevels,
       hp:hero.hp,max:hero.maxHp,inv:hero.inv,revives:run.revivesLeft,boons:run.boons,bar:boss?.bar,phase:boss?.phase,bossHp:boss?.hp,mode}
   },
+  hexAutoClear(){
+    reset();started=true;enter(0)
+    const e=enemies[0]
+    enemies=[e]
+    Object.assign(e,{spawn:0,hp:1,stun:999,delay:999,x:hero.x+120,y:hero.y,floor:hero.y})
+    Hex.attach({active:['zidongquantao'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    this.advance(4.05)
+    return {kills,enemies:enemies.length,cleared,boss:!!boss}
+  },
   killPlayer(){hero.inv=0;damage(999,-1,false,boss);frame()},
   go(attack,stopAtBoss=false){
     // 整关测试按距离与预警操作，不修改生命、能量、伤害、敌人或坐标。
@@ -1007,6 +1016,10 @@ try{
   assert.deepEqual(gate.fighting,{hold:0,attacked:true,combat:false},'普攻范围内有敌人时按住普攻照常出招')
   assert.equal(gate.idle,false)
   console.log('发球落地后才累计长按，松手、离开范围和暂停都会清零通过')
+  await start(base+'debug.html')
+  assert.deepEqual(await run(()=>test.hexAutoClear()),{kills:1,enemies:0,cleared:true,boss:false},
+    '海克斯特效击杀最后一只小怪也要进入清场状态')
+  console.log('自动拳套击杀最后一只小怪后正常清场通过')
   // 同为 type 0 的拳手只有第三段是精英。0.18 高于普通发球概率、低于骰子概率。
   const targets=[[0,1,0,false],[1,0,2,true],[2,0,0,true],[3,0,2,true],[3,1,0,false]]
   for(let hero=0;hero<4;hero++){
