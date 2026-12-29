@@ -1418,30 +1418,45 @@ function bossFlashFX(f,ratio,u){
  }
  ctx.restore()
 }
-// Permanent sin is visualised behind the judge, not as an attack warning.
-// Four steady layered gold/violet arcs; the fifth blends into the existing
-// execution flare. No gameplay state, collision, randomness or flashing.
+// Permanent sin is visualised behind the judge, independently of attack warnings.
+// Four steady, increasingly bright ornamental gold/violet rings, behind the sprite.
+// The deterministic moving motes do not consume gameplay randomness.
 function judgmentAura(e){
  if(e.bar!==2||e.hp<=0||e.state==='dead'||film>1.05)return
  const sins=mercy.sins,n=Math.min(4,sins)
  if(!n)return
  const x=e.x,y=floor-e.z-e.h*.54,executing=sins>=5
  ctx.save()
- localBloom(x,y,142+n*16,'#9b67eb',.08+n*.045)
- // Elliptical ornamental rings are behind the sprite and above the ground
- // warnings, so the character face, blade silhouette and chain remain clear.
+ // A broad coloured backlight makes the ring readable even in the busy forest.
+ localBloom(x,y,172+n*21,'#b276ff',.17+n*.105+n*n*.017)
+ localBloom(x,y,120+n*16,'#efbd61',.065+n*.045+n*n*.01)
  for(let i=0;i<n;i++){
-   const rx=111+i*17,ry=79+i*12,twist=Math.sin(time*.6+i*.7)*.07
-   const goldRing=i%2===0,col=goldRing?'#f2c56c':'#b583ff',core=goldRing?'#fff0b7':'#ecd8ff'
-   glowStroke(()=>ctx.ellipse(x,y,rx,ry,twist,0,TAU),col,2.4+n*.58,.22+n*.14,core)
+   const rx=115+i*17,ry=85+i*12,twist=Math.sin(time*.6+i*.7)*.045
+   const goldRing=i%2===0,col=goldRing?'#ffbd42':'#b36aff',core=goldRing?'#fff3bd':'#f4dfff'
+   const draw=()=>ctx.ellipse(x,y,rx,ry,twist,0,TAU)
+   glowStroke(draw,col,5+n*1.13,.75+n*.055,core)
+   // Continuous brighter edge with a diffuse local halo.
+   ctx.save()
+   ctx.shadowBlur=12+n*3;ctx.shadowColor=col;ctx.globalAlpha=.72+n*.055
+   ctx.beginPath();draw();ctx.strokeStyle=col;ctx.lineWidth=2.5+n*.7;ctx.stroke()
+   ctx.shadowBlur=0;ctx.strokeStyle=core;ctx.lineWidth=1.3+n*.2;ctx.stroke();ctx.restore()
+   // Large bright diamond markers rotate with a slow, stable orbit.
    const a=time*.48+i*1.72
    for(let k=0;k<4;k++){
      const t=a+k*TAU/4,xx=x+Math.cos(t)*rx,yy=y+Math.sin(t)*ry
-     ctx.save();ctx.globalAlpha=.38+n*.10
-     path([xx,yy-6-n,xx+4+n,yy,xx,yy+6+n,xx-4-n,yy],core,col,1.2);ctx.restore()
+     ctx.save();ctx.globalAlpha=.8+n*.04;ctx.shadowColor=col;ctx.shadowBlur=8+n*2
+     path([xx,yy-7-n,xx+4+n*.6,yy,xx,yy+7+n,xx-4-n*.6,yy],core,col,1.7);ctx.restore()
    }
  }
- if(executing){localBloom(x,y,202,'#d5a3ff',.17);glowStroke(()=>ctx.ellipse(x,y,183,130,0,0,TAU),'#f7d38a',5,.78,'#fff3c6')}
+ // Orbiting outer sparks add a legible moving edge, more at higher sin.
+ const rx=124+(n-1)*17,ry=94+(n-1)*12
+ for(let k=0;k<6+n*4;k++){
+   const t=k*TAU/(6+n*4)-time*.35,xx=x+Math.cos(t)*rx,yy=y+Math.sin(t)*ry
+   const col=k%2?'#e0a8ff':'#ffe09a'
+   ctx.save();ctx.globalAlpha=.45+n*.10;ctx.shadowColor=col;ctx.shadowBlur=5+n*2
+   line(xx,yy,xx-Math.sin(t)*(3+n),yy+Math.cos(t)*(3+n),col,2+n*.15);ctx.restore()
+ }
+ if(executing){localBloom(x,y,220,'#d5a3ff',.26);glowStroke(()=>ctx.ellipse(x,y,189,139,0,0,TAU),'#f7d38a',7,.95,'#fff3c6')}
  ctx.restore()
 }
 function bossStageAura(){
