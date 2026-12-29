@@ -41,7 +41,7 @@ const level=(()=>{
     get kills(){return kills},
     boss(...bars){
       if(!bars.length||!bars.every(hp=>Number.isSafeInteger(hp)&&hp>0))throw Error('每条血量须为正整数')
-      const target={hp:bars[0],bar:1}
+      const target={hp:bars[0],max:bars[0],bar:1}
       healthBars.set(target,bars)
       return target
     },
@@ -51,16 +51,16 @@ const level=(()=>{
       const type=action.type||''
       const heavy=action.heavy??action.damage>=22
       let amount=Combat.damage(action.damage,player.attack,0,Combat.skillScale(player,action.skill))
-      amount=Hex.damage(player,amount,{type,target,inField:ultimate,heavy,last:!!action.last})
+      amount=Hex.damage(player,amount,{type,target,inField:ultimate,heavy,last:!!action.last,full:!!action.full,combo:action.combo})
       action.amount=amount
       target.hp=Math.max(0,target.hp-amount)
-      Hex.hit(player,{type,target,inField:ultimate,heavy,amount,last:!!action.last,full:!!action.full,bossEcho:!!target.bar})
+      Hex.hit(player,{type,target,inField:ultimate,heavy,amount,last:!!action.last,full:!!action.full,combo:action.combo,bossEcho:!!target.bar})
       Combat.sync(player,kills)
       if(target.hp===0){
         // Keep the target in this attack's hit set across bar transitions.
         const bars=healthBars.get(target)
         if(bars&&target.bar<bars.length){
-          target.hp=bars[target.bar]
+          target.hp=target.max=bars[target.bar]
           target.bar++
           return true
         }

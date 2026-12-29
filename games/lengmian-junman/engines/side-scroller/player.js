@@ -1,7 +1,10 @@
+function hexFieldActive(){return field>0||!!(sword()&&(blade?.sword.boost>0||blade?.move?.type==='dragon'))}
 function walk(){return +held.has('right')-held.has('left')}
 function action(type,pose,time,travel,range,damage,lift=0,area=false){
   const p=hero
-  p.act={type,pose,time,left:time,travel,range:range*Hex.rangeScale(type),damage,lift,area,slot:Combat.skillSlot(type),hit:new Set()}
+  const tune=Hex.cast(p,type,{inField:field>0,ground:!!p.ground})
+  p.act={type,pose,time,left:time,travel:travel*(tune.travelScale||1),range:range*Hex.rangeScale(type),damage,lift,area,slot:Combat.skillSlot(type),hit:new Set(),hexChainBonus:tune.chainBonus||0}
+  if(tune.immuneBonus)p.inv=Math.max(p.inv||0,.25+tune.immuneBonus)
   if(type==='hit')sfx('swing',damage>=22?1.15:1.65,.55)
   else if(type==='upper'||type==='step')sfx('dash',1.4)
   else sfx('swing',type==='kick'?.78:1.03)
@@ -13,7 +16,7 @@ function attack(){
   const n=p.chain>0?p.combo:0
   p.combo=(n+1)%5;p.chain=.62
   action('hit',[8,9,10,9,10][n],n===4?.32:.19,n===4?46:22,n===4?155:122,kit.jab.damage[n],n===4?280:0)
-  p.act.combo=n;p.act.last=n===4;p.act.heavy=false
+  p.chain+=p.act.hexChainBonus;p.act.combo=n;p.act.last=n===4;p.act.heavy=false
 }
 function finishCharge(punch){
   if(sword()){blade.release();syncBlade();return}
@@ -58,6 +61,7 @@ function press(k){
     sfx('boom',.72);sfx('spark',.78)
     if(!Combat.ultimate(p))return
     field=Combat.ultimateDuration(p,kit.ultimate.duration);shake=8
+    Hex.cast(p,'field',{inField:true})
     Hex.fieldStart(p)
     label(p.x,p.y-235,'动漫力场！',yellow,37)
     return
@@ -106,15 +110,15 @@ function damage(d,dir,fall=false,source=null,kind='melee'){
   let saved=false
   if(!fall){
     d=Hex.taken(d,kind)
-    const hurt=Hex.hurt(p,d,{inField:field>0,kind})
+    if(sword())d=blade.defend(d)
+    const hurt=Hex.hurt(p,d,{inField:hexFieldActive(),kind})
     d=hurt.damage
     saved=hurt.saved
     if(hurt.crown)hexDamage(hexNearest(),hurt.crown,'荆棘 ×'+hurt.crown,'#ff9fb0')
     if(hurt.absorbed)label(p.x,p.y-150,'护盾 -'+hurt.absorbed,'#9fe8ff',24)
   }
   sfx('hit',.68)
-  if(!fall&&kit.counter==='tooth')teeth={x:p.x,y:p.y,dir:-dir,life:2}
-  if(sword()&&!fall)d=blade.defend(d)
+  if(!fall&&kit.counter==='tooth')teeth={x:p.x,y:p.y,dir:-dir,life:Hex.toothWindow(2)}
   p.hp=max(0,p.hp-d);p.inv=1.12;p.stun=.24;p.knock=dir*420
   if(saved){
     p.hp=max(1,p.hp);p.inv=1.6
@@ -150,7 +154,7 @@ function connect(a,target){
 }
 function defeated(){
   const p=hero
-  const ev=Hex.kill(p,{inField:field>0})
+  const ev=Hex.kill(p,{inField:hexFieldActive()})
   if(ev.fieldPlus)field+=ev.fieldPlus
   if(ev.heal)label(p.x,p.y-158,'+'+ev.heal,mint,24)
   if(ev.bloom)label(p.x,p.y-224,'百花齐放 · 盛放！',yellow,32)
@@ -208,10 +212,11 @@ function hexAuto(){
 function hexStep(dt){
   if(typeof Hex==='undefined')return
   const p=hero
-  const hx=Hex.tick(p,dt,{inField:field>0,canField:!field&&p.energy>=100,
+  const hx=Hex.tick(p,dt,{inField:hexFieldActive(),canField:!hexFieldActive()&&p.energy>=100,
     standing:!!(p.ground&&!p.move&&!p.act&&!p.charge&&!p.stun&&!(held.has('attack')&&!sword()))})
   if(hx.openField&&!field&&p.energy>=100&&Combat.ultimate(p)){
     field=Combat.ultimateDuration(p,kit.ultimate.duration);shake=8
+    Hex.cast(p,'field',{inField:true})
     Hex.fieldStart(p)
     label(p.x,p.y-230,'自动力场！',yellow,30)
   }
@@ -268,9 +273,9 @@ function resetSkills(){
       // Resolve damage before the shared on-kill effects, just like level.hit.
       a.amount=Combat.damage(a.damage,p.attack,e===boss?e.defense:0,Combat.skillScale(p,a.skill))
       const type=a.type||a.skill?.type||''
-      a.amount=Hex.damage(p,a.amount,{type,target:e,inField:!!field||!!blocked,heavy:a.damage>=22})
+      a.amount=Hex.damage(p,a.amount,{type,target:e,inField:!!field||!!blocked,heavy:a.damage>=22,last:!!a.last,full:!!a.full,combo:a.combo})
       e.hp=max(0,e.hp-a.amount)
-      const ev=Hex.hit(p,{type,target:e,inField:!!field||!!blocked,heavy:a.damage>=22,amount:a.amount})
+      const ev=Hex.hit(p,{type,target:e,inField:!!field||!!blocked,heavy:a.damage>=22,amount:a.amount,last:!!a.last,full:!!a.full,combo:a.combo,bossEcho:e===boss})
       Combat.sync(p,kills)
       if(ev.detonate)label(e.x,e.y-180,'万牙归宗 '+ev.detonate,yellow,30)
       return true
@@ -279,6 +284,7 @@ function resetSkills(){
   blade=Skills.realtime({
     level,me,has:deck.has,axis:walk,held:k=>held.has(k==='jab'?'attack':k),
     get foes(){return targets()},get boss(){return boss},
+    killConfirmed:e=>e!==boss||(e.bar?e.bar===2&&e.phase==='dive':e.rage===true),
     eligible:e=>e!==boss||(!side.air()&&!['reveal','defeated'].includes(e.phase)),
     alive:()=>targets().filter(e=>e.hp>0),floor:0,width:side.width,
     jumpSpeed:850,walkSpeed:()=>Hex.speed(p.haste?460:365),
@@ -358,6 +364,7 @@ function stepSkills(dt){
   if(teeth&&(teeth.life-=dt)<=0)teeth=null
   for(const k in p.cd)p.cd[k]=max(0,p.cd[k]-dt)
   if(!p.cd.step)p.steps=Hex.stepCharges(2)
+  else p.steps=Math.min(p.steps,Hex.stepCharges(2))
   p.stun=max(0,p.stun-dt);p.inv=max(0,p.inv-dt);p.chain-=dt
   const dir=walk(),speed=field?2:1
   p.move=false
@@ -375,7 +382,7 @@ function stepSkills(dt){
     }else{
       if(dir)p.dir=dir
       if(p.charge){
-        p.charge=min(1,p.charge+dt*Hex.chargeSpeed())
+        p.charge=min(1,p.charge+dt*Hex.chargeSpeed('kick'))
         p.x+=p.dir*(80+350*p.charge)*dt*speed;p.move=true
         if(!held.has('kick'))finishCharge(false)
       }else{

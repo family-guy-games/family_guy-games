@@ -8,7 +8,7 @@ function createHex(){
   // 发球落地后需要按住普攻键这么久才会被拾起。
   const HOLD_TIME=.45
   const DROP_RATES=Object.freeze({energy:.12,dice:.2})
-  const OWNERS=Object.freeze(['common','lengmian-junman','qiao-bu-re','xiao-cheng-xu'])
+  const OWNERS=Object.freeze(['common','lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei'])
   const STACK_KEYS=Object.freeze(['fist','will','dragon','bud','pressure','seed','hits'])
   const cards=Object.freeze([
     // 通用池：所有角色共享
@@ -123,35 +123,45 @@ function createHex(){
       effect:'顺身段数 +1；顺身穿过敌人留下残影，0.8 秒后造成 12 点伤害。'},
     {id:'xuya-long',owner:'xiao-cheng-xu',tier:2,unlock:1,kind:'蓄压叠层',name:'蓄压龙',
       effect:'每层「蓄压」效果提升到 +2%；50 层进入「过载形态」：力场 +2 秒、力场内伤害 +30%。'},
-    // #33 已上线卡牌：只用于读取和继续旧存档，不再进入新抽取池。
-    {id:'meat',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'多长一块肉',
+    // #33 经典通用卡重新开放；保持稳定 ID，旧存档无需迁移。
+    {id:'meat',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'多长一块肉',
       effect:'生命上限 +20，立刻回复 20 点生命。',heal:20,mods:{maxHp:20}},
-    {id:'fist',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'拳头硬了',
+    {id:'fist',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'拳头硬了',
       effect:'所有直接攻击伤害 +10%。',mods:{direct:.10}},
-    {id:'skin',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'脸皮加厚',
+    {id:'skin',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'脸皮加厚',
       effect:'受到的敌人伤害降低 10%。',mods:{taken:-.10}},
-    {id:'shoes',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'鞋底抹油',
+    {id:'shoes',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'鞋底抹油',
       effect:'地面跑速 +15%，不改变技能位移。',mods:{move:.15}},
-    {id:'battery',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'充电宝',
+    {id:'battery',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'充电宝',
       effect:'每次有效命中额外获得 1 点力场能量。',mods:{energy:1}},
-    {id:'fruit',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'水果加量',
+    {id:'fruit',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'水果加量',
       effect:'生命果额外回复 10 点生命。',mods:{fruitHeal:10}},
-    {id:'delivery',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'外卖送到',
+    {id:'delivery',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'外卖送到',
       effect:'拾取果子的距离扩大到原来的 2 倍。',mods:{pickup:2}},
-    {id:'sugar',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'糖分超标',
+    {id:'sugar',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'糖分超标',
       effect:'加速果的效果延长 4 秒。',mods:{speedFruit:4}},
-    {id:'ranged',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'举手投降',
+    {id:'ranged',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'举手投降',
       effect:'受到远程弹丸的伤害降低 25%。',mods:{ranged:-.25}},
-    {id:'melee',owner:'legacy',legacy:true,tier:0,unlock:1,kind:'旧版',name:'头铁协会',
+    {id:'melee',owner:'common',tier:0,unlock:1,kind:'经典通用',name:'头铁协会',
       effect:'受到近身攻击的伤害降低 15%。',mods:{melee:-.15}},
-    {id:'buffet',owner:'legacy',legacy:true,tier:1,unlock:1,kind:'旧版',name:'有备而胖',
+    {id:'buffet',owner:'common',tier:1,unlock:1,kind:'经典通用',name:'有备而胖',
       effect:'生命上限 +35，立刻回复 35 点生命。',heal:35,mods:{maxHp:35}},
-    {id:'saver',owner:'legacy',legacy:true,tier:1,unlock:1,kind:'旧版',name:'省电模式',
+    {id:'saver',owner:'common',tier:1,unlock:1,kind:'经典通用',name:'省电模式',
       effect:'三个主动技能的冷却时间缩短 18%。',mods:{cooldown:-.18}},
-    {id:'heavy-fist',owner:'legacy',legacy:true,tier:1,unlock:1,kind:'旧版',name:'重拳出击',
+    {id:'heavy-fist',owner:'common',tier:1,unlock:1,kind:'经典通用',name:'重拳出击',
       effect:'所有直接攻击伤害 +18%。',mods:{direct:.18}},
-    {id:'reckless',owner:'legacy',legacy:true,tier:2,unlock:1,kind:'旧版',name:'破釜沉舟',
-      effect:'所有直接攻击伤害 +50%，受到的敌人伤害也提高 20%。',mods:{direct:.50,taken:.20}}
+    {id:'reckless',owner:'common',tier:2,unlock:1,kind:'经典通用',name:'破釜沉舟',
+      effect:'所有直接攻击伤害 +50%，受到的敌人伤害也提高 20%。',mods:{direct:.50,taken:.20}},
+    ...createCommonExpansionCards(),
+    ...createUniversalACards(),
+    ...createUniversalBCards(),
+    ...createUniversalCCards(),
+    ...createColdExpansionCards(),
+    // 麦给 7×3×5 张技能卡，与调试试装共享原始目录/名称/说明。
+    ...Object.entries(createMaigeiCardGroups()).flatMap(([kind,group])=>
+      group.map(([id,,name,effect],index)=>({
+        id:'maigei-'+id,owner:'maigei',tier:Math.floor(index/5),unlock:1,kind,name,effect
+      })))
   ].map(card=>Object.freeze({...card,mods:Object.freeze({...card.mods})})))
   const byId=new Map(cards.map(card=>[card.id,card]))
   let current=begin(),attached=false,locked=false,listening=false,echoes=[]
@@ -410,6 +420,59 @@ function createHex(){
   // ---- live combat state (sandbox only; no-ops without cards) ----
   const has=id=>current.active.includes(id)||current.kept.includes(id)
   const cardsActive=()=>current.active.length+current.kept.length>0
+  const commonExpansion=createCommonExpansion({has,healPlayer})
+  const coldExpansion=createColdExpansion({has,healPlayer,mark,markCap,stack,gain,cards:createColdExpansionCards()})
+  const universalExpansions=[createUniversalA,createUniversalB,createUniversalC].map(factory=>factory({has,healPlayer}))
+  const newUniversalHeld=()=>[...current.active,...current.kept].some(id=>id.startsWith('universal-'))
+  // Preserve old card arithmetic. The 100 new universal cards share an
+  // additive, bounded incremental budget per event across all three groups.
+  // Existing effects run before this wrapper, and are never capped/reversed.
+  function universalResources(p,ev,apply){
+    if(!p)return apply()
+    const before={hp:p.hp,energy:p.energy,shield:p.shield,cd:{...p.cd},
+      heal:ev?.heal||0,gain:ev?.energy||0}
+    const result=apply()
+    if(Number.isFinite(p.hp)&&Number.isFinite(before.hp))
+      p.hp=Math.max(0,Math.min(p.hp,before.hp+12,p.maxHp??Infinity))
+    if(Number.isFinite(p.energy))
+      p.energy=Math.max(0,Math.min(p.energy,100,(before.energy||0)+18))
+    if(Number.isFinite(p.shield))
+      p.shield=Math.max(0,Math.min(p.shield,Math.max(25,before.shield||0)))
+    for(const key of ['punch','kick','step','lasso']){
+      if(p.cd&&Number.isFinite(p.cd[key])&&Number.isFinite(before.cd[key]))
+        p.cd[key]=Math.max(0,p.cd[key],Math.min(before.cd[key],before.cd[key]-1.2))
+    }
+    if(ev){
+      if(Number.isFinite(p.hp)&&Number.isFinite(before.hp)&&('heal' in ev||p.hp>before.hp))
+        ev.heal=before.heal+Math.max(0,p.hp-before.hp)
+      if(Number.isFinite(p.energy)&&('energy' in ev||p.energy>(before.energy||0)))
+        ev.energy=before.gain+Math.max(0,p.energy-(before.energy||0))
+    }
+    return result
+  }
+  function universalDamage(p,amount,ctx){
+    if(!newUniversalHeld())return amount
+    let delta=0
+    universalResources(p,null,()=>{for(const x of universalExpansions)delta+=(x.damage?.(p,amount,ctx)??amount)-amount})
+    return Math.max(1,Math.round(amount+Math.max(-amount*.35,Math.min(Math.max(24,Math.floor(amount*.65)+18),delta))))
+  }
+  function universalHurt(p,d,ctx,ev){
+    if(!newUniversalHeld()||!(d>0))return d
+    let delta=0
+    universalResources(p,ev,()=>{for(const x of universalExpansions)delta+=(x.hurt?.(p,d,ctx,ev)??d)-d})
+    return Math.max(d*.45,d+delta)
+  }
+  function universalEvent(event,p,...args){
+    // Run passive histories only while any new card is held; ownership change
+    // discards per-card pending windows (each factory implements syncOwnership).
+    if(!newUniversalHeld())return
+    const ev=['hit','kill','afterHurt','tick'].includes(event)?args.at(-1):null
+    return universalResources(p,ev,()=>{for(const x of universalExpansions)x[event]?.(p,...args)})
+  }
+  function syncExpansionOwnership(){
+    commonExpansion.syncOwnership?.();coldExpansion.syncOwnership?.()
+    for(const x of universalExpansions)x.syncOwnership?.()
+  }
   function postStacks(){
     if(!attached||typeof parent==='undefined'||parent===window)return
     parent.postMessage({type:'hex-stacks',stacks:current.stacks},'*')
@@ -502,7 +565,10 @@ function createHex(){
       if(!step&&(p.afterimage||0)>0&&has('canying'))p.afterimage=0
       if((p.breathReady||0)>0&&has('huaxi'))p.breathReady=0
     }
-    return Math.max(1,Math.round(amount*mul)+flat)
+    let resolved=Math.max(1,Math.round(amount*mul)+flat)
+    resolved=commonExpansion.damage(p,resolved,ctx)
+    resolved=coldExpansion.damage(p,resolved,ctx)
+    return universalDamage(p,Math.max(1,Math.round(resolved)),ctx)
   }
   // Called after damage lands. Mutates player energy/health/timers and target marks.
   function hit(p,ctx={}){
@@ -567,6 +633,8 @@ function createHex(){
       if(type==='blast'&&has('zhongpao')&&ctx.full)add(10)
     }
     if(type==='auto'&&has('quanzidong'))add(4)
+    commonExpansion.hit(p,ctx,ev);coldExpansion.hit(p,ctx,ev)
+    universalEvent('hit',p,ctx,ev)
     return ev
   }
   // Called after an enemy dies.
@@ -588,6 +656,8 @@ function createHex(){
     if(has('huazhong'))gain('seed',1)
     if(has('huahai'))p.seaBuff=4
     if(has('shizhiren')&&ctx.inField){ev.fieldPlus=.8;ev.events.push({kind:'fieldPlus'})}
+    commonExpansion.kill(p,ctx,ev);coldExpansion.kill(p,ctx,ev)
+    universalEvent('kill',p,ctx,ev)
     return ev
   }
   // Called before hp is subtracted. Shields, flat reduction and death saves live here.
@@ -601,6 +671,9 @@ function createHex(){
       if(has('juedui'))d*=.65
     }
     if(has('changakai')&&p.standing)d*=.7
+    d=commonExpansion.hurt(p,d,ctx,ev)
+    d=coldExpansion.hurt(p,d,ctx,ev)
+    d=universalHurt(p,d,ctx,ev)
     if((p.shield||0)>0&&d>0){
       const absorbed=Math.min(p.shield,Math.max(0,d))
       p.shield-=absorbed
@@ -623,6 +696,9 @@ function createHex(){
       ev.events.push({kind:'steadfast'})
     }
     ev.damage=Math.max(0,Math.round(d))
+    commonExpansion.afterHurt?.(p,ev.damage,ctx,ev)
+    coldExpansion.afterHurt?.(p,ev.damage,ctx,ev)
+    universalEvent('afterHurt',p,ev.damage,ctx,ev)
     return ev
   }
   // Called once per simulation frame. Returns auto-attack, auto-field, echoes.
@@ -691,6 +767,8 @@ function createHex(){
       }
     }
     echoes=echoes.filter(echo=>!echo.done)
+    commonExpansion.tick(p,dt,ctx,ev);coldExpansion.tick(p,dt,ctx,ev)
+    universalEvent('tick',p,dt,ctx,ev)
     return ev
   }
   function fieldBonus(){
@@ -699,24 +777,42 @@ function createHex(){
     if(has('diejiaolong')&&(current.stacks.dragon||0)>=50)extra+=1
     if(has('juedui'))extra+=2
     if(has('xuya-long')&&(current.stacks.pressure||0)>=50)extra+=2
-    return extra
+    return extra+(commonExpansion.fieldBonus?.()||0)+(coldExpansion.fieldBonus?.()||0)
   }
   function fieldStart(p){
     if(!cardsActive())return 0
     let gain=0
     if(has('juneng'))gain+=20
     if(has('xunhuan'))gain+=45
+    gain=commonExpansion.fieldStart(p,gain)
+    gain=coldExpansion.fieldStart(p,gain)
+    if(newUniversalHeld()){
+      const base=gain
+      let extra=0
+      universalResources(p,null,()=>{for(const x of universalExpansions)extra+=(x.fieldStart?.(p,base)??base)-base})
+      gain=base+Math.max(0,Math.min(18,extra))
+    }
     if(gain)p.energy=Math.min(100,(p.energy||0)+gain)
     return gain
   }
-  function chargeSpeed(){
-    return has('xuli')?1.25:1
+  function chargeSpeed(type){
+    return (has('xuli')?1.25:1)*(commonExpansion.chargeSpeed?.(type)||1)*(coldExpansion.chargeSpeed?.(type)||1)
   }
   function rangeScale(type){
-    return type==='blast'&&has('zhongpao')?1.4:1
+    return (type==='blast'&&has('zhongpao')?1.4:1)*(commonExpansion.rangeScale?.(type)||1)*(coldExpansion.rangeScale?.(type)||1)
   }
   function stepCharges(base=2){
-    return base+(has('lianshan')?1:0)
+    let count=base+(has('lianshan')?1:0)
+    count=commonExpansion.stepCharges?.(count)??count
+    return coldExpansion.stepCharges?.(count)??count
+  }
+  function cast(p,type,ctx={}){
+    const tune=coldExpansion.cast?.(p,type,ctx)||{}
+    universalEvent('cast',p,type,ctx)
+    return tune
+  }
+  function toothWindow(base=2){
+    return coldExpansion.toothWindow?.(base)??base
   }
   function stackList(){
     const out=[]
@@ -734,6 +830,7 @@ function createHex(){
 
   function attach(value){
     current=normalize(value)
+    syncExpansionOwnership()
     echoes=[]
     attached=true
     locked=!!current.pending
@@ -743,6 +840,7 @@ function createHex(){
       if(event.source!==parent||!event.data||typeof event.data!=='object')return
       if(event.data.type==='hex-apply'){
         current=normalize(event.data.hex)
+        syncExpansionOwnership()
         locked=false
         for(const listener of listeners)listener({card:byId.get(event.data.cardId),hex:current})
       }else if(event.data.type==='hex-cancel'){
@@ -750,6 +848,7 @@ function createHex(){
         for(const listener of listeners)listener({cancelled:true,hex:current})
       }else if(event.data.type==='hex-sync'&&event.data.hex){
         current=normalize(event.data.hex)
+        syncExpansionOwnership()
       }
     })
   }
@@ -767,7 +866,7 @@ function createHex(){
     draw,offer,pick,replace,discard,keep,reroll,addDice,pruneStacks,availableTiers,tierChances,rollsDrop,modifiers,taken,speed,pickupRadius,
     fruitHeal,speedFruit,shouldDrop,pool,poolFor,
     has,cap,gain,stack,stacks,markCap,damage,hit,kill,hurt,tick,fieldBonus,fieldStart,chargeSpeed,rangeScale,
-    stepCharges,stackList,stackText,heal:healPlayer,
+    stepCharges,stackList,stackText,cast,toothWindow,heal:healPlayer,
     attach,open,onChange,pending:()=>current.pending,activeCount:()=>current.active.length,
     keptCount:()=>current.kept.length,luck:()=>current.luck,dice:()=>current.dice,state:()=>current}
 }
