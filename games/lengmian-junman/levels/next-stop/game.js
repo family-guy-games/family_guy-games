@@ -94,8 +94,9 @@ function pickupOrb(){
 const alive=()=>foes.filter(e=>e.hp>0)
 
 function createFoe(kind,x,i){
+  const hp=Difficulty.health(food[kind].hp,!!food[kind].elite)
   return {
-    ...food[kind],kind,x,max:food[kind].hp,dir:-1,dx:0,z:0,vz:0,blink:0,
+    ...food[kind],kind,x,hp,max:hp,dir:-1,dx:0,z:0,vz:0,blink:0,
     state:'walk',left:0,cd:food[kind].elite ? .32 : .45+i*.35,healCD:0,phase:i*2,previous:''
   }
 }
@@ -360,7 +361,7 @@ function hit(e,a){
 }
 
 // 碳水酵母 · Only the second health bar is a kill. Eaten summons do not grant XP.
-const bossHealth=[820,1420]
+const bossHealth=Difficulty.bars([820,1420])
 const oilHealPerSecond=30
 let boss=null, film=null, pool=null
 const bossName=()=>boss.bar===1?'88斤神秘女人':'碳水教母'
@@ -569,7 +570,7 @@ function updateCook(b,dt){
 function updateMother(b,dt){
   if(b.state==='discard'){
     if(b.left<=0){
-      shots.push({kind:'ladle',source:b,x:b.x+b.dir*86,z:82,dir:b.dir,t:0,speed:648,damage:12})
+      shots.push({kind:'ladle',source:b,x:b.x+b.dir*86,z:82,dir:b.dir,t:0,speed:648,damage:Difficulty.hit(12)})
       state(b,'recover',.45)
       sound(800,130,.28,'triangle')
     }
@@ -624,7 +625,7 @@ function updateMother(b,dt){
   if(b.state==='rock'){
     if(b.left<=0){
       const from=b.x+b.dir*53
-      shots.push({kind:'rock',source:b,x:from,from,to:b.aimX,z:279,t:0,duration:.96,damage:15})
+      shots.push({kind:'rock',source:b,x:from,from,to:b.aimX,z:279,t:0,duration:.96,damage:Difficulty.hit(15)})
       b.cd=2.96
       state(b,'smash',.52)
       sound(134,43,.28,'sawtooth')
@@ -702,7 +703,7 @@ function updateRock(a){
 
 // Attacks lock their facing or their landing point as soon as the tell starts.
 function fire(e,kind,dir,speed,damage){
-  shots.push({kind,source:e,x:e.x,dir,speed,damage,z:kind==='bubble'?79:22,t:0})
+  shots.push({kind,source:e,x:e.x,dir,speed,damage:Difficulty.hit(damage),z:kind==='bubble'?79:22,t:0})
 }
 function walk(e,dt){
   const dist=Math.abs(me.x-e.x)
@@ -746,7 +747,7 @@ function walk(e,dt){
 function melee(e,reach,height,damage,pull=false){
   const delta=(me.x-e.x)*e.dir
   if(delta>=-42&&delta<=reach&&me.z<height)
-    hurt(damage,e.dir,e,pull?e.x+e.dir*78:undefined)
+    hurt(Difficulty.hit(damage),e.dir,e,pull?e.x+e.dir*78:undefined)
 }
 function updateFoe(e,dt){
   if(e===boss)return updateBoss(dt)
@@ -779,7 +780,7 @@ function updateFoe(e,dt){
       if(e.left<=0){
         const speed=tea.speed/Math.hypot(1,e.slope)
         shots.push({kind:'tea',source:e,x:e.x+e.dir*53,z:119,dir:e.dir,
-          speed,vz:speed*e.slope,t:0,damage:tea.damage})
+          speed,vz:speed*e.slope,t:0,damage:Difficulty.hit(tea.damage)})
         e.cd=tea.cd
         state(e,'recover',.42)
         burst(e.x+e.dir*53,floor-119,tea.color,7)
@@ -803,7 +804,7 @@ function updateFoe(e,dt){
     case 'roll':
       e.x+=e.dir*584*dt
       e.phase+=dt*11*e.dir
-      if(!e.connected&&Math.abs(e.x-me.x)<64&&me.z<83)e.connected=hurt(8,e.dir,e)
+      if(!e.connected&&Math.abs(e.x-me.x)<64&&me.z<83)e.connected=hurt(Difficulty.hit(8),e.dir,e)
       if(e.left<=0||e.x<65||e.x>W-65){
         e.cd=1.8
         state(e,'recover',.72)
@@ -826,7 +827,7 @@ function updateFoe(e,dt){
       e.x=e.from+(e.to-e.from)*u
       e.z=197*4*u*(1-u)
       if(e.left<=0){
-        if(Math.abs(me.x-e.x)<141&&me.z<130)hurt(14,sign(me.x-e.x),e)
+        if(Math.abs(me.x-e.x)<141&&me.z<130)hurt(Difficulty.hit(14),sign(me.x-e.x),e)
         for(const d of [-1,1])fire(e,'pepper',d,381,9)
         e.previous='slam'
         e.cd=2.05
@@ -845,7 +846,7 @@ function updateFoe(e,dt){
       break
     case 'rocket':
       e.x+=e.dir*836*dt
-      if(!e.connected&&Math.abs(me.x-e.x)<103&&me.z<120)e.connected=hurt(13,e.dir,e)
+      if(!e.connected&&Math.abs(me.x-e.x)<103&&me.z<120)e.connected=hurt(Difficulty.hit(13),e.dir,e)
       if(e.left<=0||e.x<83||e.x>W-83){
         for(const d of [-1,1])fire(e,'pepper',d,332,7)
         quake(5)
@@ -913,7 +914,7 @@ function updateHazards(dt){
     h.t-=dt
     if(h.t>0)continue
     const bomb=h.kind==='bomb', color=bomb?pink:'#ff902c'
-    if(Math.abs(me.x-h.x)<h.r&&(bomb?me.z<112:true))hurt(bomb?13:9,sign(me.x-h.x),null,undefined,'ranged')
+    if(Math.abs(me.x-h.x)<h.r&&(bomb?me.z<112:true))hurt(Difficulty.hit(bomb?13:9),sign(me.x-h.x),null,undefined,'ranged')
     if(!bomb&&boss?.bar===2&&!pool)pool={x:h.x}
     for(const e of foes){
       if(e===boss||e.caught)continue

@@ -351,17 +351,22 @@ try{
   assert(compact.width<=680&&compact.width<compact.viewport-100,'弹层应是居中的小卡片')
   assert.equal(compact.rootTouch,'manipulation')
   assert.equal(compact.layerTouch,'manipulation')
-  await page.waitForTimeout(600)
-  await page.waitForFunction(()=>{
-    const panel=document.querySelector('.hex-panel'),title=document.querySelector('#hex-title')
-    return panel&&title&&panel.getAnimations().every(a=>a.playState==='finished')&&
-      title.getAnimations().every(a=>a.playState==='finished')
-  })
   const title=page.locator('#hex-title')
-  const titleBefore=await title.boundingBox()
+  // Compare actual settled geometry, not two frames of the entrance animation.
+  // Never wait for continuously animated rarity glints.
+  const settleTitle=()=>title.evaluate(async el=>{
+    const pending=[]
+    for(let node=el;node;node=node.parentElement)for(const animation of node.getAnimations())
+      if(Number.isFinite(animation.effect?.getComputedTiming().endTime)&&animation.playState!=='finished')
+        pending.push(animation.finished)
+    await Promise.all(pending)
+  })
+  await settleTitle()
+  const titleBefore=await title.boundingBox(),scaleBefore=await page.evaluate(()=>visualViewport.scale)
   await title.dblclick()
-  await page.waitForTimeout(80)
+  await settleTitle()
   assert.deepEqual(await title.boundingBox(),titleBefore,'双击标题不应放大弹层')
+  assert.equal(await page.evaluate(()=>visualViewport.scale),scaleBefore,'双击标题不应缩放页面')
   assert.equal(await page.locator('.hex-layer').count(),1)
   assert.equal(await page.evaluate(()=>{
     const event=new MouseEvent('dblclick',{bubbles:true,cancelable:true})

@@ -77,18 +77,26 @@ try{
     return run.hex.pending?.offer||[]
   })
   assert.equal(offered.length,3)
-  const until=Date.now()+2500
-  await page.addInitScript(until=>{
+  // Fault injection must last until the actual failed decode, independent of
+  // host reload/render time or parallel CI work. Disable only after verification.
+  let rejectDecode=true,failedDecodes=0
+  await page.exposeFunction('qaRejectAssetDecode',()=>{
+    if(rejectDecode)failedDecodes++
+    return rejectDecode
+  })
+  await page.addInitScript(()=>{
     const decode=Image.prototype.decode
-    Image.prototype.decode=function(){
-      if(parent!==window&&Date.now()<until)return Promise.reject(new Error('QA decode failure'))
-      return decode.apply(this,arguments)
+    Image.prototype.decode=function(...args){
+      if(parent!==window)return window.qaRejectAssetDecode().then(fail=>
+        fail?Promise.reject(new Error('QA decode failure')):decode.apply(this,args))
+      return decode.apply(this,args)
     }
-  },until)
+  })
   await page.reload()
   const resume=page.getByRole('button',{name:/^继续 · /})
   if(await resume.count())await resume.click()
   await page.getByRole('heading',{name:'关卡运行出错'}).waitFor({timeout:8000})
+  assert(failedDecodes>0,'readiness regression must actually inject a failing decode')
   const afterError=await saved()
   assert.equal(afterError.xp,130,'technical failure keeps XP')
   assert.equal(afterError.hp,95,'technical failure keeps HP')
@@ -99,7 +107,7 @@ try{
   assert.equal(afterError.hex.dice,2)
   assert.equal(afterError.hex.stacks.bud,5)
   assert.equal(afterError.hex.stacks.dragon,7)
-  await page.waitForFunction(until=>Date.now()>=until,until,{timeout:6000})
+  rejectDecode=false
   await page.getByRole('button',{name:'重试本关'}).click()
   let frame=await ready()
   await page.waitForSelector('.hex-layer:not(.skill-layer)',{timeout:5000})

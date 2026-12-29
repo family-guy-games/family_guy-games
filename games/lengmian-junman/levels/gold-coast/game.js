@@ -85,7 +85,7 @@ const stats=[
   {name:'金条飞人',hp:92,h:116,reach:428,wind:.74,rest:1.27,power:12,speed:192}
 ]
 const arenaLeft=roads[3][1]-1280,arenaY=roads[3][2]
-const mainHP=1200,poolHP=Math.round(mainHP*1.1),segments=10,limit=3.6
+const [mainHP,poolHP]=Difficulty.bars([1200,1320]),segments=10,limit=3.6
 const side={floor:()=>roads[stage][2],width:roads[3][1],air:airborne,
   // 站在这个范围内长按普攻才是拾取海克斯，而不是出拳；「外卖送到」同样扩大这里。
   nearOrb:(orb,p)=>abs(orb.x-p.x)<Hex.pickupRadius(56)&&abs(orb.y-p.y+66)<Hex.pickupRadius(92),
@@ -127,7 +127,10 @@ function enter(n){
   stage=n;cleared=false
   const [a,,y,,team]=roads[n]
   enemies=team.map(([type,x,floor=y],i)=>({
-    ...stats[type],type,x,y:floor,floor,max:stats[type].hp,dir:-1,vy:0,push:0,flash:0,
+    ...stats[type],type,x,y:floor,floor,
+    hp:Difficulty.health(stats[type].hp,type===2||n===2&&type===0),
+    max:Difficulty.health(stats[type].hp,type===2||n===2&&type===0),
+    power:Difficulty.hit(stats[type].power),rest:Difficulty.recovery(stats[type].rest,type===2||n===2&&type===0),dir:-1,vy:0,push:0,flash:0,
     elite:type===2||n===2&&type===0, // 金条飞人和云端擂台的金币拳手
     delay:.55,prep:0,swing:0,stun:0,spawn:SPAWN_TIME+i*.09
   }))
@@ -271,7 +274,7 @@ function serve(e){
   const distance=min(senior?111:60,gap*.64,max(0,gap-67))
   const y=e.y-(senior?119:53)
   shots.push({source:e,x:e.x+e.dir*distance,y,startY:y,age:0,
-    vx:e.dir*(senior?568:407),power:senior?10:e.power})
+    vx:e.dir*(senior?568:407),power:senior?Difficulty.hit(10):e.power})
   sfx('serve',1+shots.length*.06)
 }
 // 大撒币每波覆盖整张场地，留两列连续的空位。第二波只移动两列，步行也能赶到。
@@ -296,7 +299,7 @@ function fallCoin(s){
   if(!t)return
   s.y=-30+(arenaY+30)*t*(.58+.42*t)
   if(!s.wave.hit&&abs(hero.x-s.x)<=column/2&&hero.y>s.y-14&&hero.y<s.y+137)
-    s.wave.hit=damage(13,sign(hero.x-s.x),false,s.source,'ranged')
+    s.wave.hit=damage(Difficulty.hit(13),sign(hero.x-s.x),false,s.source,'ranged')
   if(t===1){
     s.used=true
     fx.push({loot:5,x:s.x,y:arenaY-14,r:54,age:0,end:.24})
@@ -324,7 +327,7 @@ function floatBubble(s,dt){
   s.y=s.base+clamp(t*4)*(38+34*sin(t*5.7+s.drift*2))
   if(abs(s.x-hero.x)<49&&abs(s.y-hero.y+66)<78){
     popBubble(s)
-    damage(s.gold?12:9,-1,false,s.source,'ranged')
+    damage(Difficulty.hit(s.gold?12:9),-1,false,s.source,'ranged')
   }
 }
 function throwFan(b){
@@ -346,7 +349,7 @@ function spinFan(s){
   s.x=s.from+(s.to-s.from)*x
   s.y=arenaY-104+67*clamp((s.age-s.flight)/.29)
   if(!s.hit&&abs(s.x-hero.x)<52&&abs(s.y-hero.y+62)<79)
-    s.hit=damage(12,(s.back?-1:1)*sign(s.to-s.from),false,s.source,'ranged')
+    s.hit=damage(Difficulty.hit(12),(s.back?-1:1)*sign(s.to-s.from),false,s.source,'ranged')
   if(s.back&&progress===1)s.used=true
 }
 function projectiles(dt){
@@ -364,7 +367,7 @@ function projectiles(dt){
       if(s.y>=arenaY){
         s.used=true;shake=7;sfx('smash')
         burst(s.x,arenaY-14,yellow,93)
-        if(abs(hero.x-s.x)<104&&hero.y>arenaY-86)damage(17,sign(hero.x-s.x),false,e,'ranged')
+        if(abs(hero.x-s.x)<104&&hero.y>arenaY-86)damage(Difficulty.hit(17),sign(hero.x-s.x),false,e,'ranged')
       }
     }else if(s.returned){
       s.y+=(e.y-e.h*.52-s.y)*clamp(dt*14)
@@ -551,7 +554,7 @@ function tickBoss(dt){
         const u=clamp((t-.73)/.58)
         b.x=b.from+(b.endX-b.from)*u
         if(!b.ramHit&&abs(hero.x-b.x)<85&&hero.y>arenaY-133)
-          b.ramHit=damage(14,b.dir,false,b)
+          b.ramHit=damage(Difficulty.hit(14),b.dir,false,b)
         if(u===1&&mode==='play')finishMove()
       }
       break

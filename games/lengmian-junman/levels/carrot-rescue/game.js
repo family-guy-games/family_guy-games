@@ -103,8 +103,9 @@ const species=[
 const healthPercent=[100,120,145,175,210,250]
 function enemyStats(type,chapter){
   const [name,base,h,reach,attack,wind,speed,rest]=species[type]
-  const hp=Math.round(base*healthPercent[chapter-1]/100)
-  const power=attack?attack+chapter-1:0
+  const elite=[2,4,8,9].includes(type)
+  const hp=Difficulty.health(Math.round(base*healthPercent[chapter-1]/100),elite)
+  const power=Difficulty.hit(attack?attack+chapter-1:0)
   return {name,hp,max:hp,h,reach,power,wind,speed,rest}
 }
 
@@ -181,6 +182,7 @@ function blastCrates(){
 }
 rebuildFloors()
 let cooldown
+const rabbitBars=Difficulty.bars([480,480])
 let boss
 let hero,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
 let drops=[],carrots=0,gathered=0,feed=null,ally=null,bugs=[],jars=[],bossTally=0
@@ -662,7 +664,7 @@ function startRabbit(again=false){
   Object.assign(hero,{x:keepX,y:floor,dir:1,vy:0,move:false,ground:true,jumps:0,act:null,charge:0,stun:0,inv:0,chain:0,steps:Hex.stepCharges(2),edge:0,cd:{punch:0,kick:0,step:0}})
   if(again){hero.hp=hero.maxHp;hero.energy=0}
   resetSkills()
-  boss={x:bossX,y:floor,dir:-1,hp:480,max:480,phase:'intro',t:0,rage:false,flash:0,speed:1,rate:1,defense:.15,kind:'rabbit'}
+  boss={x:bossX,y:floor,dir:-1,hp:rabbitBars[0],max:rabbitBars[0],phase:'intro',t:0,rage:false,flash:0,speed:1,rate:1,defense:.15,kind:'rabbit'}
   ally=null
 }
 function rabbitAir(){
@@ -714,7 +716,7 @@ function hitRabbit(a){
   if(hx?.detonate)label(b.x,b.y-250,'万牙归宗 '+hx.detonate,yellow,32)
   if(b.hp>0){stunSurvivor(a,b);return}
   if(!b.rage){
-    b.hp=b.max;b.stun=0;b.rage=true;b.rate=1.35;b.speed=1.3;b.defense=0
+    b.hp=b.max=rabbitBars[1];b.stun=0;b.rage=true;b.rate=1.35;b.speed=1.3;b.defense=0
     b.phase='reveal';b.t=0;shake=9
     sfx('crow')
     burst(b.x,b.y-80,red,88)
@@ -758,7 +760,7 @@ function tickRabbit(dt){
   }
   if(b.phase==='carrot'&&b.t>.4){
     const tx=p.x,ty=p.y-60,dx=tx-b.x,dy=ty-(b.y-90),len=Math.hypot(dx,dy)||1
-    shots.push({source:b,x:b.x,y:b.y-90,vx:dx/len*340,vy:dy/len*340,d:10,carrot:true})
+    shots.push({source:b,x:b.x,y:b.y-90,vx:dx/len*340,vy:dy/len*340,d:Difficulty.hit(10),carrot:true})
     b.phase='recover';b.t=0
   }
   if(b.phase==='leap'){
@@ -768,7 +770,7 @@ function tickRabbit(dt){
       if(b.t<.5){
         shake=8
         b.phase='recover'
-        if(abs(p.x-b.x)<120&&p.y>b.y-80)damage(14,sign(p.x-b.x),false,b)
+        if(abs(p.x-b.x)<120&&p.y>b.y-80)damage(Difficulty.hit(14),sign(p.x-b.x),false,b)
       }
     }
   }
@@ -779,7 +781,7 @@ function tickRabbit(dt){
     jar.vy+=1400*dt;jar.x+=jar.vx*dt;jar.y+=jar.vy*dt
     if(jar.y>=rabbitYard()[2]-10){
       jar.land=true
-      for(let i=0;i<3;i++)bugs.push({x:jar.x+i*18-18,y:rabbitYard()[2],hp:16,flash:0,dir:-1,spawn:SPAWN_TIME+i*.06})
+      for(let i=0;i<3;i++)bugs.push({x:jar.x+i*18-18,y:rabbitYard()[2],hp:Difficulty.health(16),flash:0,dir:-1,spawn:SPAWN_TIME+i*.06})
       burst(jar.x,jar.y-10,'#c47a32',40)
     }
   }
@@ -790,7 +792,7 @@ function tickRabbit(dt){
     bug.flash=max(0,bug.flash-dt)
     bug.dir=sign(p.x-bug.x)
     bug.x+=bug.dir*70*dt*b.speed
-    if(abs(bug.x-p.x)<28&&abs(bug.y-p.y)<40)damage(7,bug.dir,false,bug)
+    if(abs(bug.x-p.x)<28&&abs(bug.y-p.y)<40)damage(Difficulty.hit(7),bug.dir,false,bug)
   }
   for(const s of shots){
     s.x+=s.vx*dt;s.y+=s.vy*dt
