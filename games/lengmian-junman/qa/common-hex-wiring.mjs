@@ -174,3 +174,32 @@ assert.equal(reroll.hex.pending.offer.length,3)
 assert(reroll.hex.pending.offer.every(id=>!old.has(id)))
 assert(reroll.hex.pending.offer.every(id=>['maigei','common'].includes(H.card(id).owner)))
 console.log('24/24 new common cards: actual Adventure offer/pick/replace/save/keep + actual Hex combat hooks, all four role identities and active/kept ownership')
+// Adversarial cross-expansion stress (more kept cards than any normal four-
+// level save). Original multipliers remain, new caps must still be finite,
+// and no hit/field/refund loop can overflow combat resources.
+for(const hero of ['lengmian-junman','maigei']){
+  const all=H.poolFor(hero)
+  H.attach({...H.begin(),active:all.slice(0,4).map(c=>c.id),kept:all.slice(4).map(c=>c.id)})
+  const p={hp:90,maxHp:120,energy:50,shield:0,cd:{punch:2,kick:2,step:2}}
+  const e={hp:20,max:100,marks:10}
+  for(let i=0;i<220;i++){
+    const type=['hit','step','upper','punch','blast','kick'][i%6]
+    const params={type,target:e,full:type==='blast',last:type==='hit',heavy:i%2===0,inField:i%3!==0}
+    H.cast(p,type,{inField:params.inField})
+    const dealt=H.damage(p,100,params)
+    assert(Number.isFinite(dealt)&&dealt>=1&&dealt<=1200,hero+' unreasonable damage '+dealt)
+    H.hit(p,{...params,amount:dealt})
+    const hurt=H.hurt(p,12,{kind:i%2?'ranged':'melee',inField:params.inField})
+    p.hp=Math.max(1,p.hp-hurt.damage)
+    if(i%10===0){H.kill(p,{inField:params.inField});p.energy=0;H.fieldStart(p)}
+    H.tick(p,.25,{inField:params.inField,standing:false})
+    assert(Number.isFinite(p.hp)&&p.hp>0&&p.hp<=p.maxHp)
+    assert(Number.isFinite(p.energy)&&p.energy>=0&&p.energy<=100)
+    assert(Number.isFinite(p.shield)&&p.shield>=0&&p.shield<=25)
+    assert(Object.values(p.cd).every(x=>Number.isFinite(x)&&x>=0))
+    e.hp=20
+  }
+  const mods=H.modifiers()
+  assert(mods.cooldown>=.2&&mods.damageTaken>=.1&&Number.isFinite(mods.directDamage))
+}
+console.log('Common + exclusive extreme combination bounds: both selectable roles, all 155 cards, 220 mixed contacts')
