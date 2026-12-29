@@ -520,10 +520,9 @@ function scene(){
     poly([-20,-10,-5,-22,14,-16,21,3,5,20,-14,14],'#fff6dc',ink,3)
     star(0,0,13,6,orb.x>hero.x?yellow:mint,ink,2)
     text('?',0,1,18,ink)
+    // 拾取提示与进度改画在右下角普攻键上，球体旁只保留可拾取范围的淡圈，避免被人挡住。
     if(orb.y>=orb.floor&&abs(orb.x-hero.x)<56&&abs(orb.y-hero.y+66)<92){
       c.beginPath();c.arc(0,0,46,0,PI*2);paint(null,'#fff6df66',4)
-      if(orb.hold>0){c.beginPath();c.arc(0,0,46,-PI/2,PI*2*min(1,orb.hold/Hex.HOLD_TIME)-PI/2);paint(null,yellow,6)}
-      text('长按普攻拾取',0,-74,20,white,5)
     }
     end()
   }
