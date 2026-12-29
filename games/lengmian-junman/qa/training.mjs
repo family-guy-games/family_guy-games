@@ -222,7 +222,7 @@ try{
   await settlePage.reload()
   await settlePage.getByText('继续 · 黄金海岸俱乐部',{exact:true}).click()
   await settlePage.locator('.loading').waitFor({state:'detached'})
-  const migratedRun=await savedRun()
+  const migratedRun=await settleSaved()
   for(const key of ['hero','completed','xp','hp','revivesLeft','boons','skillLevels','skillBase','hex'])
     assert.deepEqual(migratedRun[key],oldRun[key],'旧版存档迁移 '+key)
   assert.equal(migratedRun.stage,'gold-coast')
