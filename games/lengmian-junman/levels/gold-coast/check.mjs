@@ -6,6 +6,7 @@ import {createServer} from 'node:http'
 import {mkdirSync,readFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
+import {reference} from '../../core/difficulty.mjs'
 
 // 可独立执行，不依赖已有 output 目录或上次试玩留下的页面。
 const compareFirst=process.argv.includes('--compare-ui')
@@ -87,7 +88,8 @@ window.test={
     held.add('attack')
     advanceNear(.30)
     const air={landed:hexOrbs[0].y>=floor,hold:hexOrbs[0].hold,paused:hexPaused}
-    advanceNear(.25)
+    // 发球落地时可能还在上一记普攻里；必须等这一记收招后再开始累计完整进度。
+    advanceNear(.42)
     const landed={landed:hexOrbs[0].y>=floor,hold:hexOrbs[0].hold,paused:hexPaused}
     held.delete('attack')
     this.advance(.02)
@@ -99,6 +101,8 @@ window.test={
     this.advance(.02)
     const left={hold:hexOrbs[0].hold,paused:hexPaused}
     hero.x-=300
+    held.delete('attack')
+    this.advance(.25)
     held.add('attack')
     advanceNear(.2)
     const beforePause=hexOrbs[0].hold
@@ -107,9 +111,151 @@ window.test={
     activate('pause')
     this.advance(.02)
     const afterResume=hexOrbs[0].hold
+    // 敌人走进普攻范围时按住普攻照常出招，不累计拾取进度。
+    const e=enemies[0]
+    Object.assign(e,{x:hero.x+90,y:hero.y,floor:hero.y,spawn:0,hp:999,max:999,stun:0,prep:0,swing:0})
+    enemies=[e]
+    held.add('attack')
+    const comboBefore=hero.combo
+    this.advance(.15)
+    const fighting={hold:hexOrbs[0]?.hold,attacked:hero.act!==null||hero.combo!==comboBefore,combat:hexPaused}
     held.delete('attack');reset()
-    return {air,landed,released,beforeLeave,left,beforePause,paused,afterResume,holdTime:Hex.HOLD_TIME,
+    return {air,landed,released,beforeLeave,left,beforePause,paused,afterResume,fighting,holdTime:Hex.HOLD_TIME,
       idle:hexPaused||hexOrbs.length>0}
+  },
+  pickupCase(opts={}){
+    reset()
+    Hex.attach({active:opts.hex||[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    started=true
+    const floor=roads[0][2]
+    Object.assign(hero,{x:300,y:floor,vy:0,ground:true,stun:0,act:null,charge:0,
+      combo:opts.combo||0,chain:opts.chain||0,dir:1})
+    if(sword()){
+      deck.selectedCards.clear()
+      for(const id of opts.cards||[])deck.selectedCards.add(id)
+      blade.move=null
+      blade.charge=null
+    }
+    if(sword()&&opts.taps){
+      hexOrbs=[];enemies=[]
+      for(let i=0;i<opts.taps;i++){
+        bladeInput('jab')
+        for(let n=0;n<120&&blade.move;n++){blade.tick(1/120);syncBlade()}
+      }
+      hero.x=300;hero.y=floor;hero.ground=true;hero.vy=0;hero.act=null
+    }
+    hexOrbs=[{x:hero.x,y:floor-43,vy:0,floor:floor-43,phase:0,hold:0}]
+    enemies=[]
+    if(opts.enemyX!==undefined){
+      enemies=[{type:0,x:hero.x+opts.enemyX,y:floor+(opts.enemyY||0),floor:floor+(opts.enemyY||0),
+        h:opts.enemyH||110,hp:999,max:999,spawn:0,stun:0,prep:0,swing:0,push:0,vy:0,flash:0,dir:-1}]
+    }
+    if(opts.ground===false){hero.ground=false;hero.vy=-400;hero.y=floor-20}
+    if(opts.stun)hero.stun=1
+    if(opts.charge)hero.charge=.5
+    if(opts.act)hero.act={type:'step',pose:12,time:.34,left:.2,travel:100,range:120,damage:20,hit:new Set()}
+    const profile=basicProfile(hero)
+    const pickupBefore=pickupOrb()===hexOrbs[0]
+    let act=null
+    if(!opts.probeOnly){
+      held.add('attack')
+      press('attack')
+      act=hero.act?.type||null
+    }
+    const out={pickupBefore,range:profile.range,advance:profile.advance||0,dir:profile.dir,act}
+    reset()
+    return out
+  },
+  legacyNearOrb(){
+    reset()
+    Hex.attach({active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    started=true
+    const floor=roads[0][2]
+    Object.assign(hero,{x:300,y:floor,vy:0,ground:true,stun:0,act:null,charge:0,combo:0,chain:0,dir:1})
+    hexOrbs=[{x:hero.x,y:floor-43,vy:0,floor:floor-43,phase:0,hold:0}]
+    enemies=[]
+    held.clear()
+    const saved=side.nearOrb
+    delete side.nearOrb
+    try{
+      const inside=pickupOrb()===hexOrbs[0]
+      // 默认回退半径与旧关卡一致：56 / 92。
+      hexOrbs[0].x=hero.x+70
+      const outside=pickupOrb()===null
+      hexOrbs[0].x=hero.x
+      hero.stun=1
+      const stunned=pickupOrb()===null
+      hero.stun=0
+      // 旧关卡循环固定 56 / 92，持「外卖送到」也不会扩大；回退必须保持一致。
+      Hex.attach({active:['delivery'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+      hexOrbs[0].x=hero.x+70
+      const deliveryOutside=pickupOrb()===null
+      return {inside,outside,stunned,deliveryOutside}
+    }finally{
+      side.nearOrb=saved
+    }
+  },
+  pickupStates(){
+    reset()
+    Hex.attach({active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    started=true
+    const floor=roads[0][2]
+    const prep=()=>{
+      Object.assign(hero,{x:300,y:floor,vy:0,ground:true,stun:0,act:null,charge:0,combo:0,chain:0,dir:1})
+      hexOrbs=[{x:300,y:floor-43,vy:0,floor:floor-43,phase:0,hold:0}]
+      enemies=[]
+      held.clear()
+    }
+    const holdNear=t=>{
+      for(let i=0;i<Math.round(t*120);i++){
+        hero.x=hexOrbs[0].x
+        step(1/120)
+      }
+    }
+    prep()
+    held.add('attack')
+    holdNear(.2)
+    const steady=hexOrbs[0].hold
+    press('jump')
+    const jumpState={ground:hero.ground,pickup:pickupOrb()===hexOrbs[0]}
+    step(1/120)
+    const jumpHold=hexOrbs[0].hold
+    prep()
+    held.add('attack')
+    holdNear(.2)
+    release('attack')
+    const releaseNow=hexOrbs[0].hold
+    held.add('attack')
+    press('attack')
+    step(1/120)
+    const reheld=hexOrbs[0].hold
+    prep()
+    held.add('attack')
+    holdNear(1.4)
+    const beforePause=hexOrbs[0].hold
+    activate('pause')
+    const pauseNow={hold:hexOrbs[0].hold,mode,held:held.size}
+    activate('pause')
+    held.add('attack')
+    press('attack')
+    step(1/120)
+    const resumed=hexOrbs[0].hold
+    prep()
+    hero.stun=.3
+    const stunned=pickupOrb()===hexOrbs[0]
+    prep()
+    press('kick')
+    const charging={charge:hero.charge>0,pickup:pickupOrb()===hexOrbs[0]}
+    prep()
+    press('step')
+    const dashing={act:hero.act?.type||null,pickup:pickupOrb()===hexOrbs[0]}
+    prep()
+    held.add('attack')
+    holdNear(.1)
+    clearInput()
+    const cleared=hexOrbs[0].hold
+    reset()
+    return {steady,jumpState,jumpHold,releaseNow,reheld,beforePause,pauseNow,resumed,stunned,charging,dashing,cleared}
   },
   arena(){reset(true);started=true;frame()},
   until(phase){
@@ -287,6 +433,15 @@ window.test={
     return {x:hero.x,kills,stage,enemies:enemies.map(e=>e.hp),hex:Hex.state(),xp:run.xp,skills:run.skillLevels,
       hp:hero.hp,max:hero.maxHp,inv:hero.inv,revives:run.revivesLeft,boons:run.boons,bar:boss?.bar,phase:boss?.phase,bossHp:boss?.hp,mode}
   },
+  hexAutoClear(){
+    reset();started=true;enter(0)
+    const e=enemies[0]
+    enemies=[e]
+    Object.assign(e,{spawn:0,hp:1,stun:999,delay:999,x:hero.x+120,y:hero.y,floor:hero.y})
+    Hex.attach({active:['zidongquantao'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    this.advance(4.05)
+    return {kills,enemies:enemies.length,cleared,boss:!!boss}
+  },
   killPlayer(){hero.inv=0;damage(999,-1,false,boss);frame()},
   go(attack,stopAtBoss=false){
     // 整关测试按距离与预警操作，不修改生命、能量、伤害、敌人或坐标。
@@ -431,7 +586,7 @@ try{
   page.setDefaultTimeout(12000)
   const errors=[]
   await offlineSmoke(browser,errors)
-  // 这页不关闭 rAF，真实升级弹层驻留两秒，确认 Boss 计时、弹幕和角色状态都不动。
+  // 这页不关闭 rAF：真实宿主收到升级请求后直接随机强化一项，不弹三选一。
   const live=await browser.newPage({viewport:{width:1280,height:720}})
   live.on('pageerror',e=>errors.push(e.message))
   try{
@@ -441,42 +596,30 @@ try{
     await live.locator('.loading').waitFor({state:'detached'})
     const lf=live.frames()[1]
     await lf.waitForFunction(()=>!!window.test)
-    await live.evaluate(()=>{Math.random=()=>.6})
+    // 宿主的随机强化由顶层 Math.random 决定：第一次抽到终极技，第二次抽到普攻。
+    await live.evaluate(()=>{
+      const rolls=[.95,.25]
+      Math.random=()=>rolls.length?rolls.shift():.5
+    })
     const started=await lf.evaluate(()=>test.trainingSetup(3))
-    assert.equal(started.after.training,true)
     assert.equal(started.after.level,2)
-    await live.locator('.skill-layer').waitFor({state:'visible'})
-    const frozen=await lf.evaluate(()=>test.trainingState())
-    assert.equal(frozen.training,true)
-    assert.equal(frozen.mode,'play')
-    assert.equal(frozen.phase,'rain')
-    assert(frozen.shots.length>0)
-    const blocked=await lf.evaluate(()=>test.blockedInput())
-    assert.deepEqual(blocked,{held:[],mode:'play'})
-    await live.waitForTimeout(2000)
-    assert.deepEqual(await lf.evaluate(()=>test.trainingState()),frozen,
-      '技能弹层驻留期间真实 rAF 必须冻结')
-    assert.equal(await live.locator('.skill-layer').count(),1)
-    await live.locator('.skill-choice[data-hex-id="ultimate"]').click()
-    await live.locator('.skill-layer').waitFor({state:'detached'})
-    await lf.waitForFunction(()=>!Training.paused())
+    await lf.waitForFunction(()=>!Training.paused()&&Training.state().ultimate===1)
+    assert.equal(await live.locator('.skill-layer').count(),0,'升级不再弹出三选一弹层')
+    await live.locator('.skill-toast').waitFor({state:'visible'})
     const afterUlt=await lf.evaluate(()=>test.trainingState())
     assert.equal(afterUlt.skill.ultimate.level,1)
     assert.equal(afterUlt.skill.ultimate.duration,.4)
-    assert(Math.abs(afterUlt.ultimateDuration-frozen.ultimateDuration-.4)<1e-9)
     const onField=await lf.evaluate(()=>test.fieldReady())
     assert.equal(onField.field,onField.expected)
     assert(Math.abs(onField.field-afterUlt.ultimateDuration)<1e-9)
     const beforeResume=await lf.evaluate(()=>test.trainingState())
     await live.waitForTimeout(350)
     const afterResume=await lf.evaluate(()=>test.trainingState())
-    assert(afterResume.elapsed>beforeResume.elapsed,'选完技能应恢复正常战斗')
+    assert(afterResume.elapsed>beforeResume.elapsed,'随机升级后应继续正常战斗')
     const second=(await lf.evaluate(()=>test.trainingSetup(7))).before
     assert.equal(second.training,false)
-    await live.locator('.skill-layer').waitFor({state:'visible'})
-    await live.locator('.skill-choice[data-hex-id="punch"]').click()
-    await live.locator('.skill-layer').waitFor({state:'detached'})
-    await lf.waitForFunction(()=>!Training.paused())
+    await lf.waitForFunction(()=>!Training.paused()&&Training.state().punch===1)
+    assert.equal(await live.locator('.skill-layer').count(),0)
     const afterPunch=await lf.evaluate(()=>test.trainingState())
     assert.equal(afterPunch.skill.punch.level,1)
     assert.equal(afterPunch.skill.punch.damage,1.1)
@@ -498,7 +641,7 @@ try{
     assert.equal(resumed.skill.punch.damage,1.1)
     assert.equal(resumed.skill.ultimate.duration,.4)
     assert.equal(resumed.scalePunch,1.1)
-    console.log('黄金海岸技能弹层真实冻结、选完立即生效、刷新续玩通过')
+    console.log('黄金海岸升级自动随机生效、不弹层、刷新续玩通过')
   }finally{await live.close()}
   if(compareFirst)for(const touch of [false,true])await compareUI(browser,touch)
   page.on('pageerror',e=>{console.error(e);errors.push(e.message)})
@@ -556,7 +699,7 @@ try{
   }
   await start(base+'debug.html')
   await tick(1.12);await screen('touch')
-  assert.deepEqual(await run(()=>test.returnBall()),[20,10])
+  assert.deepEqual(await run(()=>test.returnBall()),[87,10]) // 123 HP minus the same 36 reflected damage
   await start(base+'debug.html')
   await tick(.85)
   await page.keyboard.press('j')
@@ -658,9 +801,9 @@ try{
   await screen('rain-warning')
   assert.equal((await tick(.75)).hp,100);await screen('money-rain')
   const rain2=await tick(1.65)
-  assert.equal(rain2.gap,5);assert.equal(rain2.hp,87);assert.equal(rain2.shotCount,24)
+  assert.equal(rain2.gap,5);assert.equal(rain2.hp,82);assert.equal(rain2.shotCount,24)
   await screen('money-rain2')
-  assert.equal((await tick(.63)).hp,74)
+  assert.equal((await tick(.63)).hp,64)
   await run(()=>test.move('rain'))
   for(const wait of [1.16,1.21]){
     await page.keyboard.down('d');await tick(.49);await page.keyboard.up('d')
@@ -670,7 +813,7 @@ try{
   await tick(.38);await screen('spin-wind')
   assert.equal((await tick(.77)).shotCount,1);await screen('spin-out')
   const spin=await tick(1.07)
-  assert.equal(spin.hp,88);assert.equal(spin.shotCount,1);await screen('spin-back')
+  assert.equal(spin.hp,83);assert.equal(spin.shotCount,1);await screen('spin-back')
   assert.equal((await tick(.82)).shotCount,0)
   // 用普通攻击戳破泡泡，只有金色的反弹伤害为英雄回能。
   await run(()=>test.move('bubble'))
@@ -681,7 +824,7 @@ try{
   assert.deepEqual([refund.hp,refund.hpBoss,refund.energy],[100,secondHP-26,10])
   await run(()=>test.move('bubble'))
   assert.equal((await tick(1.9)).bubbles,3)
-  assert.equal((await tick(.76)).hp,91);await screen('bubbles2')
+  assert.equal((await tick(.76)).hp,87);await screen('bubbles2')
   // 强制跳过喘气，气泡不应遗留在下一轮金雨的绿色空隙里。
   const immediate=await run(()=>{
     const rng=Math.random
@@ -697,8 +840,8 @@ try{
   assert.deepEqual(await run(n=>test.hit(n),secondHP),[diveHP,10,0])
   assert.equal((await tick(.1)).shotCount,0)
   console.log('扣杀、折返、喘气概率、两波金币、回旋钞、泡泡反击和潜逃边界通过')
-  assert.equal(await run(()=>test.ram(true)),14)
-  assert.equal(await run(()=>test.ram(false)),12)
+  assert.equal(await run(()=>test.ram(true)),20)
+  assert.equal(await run(()=>test.ram(false)),17)
   await start(base+'debug.html',3)
   await run(()=>{test.arena();test.killPlayer()})
   assert.equal((await tick(0)).mode,'lost')
@@ -1008,8 +1151,59 @@ try{
   assert(gate.beforePause>.15)
   assert.equal(gate.paused,true)
   assert.equal(gate.afterResume,0)
+  assert.deepEqual(gate.fighting,{hold:0,attacked:true,combat:false},'普攻范围内有敌人时按住普攻照常出招')
   assert.equal(gate.idle,false)
   console.log('发球落地后才累计长按，松手、离开范围和暂停都会清零通过')
+  const pickStates=await run(()=>test.pickupStates())
+  assert(pickStates.steady>.15,JSON.stringify(pickStates))
+  assert.deepEqual(pickStates.jumpState,{ground:false,pickup:false})
+  assert.equal(pickStates.jumpHold,0)
+  assert.equal(pickStates.releaseNow,0)
+  assert(pickStates.reheld>0&&pickStates.reheld<.05,JSON.stringify(pickStates))
+  assert(pickStates.beforePause>1.35)
+  assert.deepEqual(pickStates.pauseNow,{hold:0,mode:'pause',held:0})
+  assert(pickStates.resumed>0&&pickStates.resumed<.05,JSON.stringify(pickStates))
+  assert.equal(pickStates.stunned,false)
+  assert.deepEqual(pickStates.charging,{charge:true,pickup:false})
+  assert.deepEqual(pickStates.dashing,{act:'step',pickup:false})
+  assert.equal(pickStates.cleared,0)
+  console.log('跳跃、受击、蓄力、冲锋、松手同帧重按与暂停 1.4 秒都会立即清空拾取进度通过')
+  const legacyNearOrb=await run(()=>test.legacyNearOrb())
+  assert.deepEqual(legacyNearOrb,{inside:true,outside:true,stunned:true,deliveryOutside:true},
+    '旧关卡缺少 side.nearOrb 时应回退到默认拾取半径并保持状态门控')
+  console.log('旧关卡缺少 nearOrb 适配器时按固定 56 / 92 回退、不随外卖送到扩大且不阻断状态门控通过')
+  await start(base+'debug.html',0)
+  const fifthNoCard=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:150}))
+  assert(!fifthNoCard.pickupBefore&&fifthNoCard.act==='hit',JSON.stringify(fifthNoCard))
+  assert.equal(fifthNoCard.advance,46,JSON.stringify(fifthNoCard))
+  const beyondBase=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:205}))
+  assert(beyondBase.pickupBefore&&beyondBase.act===null,JSON.stringify(beyondBase))
+  const reachHit=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:200,hex:['cold-reach']}))
+  assert(Math.abs(reachHit.range-173.6)<1e-9&&!reachHit.pickupBefore&&reachHit.act==='hit',JSON.stringify(reachHit))
+  const reachMiss=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:222,hex:['cold-reach']}))
+  assert(reachMiss.pickupBefore&&reachMiss.act===null,JSON.stringify(reachMiss))
+  const upperMiss=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:100,enemyY:-200,hex:['cold-reach']}))
+  assert(upperMiss.pickupBefore,JSON.stringify(upperMiss))
+  const upperHit=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:100,enemyY:-120,hex:['cold-reach']}))
+  assert(!upperHit.pickupBefore&&upperHit.act==='hit',JSON.stringify(upperHit))
+  console.log('冷面俊男按实际普攻段数、前冲位移、拳风加成与上下层高度判定通过')
+  await start(base+'debug.html',3)
+  const bladeBaseHit=await run(()=>test.pickupCase({enemyX:148}))
+  assert(bladeBaseHit.range===151&&!bladeBaseHit.pickupBefore&&bladeBaseHit.act==='jab',JSON.stringify(bladeBaseHit))
+  assert(Math.abs(bladeBaseHit.advance-94*.218*.77)<1e-9,JSON.stringify(bladeBaseHit))
+  const bladeAdvanceHit=await run(()=>test.pickupCase({enemyX:165}))
+  assert(bladeAdvanceHit.range===151&&!bladeAdvanceHit.pickupBefore&&bladeAdvanceHit.act==='jab',JSON.stringify(bladeAdvanceHit))
+  const bladeBaseMiss=await run(()=>test.pickupCase({enemyX:168}))
+  assert(bladeBaseMiss.pickupBefore&&bladeBaseMiss.act===null,JSON.stringify(bladeBaseMiss))
+  const bladeReachHit=await run(()=>test.pickupCase({cards:['jReach'],taps:2,enemyX:225}))
+  assert(bladeReachHit.range===195&&!bladeReachHit.pickupBefore&&bladeReachHit.act==='jab',JSON.stringify(bladeReachHit))
+  const bladeReachMiss=await run(()=>test.pickupCase({cards:['jReach'],taps:2,enemyX:240}))
+  assert(bladeReachMiss.pickupBefore&&bladeReachMiss.act===null,JSON.stringify(bladeReachMiss))
+  console.log('麦给按三段剑斩、前冲位移与长袖善舞真实范围判定，超过固定 175 的敌人仍优先出招通过')
+  await start(base+'debug.html')
+  assert.deepEqual(await run(()=>test.hexAutoClear()),{kills:1,enemies:0,cleared:true,boss:false},
+    '海克斯特效击杀最后一只小怪也要进入清场状态')
+  console.log('自动拳套击杀最后一只小怪后正常清场通过')
   // 同为 type 0 的拳手只有第三段是精英。0.18 高于普通发球概率、低于骰子概率。
   const targets=[[0,1,0,false],[1,0,2,true],[2,0,0,true],[3,0,2,true],[3,1,0,false]]
   for(let hero=0;hero<4;hero++){
@@ -1032,10 +1226,22 @@ try{
   const nextState=()=>run(()=>[level.run.bossEscaped['gold-coast'],level.run.xp,
     Object.isFrozen(level.run.bossEscaped),level.player.energy,level.run.completed,level.run.hero])
   // 真正的宿主与下一关页面。两条路径走同一个结算入口，离线内嵌和 Toy 子目录都验证。
+  // 独立第四关集成 fixture 仅模拟标准入关基础经验/生命，无已得卡、增益或额外技能。
+  // Lv1 仍覆盖可进入、技能、伤害、死亡重试、拾取与Boss机制，不假定零成长可过第四关。
+  const standard=reference(JSON.parse(readFileSync('levels/gold-coast/level.json','utf8')).difficulty.entryXp)
   for(const attack of [true,false])for(let index=0;index<4;index++){
     const name=attack?'kill':'escape'
     const url=index===0&&attack?'offline.html':name+index+'.html'
     await start(base+url,index)
+    await page.evaluate(({entryXp,hp,level})=>{
+      const key='junman.v1:'+location.pathname,run=JSON.parse(localStorage.getItem(key))
+      Object.assign(run,{xp:entryXp,hp,skillBase:level})
+      localStorage.setItem(key,JSON.stringify(run))
+    },standard)
+    await page.reload()
+    await page.getByRole('button',{name:/^继续 · /}).click()
+    await waitForGame()
+    assert.deepEqual(await run(()=>[level.run.xp,level.player.hp]),[standard.entryXp,standard.hp])
     await tick(.85)
     if(attack)await screen('hero-'+index)
     const retry=!attack&&index===0
@@ -1044,9 +1250,9 @@ try{
       let result=await run(([k,stop])=>test.go(k,stop),[attack,retry])
       for(;;){
         if(result.training){
-          // 升级后的技能三选一会锁住关卡输入，选完再继续自动通关。
-          await page.locator('.skill-layer .skill-choice').first().click()
-          await page.locator('.skill-layer').waitFor({state:'detached'})
+          // 升级自动随机强化一项，没有弹层；等宿主回传 skill-apply 后继续自动通关。
+          assert.equal(await page.locator('.skill-layer').count(),0,'升级不再弹窗')
+          await child().waitForFunction(()=>!Training.paused(),null,{polling:25})
           result=await run(([k,stop])=>test.go(k,stop),[attack,retry])
           continue
         }
@@ -1070,15 +1276,15 @@ try{
       const checkpoint=await tick(0)
       assert.equal(checkpoint.kills,8)
       assert.equal(checkpoint.phase,'intro')
-      assert.equal(checkpoint.level,3)
+      assert.equal(checkpoint.level,1+Math.floor((standard.entryXp+80)/40))
       assert.equal(checkpoint.hp,await run(()=>level.player.maxHp))
       assert.equal(checkpoint.energy,0)
       assert.deepEqual(await run(()=>Hex.state()),before)
       assert.deepEqual((await save()).hex,before)
       result=await run(()=>test.go(false))
       while(result.training){
-        await page.locator('.skill-layer .skill-choice').first().click()
-        await page.locator('.skill-layer').waitFor({state:'detached'})
+        assert.equal(await page.locator('.skill-layer').count(),0,'升级不再弹窗')
+        await child().waitForFunction(()=>!Training.paused(),null,{polling:25})
         result=await run(()=>test.go(false))
       }
     }
@@ -1098,7 +1304,7 @@ try{
     assert.equal(pending.pending,true)
     assert.equal(pending.hp,result.hp)
     assert.deepEqual(pending.bossEscaped,{'gold-coast':!attack})
-    assert.equal(pending.xp,attack?90:80)
+    assert.equal(pending.xp,standard.entryXp+(attack?90:80))
     assert.equal(await page.evaluate(()=>wins.length),1)
     await page.reload()
     await page.locator('.hex-skip').waitFor()
@@ -1108,7 +1314,7 @@ try{
     assert.equal(restored.xp,pending.xp)
     await page.locator('.hex-skip').click()
     await page.frameLocator('iframe').getByText(/矿虫/).waitFor()
-    const expected=[!attack,attack?90:80,true,0,['gold-coast'],pending.hero]
+    const expected=[!attack,standard.entryXp+(attack?90:80),true,0,['gold-coast'],pending.hero]
     assert.deepEqual(await nextState(),expected)
     await page.reload()
     await page.getByText(/继续 · 回声矿井/).click()

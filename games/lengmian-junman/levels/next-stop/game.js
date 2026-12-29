@@ -68,11 +68,35 @@ const bindings={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',Arr
 const inputs=new Map()
 const held=name=>[...inputs.values()].includes(name)
 const axis=()=>Number(held('right'))-Number(held('left'))
+// 站在发球旁长按普攻是在拾取海克斯：这段时间普攻键不再出招，到 1.5 秒确认拾取。
+// 走动中或普攻范围内还有活着的敌人时以战斗为先，不会被身边的发球禁止攻击。
+function clearOrbHold(){
+  for(const orb of hexOrbs)orb.hold=0
+}
+function foeInReach(){
+  const basic=skills.normalInfo(),dir=skills.aimDir()
+  return foes.some(e=>{
+    if(!e||!(e.hp>0)||e.eaten||e.caught)return false
+    const extra=e===boss&&boss.bar===2?99:e.elite?32:0
+    const d=(e.x-me.x)*dir
+    const back=Math.max(0,(basic.rear+extra)-(basic.backLoss||0))
+    if(d>basic.reach+extra+(basic.advance||0)||d<-back)return false
+    return me.z<e.z+e.h+12&&e.z<me.z+155
+  })
+}
+function pickupOrb(){
+  if(paused||ended||hexPaused||Training.paused()||between||film)return null
+  if(axis()||me.z>0||me.vz>0||me.stun>0||Math.abs(me.dx)>=1)return null
+  if(skills.move||skills.charge||foeInReach())return null
+  for(const orb of hexOrbs)if(!orb.used&&Math.abs(orb.x-me.x)<52)return orb
+  return null
+}
 const alive=()=>foes.filter(e=>e.hp>0)
 
 function createFoe(kind,x,i){
+  const hp=Difficulty.health(food[kind].hp,!!food[kind].elite)
   return {
-    ...food[kind],kind,x,max:food[kind].hp,dir:-1,dx:0,z:0,vz:0,blink:0,
+    ...food[kind],kind,x,hp,max:hp,dir:-1,dx:0,z:0,vz:0,blink:0,
     state:'walk',left:0,cd:food[kind].elite ? .32 : .45+i*.35,healCD:0,phase:i*2,previous:''
   }
 }
@@ -80,7 +104,7 @@ const slash=kit.ultimate
 const deck=createBladeDeck(()=>preview&&knight&&!started&&!paused&&!ended&&ready,resetInputs,()=>skills)
 const {selectedCards,has,bookKey,bookClick,toggleBook}=deck
 const skills=level.skills.realtime({
-  level,me,axis,held,has,lift,hit,stagger,alive,floor,width:W,
+  level,me,axis,held,has,lift,hit,stagger,alive,floor,width:W,pickupBlocking:()=>!!pickupOrb(),
   walkSpeed:()=>Hex.speed(walkPenalty?368*(1-walkPenalty):368),
   get foes(){return foes},get boss(){return boss},get interrupted(){return film||boss?.hp===0},
   maxHealth:e=>e===boss?bossHealth[e.bar-1]:e.max,
@@ -95,6 +119,7 @@ const {drawBook,drawHero,bladeEffect}=createBladeView({
 })
 
 function spawn(index){
+  clearOrbHold()
   sticky=0
   wave=index
   if(knight)clearLinks()
@@ -291,9 +316,9 @@ function applyHex(event){
 }
 Hex.onChange(applyHex)
 Training.onChange(event=>{
-  if(event.cancelled){resetInputs();render();return}
+  clearOrbHold()
+  if(event.cancelled){render();return}
   Object.assign(p,Adventure.stats(run,level.kills))
-  resetInputs()
   pop(me.x,floor-me.z-176,'技能升级',mint)
   render()
 })
@@ -335,11 +360,12 @@ function hit(e,a){
 }
 
 // 碳水酵母 · Only the second health bar is a kill. Eaten summons do not grant XP.
-const bossHealth=[820,1420]
+const bossHealth=Difficulty.bars([820,1420])
 const oilHealPerSecond=30
 let boss=null, film=null, pool=null
 const bossName=()=>boss.bar===1?'88斤神秘女人':'碳水教母'
 function startBoss(){
+  clearOrbHold()
   sticky=0
   wave=waves.length
   if(knight)clearLinks()
@@ -543,7 +569,7 @@ function updateCook(b,dt){
 function updateMother(b,dt){
   if(b.state==='discard'){
     if(b.left<=0){
-      shots.push({kind:'ladle',source:b,x:b.x+b.dir*86,z:82,dir:b.dir,t:0,speed:648,damage:12})
+      shots.push({kind:'ladle',source:b,x:b.x+b.dir*86,z:82,dir:b.dir,t:0,speed:648,damage:Difficulty.hit(12)})
       state(b,'recover',.45)
       sound(800,130,.28,'triangle')
     }
@@ -598,7 +624,7 @@ function updateMother(b,dt){
   if(b.state==='rock'){
     if(b.left<=0){
       const from=b.x+b.dir*53
-      shots.push({kind:'rock',source:b,x:from,from,to:b.aimX,z:279,t:0,duration:.96,damage:15})
+      shots.push({kind:'rock',source:b,x:from,from,to:b.aimX,z:279,t:0,duration:.96,damage:Difficulty.hit(15)})
       b.cd=2.96
       state(b,'smash',.52)
       sound(134,43,.28,'sawtooth')
@@ -676,7 +702,7 @@ function updateRock(a){
 
 // Attacks lock their facing or their landing point as soon as the tell starts.
 function fire(e,kind,dir,speed,damage){
-  shots.push({kind,source:e,x:e.x,dir,speed,damage,z:kind==='bubble'?79:22,t:0})
+  shots.push({kind,source:e,x:e.x,dir,speed,damage:Difficulty.hit(damage),z:kind==='bubble'?79:22,t:0})
 }
 function walk(e,dt){
   const dist=Math.abs(me.x-e.x)
@@ -720,7 +746,7 @@ function walk(e,dt){
 function melee(e,reach,height,damage,pull=false){
   const delta=(me.x-e.x)*e.dir
   if(delta>=-42&&delta<=reach&&me.z<height)
-    hurt(damage,e.dir,e,pull?e.x+e.dir*78:undefined)
+    hurt(Difficulty.hit(damage),e.dir,e,pull?e.x+e.dir*78:undefined)
 }
 function updateFoe(e,dt){
   if(e===boss)return updateBoss(dt)
@@ -753,7 +779,7 @@ function updateFoe(e,dt){
       if(e.left<=0){
         const speed=tea.speed/Math.hypot(1,e.slope)
         shots.push({kind:'tea',source:e,x:e.x+e.dir*53,z:119,dir:e.dir,
-          speed,vz:speed*e.slope,t:0,damage:tea.damage})
+          speed,vz:speed*e.slope,t:0,damage:Difficulty.hit(tea.damage)})
         e.cd=tea.cd
         state(e,'recover',.42)
         burst(e.x+e.dir*53,floor-119,tea.color,7)
@@ -777,7 +803,7 @@ function updateFoe(e,dt){
     case 'roll':
       e.x+=e.dir*584*dt
       e.phase+=dt*11*e.dir
-      if(!e.connected&&Math.abs(e.x-me.x)<64&&me.z<83)e.connected=hurt(8,e.dir,e)
+      if(!e.connected&&Math.abs(e.x-me.x)<64&&me.z<83)e.connected=hurt(Difficulty.hit(8),e.dir,e)
       if(e.left<=0||e.x<65||e.x>W-65){
         e.cd=1.8
         state(e,'recover',.72)
@@ -800,7 +826,7 @@ function updateFoe(e,dt){
       e.x=e.from+(e.to-e.from)*u
       e.z=197*4*u*(1-u)
       if(e.left<=0){
-        if(Math.abs(me.x-e.x)<141&&me.z<130)hurt(14,sign(me.x-e.x),e)
+        if(Math.abs(me.x-e.x)<141&&me.z<130)hurt(Difficulty.hit(14),sign(me.x-e.x),e)
         for(const d of [-1,1])fire(e,'pepper',d,381,9)
         e.previous='slam'
         e.cd=2.05
@@ -819,7 +845,7 @@ function updateFoe(e,dt){
       break
     case 'rocket':
       e.x+=e.dir*836*dt
-      if(!e.connected&&Math.abs(me.x-e.x)<103&&me.z<120)e.connected=hurt(13,e.dir,e)
+      if(!e.connected&&Math.abs(me.x-e.x)<103&&me.z<120)e.connected=hurt(Difficulty.hit(13),e.dir,e)
       if(e.left<=0||e.x<83||e.x>W-83){
         for(const d of [-1,1])fire(e,'pepper',d,332,7)
         quake(5)
@@ -887,7 +913,7 @@ function updateHazards(dt){
     h.t-=dt
     if(h.t>0)continue
     const bomb=h.kind==='bomb', color=bomb?pink:'#ff902c'
-    if(Math.abs(me.x-h.x)<h.r&&(bomb?me.z<112:true))hurt(bomb?13:9,sign(me.x-h.x),null,undefined,'ranged')
+    if(Math.abs(me.x-h.x)<h.r&&(bomb?me.z<112:true))hurt(Difficulty.hit(bomb?13:9),sign(me.x-h.x),null,undefined,'ranged')
     if(!bomb&&boss?.bar===2&&!pool)pool={x:h.x}
     for(const e of foes){
       if(e===boss||e.caught)continue
@@ -921,7 +947,7 @@ function update(dt){
   }
   elapsed+=dt
   for(const orb of hexOrbs){
-    const near=Math.abs(orb.x-me.x)<52&&me.z<125
+    const near=pickupOrb()===orb
     if(near&&held('jab'))orb.hold=(orb.hold||0)+dt
     else orb.hold=0
     if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
@@ -995,6 +1021,7 @@ function update(dt){
     return
   }
   if(!foes.length&&!hazards.length){
+    clearOrbHold()
     sticky=0
     shots=[]
     between=1.65
@@ -1026,6 +1053,7 @@ if(knight)pads.push(['book',...(touch?[400,638,127]:[491,641,53]),'H','海克斯
 if(counter)pads.push(['tooth',...(touch?[400,638,127]:[501,643,45]),'F','回牙',cream])
 const topKeys=touch?[['mute',416,55,39],['pause',1220,55,41]]:[['mute',1153,51,30],['pause',1230,51,30]]
 function resetInputs(){
+  clearOrbHold()
   inputs.clear()
   skills.charge=null
   skills.running=false
@@ -1054,11 +1082,16 @@ function press(id,key){
   if(held(key)){inputs.set(id,key);return}
   inputs.set(id,key)
   started=true
+  if(key==='jab'){
+    if(pickupOrb())return
+    clearOrbHold()
+  }
   skills.press(key)
 }
 function release(id,cancel=false){
   const key=inputs.get(id)
   inputs.delete(id)
+  if(key==='jab')clearOrbHold()
   if(key==='kick'&&!held('kick')&&skills.charge){
     if(cancel)skills.charge=null
     else skills.release()
@@ -1727,11 +1760,8 @@ function drawHexOrbs(){
     path([x,y-29,x+25,y-15,x+25,y+15,x,y+29,x-25,y+15,x-25,y-15],cream,ink,4)
     path([x,y-19,x+16,y-10,x+16,y+10,x,y+19,x-16,y+10,x-16,y-10],mint,ink,2)
     label('?',x,y+1,24,ink)
-    if(Math.abs(orb.x-me.x)<52&&me.z<125){
-      oval(x,y,54,54,'',cream+'66',4)
-      if(orb.hold>0)arc(x,y,54,orb.hold/Hex.HOLD_TIME,gold,7)
-      label('长按普攻拾取',x,y-118,22,cream,'center',6)
-    }
+    // 拾取进度显示在右下角普攻键上，球体旁只保留可拾取范围的淡圈，避免提示被人物遮挡。
+    if(Math.abs(orb.x-me.x)<52&&me.z<125)oval(x,y,54,54,'',cream+'66',4)
     ctx.restore()
   }
 }
@@ -1862,6 +1892,7 @@ function touchButton([key,x,y,w,,name,color]){
   if(key==='tooth'&&!skills.tooth)return
   const prompt=key==='book'&&(started||!preview)?comboPrompt():null
   if(key==='book'&&(started||!preview)&&!prompt)return
+  const pick=key==='jab'?Hex.holdUi(pickupOrb()?.hold):0
   const wait=key==='field'?skills.field||sword.boost:key==='step'&&skills.steps?0:p.cd[key]
   const off=wait>0||key==='field'&&(p.energy<100||skills.move?.type==='dragon')
   const text=off?cream:ink
@@ -1878,6 +1909,10 @@ function touchButton([key,x,y,w,,name,color]){
     label(prompt[1].slice(2),0,-5,22,ink)
     rect(-43,15,86,5,ink,2)
     rect(-43,15,86*prompt[2],5,gold,2)
+  }else if(pick){
+    label('拾取',0,-8,22,ink)
+    rect(-43,10,86,9,'#1a1230',5)
+    rect(-43,10,86*pick,9,gold,5)
   }else if(key==='field'&&!wait){
     label(name,knight?4:0,-10,knight?16:21,text)
     label(p.energy===100?'就绪':p.energy+'%',0,14,16,text)
@@ -1922,6 +1957,7 @@ function desktopButtons(){
       key==='step' ? !skills.steps : p.cd[key]>0
     const wait=p.cd[key]||0
     const fill=disabled?'#33364d':color
+    const pick=key==='jab'?Hex.holdUi(pickupOrb()?.hold):0
     if(!on)oval(x,y+5,r+2,r+2,ink,ink,4)
     oval(x,y,r,r,fill,ink,4)
     oval(x,y,r-6,r-6,on?'#fff7de':disabled?'#191f3a':'#ffffff20',disabled?'#565875':'#fff7e1ab',2)
@@ -1932,12 +1968,17 @@ function desktopButtons(){
       label(letter,x,y+23,18,text)
       continue
     }
-    const show=key==='field'&&(skills.field||sword.boost) ? Math.ceil(skills.field||sword.boost)+'s' :
+    const show=pick?'拾取':key==='field'&&(skills.field||sword.boost) ? Math.ceil(skills.field||sword.boost)+'s' :
       wait&&(key!=='step'||!skills.steps) ? wait.toFixed(1) : name
-    label(show,x,y-10,show.length>=5?17:r>60?31:r<50?21:show.length===3?21:24,text)
-    const keyWidth=letter.length>1?48:31
-    rect(x-keyWidth/2,y+8,keyWidth,24,disabled?'#323953':ink,6)
-    label(letter,x,y+20,16,disabled?'#b9bed5':cream)
+    label(show,x,pick?y-14:y-10,show.length>=5?17:r>60?31:r<50?21:show.length===3?21:24,text)
+    if(pick){
+      rect(x-38,y+10,76,9,'#1a1230',5)
+      rect(x-38,y+10,76*pick,9,gold,5)
+    }else{
+      const keyWidth=letter.length>1?48:31
+      rect(x-keyWidth/2,y+8,keyWidth,24,disabled?'#323953':ink,6)
+      label(letter,x,y+20,16,disabled?'#b9bed5':cream)
+    }
     if(wait)arc(x,y,r-4,1-wait/cds[key],cream)
     if(key==='field'&&sword.boost)arc(x,y,r-4,sword.boost/sword.maxBoost,mint)
     else if(key==='field'&&p.energy>0&&!skills.field)arc(x,y,r-4,p.energy/100,gold)
@@ -2028,11 +2069,11 @@ function render(){
 let last=0
 Object.defineProperty(window,'playable',{configurable:true,get:()=>playable})
 function runGame(){
-  if(running)return
+  if(!ready||running)return
   running=playable=true
   requestAnimationFrame(frame)
 }
-addEventListener('message',ev=>{if(ev.data?.type==='go')runGame()})
+addEventListener('message',ev=>{if(ev.source===parent&&ev.data?.type==='go')runGame()})
 function frame(now){
   // rAF 的时间戳可能早于复活回调里的 performance.now()，负 dt 会让特效寿命倒着走。
   const dt=clamp((now-last)/1000,0,.075)
@@ -2051,9 +2092,11 @@ const loadList=['city','mobs','bowls','bean','globe','gulp','hotpot',face,...(kn
 loadTotal=loadList.length
 if(parent!==window)parent.postMessage({type:'progress',value:0,label:'加载美术资源'},'*')
 Promise.all(loadList.map(loadArt)).then(()=>{
-  if(parent!==window)parent.postMessage({type:'ready'},'*')
+  // The host must not open the input gate until both assets and the first scene are ready.
+  // A failure in spawn/render is reported by the shared session error handler, without a ready.
   spawn(0)
-  ready=true
   render()
-  if(parent===window)runGame()
+  ready=true
+  if(parent!==window)parent.postMessage({type:'ready'},'*')
+  else runGame()
 })

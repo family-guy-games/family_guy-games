@@ -15,6 +15,7 @@ try{
     const key='junman.v1:'+location.pathname
     return JSON.parse(localStorage.getItem(key))
   })
+  const skillTotal=run=>Object.values(run.skillLevels).reduce((sum,n)=>sum+n,0)
   async function seed(){
     await page.evaluate(()=>{
       const run=Adventure.begin('maigei','upside-down-street')
@@ -50,46 +51,39 @@ try{
       }
     },order)
     await page.waitForSelector('.hex-layer')
-    assert.equal(await page.locator('.hex-layer').count(),1,order+' mounts one reward layer')
-    assert.equal(await page.locator('.hex-layer').getAttribute('class'),
-      order==='skill-first'?'hex-layer skill-layer':'hex-layer',order+' shows the first request')
+    await page.waitForFunction(()=>{
+      const run=JSON.parse(localStorage.getItem('junman.v1:'+location.pathname))
+      return Object.values(run.skillLevels).reduce((sum,n)=>sum+n,0)===1&&!!run.hex.pending
+    },null,{polling:30,timeout:4000})
   }
 
+  // ---- 升级与海克斯同时触发：升级直接生效不弹窗，海克斯三选一照常排到前面 ----
   for(const order of ['skill-first','hex-first']){
     await seed()
     const frame=await enter()
     await raiseBoth(frame,order)
-    const before=await saved()
-    assert(before.skillPending&&before.hex.pending,order+' keeps both rewards in the save')
-    const offer=[...before.hex.pending.offer]
-    const skillOffer=[...before.skillPending.offer]
+    assert.equal(await page.locator('.hex-layer').count(),1,order+' mounts one reward layer')
+    assert.equal(await page.locator('.hex-layer').getAttribute('class'),'hex-layer',order+' never opens a skill popup')
+    assert.equal(await page.locator('.skill-layer').count(),0,order+' has no skill choice layer')
+    const both=await saved()
+    assert.equal(both.skillPending,null,order+' 升级不进入待选状态')
+    assert.equal(skillTotal(both),1,order+' 升级直接强化一项')
+    const offer=[...both.hex.pending.offer]
+    assert.equal(offer.length,3)
+    assert.equal(await page.locator('.hex-layer .hex-choice').count(),3)
 
-    await page.keyboard.press('Digit1')
-    await page.waitForFunction(first=>{
-      const run=JSON.parse(localStorage.getItem('junman.v1:'+location.pathname))
-      return first==='skill'?run.skillPending===null&&!!run.hex.pending:
-        run.hex.pending===null&&!!run.skillPending
-    },order==='skill-first'?'skill':'hex',{polling:30,timeout:4000})
-    await page.waitForSelector(order==='skill-first'?'.hex-layer:not(.skill-layer)':'.skill-layer')
-    assert.equal(await page.locator('.hex-layer').count(),1,order+' still has one reward layer')
-    const firstDone=await saved()
-    if(order==='skill-first'){
-      assert.deepEqual(firstDone.hex.pending.offer,offer,order+' queues the exact hex offer')
-      assert.equal(Object.values(firstDone.skillLevels).reduce((sum,n)=>sum+n,0),1,'one key press gains one skill level')
-      assert.equal(firstDone.hex.active.length,0,'one key press does not pick a hex card')
-    }else{
-      assert.deepEqual(firstDone.hex.active,[offer[0]],'one key press picks only the visible hex card')
-      assert.deepEqual(firstDone.skillPending.offer,skillOffer,'one key press queues the exact skill choice')
-      assert.equal(Object.values(firstDone.skillLevels).reduce((sum,n)=>sum+n,0),0,'one key press does not gain a skill level')
-    }
-
+    // 刷新后回到同一组海克斯三选一，技能强化不会重复发放。
     await page.reload()
     await page.waitForSelector('iframe')
     await page.locator('.loading').waitFor({state:'detached',timeout:8000})
-    await page.waitForSelector(order==='skill-first'?'.hex-layer:not(.skill-layer)':'.skill-layer')
-    assert.equal(await page.locator('.hex-layer').count(),1,order+' refresh restores one pending layer')
+    await page.waitForSelector('.hex-layer')
+    assert.equal(await page.locator('.skill-layer').count(),0)
+    await page.waitForFunction(()=>{
+      const run=JSON.parse(localStorage.getItem('junman.v1:'+location.pathname))
+      return Object.values(run.skillLevels).reduce((sum,n)=>sum+n,0)===1
+    },null,{polling:30,timeout:4000})
     const restored=await page.locator('.hex-choice').evaluateAll(els=>els.map(el=>el.dataset.hexId))
-    assert.deepEqual(restored,order==='skill-first'?offer:skillOffer)
+    assert.deepEqual(restored,offer,order+' 刷新恢复同一组海克斯候选')
 
     await page.keyboard.press('Digit1')
     await page.waitForFunction(()=>{
@@ -98,32 +92,34 @@ try{
     },null,{polling:30,timeout:4000})
     await page.locator('.hex-layer').waitFor({state:'detached',timeout:4000})
     const done=await saved()
-    assert.equal(Object.values(done.skillLevels).reduce((sum,n)=>sum+n,0),1,order+' never duplicates the skill reward')
+    assert.equal(skillTotal(done),1,order+' never duplicates the skill upgrade')
     assert.deepEqual(done.hex.active,[offer[0]],order+' consumes the queued offer by its original number')
     assert.equal(done.hex.pending,null)
   }
 
+  // ---- 只有海克斯弹层时仍然封住关卡输入，第一次真实点击不会穿透到沙箱 ----
   await seed()
   let frame=await enter()
   await frame.evaluate(()=>{
     window.__strayPointer=0
     addEventListener('pointerdown',()=>window.__strayPointer++,true)
-    Training.request(2)
+    if(Hex.open())hexPaused=true
   })
-  await page.waitForSelector('.skill-layer')
+  await page.waitForSelector('.hex-layer')
   assert.deepEqual(await page.evaluate(()=>{
     const target=document.querySelector('iframe')
     return {inert:target.inert,pointer:target.style.pointerEvents}
   }),{inert:true,pointer:'none'})
-  await page.locator('.skill-layer .hex-choice').first().click()
+  await page.locator('.hex-layer .hex-choice').first().click()
   await page.waitForFunction(()=>{
     const run=JSON.parse(localStorage.getItem('junman.v1:'+location.pathname))
-    return Object.values(run.skillLevels).reduce((sum,n)=>sum+n,0)===1
+    return run.hex.active.length===1&&run.hex.pending===null
   },null,{polling:30,timeout:4000})
   await page.locator('.hex-layer').waitFor({state:'detached',timeout:4000})
   assert.equal(await frame.evaluate(()=>window.__strayPointer),0,'first real click stays above the sandbox')
   assert.equal(await page.evaluate(()=>document.querySelector('iframe').inert),false)
 
+  // ---- 同一帧里既有自动升级又有海克斯：右键与拖出都不选牌，也不会重复结算 ----
   await seed()
   frame=await enter()
   await frame.evaluate(()=>{
@@ -131,28 +127,25 @@ try{
     addEventListener('pointerdown',()=>window.__strayPointer++,true)
   })
   await raiseBoth(frame,'skill-first')
-  await page.locator('.skill-layer .hex-choice').first().click({button:'right'})
-  const card=await page.locator('.skill-layer .hex-choice').first().boundingBox()
+  await page.locator('.hex-layer .hex-choice').first().click({button:'right'})
+  const card=await page.locator('.hex-layer .hex-choice').first().boundingBox()
   await page.mouse.move(card.x+card.width/2,card.y+card.height/2)
   await page.mouse.down()
   await page.mouse.move(card.x-30,card.y-30,{steps:4})
   await page.mouse.up()
   await page.waitForTimeout(120)
-  assert.equal((await saved()).skillPending!==null&&await page.locator('.skill-layer').count()===1,true,
+  assert.equal((await saved()).hex.pending!==null&&await page.locator('.hex-layer').count()===1,true,
     'right click and drag-off do not choose a reward')
-  await page.locator('.skill-layer .hex-choice').first().click()
-  await page.waitForSelector('.hex-layer:not(.skill-layer)',{timeout:5000})
-  assert.equal(await page.locator('.hex-layer').count(),1,'continuous rewards still mount one layer at a time')
-  assert.equal(await page.evaluate(()=>document.querySelector('iframe').inert),true)
   await page.locator('.hex-layer .hex-choice').first().click()
   await page.locator('.hex-layer').waitFor({state:'detached',timeout:5000})
   assert.equal(await frame.evaluate(()=>window.__strayPointer),0,'queued popup clicks never fall through')
   const final=await saved()
-  assert.equal(Object.values(final.skillLevels).reduce((sum,n)=>sum+n,0),1)
+  assert.equal(skillTotal(final),1)
   assert.equal(final.hex.active.length,1)
+  assert.equal(await page.locator('.skill-layer').count(),0)
 
   assert.deepEqual(errors,[])
-  console.log('Concurrent skill/hex rewards stay exclusive, refresh safely and consume once')
+  console.log('Auto skill upgrades coexist with hex choices, refresh safely and consume once')
   await page.close()
 }finally{
   await browser.close()

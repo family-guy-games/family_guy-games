@@ -85,8 +85,17 @@ const stats=[
   {name:'金条飞人',hp:92,h:116,reach:428,wind:.74,rest:1.27,power:12,speed:192}
 ]
 const arenaLeft=roads[3][1]-1280,arenaY=roads[3][2]
-const mainHP=1200,poolHP=Math.round(mainHP*1.1),segments=10,limit=3.6
-const side={floor:()=>roads[stage][2],width:roads[3][1],air:airborne}
+const [mainHP,poolHP]=Difficulty.bars([1200,1320]),segments=10,limit=3.6
+const side={floor:()=>roads[stage][2],width:roads[3][1],air:airborne,
+  // 站在这个范围内长按普攻才是拾取海克斯，而不是出拳；「外卖送到」同样扩大这里。
+  nearOrb:(orb,p)=>abs(orb.x-p.x)<Hex.pickupRadius(56)&&abs(orb.y-p.y+66)<Hex.pickupRadius(92),
+  foeInReach(p,basic){
+    if(boss){
+      if(boss.hp<=0||boss.spawn>0||airborne())return false
+      return basicHits(p,basic,boss,53,73)
+    }
+    return enemies.some(e=>basicHits(p,basic,e))
+  }}
 let hero,boss,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
 let cooldown,checkpoint=0,hexOrbs,hexPaused,bossEscaped
 const held=new Set()
@@ -104,20 +113,24 @@ function applyHex(event){
 }
 Hex.onChange(applyHex)
 Training.onChange(event=>{
-  if(event.cancelled){clearInput();frame();return}
+  clearHexHold()
+  if(event.cancelled){frame();return}
   Object.assign(hero,Adventure.stats(run,kills))
   cooldown=Combat.cooldown(hero)
-  clearInput()
   label(hero.x,hero.y-176,'技能升级',mint,32)
   frame()
 })
 
 function enter(n){
+  clearHexHold()
   if(n&&sword())blade?.startWave()
   stage=n;cleared=false
   const [a,,y,,team]=roads[n]
   enemies=team.map(([type,x,floor=y],i)=>({
-    ...stats[type],type,x,y:floor,floor,max:stats[type].hp,dir:-1,vy:0,push:0,flash:0,
+    ...stats[type],type,x,y:floor,floor,
+    hp:Difficulty.health(stats[type].hp,type===2||n===2&&type===0),
+    max:Difficulty.health(stats[type].hp,type===2||n===2&&type===0),
+    power:Difficulty.hit(stats[type].power),rest:Difficulty.recovery(stats[type].rest,type===2||n===2&&type===0),dir:-1,vy:0,push:0,flash:0,
     elite:type===2||n===2&&type===0, // 金条飞人和云端擂台的金币拳手
     delay:.55,prep:0,swing:0,stun:0,spawn:SPAWN_TIME+i*.09
   }))
@@ -260,7 +273,7 @@ function serve(e){
   const distance=min(senior?111:60,gap*.64,max(0,gap-67))
   const y=e.y-(senior?119:53)
   shots.push({source:e,x:e.x+e.dir*distance,y,startY:y,age:0,
-    vx:e.dir*(senior?568:407),power:senior?10:e.power})
+    vx:e.dir*(senior?568:407),power:senior?Difficulty.hit(10):e.power})
   sfx('serve',1+shots.length*.06)
 }
 // 大撒币每波覆盖整张场地，留两列连续的空位。第二波只移动两列，步行也能赶到。
@@ -285,7 +298,7 @@ function fallCoin(s){
   if(!t)return
   s.y=-30+(arenaY+30)*t*(.58+.42*t)
   if(!s.wave.hit&&abs(hero.x-s.x)<=column/2&&hero.y>s.y-14&&hero.y<s.y+137)
-    s.wave.hit=damage(13,sign(hero.x-s.x),false,s.source,'ranged')
+    s.wave.hit=damage(Difficulty.hit(13),sign(hero.x-s.x),false,s.source,'ranged')
   if(t===1){
     s.used=true
     fx.push({loot:5,x:s.x,y:arenaY-14,r:54,age:0,end:.24})
@@ -313,7 +326,7 @@ function floatBubble(s,dt){
   s.y=s.base+clamp(t*4)*(38+34*sin(t*5.7+s.drift*2))
   if(abs(s.x-hero.x)<49&&abs(s.y-hero.y+66)<78){
     popBubble(s)
-    damage(s.gold?12:9,-1,false,s.source,'ranged')
+    damage(Difficulty.hit(s.gold?12:9),-1,false,s.source,'ranged')
   }
 }
 function throwFan(b){
@@ -335,7 +348,7 @@ function spinFan(s){
   s.x=s.from+(s.to-s.from)*x
   s.y=arenaY-104+67*clamp((s.age-s.flight)/.29)
   if(!s.hit&&abs(s.x-hero.x)<52&&abs(s.y-hero.y+62)<79)
-    s.hit=damage(12,(s.back?-1:1)*sign(s.to-s.from),false,s.source,'ranged')
+    s.hit=damage(Difficulty.hit(12),(s.back?-1:1)*sign(s.to-s.from),false,s.source,'ranged')
   if(s.back&&progress===1)s.used=true
 }
 function projectiles(dt){
@@ -353,7 +366,7 @@ function projectiles(dt){
       if(s.y>=arenaY){
         s.used=true;shake=7;sfx('smash')
         burst(s.x,arenaY-14,yellow,93)
-        if(abs(hero.x-s.x)<104&&hero.y>arenaY-86)damage(17,sign(hero.x-s.x),false,e,'ranged')
+        if(abs(hero.x-s.x)<104&&hero.y>arenaY-86)damage(Difficulty.hit(17),sign(hero.x-s.x),false,e,'ranged')
       }
     }else if(s.returned){
       s.y+=(e.y-e.h*.52-s.y)*clamp(dt*14)
@@ -540,7 +553,7 @@ function tickBoss(dt){
         const u=clamp((t-.73)/.58)
         b.x=b.from+(b.endX-b.from)*u
         if(!b.ramHit&&abs(hero.x-b.x)<85&&hero.y>arenaY-133)
-          b.ramHit=damage(14,b.dir,false,b)
+          b.ramHit=damage(Difficulty.hit(14),b.dir,false,b)
         if(u===1&&mode==='play')finishMove()
       }
       break
@@ -622,6 +635,7 @@ function step(dt){
   ghosts=ghosts.filter(g=>clock-g.t<.17)
   const prevY=p.y
   if(bossEscaped===undefined)stepSkills(dt)
+  if(!boss&&!cleared&&!enemies.length)clearWave()
   if(mode!=='play'||hexPaused||Training.paused())return
   const [a,b,y]=roads[stage]
   if(boss)arenaBounds(p,dt)
@@ -669,12 +683,11 @@ function step(dt){
   for(const orb of hexOrbs){
     if(orb.used)continue
     orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
-    // 发球落地前只下坠，不累计长按进度。
-    const landed=orb.y>=orb.floor
-    const near=abs(orb.x-p.x)<Hex.pickupRadius(56)&&abs(orb.y-p.y+66)<Hex.pickupRadius(92)
-    if(landed&&near&&held.has('attack')&&!hexPaused)orb.hold=(orb.hold||0)+dt
+    // 发球落地后，只有站立且普攻范围内没有敌人时，按住普攻才累计拾取进度。
+    const near=pickupOrb()===orb
+    if(near&&held.has('attack'))orb.hold=(orb.hold||0)+dt
     else orb.hold=0
-    if(landed&&near&&orb.hold>=Hex.HOLD_TIME&&!hexPaused&&Hex.open()){
+    if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
       orb.used=true;hexPaused=true;clearInput();syncSound()
     }
   }
@@ -1213,10 +1226,9 @@ function scene(){
     poly([-20,-10,-5,-22,14,-16,21,3,5,20,-14,14],'#fff6dc',ink,3)
     star(0,0,13,6,orb.x>hero.x?yellow:mint,ink,2)
     text('?',0,1,18,ink)
-    if(orb.y>=orb.floor&&abs(orb.x-hero.x)<Hex.pickupRadius(56)&&abs(orb.y-hero.y+66)<Hex.pickupRadius(92)){
+    // 拾取提示与进度改画在右下角普攻键上，球体旁只保留可拾取范围的淡圈，避免被人挡住。
+    if(orb.y>=orb.floor&&side.nearOrb(orb,hero)){
       c.beginPath();c.arc(0,0,46,0,PI*2);paint(null,'#fff6df66',4)
-      if(orb.hold>0){c.beginPath();c.arc(0,0,46,-PI/2,PI*2*min(1,orb.hold/Hex.HOLD_TIME)-PI/2);paint(null,yellow,6)}
-      text('长按普攻拾取',0,-74,20,white,5)
     }
     end()
   }
@@ -1299,6 +1311,7 @@ const pointers=new Map(),down=new Map()
 let buttons=[]
 function clearInput(){
   cancelCharge()
+  clearHexHold()
   pointers.clear();down.clear();held.clear()
 }
 function activate(k){
@@ -1347,6 +1360,7 @@ function release(k){
   if(!k)return
   if([...pointers.values(),...down.values()].includes(k))return
   held.delete(k)
+  if(k==='attack')clearHexHold()
   if(k==='kick'&&hero.charge&&mode==='play')finishCharge(false)
 }
 function point(e){
@@ -1466,14 +1480,20 @@ function skill(key,x,y,w,binding,name,col){
   if(key==='back'&&canEquip()){key='book';binding='H';name='海克斯'}
   const pressed=held.has(key),cd=hero.cd[key==='back'&&sword()?'lasso':key]
   const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:teeth)||key==='field'&&(field||hero.energy<100||sword()&&blade.sword.boost)
+  // 靠近发球并按住普攻 0.8 秒后，普攻键显示「拾取」和到 1.5 秒确认的进度条。
+  const pick=key==='attack'?Hex.holdUi(pickupOrb()?.hold):0
   hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
   move(x,y+(pressed?4:0),0,1,touch?1.32:1)
   ribbon(-w/2+3,-29,w-7,70,ink)
   ribbon(-w/2+3,-36,w-7,70,off?'#5b536c':col)
   const t=key==='field'?(sword()?blade.sword.boost:field):cd
   if(key==='field')name=sword()?kit.ultimate.name:hero.energy===100?'力场就绪':'力场 '+hero.energy+'%'
-  const desc=off&&t?t.toFixed(1):name
-  text(desc,0,touch?0:8,touch?23:21,off?white:ink,0,w-26)
+  const desc=pick?'拾取':off&&t?t.toFixed(1):name
+  text(desc,0,touch?pick?-9:0:pick?-2:8,pick?22:touch?23:21,off&&!pick?white:ink,0,w-26)
+  if(pick){
+    rect(-w/2+20,touch?9:13,w-40,10,ink)
+    rect(-w/2+23,touch?11:15,(w-46)*pick,6,yellow)
+  }
   if(!touch){
     ribbon(-26,-46,52,26,ink)
     text(key==='back'&&!sword()&&run.hero!=='lengmian-junman'?'被动':binding,0,-33,16,white)

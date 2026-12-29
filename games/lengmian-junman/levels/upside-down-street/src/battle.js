@@ -16,8 +16,19 @@ const side={floor:()=>roads[stage][2],width:5550,air:airborne,
     if(!boss)return false
     reset(true);started=true
     return true
-  }
-}
+  },
+
+  // 站在这个范围内长按普攻才是拾取海克斯，而不是出拳。
+  nearOrb:(orb,p)=>abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92,
+  foeInReach(p,basic){
+    if(boss){
+      if(boss.hp<=0||airborne()||p.y<arenaY-212)return false
+      const d=(boss.x-p.x)*basic.dir
+      const back=Math.max(0,(basic.rear||78)-(basic.backLoss||0))
+      return d<=basic.range+70+(basic.advance||0)&&d>=-back
+    }
+    return enemies.some(e=>basicHits(p,basic,e))
+  }}
 let hero,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
 let hexOrbs=[],hexPaused=!!Hex.pending()
 const held=new Set()
@@ -33,10 +44,10 @@ function applyHex(event){
 }
 Hex.onChange(applyHex)
 Training.onChange(event=>{
-  if(event.cancelled){clearInput();frame();return}
+  clearHexHold()
+  if(event.cancelled){frame();return}
   Object.assign(hero,Adventure.stats(run,kills))
   cooldown=Combat.cooldown(hero)
-  clearInput()
   label(hero.x,hero.y-176,'技能升级',mint,30)
   frame()
 })
@@ -52,6 +63,7 @@ function maybeDropLoot(e){
   else if((e.type===2||e.type===4)&&Hex.rollsDrop('dice'))fruit.push({x:e.x+22,y:e.floor-49,kind:'dice'})
 }
 function enter(n){
+  clearHexHold()
   if(n&&sword())blade?.startWave()
   stage=n
   cleared=false
@@ -331,12 +343,10 @@ function step(dt){
     for(const orb of hexOrbs){
       if(orb.used)continue
       orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
-      // 发球落地前只下坠，不累计长按进度。
-      const landed=orb.y>=orb.floor
-      const near=abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92
-      if(landed&&near&&held.has('attack')&&!hexPaused)orb.hold=(orb.hold||0)+dt
+      const near=pickupOrb()===orb
+      if(near&&held.has('attack'))orb.hold=(orb.hold||0)+dt
       else orb.hold=0
-      if(landed&&near&&orb.hold>=Hex.HOLD_TIME&&!hexPaused&&Hex.open()){
+      if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
         orb.used=true;hexPaused=true;clearInput();syncSound()
       }
     }
