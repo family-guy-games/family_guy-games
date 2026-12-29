@@ -11,7 +11,7 @@
     "dev": "node platform/levels.mjs preview",
     "scope": "node platform/scope.mjs",
     "difficulty": "node platform/difficulty.mjs",
-    "test:mushroom": "node levels/mushroom-street/hex-wiring.mjs && node levels/mushroom-street/mercy-cycle.mjs && node levels/mushroom-street/campaign-migration.mjs && node levels/mushroom-street/verify.mjs --mobile"
+    "test:mushroom": "node levels/mushroom-street/hex-wiring.mjs && node levels/mushroom-street/mercy-cycle.mjs && node levels/mushroom-street/campaign-migration.mjs && node levels/mushroom-street/verify.mjs --mobile && node levels/mushroom-street/entry-warning.mjs"
   },
   "devDependencies": {
     "playwright-core": "1.66.1"
