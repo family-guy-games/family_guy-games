@@ -6,6 +6,7 @@ import {createServer} from 'node:http'
 import {mkdirSync,readFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
+import {reference} from '../../core/difficulty.mjs'
 
 // 可独立执行，不依赖已有 output 目录或上次试玩留下的页面。
 const compareFirst=process.argv.includes('--compare-ui')
@@ -282,6 +283,14 @@ window.test={
     return panels.map(b=>b.gone)
   },
   panelGone(){return panels[stage].gone},
+  clearedTraps(){
+    this.obstacle(0,'drop')
+    const before=traps.length
+    enemies=[];clearWave()
+    const after=traps.length
+    this.advance(3.7)
+    return [before,after,traps.length,hero.hp,shots.length,cleared]
+  },
   backtrack(){
     this.obstacle(1,'panel')
     hero.x=panels[1].end+40
@@ -494,6 +503,18 @@ window.test={
   killPlayer(){hero.inv=0;damage(999,-1,false,boss);frame()},
   go(attack,stopAtBoss=false){
     // 整关测试按距离与预警操作，不修改生命、能量、伤害、敌人或坐标。
+    const trace=this.trace??={seconds:0,loss:0,gain:0,maxGain:0,outsideGain:0,lastHP:null,lastMax:null,minHP:Infinity,by:{}}
+    const sample=(outside=false)=>{
+      const key=boss?'boss'+boss.bar+':'+boss.phase:'wave'+stage
+      if(trace.lastHP!==null){
+        const diff=hero.hp-trace.lastHP
+        if(diff<0){trace.loss-=diff;trace.by[key]=(trace.by[key]||0)-diff}
+        else if(diff>0){trace.gain+=diff;trace.maxGain+=Math.max(0,Math.min(diff,hero.maxHp-trace.lastMax));if(outside)trace.outsideGain+=diff}
+      }
+      trace.lastHP=hero.hp;trace.lastMax=hero.maxHp;trace.minHP=Math.min(trace.minHP,hero.hp)
+    }
+    sample(true)
+    const advance6=()=>{for(let j=0;j<6;j++){step(1/120);trace.seconds+=1/120;sample()}}
     const hold=(k,value)=>{
       if(!value)held.delete(k)
       else if(!held.has(k)){held.add(k);press(k)}
@@ -511,7 +532,7 @@ window.test={
         if(ledge){
           const left=target<ledge[0]||target<ledge[0]+ledge[2]/2&&(!panel||ledge[0]<panel.x)
           hold('attack',false);hold('left',left);hold('right',!left)
-          for(let j=0;j<6;j++)step(1/120)
+          advance6()
           continue
         }
       }
@@ -521,7 +542,7 @@ window.test={
         if(right||left){
           hold('attack',false);hold('left',left);hold('right',right)
           if(hero.ground)press('jump')
-          for(let j=0;j<6;j++)step(1/120)
+          advance6()
           continue
         }
       }
@@ -535,13 +556,13 @@ window.test={
         }
         hold('left',dir<0);hold('right',dir>0)
         hold('attack',Math.abs(dx)<48&&nearY)
-        for(let j=0;j<6;j++)step(1/120)
+        advance6()
         continue
       }
       if(boss?.rain){
         const safe=cam+column*(boss.rain.gap+1)-hero.x
         hold('attack',false);hold('left',safe< -19);hold('right',safe>19)
-        for(let j=0;j<6;j++)step(1/120)
+        advance6()
         continue
       }
       const dx=(e?.x??roads[stage][1]+256)-hero.x
@@ -557,7 +578,7 @@ window.test={
       hold('attack',!!e&&Math.abs(dx)<120&&!higher&&!faceEnemy&&(!boss||!airborne()))
       // 潜水形态攒能量，等「先潜为敬」再开大打完最后两格。
       if(held.has('attack')&&hero.energy>=100&&(boss?.bar!==2||boss.phase==='dive'))press('field')
-      for(let j=0;j<6;j++)step(1/120)
+      advance6()
     }
     frame();return this.state
   }
@@ -763,13 +784,38 @@ try{
   }
   async function takeCard(){
     const full=await run(()=>Hex.activeCount()===Hex.MAX_ACTIVE)
-    await page.locator('.hex-choice').first().click()
-    if(full)await page.locator('.hex-swap .hex-choice').first().click()
-    await child().waitForFunction(()=>!test.state.choosing,null,{polling:25})
+    const offer=page.locator('.hex-layer:not(.hex-locking):not(.hex-closing) .hex-grid:not(.hex-swap) .hex-choice').first()
+    let selected,removed
+    try{
+      await offer.waitFor()
+      selected=await offer.getAttribute('data-hex-id')
+      assert(selected)
+      await offer.click()
+      if(full){
+        const swap=page.locator('.hex-layer:not(.hex-locking):not(.hex-closing) .hex-swap .hex-choice').first()
+        await swap.waitFor()
+        removed=await swap.getAttribute('data-hex-id')
+        assert(removed)
+        await swap.click()
+      }
+      await page.locator('.hex-layer').waitFor({state:'detached'})
+      await child().waitForFunction(()=>!test.state.choosing,null,{polling:25})
+      const after=await run(()=>Hex.state())
+      assert.equal(after.pending,null)
+      assert(after.active.includes(selected),'selected card applied to actual scene')
+      if(removed)assert(!after.active.includes(removed),'replaced card no longer applied')
+    }catch(error){
+      console.error('takeCard diagnostics',JSON.stringify({selected,removed,full,
+        frame:await run(()=>({state:test.state,hex:Hex.state()})).catch(e=>String(e)),
+        host:await page.evaluate(()=>({layers:[...document.querySelectorAll('.hex-layer')].map(el=>({className:el.className,text:el.innerText,buttons:[...el.querySelectorAll('button')].map(b=>({id:b.dataset.hexId,disabled:b.disabled}))})),
+          storage:JSON.parse(localStorage.getItem('junman.v1:'+location.pathname))})).catch(e=>String(e))}))
+      await screen('take-card-failure').catch(()=>{})
+      throw error
+    }
   }
   await start(base+'debug.html')
   await tick(1.12);await screen('touch')
-  assert.deepEqual(await run(()=>test.returnBall()),[20,10])
+  assert.deepEqual(await run(()=>test.returnBall()),[34,10]) // 70 HP minus the same 36 reflected damage
   await start(base+'debug.html')
   await tick(.85)
   await page.keyboard.press('j')
@@ -911,7 +957,7 @@ try{
   assert.equal((await tick(.1)).shotCount,0)
   console.log('扣杀、折返、喘气概率、两波金币、回旋钞、泡泡反击和潜逃边界通过')
   assert.equal(await run(()=>test.ram(true)),21)
-  assert.equal(await run(()=>test.ram(false)),12)
+  assert.equal(await run(()=>test.ram(false)),15)
   await run(()=>test.move('volley'))
   assert.equal((await tick(1.73)).hp,85)
   await run(()=>test.move('smash'))
@@ -956,6 +1002,7 @@ try{
   }
   assert.deepEqual(await run(()=>test.backtrack()),[88,true,true])
   assert.deepEqual(await run(()=>test.panelLoot()),[true,1,true,true])
+  assert.deepEqual(await run(()=>test.clearedTraps()),[1,0,0,100,0,true])
   for(const [n,kind] of [[0,'drop'],[1,'spike'],[2,'drop'],[2,'spike']]){
     await run(([i,k])=>test.obstacle(i,k),[n,kind])
     const spike=kind==='spike'
@@ -1357,10 +1404,22 @@ try{
   const nextState=()=>run(()=>[level.run.bossEscaped['gold-coast'],level.run.xp,
     Object.isFrozen(level.run.bossEscaped),level.player.energy,level.run.completed,level.run.hero])
   // 真正的宿主与下一关页面。两条路径走同一个结算入口，离线内嵌和 Toy 子目录都验证。
+  // 独立第四关集成 fixture 仅模拟标准入关基础经验/生命，无已得卡、增益或额外技能。
+  // Lv1 仍覆盖可进入、技能、伤害、死亡重试、拾取与Boss机制，不假定零成长可过第四关。
+  const standard=reference(JSON.parse(readFileSync('levels/gold-coast/level.json','utf8')).difficulty.entryXp)
   for(const attack of [true,false])for(let index=0;index<4;index++){
     const name=attack?'kill':'escape'
     const url=index===0&&attack?'offline.html':name+index+'.html'
     await start(base+url,index)
+    await page.evaluate(({entryXp,hp,level})=>{
+      const key='junman.v1:'+location.pathname,run=JSON.parse(localStorage.getItem(key))
+      Object.assign(run,{xp:entryXp,hp,skillBase:level})
+      localStorage.setItem(key,JSON.stringify(run))
+    },standard)
+    await page.reload()
+    await page.getByRole('button',{name:/^继续 · /}).click()
+    await waitForGame()
+    assert.deepEqual(await run(()=>[level.run.xp,level.player.hp]),[standard.entryXp,standard.hp])
     await tick(.85)
     if(attack)await screen('hero-'+index)
     const retry=!attack&&index===0
@@ -1395,7 +1454,7 @@ try{
       const checkpoint=await tick(0)
       assert.equal(checkpoint.kills,14)
       assert.equal(checkpoint.phase,'intro')
-      assert.equal(checkpoint.level,4)
+      assert.equal(checkpoint.level,1+Math.floor((standard.entryXp+140)/40))
       assert.equal(checkpoint.hp,await run(()=>level.player.maxHp))
       assert.equal(checkpoint.energy,0)
       assert.deepEqual(await run(()=>Hex.state()),before)
@@ -1408,7 +1467,7 @@ try{
       }
     }
     if(!attack&&result.phase==='dive')result=await tick(3.82)
-    console.log(name,index,result.phase,result.kills,'HP',result.hp)
+    console.log(name,index,result.phase,result.kills,'HP',result.hp,'TELEMETRY',JSON.stringify(await run(()=>test.trace)))
     assert.equal(result.bossEscaped,!attack,JSON.stringify(result))
     assert.equal(result.kills,attack?15:14)
     if(attack||index===0){
@@ -1423,7 +1482,7 @@ try{
     assert.equal(pending.pending,true)
     assert.equal(pending.hp,result.hp)
     assert.deepEqual(pending.bossEscaped,{'gold-coast':!attack})
-    assert.equal(pending.xp,attack?150:140)
+    assert.equal(pending.xp,standard.entryXp+(attack?150:140))
     assert.equal(await page.evaluate(()=>wins.length),1)
     await page.reload()
     await page.locator('.hex-skip').waitFor()
@@ -1433,7 +1492,7 @@ try{
     assert.equal(restored.xp,pending.xp)
     await page.locator('.hex-skip').click()
     await page.frameLocator('iframe').getByText(/矿虫/).waitFor()
-    const expected=[!attack,attack?150:140,true,0,['gold-coast'],pending.hero]
+    const expected=[!attack,standard.entryXp+(attack?150:140),true,0,['gold-coast'],pending.hero]
     assert.deepEqual(await nextState(),expected)
     await page.reload()
     await page.getByText(/继续 · 回声矿井/).click()

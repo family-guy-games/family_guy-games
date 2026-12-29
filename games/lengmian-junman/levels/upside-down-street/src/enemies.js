@@ -16,7 +16,11 @@ const species=[
 const healthPercent=[100,120,145,175,210,250]
 function enemyStats(type,chapter){
   const [name,base,h,reach,attack,wind,speed,rest]=species[type]
-  const hp=Math.round(base*healthPercent[chapter-1]/100)
-  const power=attack?attack+chapter-1:0
+  const elite=[2,4,8,9].includes(type)
+  // Standalone file:// card-draw playground also consumes this source without a level build.
+  // It previews the uncalibrated authored values; compiled games always receive Difficulty.
+  const rawHP=Math.round(base*healthPercent[chapter-1]/100),rawPower=attack?attack+chapter-1:0
+  const hp=typeof Difficulty==='undefined'?rawHP:Difficulty.health(rawHP,elite)
+  const power=typeof Difficulty==='undefined'?rawPower:Difficulty.hit(rawPower)
   return {name,hp,max:hp,h,reach,power,wind,speed,rest}
 }

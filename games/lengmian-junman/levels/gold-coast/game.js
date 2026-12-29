@@ -97,8 +97,9 @@ const stats=[
   {name:'金条飞人',hp:92,h:116,reach:428,wind:.74,rest:1.27,power:12,speed:192}
 ]
 const arenaLeft=roads[3][1]-1280,arenaY=roads[3][2]
-const mainHP=1320,poolHP=Math.round(mainHP*1.1),segments=10,limit=3.6
-const bossPower=base=>Math.round(base*1.5)
+const [mainHP,poolHP]=Difficulty.bars([1320,1452]),segments=10,limit=3.6
+// Historical mixed previews may use the pre-#49 shared compiler.
+const bossPower=base=>typeof Difficulty.bossHit==='function'?Difficulty.bossHit(base):Math.round(base*1.5)
 const side={floor:()=>roads[stage][2],width:roads[3][1],air:airborne,
   // 站在这个范围内长按普攻才是拾取海克斯，而不是出拳；「外卖送到」同样扩大这里。
   nearOrb:(orb,p)=>abs(orb.x-p.x)<Hex.pickupRadius(56)&&abs(orb.y-p.y+66)<Hex.pickupRadius(92),
@@ -141,7 +142,10 @@ function enter(n){
   const [a,,y,,team]=roads[n]
   traps=hazards[n].map(([kind,x])=>({kind,x,y,t:0,hit:false}))
   enemies=team.map(([type,x,floor=y],i)=>({
-    ...stats[type],type,x,y:floor,floor,max:stats[type].hp,dir:-1,vy:0,push:0,flash:0,
+    ...stats[type],type,x,y:floor,floor,
+    hp:Difficulty.health(stats[type].hp,type===2||n===2&&type===0),
+    max:Difficulty.health(stats[type].hp,type===2||n===2&&type===0),
+    power:Difficulty.hit(stats[type].power),rest:Difficulty.recovery(stats[type].rest,type===2||n===2&&type===0),dir:-1,vy:0,push:0,flash:0,
     elite:type===2||n===2&&type===0, // 金条飞人和云端擂台的金币拳手
     delay:.55,prep:0,swing:0,stun:0,spawn:SPAWN_TIME+i*.09
   }))
@@ -579,7 +583,7 @@ function tickBoss(dt){
         sfx(low?'smash':'swing')
         const ahead=(hero.x-b.x)*b.dir
         if(ahead>=0&&ahead<=racketReach[b.phase]&&hero.y>=arenaY-(low?78:153))
-          damage(20,b.dir,false,b)
+          damage(bossPower(13),b.dir,false,b)
       }
       // 两拍相隔 1.2 秒，保留公共受击保护和第二次闪避窗口。
       if(t>=(b.chain<b.count?1.2:.91)&&mode==='play')finishMove()
