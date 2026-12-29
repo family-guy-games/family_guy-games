@@ -6,6 +6,7 @@ import {createServer} from 'node:http'
 import {mkdirSync,readFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
+import {reference} from '../../core/difficulty.mjs'
 
 // 可独立执行，不依赖已有 output 目录或上次试玩留下的页面。
 const compareFirst=process.argv.includes('--compare-ui')
@@ -698,7 +699,7 @@ try{
   }
   await start(base+'debug.html')
   await tick(1.12);await screen('touch')
-  assert.deepEqual(await run(()=>test.returnBall()),[20,10])
+  assert.deepEqual(await run(()=>test.returnBall()),[87,10]) // 123 HP minus the same 36 reflected damage
   await start(base+'debug.html')
   await tick(.85)
   await page.keyboard.press('j')
@@ -800,9 +801,9 @@ try{
   await screen('rain-warning')
   assert.equal((await tick(.75)).hp,100);await screen('money-rain')
   const rain2=await tick(1.65)
-  assert.equal(rain2.gap,5);assert.equal(rain2.hp,87);assert.equal(rain2.shotCount,24)
+  assert.equal(rain2.gap,5);assert.equal(rain2.hp,82);assert.equal(rain2.shotCount,24)
   await screen('money-rain2')
-  assert.equal((await tick(.63)).hp,74)
+  assert.equal((await tick(.63)).hp,64)
   await run(()=>test.move('rain'))
   for(const wait of [1.16,1.21]){
     await page.keyboard.down('d');await tick(.49);await page.keyboard.up('d')
@@ -812,7 +813,7 @@ try{
   await tick(.38);await screen('spin-wind')
   assert.equal((await tick(.77)).shotCount,1);await screen('spin-out')
   const spin=await tick(1.07)
-  assert.equal(spin.hp,88);assert.equal(spin.shotCount,1);await screen('spin-back')
+  assert.equal(spin.hp,83);assert.equal(spin.shotCount,1);await screen('spin-back')
   assert.equal((await tick(.82)).shotCount,0)
   // 用普通攻击戳破泡泡，只有金色的反弹伤害为英雄回能。
   await run(()=>test.move('bubble'))
@@ -823,7 +824,7 @@ try{
   assert.deepEqual([refund.hp,refund.hpBoss,refund.energy],[100,secondHP-26,10])
   await run(()=>test.move('bubble'))
   assert.equal((await tick(1.9)).bubbles,3)
-  assert.equal((await tick(.76)).hp,91);await screen('bubbles2')
+  assert.equal((await tick(.76)).hp,87);await screen('bubbles2')
   // 强制跳过喘气，气泡不应遗留在下一轮金雨的绿色空隙里。
   const immediate=await run(()=>{
     const rng=Math.random
@@ -839,8 +840,8 @@ try{
   assert.deepEqual(await run(n=>test.hit(n),secondHP),[diveHP,10,0])
   assert.equal((await tick(.1)).shotCount,0)
   console.log('扣杀、折返、喘气概率、两波金币、回旋钞、泡泡反击和潜逃边界通过')
-  assert.equal(await run(()=>test.ram(true)),14)
-  assert.equal(await run(()=>test.ram(false)),12)
+  assert.equal(await run(()=>test.ram(true)),20)
+  assert.equal(await run(()=>test.ram(false)),17)
   await start(base+'debug.html',3)
   await run(()=>{test.arena();test.killPlayer()})
   assert.equal((await tick(0)).mode,'lost')
@@ -1225,10 +1226,22 @@ try{
   const nextState=()=>run(()=>[level.run.bossEscaped['gold-coast'],level.run.xp,
     Object.isFrozen(level.run.bossEscaped),level.player.energy,level.run.completed,level.run.hero])
   // 真正的宿主与下一关页面。两条路径走同一个结算入口，离线内嵌和 Toy 子目录都验证。
+  // 独立第四关集成 fixture 仅模拟标准入关基础经验/生命，无已得卡、增益或额外技能。
+  // Lv1 仍覆盖可进入、技能、伤害、死亡重试、拾取与Boss机制，不假定零成长可过第四关。
+  const standard=reference(JSON.parse(readFileSync('levels/gold-coast/level.json','utf8')).difficulty.entryXp)
   for(const attack of [true,false])for(let index=0;index<4;index++){
     const name=attack?'kill':'escape'
     const url=index===0&&attack?'offline.html':name+index+'.html'
     await start(base+url,index)
+    await page.evaluate(({entryXp,hp,level})=>{
+      const key='junman.v1:'+location.pathname,run=JSON.parse(localStorage.getItem(key))
+      Object.assign(run,{xp:entryXp,hp,skillBase:level})
+      localStorage.setItem(key,JSON.stringify(run))
+    },standard)
+    await page.reload()
+    await page.getByRole('button',{name:/^继续 · /}).click()
+    await waitForGame()
+    assert.deepEqual(await run(()=>[level.run.xp,level.player.hp]),[standard.entryXp,standard.hp])
     await tick(.85)
     if(attack)await screen('hero-'+index)
     const retry=!attack&&index===0
@@ -1263,7 +1276,7 @@ try{
       const checkpoint=await tick(0)
       assert.equal(checkpoint.kills,8)
       assert.equal(checkpoint.phase,'intro')
-      assert.equal(checkpoint.level,3)
+      assert.equal(checkpoint.level,1+Math.floor((standard.entryXp+80)/40))
       assert.equal(checkpoint.hp,await run(()=>level.player.maxHp))
       assert.equal(checkpoint.energy,0)
       assert.deepEqual(await run(()=>Hex.state()),before)
@@ -1291,7 +1304,7 @@ try{
     assert.equal(pending.pending,true)
     assert.equal(pending.hp,result.hp)
     assert.deepEqual(pending.bossEscaped,{'gold-coast':!attack})
-    assert.equal(pending.xp,attack?90:80)
+    assert.equal(pending.xp,standard.entryXp+(attack?90:80))
     assert.equal(await page.evaluate(()=>wins.length),1)
     await page.reload()
     await page.locator('.hex-skip').waitFor()
@@ -1301,7 +1314,7 @@ try{
     assert.equal(restored.xp,pending.xp)
     await page.locator('.hex-skip').click()
     await page.frameLocator('iframe').getByText(/矿虫/).waitFor()
-    const expected=[!attack,attack?90:80,true,0,['gold-coast'],pending.hero]
+    const expected=[!attack,standard.entryXp+(attack?90:80),true,0,['gold-coast'],pending.hero]
     assert.deepEqual(await nextState(),expected)
     await page.reload()
     await page.getByText(/继续 · 回声矿井/).click()

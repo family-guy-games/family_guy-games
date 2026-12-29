@@ -1,5 +1,6 @@
 const arenaLeft=roads[3][1]-1280,arenaY=roads[3][2]
 const blastRadius=101,impactRadius=132
+const roosterBars=Difficulty.bars([520,520])
 let boss
 
 function startBoss(){
@@ -10,7 +11,7 @@ function startBoss(){
   Object.assign(hero,{x:cam+200,y:arenaY,dir:1,vy:0,move:false,ground:true,jumps:0,
     act:null,charge:0,stun:0,inv:0,chain:0,steps:Hex.stepCharges(2),cd:{punch:0,kick:0,step:0}})
   resetSkills()
-  boss={x:cam+995,y:arenaY,dir:-1,hp:520,max:520,phase:'intro',t:0,lastSpecial:'',
+  boss={x:cam+995,y:arenaY,dir:-1,hp:roosterBars[0],max:roosterBars[0],phase:'intro',t:0,lastSpecial:'',
     rage:false,regen:0,flash:0,bombs:[],speed:1,rate:1,defense:.2}
 }
 function airborne(){
@@ -38,7 +39,7 @@ function hitBoss(a){
   if(hx?.detonate)label(b.x,b.y-270,'万牙归宗 '+hx.detonate,yellow,32)
   if(b.hp>0){stunSurvivor(a,b);return}
   if(!b.rage){
-    b.hp=b.max;b.stun=0;b.rage=true;b.rate=1.4;b.speed=1.35;b.defense=0
+    b.hp=b.max=roosterBars[1];b.stun=0;b.rage=true;b.rate=1.4;b.speed=1.35;b.defense=0
     // End a pending attack before the reveal so the cut-in cannot hide a hit.
     b.phase='reveal';b.t=0;shake=9
     sfx('crow')
@@ -78,7 +79,7 @@ function tickBoss(dt){
       sfx('boom',1.5,.8)
       burst(egg.x,arenaY-25,'#fe9b35',blastRadius)
       shake=6
-      if(abs(p.x-egg.x)<blastRadius&&p.y>arenaY-90)damage(12,sign(p.x-egg.x),false,b,'ranged')
+      if(abs(p.x-egg.x)<blastRadius&&p.y>arenaY-90)damage(Difficulty.hit(12),sign(p.x-egg.x),false,b,'ranged')
     }
   }
   b.bombs=b.bombs.filter(egg=>egg.age<1)
@@ -115,10 +116,10 @@ function tickBoss(dt){
     case 'dive': {
       const f=min(1,b.t*b.speed/.48)
       b.x=b.sx+(b.tx-b.sx)*f;b.y=310+(arenaY-310)*f*f
-      if(abs(p.x-b.x)<78&&p.y>b.y-160&&p.y-124<b.y)damage(17,b.dir,false,b)
+      if(abs(p.x-b.x)<78&&p.y>b.y-160&&p.y-124<b.y)damage(Difficulty.hit(17),b.dir,false,b)
       if(f>=1){
         sfx('heavy',.69)
-        if(abs(p.x-b.x)<impactRadius&&p.y>arenaY-75)damage(17,sign(p.x-b.x),false,b)
+        if(abs(p.x-b.x)<impactRadius&&p.y>arenaY-75)damage(Difficulty.hit(17),sign(p.x-b.x),false,b)
         shake=11;burst(b.x,b.y-16,yellow,105)
         next('rest')
       }
@@ -138,7 +139,7 @@ function tickBoss(dt){
       const jab=pecking(b.t)
       if(jab){
         b.x=clamp(b.x+b.dir*220*dt*b.speed,cam+118,cam+1162)
-        if(front()>=-24&&front()<178&&p.y>arenaY-83)damage(9,b.dir,false,b)
+        if(front()>=-24&&front()<178&&p.y>arenaY-83)damage(Difficulty.hit(9),b.dir,false,b)
       }
       if(b.t>=1.38){
         if(front()<0||distance<118)special()
@@ -149,14 +150,14 @@ function tickBoss(dt){
     case 'kick':
       if(b.t>=.74&&b.t<1.12){
         b.x=clamp(b.x+b.dir*1050*dt*b.speed,cam+118,cam+1162)
-        if(front()>=-23&&front()<155&&p.y>arenaY-127)damage(15,b.dir,false,b)
+        if(front()>=-23&&front()<155&&p.y>arenaY-127)damage(Difficulty.hit(15),b.dir,false,b)
       }
       if(b.t>=1.55)special()
       break
     case 'sweep': {
       // Hair blades travel in both directions. The second set has its own tell.
       for(const wave of waves()){
-        if(abs(distance-wave)<46&&p.y>arenaY-78)damage(13,sign(p.x-b.x),false,b,'ranged')
+        if(abs(distance-wave)<46&&p.y>arenaY-78)damage(Difficulty.hit(13),sign(p.x-b.x),false,b,'ranged')
       }
       if(b.t>(b.rage?3.95:2.55))next('recover')
       break
@@ -170,7 +171,7 @@ function tickBoss(dt){
     case 'needles': {
       const tip=needleTip(b.t)
       for(const x of needles()){
-        if(abs(x-p.x)<52&&tip>=p.y-128&&tip-176<p.y)damage(14,sign(p.x-x),false,b,'ranged')
+        if(abs(x-p.x)<52&&tip>=p.y-128&&tip-176<p.y)damage(Difficulty.hit(14),sign(p.x-x),false,b,'ranged')
       }
       if(b.t>2.13)next('stalk')
       break
@@ -179,7 +180,7 @@ function tickBoss(dt){
       if(b.t>1.36){next('beam');shake=6}
       break
     case 'beam':
-      if((p.x-b.x)*b.dir>40&&p.y>arenaY-142)damage(21,b.dir,false,b,'ranged')
+      if((p.x-b.x)*b.dir>40&&p.y>arenaY-142)damage(Difficulty.hit(21),b.dir,false,b,'ranged')
       if(b.t>.48)next('recover')
       break
     case 'recover':

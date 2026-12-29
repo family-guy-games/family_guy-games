@@ -1,4 +1,5 @@
 import {checkCharacters} from '../../platform/characters.mjs'
+import {difficultySource} from '../../platform/difficulty.mjs'
 import {execFileSync} from 'node:child_process'
 import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
@@ -9,10 +10,10 @@ const read=name=>readFileSync(path(name),'utf8')
 
 // Compile the original scene into the same sandbox contract as other levels.
 export function buildEntry(){
-  const {title,published,order,characters}=JSON.parse(read('level.json'))
+  const {title,published,order,characters,difficulty}=JSON.parse(read('level.json'))
   checkCharacters('levels/upside-down-street',characters)
   if(!published||order!==0||!title)throw Error('倒悬街区是固定入口，必须发布且 order 为 0')
-  const code=['src/sound','src/enemies','src/battle','../../engines/side-scroller/player',
+  const code=difficultySource(difficulty,'levels/upside-down-street')+['src/sound','src/enemies','src/battle','../../engines/side-scroller/player',
     'src/scene','src/boss','../../engines/side-scroller/input','src/hud'].map(n=>read(n+'.js')).join('\n')
   let html=read('src/index.html').replace('/* game */',()=>code)
     .replace('/* sound */',readFileSync(path('art/sound/game.mp3')).toString('base64'))
