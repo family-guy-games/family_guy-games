@@ -376,6 +376,7 @@
         frame.hidden=false
         frame.contentWindow.postMessage({type:'revive',run},'*')
         frame.contentWindow.focus()
+        pumpReward()
       })
     },remainingHp,false)
   }

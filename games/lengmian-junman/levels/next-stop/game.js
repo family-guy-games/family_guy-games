@@ -956,11 +956,15 @@ function update(dt){
   // Weight only the last partial frame, without splitting the skill simulation.
   walkPenalty=sticky>0&&dt>0?tea.slow*Math.min(1,sticky/dt):0
   skills.tick(dt*(skills.field?2:1))
+  // 本帧升级会立刻锁定训练弹层；剩余模拟等玩家选完技能再做，避免同帧把致命伤和 lose 发出去。
+  if(Training.paused())return
   hexTick(dt)
+  if(Training.paused())return
   sticky=sticky>dt+1e-9?sticky-dt:0
   if(film)return
   if(foes.some(e=>!e.hp))foes=alive()
   for(const e of foes)updateFoe(e,dt*(e===boss&&e.state==='discard'?1:slow))
+  if(Training.paused())return
   if(foes.some(e=>e.eaten))foes=foes.filter(e=>!e.eaten)
   if(skills.anger&&!foes.includes(skills.anger))skills.anger=null
   // Keep silhouettes readable, even when several enemies close in on the same side.
@@ -975,7 +979,9 @@ function update(dt){
     }
   }
   updateShots(dt*slow)
+  if(Training.paused())return
   updateHazards(dt)
+  if(Training.paused())return
   if(p.hp<=0){
     ended=true
     resetInputs()
@@ -2027,7 +2033,8 @@ function runGame(){
 }
 addEventListener('message',ev=>{if(ev.data?.type==='go')runGame()})
 function frame(now){
-  const dt=Math.min(.075,(now-last)/1000)
+  // rAF 的时间戳可能早于复活回调里的 performance.now()，负 dt 会让特效寿命倒着走。
+  const dt=clamp((now-last)/1000,0,.075)
   last=now
   if(!paused){
     const n=Math.max(1,Math.ceil(dt*120))

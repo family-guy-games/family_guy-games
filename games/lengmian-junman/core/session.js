@@ -31,6 +31,8 @@ function openMini(background,onRevive,remainingHp=0){
 addEventListener('message',e=>{
   if(e.source!==parent||!resumeLevel||e.data?.type!=='revive')return
   run=freezeRun(e.data.run)
+  // 复活拿回的是宿主最新存档，训练锁定/进度要一起同步，避免沿用旧的 pending 卡死战斗。
+  Training.attach(run.skillLevels,!!run.skillPending,run.skillBase)
   const resume=resumeLevel
   resumeLevel=null
   resume()

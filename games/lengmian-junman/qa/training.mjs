@@ -1,5 +1,7 @@
-import {offlineFile} from '../platform/output.mjs'
+import {offlineFile,screenshotDir} from '../platform/output.mjs'
+import {catalog,launcher} from '../platform/levels.mjs'
 import {pathToFileURL} from 'node:url'
+import {mkdirSync,writeFileSync} from 'node:fs'
 import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
 
@@ -250,6 +252,136 @@ try{
   assert.equal(await settlePage.locator('iframe').count(),0)
   assert.equal(await settlePage.getByText('冒险完成').count(),1)
   await settleContext.close()
+
+  // ---- 同帧升级 + 致死：升级先完成，致死延期到选完技能后，再由小游戏复活并恢复真实输入 ----
+  {
+    const probe='window.arenaQA={'+
+      'setup(){started=true;between=0;film=null;stop=0;paused=true;resetInputs();'+
+      'for(let i=0;i<3;i++)level.defeat({hp:0});p.hp=5;p.shield=0;'+
+      'Object.assign(me,{immune:0,stun:0,dx:0,vz:0,z:0,dir:1});'+
+      'foes=[Object.assign(createFoe(\'chicken\',me.x+60,0),{hp:1,max:1})];'+
+      'shots=[{kind:\'pepper\',x:me.x+6,dir:1,speed:0,z:100,damage:99,t:0,source:null}];hazards=[];'+
+      'this.key={seen:false};if(!this.listening){this.listening=true;addEventListener(\'keydown\',e=>{'+
+      'if(e.code!==\'KeyJ\')return;this.key={seen:true,pausedBefore:paused};pause(false);this.key.pausedAfter=paused;},true);}'+
+      'return this.snap();},'+
+      'snap(){return {key:this.key,paused,training:Training.paused(),hp:p.hp,maxHp:p.maxHp,level:p.level,kills:level.kills,'+
+      'elapsed,scene,shots:shots.length,shotX:shots[0]?.x,foes:foes.length,ended,revives:run.revivesLeft,'+
+      'boons:run.boons,skills:run.skillLevels,meX:me.x,between};}};'
+    const heat=catalog().find(l=>l.id==='next-stop')
+    heat.bundle=heat.bundle.replace('// 热量城 · 夜市码头',()=>probe+'// 热量城 · 夜市码头')
+    mkdirSync(screenshotDir,{recursive:true})
+    const heatFile=screenshotDir+'/training-next-stop-revive.html'
+    writeFileSync(heatFile,launcher([heat],true,false,false))
+    const heatContext=await browser.newContext({viewport:{width:1280,height:720}})
+    const heatPage=await heatContext.newPage()
+    heatPage.on('pageerror',error=>errors.push(error.stack))
+    await heatPage.goto(pathToFileURL(heatFile).href)
+    await heatPage.evaluate(()=>{
+      const state=Adventure.begin('lengmian-junman','next-stop')
+      state.completed=['upside-down-street','carrot-rescue']
+      state.xp=0
+      state.hp=100
+      localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(state))
+    })
+    await heatPage.reload()
+    await heatPage.getByText('继续 · 热量城').click()
+    await heatPage.frameLocator('iframe').locator('canvas').waitFor()
+    await heatPage.locator('.loading').waitFor({state:'detached',timeout:8000})
+    const heatFrame=heatPage.frames()[1]
+    await heatFrame.waitForFunction(()=>window.arenaQA&&playable,null,{polling:30,timeout:5000})
+    const heatSaved=()=>heatPage.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)))
+    const first=await heatFrame.evaluate(()=>window.arenaQA.setup())
+    assert.deepEqual({kills:first.kills,level:first.level,hp:first.hp,shots:first.shots,foes:first.foes,training:first.training},
+      {kills:3,level:1,hp:5,shots:1,foes:1,training:false})
+    await heatPage.frameLocator('iframe').locator('canvas').click({position:{x:640,y:300}})
+    assert.equal(await heatFrame.evaluate(()=>document.hasFocus()),true)
+    await heatPage.keyboard.press('j')
+    await heatPage.waitForSelector('.skill-layer',{timeout:5000})
+    const opened=await heatFrame.evaluate(()=>window.arenaQA.snap())
+    assert.equal(opened.key.seen,true)
+    assert.equal(opened.key.pausedBefore,true)
+    assert.equal(opened.key.pausedAfter,false)
+    assert.equal(opened.paused,false)
+    assert.equal(opened.training,true)
+    assert.equal(opened.level,2)
+    assert.equal(opened.kills,4)
+    assert(opened.hp>0)
+    assert.equal(opened.shots,1)
+    assert.equal(opened.revives,5)
+    const openedSave=await heatSaved()
+    assert.equal(openedSave.skillPending.level,2)
+    assert.equal(Object.values(openedSave.skillLevels).reduce((sum,n)=>sum+n,0),0)
+    assert.equal(await heatPage.locator('.skill-choice').count(),3)
+    // 弹层驻留期间 rAF 仍在跑，但战斗模拟与致命弹道都必须冻结。
+    await heatPage.waitForTimeout(1200)
+    const held=await heatFrame.evaluate(()=>window.arenaQA.snap())
+    assert.equal(held.elapsed,opened.elapsed)
+    assert.equal(held.hp,opened.hp)
+    assert.equal(held.shots,opened.shots)
+    assert.equal(held.shotX,opened.shotX)
+    assert.equal(held.kills,4)
+    assert.equal(held.training,true)
+    const chosen=await heatPage.locator('.skill-choice').first().getAttribute('data-hex-id')
+    await heatPage.keyboard.press('Digit1')
+    await heatPage.waitForSelector('.skill-layer',{state:'detached'})
+    // 技能生效后同帧被延期的致命弹道才结算死亡并进入复活流程。
+    await heatPage.getByText('挑战失败').waitFor({timeout:5000})
+    const applied=await heatSaved()
+    assert.equal(applied.skillPending,null)
+    assert.equal(applied.skillLevels[chosen],1)
+    assert.equal(Object.values(applied.skillLevels).reduce((sum,n)=>sum+n,0),1)
+    assert.equal(applied.revivesLeft,5)
+    assert.deepEqual(applied.boons,[])
+    await heatPage.getByRole('button',{name:/玩小游戏变强/}).click()
+    let mini=null
+    for(let i=0;i<100&&!mini;i++){
+      mini=heatPage.frames().find(f=>f!==heatFrame&&f!==heatPage.mainFrame())
+      if(!mini)await heatPage.waitForTimeout(50)
+    }
+    await mini.waitForFunction(()=>window.miniGame&&window.miniGame.debug&&document.getElementById('start'),null,{timeout:8000})
+    await mini.evaluate(()=>window.miniGame.win())
+    await heatPage.getByRole('button',{name:/体魄/}).click()
+    await heatFrame.waitForFunction(()=>{const s=window.arenaQA.snap();return s.revives===4&&s.hp>0&&!s.ended},null,{timeout:8000})
+    const revived=await heatFrame.evaluate(()=>window.arenaQA.snap())
+    assert.equal(revived.revives,4)
+    assert.deepEqual(revived.boons,['life'])
+    assert.equal(revived.training,false)
+    assert.equal(revived.paused,false)
+    assert.equal(revived.ended,false)
+    assert.equal(revived.hp,revived.maxHp)
+    assert.equal(revived.kills,4)
+    assert.equal(revived.skills[chosen],1)
+    assert.equal(Object.values(revived.skills).reduce((sum,n)=>sum+n,0),1)
+    const revivedSave=await heatSaved()
+    assert.equal(revivedSave.revivesLeft,4)
+    assert.deepEqual(revivedSave.boons,['life'])
+    assert.equal(revivedSave.skillPending,null)
+    assert.equal(Object.values(revivedSave.skillLevels).reduce((sum,n)=>sum+n,0),1)
+    await heatPage.waitForTimeout(350)
+    const resumed=await heatFrame.evaluate(()=>window.arenaQA.snap())
+    assert(resumed.scene!==revived.scene)
+    assert.equal(await heatPage.locator('.skill-layer').count(),0)
+    assert.equal(await heatPage.locator('.hex-layer').count(),0)
+    assert.equal(resumed.kills,4)
+    assert.equal(resumed.revives,4)
+    // 复活后宿主把焦点还给战斗 iframe；按住真实 D 键，在下一波开打后角色向右移动。
+    assert.equal(await heatFrame.evaluate(()=>document.hasFocus()),true)
+    await heatPage.keyboard.down('d')
+    let moved=true
+    try{await heatFrame.waitForFunction(x=>window.arenaQA.snap().meX>x+20,revived.meX,{timeout:5000})}
+    catch{moved=false}
+    finally{await heatPage.keyboard.up('d')}
+    assert.equal(moved,true)
+    assert((await heatFrame.evaluate(()=>window.arenaQA.snap().elapsed))>revived.elapsed)
+    assert.equal(await heatPage.getByText('关卡运行出错').count(),0)
+    assert.equal(await heatPage.locator('.skill-layer').count(),0)
+    const settled=await heatSaved()
+    assert.equal(settled.revivesLeft,4)
+    assert.deepEqual(settled.boons,['life'])
+    assert.equal(settled.skillPending,null)
+    assert.equal(Object.values(settled.skillLevels).reduce((sum,n)=>sum+n,0),1)
+    await heatContext.close()
+  }
 
   assert.deepEqual(errors,[])
   console.log('Skill training choices, pause, reload, numeric modifiers and retry OK')
