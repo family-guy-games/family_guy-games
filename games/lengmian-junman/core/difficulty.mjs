@@ -9,6 +9,7 @@ export function createDifficulty(profile=null){
   function hit(base){
     return round(base,adjusted.damage)
   }
+  function bossHit(base){return round(base,adjusted.bossDamage??adjusted.damage)}
   function recovery(base,elite=false){return base*(elite?1:adjusted.normalRest??1)}
   function bars(base){
     if(!Array.isArray(base)||!base.length||!base.every(n=>Number.isSafeInteger(n)&&n>0))throw Error('Boss血条必须为正整数列表')
@@ -16,7 +17,7 @@ export function createDifficulty(profile=null){
     if(authored&&authored.length!==base.length)throw Error('难度配置的Boss阶段数与关卡不一致')
     return [...(authored??base)]
   }
-  return Object.freeze({health,hit,recovery,bars,coefficient:profile?.coefficient??null})
+  return Object.freeze({health,hit,bossHit,recovery,bars,coefficient:profile?.coefficient??null})
 }
 
 // The coefficient is a design target, not a measured probability of death.
@@ -34,7 +35,12 @@ export function summarizeDifficulty(profile){
   }),{hp:0,count:0})
   const regular=group(encounter.normal,false),elite=group(encounter.elite,true)
   const boss=encounter.bossBars.reduce((a,b)=>a+b,0)
-  const maxHit=d.hit(encounter.maxHit)
+  const genericMaxHit=d.hit(encounter.maxHit)
+  // Older v1 budgets declare a combined maximum. Avoid pretending it is a measured split.
+  const normalMaxHit=encounter.bossMaxHit===undefined?null:genericMaxHit
+  const bossMaxHit=encounter.bossMaxHit===undefined?null:d.bossHit(encounter.bossMaxHit)
+  const fixedMaxHit=encounter.fixedMaxHit??null
+  const maxHit=Math.max(genericMaxHit,bossMaxHit??0,fixedMaxHit??0)
   // Flag/stacked attacks are explicit mechanics; do not rescale individual hits twice.
   const peakHit=Math.round(maxHit*encounter.peakMultiplier)
   const expected={
@@ -55,7 +61,7 @@ export function summarizeDifficulty(profile){
   // Single-hit cap is a safety limit, while health workload bands are design guidance.
   if(actual.hitRatio>expected.regularHitCap)outside.push('regularHitCap')
   if(actual.peakRatio>expected.peakHitCap)outside.push('peakHitCap')
-  return {coefficient,reference:ref,regular,elite,boss,maxHit,peakHit,
+  return {coefficient,reference:ref,regular,elite,boss,maxHit,peakHit,normalMaxHit,bossMaxHit,fixedMaxHit,
     expected,actual,outside,peakEnemies:encounter.peakEnemies,mechanics:encounter.mechanics}
 }
 
