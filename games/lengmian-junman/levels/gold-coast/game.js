@@ -113,6 +113,7 @@ Training.onChange(event=>{
 })
 
 function enter(n){
+  if(n&&sword())blade?.startWave()
   stage=n;cleared=false
   const [a,,y,,team]=roads[n]
   enemies=team.map(([type,x,floor=y],i)=>({
@@ -198,8 +199,15 @@ function contact(a,e){
   const boostedReturn=!a.skill&&sword()&&(blade.sword.boost>0||blade.move?.type==='dragon')
   if(!(boostedReturn?Combat.hit(hero,a,e,true):connect(a,e)))return
   // 麦给的连刺、拔刀和大招已由公共 connect 逐段扣血。
-  const amount=a.amount??Combat.damage(a.damage,hero.attack,0,Combat.skillScale(hero,a.slot))
-  if(!a.skill)e.hp=max(0,e.hp-amount)
+  let amount=a.amount??Combat.damage(a.damage,hero.attack,0,Combat.skillScale(hero,a.slot))
+  if(!a.skill){
+    const ctx={type:a.type,target:e,inField:field>0||boostedReturn,heavy:a.damage>=22,last:!!a.last,full:!!a.full,combo:a.combo,bossEcho:e===boss}
+    amount=Hex.damage(hero,amount,ctx)
+    e.hp=max(0,e.hp-amount)
+    const hx=Hex.hit(hero,{...ctx,amount})
+    Combat.sync(hero,kills)
+    if(hx.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
+  }
   const hard=a.damage>=22,dir=sign(e.x-hero.x)
   e.flash=.115
   if(a.hit.size===1)sfx(hard?'heavy':'hit',1+hero.combo*.045)

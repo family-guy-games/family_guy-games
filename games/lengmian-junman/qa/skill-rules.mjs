@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import assert from 'node:assert/strict'
 import './revive.mjs'
-const controller=['core/skills.js','characters/maigei/cards.js'].map(f=>readFileSync(f,'utf8')).join('\n')
+const controller=['core/skills.js','characters/maigei/card-catalog.js','characters/maigei/cards.js'].map(f=>readFileSync(f,'utf8')).join('\n')
 
 // Use the actual compiled controller without graphics or an enemy AI.
 const skills=JSON.parse(readFileSync('characters/maigei/skills.json'))

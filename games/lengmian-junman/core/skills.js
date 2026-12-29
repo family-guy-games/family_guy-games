@@ -1,15 +1,17 @@
 // One instance per attempt. The scene owns coordinates, eligible targets and presentation.
 function createRealtimeSkills(io){
-  const {level,me,axis,held,has=()=>false,lift,hit,stagger,alive,floor,width:W}=io
+  const {level,me,axis,held,has:trialHas=()=>false,lift,hit,stagger,alive,floor,width:W}=io
   const {pop,burst,effect,sound,ripple,quake}=io.events
   const {mint,gold,cream}=io.colors
   const p=level.player, knight=kit.style==='blade',slash=kit.ultimate
   const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),sign=x=>x<0?-1:1
   const hex=(id)=>typeof Hex!=='undefined'&&Hex.has(id)
+  // Every realtime/turn adapter reads the official live shared pool; debug trial cards are optional.
+  const has=id=>knight&&(trialHas(id)||hex('maigei-'+id))
   const stepMax=()=>typeof Hex!=='undefined'?Hex.stepCharges(2):2
-  const chargeScale=()=>typeof Hex!=='undefined'?Hex.chargeSpeed():1
+  const chargeScale=()=>typeof Hex!=='undefined'?Hex.chargeSpeed('kick'):1
   const rangeScale=type=>typeof Hex!=='undefined'?Hex.rangeScale(type):1
-  const hexFieldStart=player=>{if(typeof Hex!=='undefined')Hex.fieldStart(player)}
+  const hexFieldStart=player=>{if(typeof Hex!=='undefined'){Hex.cast?.(player,'field',{inField:true});Hex.fieldStart(player)}}
   let field=0,tooth=null,chargedSword=false,anger=null
   let move=null,charge=null,combo=0,chain=0,steps=stepMax(),running=false
   if(knight)p.cd.lasso=0
@@ -24,7 +26,7 @@ function createRealtimeSkills(io){
     return true
   }
   function remember(dir){
-    if(kit.counter==='tooth')tooth={x:me.x,z:me.z,dir:-dir,life:2}
+    if(kit.counter==='tooth')tooth={x:me.x,z:me.z,dir:-dir,life:typeof Hex!=='undefined'?(Hex.toothWindow?.(2)??2):2}
   }
   function connect(a,e){
     if(knight)a.attack.damage=swordDamage(a,e)
@@ -37,8 +39,9 @@ function createRealtimeSkills(io){
   function clearLinks(){
     anger=null
     for(const key of swordTimers)if(key!=='boost')sword[key]=0
-    if(has('edgeStart'))chargedSword=true
+    startWave()
   }
+  function startWave(){if(has('edgeStart'))chargedSword=true}
   const swordTimers=['boost','ui','ou','ji','oj','ik','double']
   function reduceCD(slot,seconds){
     p.cd[slot]=Math.max(0,p.cd[slot]-seconds)
@@ -102,6 +105,8 @@ function createRealtimeSkills(io){
   }
   function swordHit(a,e){
     const first=a.attack.hit.size===1
+    // The scrolling adapters can have an empty provisional boss bar, not a kill.
+    const defeated=!e.hp&&io.killConfirmed?.(e)!==false
     if(first&&a.swordBonus){
       chargedSword=false
       if(has('edgeBack'))reduceCD('step',.32)
@@ -111,7 +116,7 @@ function createRealtimeSkills(io){
     if(a.type==='jab'&&combo===2){
       sword.ji=1.5
       if(first&&has('jStep'))reduceCD('step',.22)
-      if(!e.hp&&has('jKill')&&!a.healed){a.healed=true;restore(4)}
+      if(defeated&&has('jKill')&&!a.healed){a.healed=true;restore(4)}
     }
     if(a.type==='thrust'){
       if(first)restore(kit.punch.healPerThrust)
@@ -119,7 +124,7 @@ function createRealtimeSkills(io){
       if(a.index===a.count){
         sword.ui=1.05+(has('uiTime') ? .5:0)
         if(first&&has('uI'))reduceCD('kick',.42)
-        if(!e.hp&&has('uHeal')&&!a.healed){a.healed=true;restore(5)}
+        if(defeated&&has('uHeal')&&!a.healed){a.healed=true;restore(5)}
       }
     }
     if(a.type==='draw'&&first){
@@ -136,7 +141,7 @@ function createRealtimeSkills(io){
         if(has('oGroup'))reduceCD('step',.85)
         if(has('oHeal'))restore(4)
       }
-      if(!e.hp&&has('oKill')&&!a.refund){a.refund=true;reduceCD('step',1)}
+      if(defeated&&has('oKill')&&!a.refund){a.refund=true;reduceCD('step',1)}
     }
   }
   function defendSword(damage){
@@ -161,6 +166,10 @@ function createRealtimeSkills(io){
     chain=0
     me.dx=0
     move={type,dir:me.dir,t:0,life,reach,...data}
+    // For universal action-trigger cards a committed sword move counts once.
+    // Dragon uses the existing single fieldStart cast; charge/rejected input
+    // doesn't count until the draw (or linked flash) is actually released.
+    if(type!=='dragon'&&typeof Hex!=='undefined')Hex.cast?.(p,type,{inField:field>0||sword.boost>0,ground:me.z<=0})
     if(damage)blade(move,damage)
     io.events.phase?.('start',move)
   }
@@ -427,7 +436,8 @@ function createRealtimeSkills(io){
 
   // Every swing, including a dash through a group, owns a single Combat hit set.
   function strike(type,damage,life,reach,speed,pose,options={}){
-    move={type,dir:me.dir,life,t:0,reach:reach*rangeScale(type),speed,pose,heavy:damage>=22,...options}
+    const tune=typeof Hex!=='undefined'?(Hex.cast?.(p,type,{inField:field>0||sword.boost>0,ground:me.z<=0})||{}):{}
+    move={type,dir:me.dir,life,t:0,reach:reach*rangeScale(type),speed:speed*(tune.travelScale||1),pose,heavy:damage>=22,hexChainBonus:tune.chainBonus||0,...options}
     if(knight)blade(move,damage)
     else{
       move.attack=level.attack(damage,Combat.skillSlot(type))
@@ -435,7 +445,7 @@ function createRealtimeSkills(io){
       move.attack.heavy=damage>=22
     }
     io.events.phase?.('start',move)
-    if(type==='step')me.immune=Math.max(me.immune,.32)
+    if(type==='step')me.immune=Math.max(me.immune,.32+(tune.immuneBonus||0))
     sound(type==='step'?615:295,79,.12,'triangle')
   }
   function aim(){
@@ -455,7 +465,7 @@ function createRealtimeSkills(io){
       (has('highJ')&&air?30:0)+(has('edgeJ')&&chargedSword?32:0)+(sword.boost&&has('kJab')?42:0) : 130
     strike('jab',damage[combo],last ? .35 : has('swiftJ') ? .192:.218,reach,last?145:has('hop')?150:94,
       knight?8+combo:[8,9,10,8,12][combo],{air,rear:last&&has('backJ')?128:47})
-    if(move){move.combo=combo;move.attack.last=last;move.attack.combo=combo}
+    if(move){chain+=move.hexChainBonus;move.combo=combo;move.attack.last=last;move.attack.combo=combo}
   }
   function finishCharge(blast){
     const power=Math.min(1,charge.time/1.05)
@@ -529,6 +539,7 @@ function createRealtimeSkills(io){
   }
   function recoverStep(){
     const max=stepMax()
+    steps=Math.min(steps,max)
     if(!p.cd.step&&steps<max){
       steps++
       if(steps<max)p.cd.step=flashCooldown()
@@ -611,7 +622,7 @@ function createRealtimeSkills(io){
   return {
     turn,press:action,tick:updateHero,release(){if(charge)knight?releaseDraw():finishCharge(false)},
     defend:damage=>knight?defendSword(damage):damage,connect,provoke,remember,
-    sword,clearLinks,drawRadius,flashCooldown,rearReach,interrupt,
+    sword,clearLinks,startWave,drawRadius,flashCooldown,rearReach,interrupt,
     get move(){return move},set move(value){move=value},
     get charge(){return charge},set charge(value){charge=value},
     get chain(){return chain},set chain(value){chain=value},
