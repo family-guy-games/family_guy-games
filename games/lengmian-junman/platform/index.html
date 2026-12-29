@@ -100,6 +100,10 @@ small{font-size:14px}
 .hex-choice.t2 .hex-stamp{color:#19132d;background:#ffe047}
 .hex-layer.hex-closing{animation:hex-layer-out .24s ease-in both;pointer-events:none}
 .hex-layer.hex-closing .hex-panel{animation:hex-panel-out .24s cubic-bezier(.55,0,.85,.4) both}
+.hex-pickup-guide-wrap{position:fixed;inset:0;z-index:15;display:grid;place-items:start center;padding-top:clamp(64px,16dvh,130px);pointer-events:none}
+.hex-pickup-guide{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 10px;max-width:90%;padding:8px 14px;color:#19132d;background:#fff6dc;border:3px solid #19132d;border-radius:6px;box-shadow:4px 4px 0 #19132d,0 0 0 3px #63ffcb;pointer-events:none;text-align:center}
+.hex-pickup-guide span{padding:3px 7px;background:#63ffcb;border:2px solid #19132d;font-size:clamp(11px,2.6vmin,15px);font-weight:1000}
+.hex-pickup-guide strong{font-size:clamp(15px,3.3vmin,23px);font-weight:1000}
 .hex-toast-wrap{position:fixed;inset:0;z-index:30;display:grid;place-items:start center;padding-top:clamp(10px,4vh,36px);pointer-events:none}
 .hex-toast{display:flex;align-items:center;gap:7px;max-width:min(92vw,480px);padding:5px 14px;color:#19132d;background:#ffe047;border:3px solid #19132d;border-radius:5px;box-shadow:4px 4px 0 #19132d,0 0 0 3px #fff6dc;font-weight:1000;pointer-events:none;transform:rotate(-1.5deg);animation:hex-toast .16s ease-out backwards,hex-toast-out .28s ease-in 1.35s forwards}
 .hex-toast span{padding:2px 8px;color:#fff;background:#19132d;font-size:11px;font-weight:1000;letter-spacing:.05em;transform:skew(-6deg)}
@@ -159,6 +163,7 @@ small{font-size:14px}
 
 @media(orientation:portrait){
   .hex-layer{inset:auto;left:50%;top:50%;width:100dvh;height:100vw;max-width:none;transform:translate(-50%,-50%) rotate(90deg)}
+  .hex-pickup-guide-wrap{inset:auto;left:50%;top:50%;width:100dvh;height:100vw;padding-top:clamp(64px,16vw,130px);transform:translate(-50%,-50%) rotate(90deg)}
   .hex-toast-wrap{inset:auto;left:50%;top:50%;width:100dvh;height:100vw;padding-top:clamp(10px,4vmin,36px);transform:translate(-50%,-50%) rotate(90deg)}
   main.follow-canvas{position:fixed;inset:auto;left:50%;top:50%;width:100dvh;height:100vw;min-height:0;overflow:auto;justify-content:flex-start;gap:clamp(6px,2.2vmin,14px);padding:clamp(8px,2.2vmin,16px) 24px;transform:translate(-50%,-50%) rotate(90deg)}
   main.follow-canvas>*:first-child{margin-top:auto}

@@ -189,7 +189,10 @@ function kill(e){if(e.dead)return;e.dead=true
  // Children and kills are created exactly where the original gameplay creates them.
  effect('fungus-exit',e.x,floor-e.z,e.cap,.29,{kindName:e.kind,dir:e.dir,h:e.h,pose:monsterPose(e),split:e.kind==='enoki'})
  burst(e.x,floor-e.z-e.h*.6,e.cap,22);ripple(e.x,floor-e.z-30,e.col,80)
- if(Hex.shouldDrop(!!e.elite))orbs.push({x:e.x,z:28,hold:0})
+ if(Hex.shouldDrop(!!e.elite)){
+   orbs.push({x:e.x,z:28,hold:0})
+   Hex.notifyDrop()
+ }
  if(e.elite){food.push({x:e.x,z:24,kind:'heal'});if(Hex.rollsDrop('dice'))food.push({x:clamp(e.x+32,56,W-56),z:24,kind:'dice'})}
  if(e.kind==='enoki'){
    // The parent counts once through level.hit; each child is a genuinely new target with its own HP.
@@ -1899,7 +1902,7 @@ function controls(){
     for(const pad of pads)touchButton(pad)
   }else desktopButtons()
   const tip=!started?'按 A / D 或点方向键开打　·　按住 J 连击　·　P 暂停查看招式':
-    !foes.length&&orbs.length?(touch?'站稳后长按普攻 1.5 秒拾取。':'站稳后长按 J 1.5 秒拾取。'):!boss&&burrows.length&&!foes.length?'靠近地面菌帽 '+(burrows[0].x<me.x?'←':'→')+' 触发隐藏菌群':boss?'停止攻击可恢复善良；良知锁链须跳跃躲开。':waves[wave].tip
+    !foes.length&&orbs.length?'场上仍有海克斯法球':!boss&&burrows.length&&!foes.length?'靠近地面菌帽 '+(burrows[0].x<me.x?'←':'→')+' 触发隐藏菌群':boss?'停止攻击可恢复善良；良知锁链须跳跃躲开。':waves[wave].tip
   ctx.font='900 19px "Microsoft YaHei", system-ui'
   const hint=knight&&preview&&!started?(touch?'点海克斯试装  ':'H 海克斯试装  ')+selectedCards.size+
     (touch?'/2　·　方向键开战　·　暂停查看连招':'/2　·　方向键开战　·　P 查看连招'):tip

@@ -286,8 +286,10 @@ function contact(a,e){
   if(e.floor===side.floor()&&panel&&x>panel.x-42&&x<panel.end+42)
     x=x<(panel.x+panel.end)/2?panel.x-54:panel.end+54
   // contact 在死亡后拒绝后续命中。满四张时也能拾取第五个发球进行替换。
-  if(Hex.shouldDrop(e.elite))
+  if(Hex.shouldDrop(e.elite)){
     hexOrbs.push({x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013,hold:0})
+    Hex.notifyDrop()
+  }
   if(e.elite){
     fruit.push({x,y:e.floor-49,kind:'heal'})
     if(Hex.rollsDrop('dice'))fruit.push({x:x+22,y:e.floor-49,kind:'dice'})
