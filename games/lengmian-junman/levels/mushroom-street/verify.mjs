@@ -64,22 +64,18 @@ Object.defineProperty(window,'fixture',{value:{
     spawn(0);resetMercy();return result
   },
   fiveDepletions(){
-    // Isolate the real damage→offense→mercy clock, without scripting the sin
-    // count itself. Keep the existing phase-two boss alive and out of attacks.
-    clearAction();pool=0;resetMercy()
+    // Real damage→offense→mercy clock without scripting the sin count or
+    // inserting artificial recovery breaks. Use a full-HP isolated fixture
+    // so accumulating DoT can be measured separately from prior tests.
+    clearAction();pool=0;resetMercy();p.hp=p.maxHp
     Object.assign(boss,{state:'walk',cd:90,stun:0})
     let ticks=0,cycles=[]
     const tick=n=>{for(let i=0;i<n;i++){tickMercy(1/120);ticks++}}
     for(let i=0;i<5;i++){
       const from=mercy.value,start=ticks
-      for(let j=0;j<100&&mercy.value>0;j++){qaHit(1);tick(12)}
-      const empty={value:mercy.value,sins:mercy.sins,poisoned:mercy.poisoned,t:ticks/120,seconds:(ticks-start)/120,from}
-      let purified=null
-      if(i<4){
-        for(let j=0;j<600&&mercy.poisoned;j++)tick(1)
-        purified={value:mercy.value,sins:mercy.sins,poisoned:mercy.poisoned,t:ticks/120}
-      }
-      cycles.push({empty,purified})
+      for(let j=0;j<50;j++){qaHit(1);tick(12)}
+      const empty={value:mercy.value,sins:mercy.sins,poisoned:mercy.poisoned,stacks:mercy.stacks,t:ticks/120,seconds:(ticks-start)/120,from,hp:p.hp}
+      cycles.push({empty})
     }
     render();return {cycles,seconds:ticks/120,hp:p.hp,bossHP:boss.hp}
   },
@@ -264,7 +260,7 @@ try{
  console.log('MERCY RATE',JSON.stringify(rates))
  check(Math.abs(rates.single-80)<1e-7,'continuous effective hits drain exactly 20 points in one second')
  check(Math.abs(rates.multi-rates.single)<1e-7&&rates.kills===0,'multi-target and duplicate hits renew one window, not stacked rates')
- check(Math.abs(rates.beforeEmpty.value-2)<1e-7&&rates.beforeEmpty.sins===0&&rates.depleted.value===0&&rates.depleted.sins===1&&rates.depleted.poisoned,'100→0 at 5s continuous hits, one sin')
+ check(Math.abs(rates.beforeEmpty.value-2)<1e-7&&rates.beforeEmpty.sins===0&&Math.abs(rates.depleted.value-100)<1e-7&&rates.depleted.sins===1&&rates.depleted.poisoned,'100 consumed at 5s continuous hits, next gauge starts, one sin')
  check(Math.abs(rates.beforeWait-rates.waitBoundary)<.13&&Math.abs(rates.recovered-rates.waitBoundary-15)<.13,'stopping retains 1.5s wait and 15 points per second recovery')
  const evade=await ev(()=>fixture.dashNoContact())
  console.log('FIST DASH NO CONTACT',JSON.stringify(evade))
@@ -287,7 +283,7 @@ try{
  check(taunt.frozen&&taunt.freed<850,'pause freezes cry and opposite walking restored after cry')
  check(taunt.immediate===100&&Math.abs(taunt.cryHalf-80)<.01&&Math.abs(taunt.second-60)<.01,'cry effective hits only drain 40/s, duplicate hit not stacked')
  check(Math.abs(taunt.normal-58)<.01&&Math.abs(taunt.again-56)<.01,'ongoing hit window switches between 40 and 20/s on cry boundaries')
- check(taunt.empty.value===0&&taunt.empty.sins===1&&taunt.empty.poisoned,'cry depletion adds exactly one sin')
+ check(Math.abs(taunt.empty.value-98)<1e-7&&taunt.empty.sins===1&&taunt.empty.poisoned,'cry depletion adds exactly one sin and carries overflow into next gauge')
  const cryMoves=await ev(()=>fixture.cryActions())
  check(cryMoves.moving.x>650&&cryMoves.moving.x<950&&cryMoves.moving.z>0&&cryMoves.gap>=157.9,'O and jump during taunt cannot reverse or cross boss; vertical jump remains')
  check(!cryMoves.interrupted&&cryMoves.free<752,'stun interrupts cry and restores directional control')
@@ -298,12 +294,12 @@ try{
  check(await ev(()=>fixture.dedup()),'same attack deduplicated')
  // Trigger one depletion; poison drains and attack modifier is scoped.
  await ev(()=>{fixture.setBoss({state:'walk',cd:90});fixture.setMercy({value:.1,drain:.4,rest:2});fixture.advance(.2)})
- s=await snap();check(s.mercy.value===0&&s.mercy.poisoned&&s.mercy.sins===1,'empty mercy once: poison, sins+1')
+ s=await snap();check(Math.abs(s.mercy.value-96.1)<.001&&s.mercy.poisoned&&s.mercy.stacks===1&&s.mercy.sins===1,'empty mercy: next gauge keeps overflow, poison stack and sin +1')
  let attack=s.attack,before=s.boss.hp
  await ev(()=>fixture.hit(20));s=await snap();check(before-s.boss.hp===Math.round(20*attack*.85)&&s.attack===attack,'−15% scoped outgoing damage')
  const hp=s.hp;await ev(()=>fixture.advance(1.1));s=await snap();check(s.hp===hp-2&&s.mercy.sins===1,'poison ticks, no repeated sin count')
  await ev(()=>{fixture.setPaused(true);fixture.advance(2)});const paused=await snap();check(paused.hp===s.hp&&paused.mercy.weapon===s.mercy.weapon&&paused.mercy.value===s.mercy.value&&paused.vfx.kick===s.vfx.kick&&paused.vfx.active===s.vfx.active,'pause freezes DoT, mercy and VFX')
- await ev(()=>{fixture.setPaused(false);fixture.advance(4)});s=await snap();check(!s.mercy.poisoned&&s.mercy.value>=30&&s.mercy.sins===1,'rest restores mercy and clears poison')
+ await ev(()=>{fixture.setPaused(false);fixture.advance(4)});s=await snap();check(!s.mercy.poisoned&&s.mercy.stacks===0&&s.mercy.value>=30&&s.mercy.sins===1,'rest restores mercy and clears poison')
  await ev(()=>{fixture.setBoss({venom:9});fixture.damagePlayer(10)});s=await snap();check(s.mercy.weapon===5&&s.mercy.sins===1,'blade poison separate from sins')
  // Stage transition is via the real level.boss + level.hit, not mutation of stage.
  await ev(()=>fixture.hit(10000));s=await snap();check(s.boss.bar===2&&s.boss.hp===1260&&s.film>0&&s.kills===17,'phase one HP zero is transition, not kill')
@@ -322,7 +318,7 @@ try{
  s=await snap();check(s.boss.chainHits===1&&s.boss.state==='pull','grounded player caught by moving chain')
  await ev(()=>fixture.advance(.56));s=await snap();check(s.boss.state==='barrage'&&Math.abs(s.x-640)<.01,'chain drags to exact center')
  await ev(()=>fixture.advance(.36));await p.waitForTimeout(120);await p.screenshot({path:join(evidence,'barrage.png')})
- const bh=s.hp;await ev(()=>fixture.advance(2.8));s=await snap();check(s.boss.barrageHits===3&&s.hp===bh-27&&!['barrage','pull'].includes(s.boss.state),'three barrage hits then control returns')
+ const bh=s.hp;await ev(()=>fixture.advance(2.8));s=await snap();check(s.boss.barrageHits===3&&s.hp===bh-3*Math.round(s.maxHP*.1)&&!['barrage','pull'].includes(s.boss.state),'three barrage hits at ten percent of max HP each then control returns')
  // Isolate ordinary movement on dry ground and soup. No manual velocity manipulation after input.
  await ev(()=>{fixture.setBoss({state:'walk',cd:90});fixture.setPlayer({x:400,z:0,vz:0,dx:0,stun:0});fixture.setPool(0);fixture.press('right');fixture.advance(.5);fixture.release('right')})
  const dry=(await snap()).x-400
@@ -334,9 +330,9 @@ try{
  await ev(()=>{fixture.setPuddles([])})
  const five=await ev(()=>fixture.fiveDepletions())
  console.log('FIVE REAL DEPLETIONS',JSON.stringify(five))
- check(five.cycles.every((c,i)=>c.empty.value===0&&c.empty.sins===i+1&&c.empty.poisoned),'five independent real-hit depletion cycles increment exactly once each')
- check(five.cycles.slice(0,4).every((c,i)=>c.purified.value>=30&&!c.purified.poisoned&&c.purified.sins===i+1),'each distinct cycle requires actual recovery to 30 before next sin')
- check(five.seconds>=22&&five.seconds<26&&five.hp>0&&five.bossHP>0,'continuous-hit controlled-clock five-cycle sequence remains alive')
+ check(five.cycles.every((c,i)=>Math.abs(c.empty.value-100)<1e-7&&c.empty.sins===i+1&&c.empty.poisoned&&c.empty.stacks===i+1),'five continuous real-hit cycles increment sin and active poison without requiring recovery')
+ check(five.cycles.slice(1,4).every((c,i)=>c.empty.hp<five.cycles[i].empty.hp),'each distinct stack inflicts ongoing poison damage')
+ check(Math.abs(five.seconds-25)<.001&&five.hp>0&&five.bossHP>0,'continuous-hit controlled-clock five-cycle sequence remains alive')
  await ev(()=>fixture.advance(.02))
  s=await snap();check(s.boss.state==='executePull','sin ×5 immediately triggers execution')
  await ev(()=>fixture.advance(.75));s=await snap();check(s.boss.state==='executeRaise'&&Math.abs(s.x-(s.boss.x+s.boss.dir*110))<1,'execution pulls player in front then raises sword')
@@ -598,7 +594,7 @@ try{
  }
  // Mobile emulation: real pointer/touch events and the real rotated-canvas
  // computation, including the film freeze and active chain rendering.
- if(process.env.MOBILE==='1'){
+ if(process.env.MOBILE==='1'||process.argv.includes('--mobile')){
    for(const [layout,viewport,hero] of [['landscape',{width:844,height:390},'麦给'],['portrait',{width:390,height:844},'萧承煦']]){
      const mobile=await browser.newPage({viewport,hasTouch:true,isMobile:true,deviceScaleFactor:1})
      mobile.on('pageerror',e=>errors.push(e.message))

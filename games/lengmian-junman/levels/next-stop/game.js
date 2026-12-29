@@ -85,7 +85,7 @@ function foeInReach(){
   })
 }
 function pickupOrb(){
-  if(paused||ended||hexPaused||Training.paused()||between||film)return null
+  if(paused||ended||hexPaused||Training.paused()||(between&&boss)||film)return null
   if(axis()||me.z>0||me.vz>0||me.stun>0||Math.abs(me.dx)>=1)return null
   if(skills.move||skills.charge||foeInReach())return null
   for(const orb of hexOrbs)if(!orb.used&&Math.abs(orb.x-me.x)<52)return orb
@@ -94,8 +94,9 @@ function pickupOrb(){
 const alive=()=>foes.filter(e=>e.hp>0)
 
 function createFoe(kind,x,i){
+  const hp=Difficulty.health(food[kind].hp,!!food[kind].elite)
   return {
-    ...food[kind],kind,x,max:food[kind].hp,dir:-1,dx:0,z:0,vz:0,blink:0,
+    ...food[kind],kind,x,hp,max:hp,dir:-1,dx:0,z:0,vz:0,blink:0,
     state:'walk',left:0,cd:food[kind].elite ? .32 : .45+i*.35,healCD:0,phase:i*2,previous:''
   }
 }
@@ -126,6 +127,7 @@ function spawn(index){
   foes=waves[wave].group.map(([kind,x],i)=>createFoe(kind,x,i))
   if(index){
     Object.assign(me,{x:165,z:0,vz:0,dx:0,dir:1,jumps:0,stun:0,immune:.45})
+    p.toothAgain=0
     skills.tooth=skills.charge=skills.move=null
     skills.chain=0
     const bonus=Math.min(12,p.maxHp-p.hp)
@@ -160,6 +162,21 @@ function burst(x,y,color,count=8){
     effect('spark',x,y,i%3?color:cream,rand(.15,.4),{vx:v*Math.cos(a),vy:v*Math.sin(a)-70})
   }
 }
+function showHexSignature(signature,x,y,power=false,bonds=[]){
+  if(!signature)return
+  effect('signature',x,y,signature.color,.44+signature.tier*.05,{signature,power})
+  if(signature.lead)pop(x,y-74,signature.name,signature.accent)
+  for(const bond of bonds){
+    effect('bond',x,y,bond.color,.86,{bond,power})
+    pop(x,y-110,bond.name+' · 羁绊',bond.accent)
+  }
+}
+level.onHexHit?.((event,target,action)=>{
+  if(!event||!target)return
+  const heavy=action?.heavy??action?.damage>=22
+  showHexSignature(event.signature,target.x-(action?.dir||1)*24,
+    floor-target.z-(target.h||110)*.55,!!heavy,event.bondHexes||[])
+})
 function ripple(x,y,color,radius){
   effect('ring',x,y,color,.34,{radius})
 }
@@ -201,6 +218,7 @@ function hurt(damage,dir,source,pullTo,kind='melee'){
   if(pullTo!==undefined)me.dx=clamp((pullTo-me.x)*8,-2900,2900)
   me.immune=.78
   if(hurt.saved){p.hp=Math.max(1,p.hp);me.immune=1.6}
+  me.canRestart=damage>0
   me.stun=.24
   skills.interrupt()
   flash=.29
@@ -246,7 +264,7 @@ function knockOut(e){
   if(ev.fieldPlus)skills.field+=ev.fieldPlus
   if(ev.heal)pop(me.x,floor-me.z-160,'+'+ev.heal,mint)
   if(ev.bloom)pop(me.x,floor-me.z-200,'百花齐放 · 盛放！',yellow)
-  if(ev.fieldPlus)pop(me.x,floor-me.z-215,'时之刃 · 力场延长',mint)
+  if(ev.fieldPlus)pop(me.x,floor-me.z-215,'力场延长',mint)
   Object.assign(p,Adventure.stats(run,level.kills))
   if(p.maxHp>beforeMax)p.hp=Math.min(p.maxHp,p.hp+(p.maxHp-beforeMax))
   if(e.kind==='pot'){
@@ -310,6 +328,7 @@ function applyHex(event){
   p.hp=Math.min(p.maxHp,p.hp+(event.card?.heal||0))
   hexPaused=false
   resetInputs()
+  if(event.card)showHexSignature(Hex.signatureProfile(event.card),me.x,floor-me.z-95,true)
   pop(me.x,floor-me.z-185,event.card?.name||'海克斯生效',mint)
   render()
 }
@@ -326,7 +345,7 @@ function hit(e,a){
   if(!skills.connect(a,e))return
   if(p.hexFieldPlus){
     skills.field+=p.hexFieldPlus;p.hexFieldPlus=0
-    pop(me.x,floor-me.z-215,'时之刃 · 力场延长',mint)
+    pop(me.x,floor-me.z-215,'力场延长',mint)
   }
   if(p.hexBloom){p.hexBloom=false;pop(me.x,floor-me.z-200,'百花齐放 · 盛放！',yellow)}
   const x=e.x-a.dir*24, y=floor-e.z-e.h*.55
@@ -359,7 +378,7 @@ function hit(e,a){
 }
 
 // 碳水酵母 · Only the second health bar is a kill. Eaten summons do not grant XP.
-const bossHealth=[820,1420]
+const bossHealth=Difficulty.bars([820,1420])
 const oilHealPerSecond=30
 let boss=null, film=null, pool=null
 const bossName=()=>boss.bar===1?'88斤神秘女人':'碳水教母'
@@ -378,6 +397,7 @@ function startBoss(){
   hazards=[]
   shots=[]
   oilIn=rand(4,6)
+  p.toothAgain=0
   skills.tooth=skills.charge=skills.move=null
   Object.assign(me,{x:185,z:0,vz:0,dx:0,dir:1,jumps:0,stun:0,immune:.5})
   const gain=Math.min(38,p.maxHp-p.hp)
@@ -414,6 +434,7 @@ function shockwave(){
     a.vz=396
     if(a===me){
       if(skills.move?.type!=='dragon')skills.move=skills.charge=null
+      me.canRestart=false
       me.stun=.24
     }else stagger(a,.67)
   }
@@ -429,6 +450,7 @@ function onBossHit(oldBar,stun){
       radius:rand(249,618),height:rand(65,118),delay:i/35
     }))}
     resetInputs()
+    p.toothAgain=0
     skills.move=skills.tooth=skills.anger=null
     shots=[]
     hazards=[]
@@ -568,7 +590,7 @@ function updateCook(b,dt){
 function updateMother(b,dt){
   if(b.state==='discard'){
     if(b.left<=0){
-      shots.push({kind:'ladle',source:b,x:b.x+b.dir*86,z:82,dir:b.dir,t:0,speed:648,damage:12})
+      shots.push({kind:'ladle',source:b,x:b.x+b.dir*86,z:82,dir:b.dir,t:0,speed:648,damage:Difficulty.hit(12)})
       state(b,'recover',.45)
       sound(800,130,.28,'triangle')
     }
@@ -623,7 +645,7 @@ function updateMother(b,dt){
   if(b.state==='rock'){
     if(b.left<=0){
       const from=b.x+b.dir*53
-      shots.push({kind:'rock',source:b,x:from,from,to:b.aimX,z:279,t:0,duration:.96,damage:15})
+      shots.push({kind:'rock',source:b,x:from,from,to:b.aimX,z:279,t:0,duration:.96,damage:Difficulty.hit(15)})
       b.cd=2.96
       state(b,'smash',.52)
       sound(134,43,.28,'sawtooth')
@@ -701,7 +723,7 @@ function updateRock(a){
 
 // Attacks lock their facing or their landing point as soon as the tell starts.
 function fire(e,kind,dir,speed,damage){
-  shots.push({kind,source:e,x:e.x,dir,speed,damage,z:kind==='bubble'?79:22,t:0})
+  shots.push({kind,source:e,x:e.x,dir,speed,damage:Difficulty.hit(damage),z:kind==='bubble'?79:22,t:0})
 }
 function walk(e,dt){
   const dist=Math.abs(me.x-e.x)
@@ -745,7 +767,7 @@ function walk(e,dt){
 function melee(e,reach,height,damage,pull=false){
   const delta=(me.x-e.x)*e.dir
   if(delta>=-42&&delta<=reach&&me.z<height)
-    hurt(damage,e.dir,e,pull?e.x+e.dir*78:undefined)
+    hurt(Difficulty.hit(damage),e.dir,e,pull?e.x+e.dir*78:undefined)
 }
 function updateFoe(e,dt){
   if(e===boss)return updateBoss(dt)
@@ -778,7 +800,7 @@ function updateFoe(e,dt){
       if(e.left<=0){
         const speed=tea.speed/Math.hypot(1,e.slope)
         shots.push({kind:'tea',source:e,x:e.x+e.dir*53,z:119,dir:e.dir,
-          speed,vz:speed*e.slope,t:0,damage:tea.damage})
+          speed,vz:speed*e.slope,t:0,damage:Difficulty.hit(tea.damage)})
         e.cd=tea.cd
         state(e,'recover',.42)
         burst(e.x+e.dir*53,floor-119,tea.color,7)
@@ -802,7 +824,7 @@ function updateFoe(e,dt){
     case 'roll':
       e.x+=e.dir*584*dt
       e.phase+=dt*11*e.dir
-      if(!e.connected&&Math.abs(e.x-me.x)<64&&me.z<83)e.connected=hurt(8,e.dir,e)
+      if(!e.connected&&Math.abs(e.x-me.x)<64&&me.z<83)e.connected=hurt(Difficulty.hit(8),e.dir,e)
       if(e.left<=0||e.x<65||e.x>W-65){
         e.cd=1.8
         state(e,'recover',.72)
@@ -825,7 +847,7 @@ function updateFoe(e,dt){
       e.x=e.from+(e.to-e.from)*u
       e.z=197*4*u*(1-u)
       if(e.left<=0){
-        if(Math.abs(me.x-e.x)<141&&me.z<130)hurt(14,sign(me.x-e.x),e)
+        if(Math.abs(me.x-e.x)<141&&me.z<130)hurt(Difficulty.hit(14),sign(me.x-e.x),e)
         for(const d of [-1,1])fire(e,'pepper',d,381,9)
         e.previous='slam'
         e.cd=2.05
@@ -844,7 +866,7 @@ function updateFoe(e,dt){
       break
     case 'rocket':
       e.x+=e.dir*836*dt
-      if(!e.connected&&Math.abs(me.x-e.x)<103&&me.z<120)e.connected=hurt(13,e.dir,e)
+      if(!e.connected&&Math.abs(me.x-e.x)<103&&me.z<120)e.connected=hurt(Difficulty.hit(13),e.dir,e)
       if(e.left<=0||e.x<83||e.x>W-83){
         for(const d of [-1,1])fire(e,'pepper',d,332,7)
         quake(5)
@@ -912,7 +934,7 @@ function updateHazards(dt){
     h.t-=dt
     if(h.t>0)continue
     const bomb=h.kind==='bomb', color=bomb?pink:'#ff902c'
-    if(Math.abs(me.x-h.x)<h.r&&(bomb?me.z<112:true))hurt(bomb?13:9,sign(me.x-h.x),null,undefined,'ranged')
+    if(Math.abs(me.x-h.x)<h.r&&(bomb?me.z<112:true))hurt(Difficulty.hit(bomb?13:9),sign(me.x-h.x),null,undefined,'ranged')
     if(!bomb&&boss?.bar===2&&!pool)pool={x:h.x}
     for(const e of foes){
       if(e===boss||e.caught)continue
@@ -928,6 +950,19 @@ function updateHazards(dt){
   }
   hazards=hazards.filter(h=>h.t>0)
 }
+function updateOrbPickup(dt){
+  const candidate=held('jab')?pickupOrb():null
+  for(const orb of hexOrbs){
+    const near=candidate===orb
+    if(near)orb.hold=(orb.hold||0)+dt
+    else orb.hold=0
+    if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
+      orb.used=true;hexPaused=true;resetInputs()
+      break
+    }
+  }
+  hexOrbs=hexOrbs.filter(orb=>!orb.used)
+}
 function update(dt){
   if(paused||ended||hexPaused||Training.paused())return
   time+=dt
@@ -936,6 +971,15 @@ function update(dt){
   if(film){updateFilm(dt);return}
   if(stop>0){stop-=dt;return}
   if(between>0){
+    if(!boss){
+      me.stun=Math.max(0,me.stun-dt)
+      const dir=axis()
+      skills.running=!!dir&&!me.stun
+      if(skills.running){me.dir=dir;me.x+=dir*Hex.speed(368)*dt}
+      lift(me,dt)
+      updateOrbPickup(dt)
+      if(hexPaused||hexOrbs.some(orb=>orb.hold>0&&orb.hold<Hex.HOLD_TIME))return
+    }
     between=Math.max(0,between-dt)
     if(!between){
       if(boss){ended=true;level.win()}
@@ -945,16 +989,7 @@ function update(dt){
     return
   }
   elapsed+=dt
-  for(const orb of hexOrbs){
-    const near=pickupOrb()===orb
-    if(near&&held('jab'))orb.hold=(orb.hold||0)+dt
-    else orb.hold=0
-    if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
-      orb.used=true;hexPaused=true;resetInputs()
-      break
-    }
-  }
-  hexOrbs=hexOrbs.filter(orb=>!orb.used)
+  updateOrbPickup(dt)
   if(hexPaused)return
   for(const item of pickups){
     if(item.used||Math.abs(item.x-me.x)>=Hex.pickupRadius(52)||me.z>=Hex.pickupRadius(125))continue
@@ -1077,7 +1112,7 @@ function press(id,key){
     if(['left','right','jab'].includes(key))inputs.set(id,key)
     return
   }
-  if((key==='lasso'&&!skills.anger)||(key==='tooth'&&!skills.tooth&&!(Hex.has('huimaqiang')&&(p.toothAgain||0)>0))||(key==='field'&&p.energy<100))return
+  if((key==='lasso'&&!skills.anger)||(key==='tooth'&&!Hex.canTooth(p,skills.tooth))||(key==='field'&&p.energy<100))return
   if(held(key)){inputs.set(id,key);return}
   inputs.set(id,key)
   started=true
@@ -1731,6 +1766,16 @@ function drawFx(){
   for(const f of effects){
     const ratio=f.t/f.life
     ctx.globalAlpha=Math.min(1,ratio*2.6)
+    if(f.kind==='signature'){
+      Hex.drawSignature(ctx,f.signature,1-ratio,f.x,f.y,f.power)
+      ctx.globalAlpha=1
+      continue
+    }
+    if(f.kind==='bond'){
+      Hex.drawBondHex(ctx,f.bond,1-ratio,f.x,f.y,f.power)
+      ctx.globalAlpha=1
+      continue
+    }
     if(f.kind==='stab'||f.kind==='circle')bladeEffect(f,ratio)
     if(f.kind==='text')label(f.text,f.x,f.y,23+Math.max(0,ratio-.8)*22,f.color,'center',5)
     if(f.kind==='spark')path([f.x,f.y,f.x-f.vx*.042,f.y-f.vy*.042],'',f.color,4)
@@ -1854,7 +1899,7 @@ function hud(){
     }
   }
   if(sticky>0){
-    const y=(skills.field||skills.tooth||skills.anger||skills.chargedSword||p.cd.lasso?151:111)+(sword.boost?48:0)
+    const y=(skills.field||Hex.canTooth(p,skills.tooth)||skills.anger||skills.chargedSword||p.cd.lasso?151:111)+(sword.boost?48:0)
     rect(34,y,215,40,'#27172aee',11,tea.color,2)
     pearl(52,y+17,9)
     label('移速 −'+Math.round(tea.slow*100)+'%   '+(Math.ceil(sticky*10-1e-9)/10).toFixed(1)+'s',151,y+17,20,tea.color)
@@ -1870,8 +1915,8 @@ function hud(){
     rect(211,y,167,33,'#161836f0',10)
     label('捆绑冷却 '+p.cd.lasso.toFixed(1)+'s',294,y+16,18,cream)
   }
-  if(skills.field||skills.chargedSword||skills.tooth||skills.anger){
-    const effect=skills.anger?'发怒！  F 捆绑':skills.field?'动漫力场  '+skills.field.toFixed(1)+' s':skills.chargedSword?'剑心  +'+(has('edge')?8:6):'回牙  '+skills.tooth.life.toFixed(1)+' s'
+  if(skills.field||skills.chargedSword||Hex.canTooth(p,skills.tooth)||skills.anger){
+    const effect=skills.anger?'发怒！  F 捆绑':skills.field?'动漫力场  '+skills.field.toFixed(1)+' s':skills.chargedSword?'剑心  +'+(has('edge')?8:6):'回牙  '+(skills.tooth?.life??p.toothAgain).toFixed(1)+' s'
     const top=sword.boost?159:111
     rect(34,top,173,33,'#161836f0',10)
     label(effect,121,top+16,18,skills.anger?'#ff856e':skills.field?'#daaaff':gold)
@@ -1888,7 +1933,7 @@ function touchButton([key,x,y,w,,name,color]){
     ctx.restore()
     return
   }
-  if(key==='tooth'&&!skills.tooth)return
+  if(key==='tooth'&&!Hex.canTooth(p,skills.tooth))return
   const prompt=key==='book'&&(started||!preview)?comboPrompt():null
   if(key==='book'&&(started||!preview)&&!prompt)return
   const pick=key==='jab'?Hex.holdUi(pickupOrb()?.hold):0
@@ -1951,7 +1996,7 @@ function desktopButtons(){
       continue
     }
     const on=held(key), y=cy+(on?5:0)
-    const disabled=key==='tooth' ? !skills.tooth :
+    const disabled=key==='tooth' ? !Hex.canTooth(p,skills.tooth) :
       key==='field' ? p.energy<100||!!skills.field||!!sword.boost||skills.move?.type==='dragon' :
       key==='step' ? !skills.steps : p.cd[key]>0
     const wait=p.cd[key]||0
@@ -1982,7 +2027,7 @@ function desktopButtons(){
     if(key==='field'&&sword.boost)arc(x,y,r-4,sword.boost/sword.maxBoost,mint)
     else if(key==='field'&&p.energy>0&&!skills.field)arc(x,y,r-4,p.energy/100,gold)
     if(key==='step')for(let i=0;i<2;i++)oval(x+31+i*14,y-40,7,7,i<skills.steps?mint:'#393557',ink,3)
-    if((key==='field'&&!disabled)||(key==='tooth'&&skills.tooth))
+    if((key==='field'&&!disabled)||(key==='tooth'&&Hex.canTooth(p,skills.tooth)))
       oval(x,y,r+3+2*Math.sin(time*8),r+3+2*Math.sin(time*8),'',gold,4)
   }
 }
@@ -2068,11 +2113,11 @@ function render(){
 let last=0
 Object.defineProperty(window,'playable',{configurable:true,get:()=>playable})
 function runGame(){
-  if(running)return
+  if(!ready||running)return
   running=playable=true
   requestAnimationFrame(frame)
 }
-addEventListener('message',ev=>{if(ev.data?.type==='go')runGame()})
+addEventListener('message',ev=>{if(ev.source===parent&&ev.data?.type==='go')runGame()})
 function frame(now){
   // rAF 的时间戳可能早于复活回调里的 performance.now()，负 dt 会让特效寿命倒着走。
   const dt=clamp((now-last)/1000,0,.075)
@@ -2091,9 +2136,11 @@ const loadList=['city','mobs','bowls','bean','globe','gulp','hotpot',face,...(kn
 loadTotal=loadList.length
 if(parent!==window)parent.postMessage({type:'progress',value:0,label:'加载美术资源'},'*')
 Promise.all(loadList.map(loadArt)).then(()=>{
-  if(parent!==window)parent.postMessage({type:'ready'},'*')
+  // The host must not open the input gate until both assets and the first scene are ready.
+  // A failure in spawn/render is reported by the shared session error handler, without a ready.
   spawn(0)
-  ready=true
   render()
-  if(parent===window)runGame()
+  ready=true
+  if(parent!==window)parent.postMessage({type:'ready'},'*')
+  else runGame()
 })

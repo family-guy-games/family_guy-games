@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8')
 const heroes=['lengmian-junman','maigei','qiao-bu-re','xiao-cheng-xu']
-const stages=['upside-down-street','carrot-rescue','next-stop','gold-coast'].map(id=>({id}))
+const stages=['upside-down-street','carrot-rescue','next-stop','gold-coast','mushroom-street'].map(id=>({id}))
 const readJson=f=>JSON.parse(read(f))
 const roster=Object.fromEntries(heroes.map(hero=>[hero,{
   ...readJson('characters/'+hero+'/character.json'),
@@ -126,8 +126,8 @@ const cases=[
   ['reserve',f=>{f.p.hp=30;f.field();return [f.p.hp,f.p.energy]},[42,12]],
   ['rotation',f=>{f.hit();return Object.values(f.p.cd)},[1.8,.8,0]],
   ['low-charge',f=>{f.p.energy=24;f.hit();return f.p.energy},33],
-  ['finisher',f=>{f.a.hp=20;const a=f.hit(f.a,100);f.a.hp=19;return [a,f.hit(f.a,100),f.hit(f.a,20)]},[100,112,23]],
-  ['respite',f=>{f.p.hp=30;f.hurt(6);f.tick(4.9);const a=f.p.hp;f.tick(.2);return [a,f.p.hp]},[24,34]],
+  ['finisher',f=>{f.a.hp=30;const a=f.hit(f.a,100);f.a.hp=29;return [a,f.hit(f.a,100),f.hit(f.a,20)]},[100,125,26]],
+  ['respite',f=>{f.p.hp=30;f.hurt(6);f.tick(2.9);const a=f.p.hp;f.tick(.2);return [a,f.p.hp,f.p.shield]},[24,44,8]],
   ['kill-shield',f=>{f.kill();const a=f.p.shield;f.kill();f.tick(3);f.kill();return [a,f.p.shield]},[8,16]],
   ['scars',f=>{for(let i=0;i<3;i++)f.hurt(1);return [f.hit(),f.hit()]},[40,20]],
   ['cd-pressure',f=>{const a=f.hit(f.a,100);f.p.cd.kick=f.p.cd.step=0;return [a,f.hit(f.a,100)]},[110,100]]

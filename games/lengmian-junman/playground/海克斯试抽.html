@@ -346,7 +346,7 @@ function show(){
     return
   }
   $('round').textContent='冷面俊男　·　模拟通关 '+cleared+' / 5'
-  $('preview').textContent='第 '+(cleared+1)+' 关预告　小怪生命 ×'+(healthPercent[cleared]/100).toFixed(2)+'　攻击 +'+cleared
+  $('preview').textContent='第 '+(cleared+1)+' 关原始数值预告（未含正式关卡难度校准）　小怪生命 ×'+(healthPercent[cleared]/100).toFixed(2)+'　攻击 +'+cleared
   $('stats').innerHTML=species.map((_,i)=>{
     const before=enemyStats(i,cleared),after=enemyStats(i,cleared+1)
     const damage=after.power?before.power+' → '+after.power:'仅鼓舞'

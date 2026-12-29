@@ -96,6 +96,17 @@ function sound(hz,end,len=.1,shape='sine',gain=.055){
   o.stop(t+len)
 }
 
+// Use the same shared #51 signature/bond event and painter as Heat City.
+function showHexSignature(signature,x,y,power=false,bonds=[]){
+ if(!signature)return
+ effect('signature',x,y,signature.color,.44+signature.tier*.05,{signature,power})
+ if(signature.lead)pop(x,y-74,signature.name,signature.accent)
+ for(const bond of bonds){effect('bond',x,y,bond.color,.86,{bond,power});pop(x,y-110,bond.name+' · 羁绊',bond.accent)}
+}
+level.onHexHit?.((event,target,action)=>{
+ if(!event||!target)return
+ showHexSignature(event.signature,target.x-(action?.dir||1)*24,floor-target.z-(target.h||110)*.55,!!(action?.heavy??action?.damage>=22),event.bondHexes||[])
+})
 function quake(n){shake=Math.max(shake,n)}
 // A short, deterministic impact kick is independent of the existing damage shake.
 // It decays on the simulation clock and never changes collision coordinates.
@@ -123,7 +134,7 @@ const {drawBook,drawHero,bladeEffect}=createBladeView({ctx,art,me,skills,deck,fl
  get time(){return time},get started(){return started},get boss(){return boss}})
 let boss=null,film=0,pool=0,poolOrigin=W/2
 const totalFoes=TOTAL+1
-function createFoe(kind,x,index=0){const t=TYPES[kind];return {...t,kind,id:nextId++,max:t.hp,x,z:0,vz:0,dx:0,dir:-1,state:'walk',left:0,duration:1,cd:.8+index*.35,blink:0,phase:index*1.8,attacks:0,dead:false}}
+function createFoe(kind,x,index=0){const t=TYPES[kind],hp=Difficulty.health(t.hp,!!t.elite);return {...t,kind,id:nextId++,hp,max:hp,damage:Difficulty.hit(t.damage),x,z:0,vz:0,dx:0,dir:-1,state:'walk',left:0,duration:1,cd:.8+index*.35,blink:0,phase:index*1.8,attacks:0,dead:false}}
 function spawn(index){
  clearOrbHold()
  wave=index;shots=[];hazards=[];puddles=[];foes=[];food=[{kind:"speed",x:[325,490,580][index],z:32}]
@@ -333,20 +344,26 @@ function projectiles(dt){
 // ----- 菌街专属机制：善良值、菌毒、审判者 -----
 // Numbers are isolated here for later real difficulty balancing.
 const BALANCE=Object.freeze({mercyDrain:20,mercyRecovery:15,recoveryWait:1.5,drainWindow:.65,
-  tauntDrain:40,poisonTick:2,purifyAt:30,bossHealth:[760,1260],
+  tauntDrain:40,poisonTick:2,purifyAt:30,bossHealth:Difficulty.bars([760,1260]),
   blockScale:.18,chainHeight:54,chainSpeed:1180,poolTime:7})
-const mercy={value:100,sins:0,poisoned:false,weapon:0,drain:0,rest:0,tick:0}
+const mercy={value:100,sins:0,poisoned:false,stacks:0,purify:0,weapon:0,drain:0,rest:0,tick:0}
 // Fist O is primarily an evasive dash. A contact still renews the same
 // effective-hit window via recordOffense; a pure dash does not delay recovery.
 // 麦给's sword flash remains an active blade move even when it misses.
 const isAttacking=()=>!!(skills.charge||held('jab')&&!pickupOrb()||skills.move&&(knight||skills.move.type!=='step'))
-function resetMercy(){Object.assign(mercy,{value:100,sins:0,poisoned:false,weapon:0,drain:0,rest:0,tick:0})}
+function resetMercy(){Object.assign(mercy,{value:100,sins:0,poisoned:false,stacks:0,purify:0,weapon:0,drain:0,rest:0,tick:0})}
+// One full 100-point consumption starts the next gauge cycle immediately.
+// Sin is permanent for this encounter; active poison stacks only clear via
+// actual rest recovery. A new stack never restarts a running DoT interval.
 function emptyMercy(){
- if(mercy.value>1e-7||mercy.poisoned)return
- mercy.value=0;mercy.poisoned=true;mercy.sins++;mercy.tick=1
- pop(me.x,floor-me.z-205,'善良耗尽！罪孽 ×'+mercy.sins,'#d6f28e')
- burst(me.x,floor-me.z-85,'#b5e965',18)
- sound(165,52,.4,'triangle')
+ while(mercy.value<=1e-7){
+   if(!mercy.poisoned&&!mercy.weapon)mercy.tick=1
+   mercy.value=100+Math.min(0,mercy.value);mercy.sins++;mercy.stacks++
+   mercy.poisoned=true;mercy.purify=0
+   pop(me.x,floor-me.z-205,'善良耗尽！罪孽 ×'+mercy.sins+' · 菌毒 ×'+mercy.stacks,'#d6f28e')
+   burst(me.x,floor-me.z-85,'#b5e965',18)
+   sound(165,52,.4,'triangle')
+ }
 }
 // Only effective hits renew the single drain window. The rate follows the
 // boss's CURRENT cry state, even when part of a window crosses a state boundary.
@@ -382,24 +399,36 @@ function stepTaunt(dt,from,walkScale){
 
 function recordOffense(){
  mercy.drain=BALANCE.drainWindow;mercy.rest=BALANCE.recoveryWait
+ // Net actual rest, not the automatic gauge refill, determines purification.
+ // Renewed effective offense restarts that purification effort.
+ mercy.purify=0
 }
 function tickMercy(dt){
  if(isAttacking())mercy.rest=BALANCE.recoveryWait
  else mercy.rest=Math.max(0,mercy.rest-dt)
  const active=Math.min(dt,mercy.drain);mercy.drain=Math.max(0,mercy.drain-dt)
  if(active){
-   mercy.value=Math.max(0,mercy.value-(cryActive()?BALANCE.tauntDrain:BALANCE.mercyDrain)*active);emptyMercy()
- }else if(!mercy.rest)mercy.value=Math.min(100,mercy.value+BALANCE.mercyRecovery*dt)
- if(mercy.poisoned&&mercy.value>=BALANCE.purifyAt){
-   mercy.poisoned=false;pop(me.x,floor-me.z-206,'菌毒解除',mint)
+   mercy.value-=(cryActive()?BALANCE.tauntDrain:BALANCE.mercyDrain)*active;emptyMercy()
+ }else if(!mercy.rest){
+   mercy.value=Math.min(100,mercy.value+BALANCE.mercyRecovery*dt)
+   if(mercy.poisoned)mercy.purify=Math.min(BALANCE.purifyAt,mercy.purify+BALANCE.mercyRecovery*dt)
  }
+ if(mercy.poisoned&&mercy.purify>=BALANCE.purifyAt-1e-7){
+   mercy.poisoned=false;mercy.stacks=0;mercy.purify=0;pop(me.x,floor-me.z-206,'菌毒解除',mint)
+ }
+ // A threshold-crossing P2 judge gets priority over this frame's poison
+ // tick, so even a low-health player enters the execution rather than
+ // suddenly dying to ordinary DoT on that same simulation step.
+ if(boss?.bar===2&&boss.hp>0&&mercy.sins>=5)return
  mercy.weapon=Math.max(0,mercy.weapon-dt)
  if(!mercy.poisoned&&!mercy.weapon){mercy.tick=1;return}
- // Guilt poison and poisoned blade may overlap, but use a single DoT clock.
+ // Blade poison keeps its old shared clock/floor: alone it deals 2 HP/s;
+ // overlapping guilt poison does not add an extra blade tick or stack.
  mercy.tick-=dt
- if(mercy.tick<=0){
+ if(mercy.tick<=1e-9){
    mercy.tick+=1
-   if(!debug?.invincible){p.hp=Math.max(0,p.hp-BALANCE.poisonTick);pop(me.x,floor-me.z-168,'−'+BALANCE.poisonTick+' 菌毒','#d3ef8f')}
+   const damage=BALANCE.poisonTick*Math.max(mercy.stacks,mercy.weapon>0?1:0)
+   if(!debug?.invincible){p.hp=Math.max(0,p.hp-damage);pop(me.x,floor-me.z-168,'−'+damage+' 菌毒','#d3ef8f')}
    effect('spore-puff',me.x,floor-me.z-80,'#aedc76',.33,{r:42,dir:1})
  }
 }
@@ -476,7 +505,7 @@ function attackRelease(e){
  const d=e.dir,kind=e.attack,r=e.bar===1?150:245
  if(kind==='slash'){
    bossFx('boss-slash',e.x,floor-e.h*.48,e.bar===2?'#c888ff':'#ffbf6a',.36,{dir:d,r,phase:e.bar,venom:e.venom>0})
-   if((me.x-e.x)*d>=-48&&abs(me.x-e.x)<r&&me.z<e.h*.72){if(hurt(e.bar===1?13:18,d,e)){bossFx('boss-hit-spark',me.x,floor-me.z-77,'#ffc67d',.34,{r:e.bar===2?100:65,dir:d});impactKick(e.bar===2?10:6,.14)}}
+   if((me.x-e.x)*d>=-48&&abs(me.x-e.x)<r&&me.z<e.h*.72){if(hurt(Difficulty.bossHit(e.bar===1?13:18),d,e)){bossFx('boss-hit-spark',me.x,floor-me.z-77,'#ffc67d',.34,{r:e.bar===2?100:65,dir:d});impactKick(e.bar===2?10:6,.14)}}
    sound(210,45,.2,'triangle');recoverBoss(e,.68)
  }else if(kind==='jump'){e.from=e.x;e.dest=clamp(e.target,85,W-85);state(e,'leap',.7);effect('foot-dust',e.x,floor,e.col,.3,{r:55,dir:d})}
  else if(kind==='cry'){state(e,'cry',2.3);pop(me.x,floor-me.z-190,'被嘲讽：攻击消耗善良 ×2','#eac7ff')}
@@ -515,7 +544,7 @@ function bossStep(dt){
      captive(W/2)
      const elapsed=e.duration-e.left
      const due=elapsed>=2.77?3:elapsed>=1.81?2:elapsed>=.85?1:0
-     if(due>e.barrageHits){e.barrageHits++;hurt(9,e.barrageHits%2?1:-1,e,'ranged');impactKick(9,.12);bossFx('boss-barrage-impact',me.x,floor-85,'#ff89d9',.4,{r:120,dir:e.barrageHits%2?1:-1,index:e.barrageHits});burst(me.x,floor-67,'#f6ace6',15);sound(280,52,.14,'triangle')}
+     if(due>e.barrageHits){e.barrageHits++;hurt(Math.round(p.maxHp*.1),e.barrageHits%2?1:-1,e,'ranged');impactKick(9,.12);bossFx('boss-barrage-impact',me.x,floor-85,'#ff89d9',.4,{r:120,dir:e.barrageHits%2?1:-1,index:e.barrageHits});burst(me.x,floor-67,'#f6ace6',15);sound(280,52,.14,'triangle')}
      if(!e.left){me.immune=Math.max(me.immune,.6);recoverBoss(e,.85)}
    }else if(e.state==='executePull'){
      const t=ease(u());captive(e.pullFrom+(e.executionTarget-e.pullFrom)*t,e.pullZ*(1-t)+Math.sin(Math.PI*t)*65)
@@ -543,13 +572,13 @@ function bossStep(dt){
  if(e.state==='leap'){
    e.left=Math.max(0,e.left-dt);const t=u();e.x=e.from+(e.dest-e.from)*ease(t);e.z=Math.sin(t*Math.PI)*180
    if(!e.left){
-     e.z=0;if(abs(me.x-e.x)<145&&me.z<62)hurt(17,sign(me.x-e.x),e)
+     e.z=0;if(abs(me.x-e.x)<145&&me.z<62)hurt(Difficulty.bossHit(17),sign(me.x-e.x),e)
      bossFx('boss-jump-impact',e.x,floor,'#ffce7a',.54,{r:145,dir:e.dir});impactKick(12,.18);recoverBoss(e,.8)
    }return
  }
  if(e.state==='thrust'){
    e.x=clamp(e.x+e.dir*645*dt,100,W-100)
-   if(!e.hitOnce&&abs(me.x-e.x)<174&&(me.x-e.x)*e.dir>=-60&&me.z<100){e.hitOnce=true;if(hurt(20,e.dir,e)){bossFx('boss-hit-spark',me.x,floor-me.z-73,'#f0b3ff',.32,{r:115,dir:e.dir});impactKick(12,.16)}}
+   if(!e.hitOnce&&abs(me.x-e.x)<174&&(me.x-e.x)*e.dir>=-60&&me.z<100){e.hitOnce=true;if(hurt(Difficulty.bossHit(20),e.dir,e)){bossFx('boss-hit-spark',me.x,floor-me.z-73,'#f0b3ff',.32,{r:115,dir:e.dir});impactKick(12,.16)}}
    e.left=Math.max(0,e.left-dt);if(!e.left||e.x===100||e.x===W-100){effect('foot-dust',e.x,floor,e.col,.3,{r:110,dir:e.dir});recoverBoss(e,.75)}return
  }
  if(e.state==='chain'){
@@ -586,7 +615,7 @@ function resume(){
  requestAnimationFrame(frame)
 }
 function die(){if(p.hp>0||ended)return false;ended=true;resetInputs();level.lose(resume);return true}
-Hex.onChange(e=>{if(!e.cancelled){Object.assign(p,Adventure.stats(run,level.kills));p.hp=Math.min(p.maxHp,p.hp+(e.card?.heal||0));pop(me.x,floor-me.z-170,e.card?.name||'海克斯生效',mint)}hexPaused=false;resetInputs()})
+Hex.onChange(e=>{if(!e.cancelled){Object.assign(p,Adventure.stats(run,level.kills));p.hp=Math.min(p.maxHp,p.hp+(e.card?.heal||0));if(e.card)showHexSignature(Hex.signatureProfile(e.card),me.x,floor-me.z-95,true);pop(me.x,floor-me.z-170,e.card?.name||'海克斯生效',mint)}hexPaused=false;resetInputs()})
 training?.onChange(e=>{
  // #46 resolves upgrades automatically in the host; preserve active input
  // while clearing any partial hold and immediately syncing new numeric stats.
@@ -1677,13 +1706,14 @@ function bossFilm(){
 }
 function bossHUD(){
  const x=917,y=92,w=321
- rect(x,y,w,66,'#141e29e9',12,mercy.poisoned?'#b9e569':'#beac77',2)
+ rect(x,y,w,mercy.poisoned?86:66,'#141e29e9',12,mercy.poisoned?'#b9e569':'#beac77',2)
  label('善良值 '+Math.ceil(mercy.value)+' / 100',x+13,y+17,18,cream,'left')
  label('罪孽 ×'+mercy.sins,x+w-14,y+17,20,mercy.sins>=4?red:gold,'right')
  rect(x+12,y+34,w-24,11,'#312541',4)
  rect(x+12,y+34,(w-24)*mercy.value/100,11,mercy.poisoned?'#b5e46b':'#71efd0',4)
- const desc=cryActive()?'被嘲讽 · 攻击消耗善良 ×2':mercy.poisoned?'菌毒 · 攻击 −15%':mercy.weapon>0?'刀毒 '+Math.ceil(mercy.weapon)+' 秒':inSoup()?'菌汤 · 移速 −30%':inPuddle()?'菌汤 · 移速 −15%':mercy.rest>0?'停止攻击后恢复':'善良逐渐恢复'
- label(desc,x+w/2,y+54,14,cryActive()?'#efcafa':mercy.poisoned?'#d7ef96':cream)
+ const desc=mercy.poisoned?'菌毒 ×'+mercy.stacks+' · 每秒 −'+(mercy.stacks*BALANCE.poisonTick)+'HP · 攻击 −15%':cryActive()?'被嘲讽 · 攻击消耗善良 ×2':mercy.weapon>0?'刀毒 '+Math.ceil(mercy.weapon)+' 秒':inSoup()?'菌汤 · 移速 −30%':inPuddle()?'菌汤 · 移速 −15%':mercy.rest>0?'停止攻击后恢复':'善良逐渐恢复'
+ label(desc,x+w/2,y+54,14,mercy.poisoned?'#d7ef96':cryActive()?'#efcafa':cream)
+ if(mercy.poisoned)label(cryActive()?'被嘲讽 · 攻击消耗善良 ×2':'停手净化 '+Math.floor(mercy.purify)+' / '+BALANCE.purifyAt,x+w/2,y+73,14,cryActive()?'#efcafa':cream)
  if(!boss)return
  const bx=392,by=128,bw=490
  rect(bx-11,by-12,bw+22,52,'#141527f0',13,'#c4aa70',2)
@@ -2107,7 +2137,9 @@ function render(){
    ctx.restore()
  }
  for(const f of fx){const ratio=f.t/f.life,u=1-ratio;ctx.save();ctx.globalAlpha=Math.min(1,ratio*2.6)
-   if(f.kind==='stab'||f.kind==='circle')bladeEffect(f,ratio)
+   if(f.kind==='signature')Hex.drawSignature(ctx,f.signature,u,f.x,f.y,f.power)
+   else if(f.kind==='bond')Hex.drawBondHex(ctx,f.bond,u,f.x,f.y,f.power)
+   else if(f.kind==='stab'||f.kind==='circle')bladeEffect(f,ratio)
    else if(f.kind==='text')label(f.text,f.x,f.y-u*45,22,f.color,'center',5)
    else if(f.kind==='spark')oval(f.x+(f.vx||0)*u*.4,f.y+(f.vy||0)*u*.4,4*ratio+1,4*ratio+1,f.color)
    else if(f.kind==='ring')oval(f.x,f.y,(f.radius||65)*(.3+u),18+u*5,'',f.color,4)

@@ -103,8 +103,9 @@ const species=[
 const healthPercent=[100,120,145,175,210,250]
 function enemyStats(type,chapter){
   const [name,base,h,reach,attack,wind,speed,rest]=species[type]
-  const hp=Math.round(base*healthPercent[chapter-1]/100)
-  const power=attack?attack+chapter-1:0
+  const elite=[2,4,8,9].includes(type)
+  const hp=Difficulty.health(Math.round(base*healthPercent[chapter-1]/100),elite)
+  const power=Difficulty.hit(attack?attack+chapter-1:0)
   return {name,hp,max:hp,h,reach,power,wind,speed,rest}
 }
 
@@ -181,10 +182,11 @@ function blastCrates(){
 }
 rebuildFloors()
 let cooldown
+const rabbitBars=Difficulty.bars([480,480])
 let boss
 let hero,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
 let drops=[],carrots=0,gathered=0,feed=null,ally=null,bugs=[],jars=[],bossTally=0
-let hexOrbs=[],hexPaused=!!Hex.pending()
+let droppedHex=false,hexOrbs=[],hexPaused=!!Hex.pending()
 const held=new Set()
 const side={
   floor:()=>path[stage][2],width:6200,air:rabbitAir,adds:()=>bugs,
@@ -205,6 +207,10 @@ const side={
     }
     return enemies.some(e=>basicHits(p,basic,e))
   },
+  hexSignature(signature,target,a,bonds){
+    const dir=sign(target.x-hero.x||1)
+    showHexSignature(signature,target.x-dir*18,target.y-(target.h||110)*.56,a.damage>=22,bonds)
+  },
   feed(k){if(!feed||feed.done)return false;feedPress(k);return true}
 }
 /* side-scroller */
@@ -223,7 +229,7 @@ function enter(n){
   })
   deaths=[]
   shots=[]
-  teeth=null
+  resetTooth()
   drops=drops.filter(d=>d.keep)
   if(n)label(a+190,y-200,'第 '+(n+1)+' 区',yellow)
   if(quest&&n===2)startFeed()
@@ -244,6 +250,15 @@ function label(x,y,text,color,size=28){
 }
 function burst(x,y,color,r=42){
   fx.push({x,y,color,r,age:0,end:.24})
+}
+function showHexSignature(signature,x,y,power=false,bonds=[]){
+  if(!signature)return
+  fx.push({x,y,signature,power,age:0,end:.44+signature.tier*.05})
+  if(signature.lead)label(x,y-74,signature.name,signature.accent,26)
+  for(const bond of bonds){
+    fx.push({x,y,bond,power,age:0,end:.86})
+    label(x,y-110,bond.name+' · 羁绊',bond.accent||'#ffe36d',30)
+  }
 }
 function strike(a){
   hitBugs(a)
@@ -276,6 +291,7 @@ function strike(a){
     label(e.x+Math.random()*36-18,e.y-e.h-26,String(amount),hard?yellow:'#fff',hard?38:27)
     const hx=!a.skill&&Hex.hit(p,{type:a.type,target:e,inField:field>0,heavy:hard,amount,last:!!a.last,full:!!a.full,combo:a.combo})
     Combat.sync(p,kills)
+    if(hx?.signature)showHexSignature(hx.signature,e.x-dir*18,e.y-e.h*.56,hard,hx.bondHexes)
     if(hx?.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
     if(a.type==='hit'&&a.damage===25)label(e.x+dir*60,e.y-87,'砰！','#ffac38',51)
     if(e.hp<=0){
@@ -480,7 +496,7 @@ function startCarrot(){
   boss=null
   quest=1;path=farm;span=rabbitYard()[1];cratesUp=true;crateBits=[];rebuildFloors()
   mode='play';clock=elapsed=cam=freeze=shake=field=0;started=true
-  held.clear();fx=[];ghosts=[];drops=[];hexOrbs=[];hexPaused=!!Hex.pending();carrots=gathered=kills=bossTally=0;feed=null;ally=null;bugs=[];jars=[]
+  held.clear();fx=[];ghosts=[];drops=[];hexOrbs=[];droppedHex=false;hexPaused=!!Hex.pending();carrots=gathered=kills=bossTally=0;feed=null;ally=null;bugs=[];jars=[]
   deaths=[]
   fruit=[]
   hero={...Combat.player(),edge:0};cooldown=Combat.cooldown(hero)
@@ -493,7 +509,9 @@ function startCarrot(){
 function maybeDropHex(e){
   if(e.hexRolled)return
   e.hexRolled=true
-  if(!Hex.shouldDrop([2,4,8,9].includes(e.type)))return
+  const guaranteed=!droppedHex&&stage===0&&enemies.every(enemy=>enemy.hp<=0)
+  if(!guaranteed&&!Hex.shouldDrop([2,4,8,9].includes(e.type)))return
+  droppedHex=true
   hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013,hold:0})
 }
 function maybeDropLoot(e){
@@ -508,6 +526,7 @@ function applyHex(event){
   hero.hp=min(hero.maxHp,hero.hp+(event.card?.heal||0))
   hexPaused=false
   clearInput()
+  if(event.card)showHexSignature(Hex.signatureProfile(event.card),hero.x,hero.y-105,true)
   label(hero.x,hero.y-176,event.card?.name||'海克斯生效',mint,32)
   frame()
 }
@@ -661,7 +680,7 @@ function startRabbit(again=false){
   Object.assign(hero,{x:keepX,y:floor,dir:1,vy:0,move:false,ground:true,jumps:0,act:null,charge:0,stun:0,inv:0,chain:0,steps:Hex.stepCharges(2),edge:0,cd:{punch:0,kick:0,step:0}})
   if(again){hero.hp=hero.maxHp;hero.energy=0}
   resetSkills()
-  boss={x:bossX,y:floor,dir:-1,hp:480,max:480,phase:'intro',t:0,rage:false,flash:0,speed:1,rate:1,defense:.15,kind:'rabbit'}
+  boss={x:bossX,y:floor,dir:-1,hp:rabbitBars[0],max:rabbitBars[0],phase:'intro',t:0,rage:false,flash:0,speed:1,rate:1,defense:.15,kind:'rabbit'}
   ally=null
 }
 function rabbitAir(){
@@ -679,7 +698,8 @@ function hitBugs(a){
       const ctx={type:a.type,target:bug,inField:field>0,heavy:a.damage>=22,last:!!a.last,full:!!a.full,combo:a.combo}
       const amount=Hex.damage(p,Combat.damage(a.damage,p.attack,0,Combat.skillScale(p,a.slot)),ctx)
       bug.hp-=amount
-      Hex.hit(p,{...ctx,amount})
+      const hx=Hex.hit(p,{...ctx,amount})
+      showHexSignature(hx.signature,bug.x,bug.y-22,a.damage>=22,hx.bondHexes)
       Combat.sync(p,kills)
     }
     stunSurvivor(a,bug)
@@ -710,10 +730,11 @@ function hitRabbit(a){
   label(b.x,b.y-210,String(amount),b.rage?yellow:white,32)
   const hx=!a.skill&&Hex.hit(p,{type:a.type,target:b,inField:field>0,heavy,amount,last:!!a.last,full:!!a.full,combo:a.combo,bossEcho:true})
   Combat.sync(p,kills)
+  if(hx?.signature)showHexSignature(hx.signature,b.x-sign(b.x-p.x)*32,b.y-112,heavy,hx.bondHexes)
   if(hx?.detonate)label(b.x,b.y-250,'万牙归宗 '+hx.detonate,yellow,32)
   if(b.hp>0){stunSurvivor(a,b);return}
   if(!b.rage){
-    b.hp=b.max;b.stun=0;b.rage=true;b.rate=1.35;b.speed=1.3;b.defense=0
+    b.hp=b.max=rabbitBars[1];b.stun=0;b.rage=true;b.rate=1.35;b.speed=1.3;b.defense=0
     b.phase='reveal';b.t=0;shake=9
     sfx('crow')
     burst(b.x,b.y-80,red,88)
@@ -757,7 +778,7 @@ function tickRabbit(dt){
   }
   if(b.phase==='carrot'&&b.t>.4){
     const tx=p.x,ty=p.y-60,dx=tx-b.x,dy=ty-(b.y-90),len=Math.hypot(dx,dy)||1
-    shots.push({source:b,x:b.x,y:b.y-90,vx:dx/len*340,vy:dy/len*340,d:10,carrot:true})
+    shots.push({source:b,x:b.x,y:b.y-90,vx:dx/len*340,vy:dy/len*340,d:Difficulty.hit(10),carrot:true})
     b.phase='recover';b.t=0
   }
   if(b.phase==='leap'){
@@ -767,7 +788,7 @@ function tickRabbit(dt){
       if(b.t<.5){
         shake=8
         b.phase='recover'
-        if(abs(p.x-b.x)<120&&p.y>b.y-80)damage(14,sign(p.x-b.x),false,b)
+        if(abs(p.x-b.x)<120&&p.y>b.y-80)damage(Difficulty.hit(14),sign(p.x-b.x),false,b)
       }
     }
   }
@@ -778,7 +799,7 @@ function tickRabbit(dt){
     jar.vy+=1400*dt;jar.x+=jar.vx*dt;jar.y+=jar.vy*dt
     if(jar.y>=rabbitYard()[2]-10){
       jar.land=true
-      for(let i=0;i<3;i++)bugs.push({x:jar.x+i*18-18,y:rabbitYard()[2],hp:16,flash:0,dir:-1,spawn:SPAWN_TIME+i*.06})
+      for(let i=0;i<3;i++)bugs.push({x:jar.x+i*18-18,y:rabbitYard()[2],hp:Difficulty.health(16),flash:0,dir:-1,spawn:SPAWN_TIME+i*.06})
       burst(jar.x,jar.y-10,'#c47a32',40)
     }
   }
@@ -789,7 +810,7 @@ function tickRabbit(dt){
     bug.flash=max(0,bug.flash-dt)
     bug.dir=sign(p.x-bug.x)
     bug.x+=bug.dir*70*dt*b.speed
-    if(abs(bug.x-p.x)<28&&abs(bug.y-p.y)<40)damage(7,bug.dir,false,bug)
+    if(abs(bug.x-p.x)<28&&abs(bug.y-p.y)<40)damage(Difficulty.hit(7),bug.dir,false,bug)
   }
   for(const s of shots){
     s.x+=s.vx*dt;s.y+=s.vy*dt
@@ -1309,6 +1330,8 @@ function scene(){
   drawFighter()
   for(const f of fx){
     const v=f.age/f.end
+    if(f.bond){Hex.drawBondHex(c,f.bond,v,f.x,f.y,f.power);continue}
+    if(f.signature){Hex.drawSignature(c,f.signature,v,f.x,f.y,f.power);continue}
     if(f.kind){bladeView.bladeEffect(f,1-v);continue}
     move(f.x,f.y-(f.text?67*v:0),-.11)
     c.globalAlpha=min(1,(1-v)*3)
@@ -1401,7 +1424,7 @@ function status(){
 function skill(key,x,y,w,binding,name,col){
   if(key==='back'&&canEquip()){key='book';binding='H';name='海克斯'}
   const pressed=held.has(key),cd=hero.cd[key==='back'&&sword()?'lasso':key]
-  const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:teeth)||key==='field'&&(field||hero.energy<100||sword()&&blade.sword.boost)
+  const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:Hex.canTooth(hero,teeth))||key==='field'&&(field||hero.energy<100||sword()&&blade.sword.boost)
   // 靠近发球并按住普攻 0.8 秒后，普攻键显示「拾取」和到 1.5 秒确认的进度条。
   const pick=key==='attack'?Hex.holdUi(pickupOrb()?.hold):0
   hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
@@ -1439,7 +1462,7 @@ function controls(){
     skill('kick',790,638,127,'',kit.kick.name,'#ffc06a')
     skill('punch',660,638,127,'',kit.punch.name,'#ffe191')
     skill('field',530,638,127,'','力场','#ff86b4')
-    if(sword()?canEquip()||blade.anger:teeth)skill('back',400,638,127,'',sword()?'捆绑':'回牙',mint)
+    if(sword()?canEquip()||blade.anger:Hex.canTooth(hero,teeth))skill('back',400,638,127,'',sword()?'捆绑':'回牙',mint)
   }else{
     const opts=[['left','A','←',white],['right','D','→',white],['jump','空格','跳跃',white],['attack','J','普攻',yellow],['punch','U',kit.punch.name,'#ffdd90'],['kick','I',kit.kick.name,'#ffbf69'],['step','O',kit.step.name,'#85edff']]
     if(kit.counter)opts.push(['back','F',sword()?'捆绑':'回牙',mint])

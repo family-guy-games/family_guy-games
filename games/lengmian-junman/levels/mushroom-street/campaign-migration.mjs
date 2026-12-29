@@ -5,18 +5,19 @@ import {catalog,launcher,wrap} from '../../platform/levels.mjs'
 import {buildEntry} from '../upside-down-street/build.mjs'
 import assert from 'node:assert/strict'
 const {meta,offline}=buildEntry()
-const all=catalog(),published=[wrap(meta,offline),...all.filter(l=>l.published)]
+const all=catalog(),published=[wrap(meta,offline),...all.filter(l=>l.published&&l.id!=='mushroom-street')]
 const mushroom=all.find(l=>l.id==='mushroom-street')
-assert.equal(mushroom.published,false)
+assert.equal(mushroom.published,true)
 assert.deepEqual(published.map(l=>l.id),['upside-down-street','carrot-rescue','next-stop','gold-coast'])
 const oldHTML=launcher(published,true),newHTML=launcher([...published,mushroom],true)
 const browser=await chromium.launch({channel:'chrome',headless:true})
 const URL='http://fixture.junman.test/adventure/'
-const expected={hero:'maigei',xp:450,hp:84,revivesLeft:2,boons:['focus','power'],kept:['common-kill-shield','maigei-uCount'],dice:4,skillLevels:{jab:3,kick:2,punch:3,step:2,ultimate:1}}
+const fixture={hero:'maigei',xp:450,hp:84,revivesLeft:2,boons:['focus','power'],kept:['common-kill-shield','maigei-uCount'],dice:4,skillLevels:{jab:3,kick:2,punch:3,step:2,ultimate:1}}
 const completed=published.map(l=>l.id)
 const errors=[]
 try{
- for(const done of [true,false]){
+ for(const xp of [310,450,460])for(const done of [true,false]){
+   const expected={...fixture,xp,skillLevels:xp===310?{jab:2,kick:1,punch:2,step:1,ultimate:1}:fixture.skillLevels};const escaped=xp!==460
    let html=oldHTML
    const page=await browser.newPage()
    page.on('pageerror',e=>errors.push(e.message))
@@ -24,13 +25,13 @@ try{
    await page.goto(URL)
    // Fixture is introduced in the OLD four-stage host, then read by the
    // unmodified new five-stage host at the same storage key and URL.
-   await page.evaluate(({done,e,completed})=>{
+   await page.evaluate(({done,e,completed,escaped})=>{
      const run=Adventure.begin(e.hero,'gold-coast')
-     Object.assign(run,{xp:e.xp,hp:e.hp,boons:e.boons,revivesLeft:e.revivesLeft,skillLevels:e.skillLevels,completed:done?completed:completed.slice(0,-1),done,pending:!done,bossEscaped:{'gold-coast':true}})
+     Object.assign(run,{xp:e.xp,hp:e.hp,boons:e.boons,revivesLeft:e.revivesLeft,skillLevels:e.skillLevels,completed:done?completed:completed.slice(0,-1),done,pending:!done,bossEscaped:{'gold-coast':escaped}})
      run.hex={...run.hex,kept:e.kept,dice:e.dice}
      if(!done)run.hex.active=['common-respite']
      localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(run))
-   },{done,e:expected,completed})
+   },{done,e:expected,completed,escaped})
    await page.reload()
    await page.getByText(done?'冒险完成':'通关成功 · 保留一个海克斯',{exact:true}).waitFor()
    html=newHTML
@@ -47,7 +48,7 @@ try{
    const check=async()=>{
      const state=await read()
      assert.deepEqual([state.hero,state.stage,state.xp,state.hp,state.revivesLeft,state.boons,state.hex.kept,state.hex.dice,state.skillLevels,state.completed,state.bossEscaped,state.pending,state.done],
-       [expected.hero,'mushroom-street',expected.xp,done?84:109,expected.revivesLeft,expected.boons,expected.kept,expected.dice,expected.skillLevels,completed,{'gold-coast':true},false,false])
+       [expected.hero,'mushroom-street',expected.xp,done?84:109,expected.revivesLeft,expected.boons,expected.kept,expected.dice,expected.skillLevels,completed,{'gold-coast':escaped},false,false])
      return state
    }
    await check()

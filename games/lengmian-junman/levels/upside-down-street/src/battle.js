@@ -21,9 +21,13 @@ const side={floor:()=>roads[stage][2],width:5550,air:airborne,
       return d<=basic.range+70+(basic.advance||0)&&d>=-back
     }
     return enemies.some(e=>basicHits(p,basic,e))
+  },
+  hexSignature(signature,target,a,bonds){
+    const dir=sign(target.x-hero.x||1)
+    showHexSignature(signature,target.x-dir*18,target.y-(target.h||110)*.56,a.damage>=22,bonds)
   }}
 let hero,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
-let hexOrbs=[],hexPaused=!!Hex.pending()
+let droppedHex=false,hexOrbs=[],hexPaused=!!Hex.pending()
 const held=new Set()
 function applyHex(event){
   if(event.cancelled){hexPaused=false;frame();return}
@@ -32,6 +36,7 @@ function applyHex(event){
   hero.hp=min(hero.maxHp,hero.hp+(event.card?.heal||0))
   hexPaused=false
   clearInput()
+  if(event.card)showHexSignature(Hex.signatureProfile(event.card),hero.x,hero.y-105,true)
   label(hero.x,hero.y-176,event.card?.name||'海克斯生效',mint,32)
   frame()
 }
@@ -47,7 +52,9 @@ Training.onChange(event=>{
 function maybeDropHex(e){
   if(e.hexRolled)return
   e.hexRolled=true
-  if(!Hex.shouldDrop(e.type===2||e.type===4))return
+  const guaranteed=!droppedHex&&stage===1&&enemies.every(enemy=>enemy.hp<=0)
+  if(!guaranteed&&!Hex.shouldDrop(e.type===2||e.type===4))return
+  droppedHex=true
   hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013,hold:0})
 }
 function maybeDropLoot(e){
@@ -68,13 +75,13 @@ function enter(n){
   })
   deaths=[]
   shots=[]
-  teeth=null
+  resetTooth()
   if(n)label(a+190,y-200,'第 '+(n+1)+' 区',yellow)
 }
 function reset(duel=false){
   boss=null
   mode='play';clock=elapsed=cam=freeze=shake=field=kills=0;started=false
-  held.clear();fx=[];ghosts=[];deaths=[];hexOrbs=[];hexPaused=!!Hex.pending()
+  held.clear();fx=[];ghosts=[];deaths=[];hexOrbs=[];droppedHex=false;hexPaused=!!Hex.pending()
   if(!duel)checkpoint=0
   kills=checkpoint
   hero={...Combat.player(),x:210,y:554,dir:1,vy:0,ground:true,jumps:0,move:false,
@@ -104,6 +111,15 @@ function label(x,y,text,color,size=28){
 function burst(x,y,color,r=42){
   fx.push({x,y,color,r,age:0,end:.24})
 }
+function showHexSignature(signature,x,y,power=false,bonds=[]){
+  if(!signature)return
+  fx.push({x,y,signature,power,age:0,end:.44+signature.tier*.05})
+  if(signature.lead)label(x,y-74,signature.name,signature.accent,26)
+  for(const bond of bonds){
+    fx.push({x,y,bond,power,age:0,end:.86})
+    label(x,y-110,bond.name+' · 羁绊',bond.accent||'#ffe36d',30)
+  }
+}
 function strike(a){
   if(boss)return hitBoss(a)
   const p=hero
@@ -132,6 +148,7 @@ function strike(a){
     label(e.x+Math.random()*36-18,e.y-e.h-26,String(amount),hard?yellow:'#fff',hard?38:27)
     const hx=!a.skill&&Hex.hit(p,{type:a.type,target:e,inField:field>0,heavy:hard,amount,last:!!a.last,full:!!a.full,combo:a.combo})
     Combat.sync(p,kills)
+    if(hx?.signature)showHexSignature(hx.signature,e.x-dir*18,e.y-e.h*.56,hard,hx.bondHexes)
     if(hx?.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
     if(a.type==='hit'&&a.damage===25)label(e.x+dir*60,e.y-87,'砰！','#ffac38',51)
     if(e.hp<=0){

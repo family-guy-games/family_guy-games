@@ -1,7 +1,67 @@
 {
   "title": "黄金海岸俱乐部",
-  "characters": ["lengmian-junman", "qiao-bu-re", "xiao-cheng-xu", "maigei"],
+  "characters": [
+    "lengmian-junman",
+    "qiao-bu-re",
+    "xiao-cheng-xu",
+    "maigei"
+  ],
   "published": true,
   "order": 3,
-  "maxKills": 9
+  "maxKills": 15,
+  "difficulty": {
+    "version": 1,
+    "coefficient": 1.5,
+    "entryXp": 310,
+    "adjust": {
+      "normalHp": 1.25,
+      "eliteHp": 1.4,
+      "damage": 1.25,
+      "bossDamage": 1.5,
+      "normalRest": 1.0
+    },
+    "encounter": {
+      "normal": [
+        [
+          76,
+          5
+        ],
+        [
+          56,
+          5
+        ]
+      ],
+      "elite": [
+        [
+          76,
+          1
+        ],
+        [
+          92,
+          3
+        ]
+      ],
+      "bossBars": [
+        1320,
+        1452
+      ],
+      "maxHit": 12,
+      "bossMaxHit": 17,
+      "fixedMaxHit": 12,
+      "peakMultiplier": 1,
+      "peakEnemies": 4,
+      "mechanics": [
+        "3/3/4/4小怪波次、14个小怪",
+        "暗板破裂与跨坑、地面敌人跃坑、掉落避坑",
+        "落球12、地刺10、固定跌落12；清场后机关停止",
+        "回击球、撒币预警、折返扇",
+        "羽拍低扫及快拍二连单次20、可闪避",
+        "游泳逃脱；最后20%血3.6秒窗口"
+      ]
+    },
+    "exceptions": {
+      "boss": "保留#49原提议1320/1452、末20%潜逃与3.6秒时限；不另行叠加血量倍率。",
+      "eliteMean": "三名金条飞人和云端精英组合，14怪及机关并发；按总HP预算控制，避免把八怪时的倍率直接叠到新四波。"
+    }
+  }
 }
