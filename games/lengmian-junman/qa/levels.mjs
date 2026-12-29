@@ -329,9 +329,9 @@ try{
     hero.hp=50
     for(let i=0;i<4;i++)defeated()
   })
-  // Main now pauses combat for the level-up choice; finish it before the finale.
-  await page.locator('.skill-choice').first().tap()
+  // Main grants level-up training automatically; wait for its state sync.
   await child().waitForFunction(()=>!Training.paused())
+  assert.equal(await page.locator('.skill-choice').count(),0,'automatic training has no choice modal')
   await child().evaluate(()=>{
     startBoss();started=true;boss.phase='rest';boss.rage=true;boss.hp=1
     hero.x=boss.x-85;attack();strike(hero.act)

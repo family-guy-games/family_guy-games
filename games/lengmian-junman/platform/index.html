@@ -193,11 +193,11 @@ small{font-size:14px}
 .loading.ready button{pointer-events:none;opacity:.55}
 @keyframes load-sweep{to{transform:translateX(110%)}}
 @media(prefers-reduced-motion:reduce){.load-bar i{transition:none}.load-bar::after{animation:none}.loading{transition:none}}
-.skill-layer .hex-eyebrow{display:inline-block;align-self:center;margin:0 0 6px!important;padding:4px 12px;color:#fff;background:#ff4265;border:3px solid #19132d;box-shadow:3px 3px 0 #19132d;text-align:left!important;font-weight:1000;transform:skew(-7deg)}
-.skill-layer .skill-panel::before{content:"UPGRADE";background:#ffe047}
-.skill-layer .skill-choice{background:#d8ffe8;border-color:#14372f;box-shadow:6px 6px 0 #14372f}
-.skill-layer .skill-choice:hover,.skill-layer .skill-choice:focus-visible{box-shadow:6px 6px 0 #14372f,0 0 0 8px #ffdc4d}
-.skill-layer .skill-choice .hex-tier{background:#14372f}
+/* 竖屏时关卡画布、结算和加载页都转成横向，避免加载页竖着出现在横屏战斗之间。 */
+@media(orientation:portrait){
+  .loading{inset:auto;left:50%;top:50%;width:100dvh;height:100vw;max-width:none;padding:12px 24px;transform:translate(-50%,-50%) rotate(90deg)}
+  .loading section{width:min(84%,540px)}
+}
 .hex-toast.skill-toast{background:#d8ffe8;box-shadow:5px 5px 0 #14372f,0 0 0 4px #f1fff8}
 .hex-toast.skill-toast span{background:#14372f}
 </style>
