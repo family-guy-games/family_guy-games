@@ -83,10 +83,17 @@ async function pick(frame,id,first=false){
     assert.equal(prep.orbs,1)
     assert.equal(prep.kills,1)
     await frame.evaluate(()=>{
-      const o=hexOrbs[0];o.y=o.floor;o.vy=0;hero.x=o.x;held.add('attack')
-      for(let i=0;i<Math.ceil(Hex.HOLD_TIME*120)+4&&!hexPaused;i++){hero.x=o.x;step(1/120)}
-      held.clear()
+      const o=hexOrbs[0];o.y=o.floor;o.vy=0;hero.x=o.x
     })
+    await page.frameLocator('iframe').locator('canvas').click({position:{x:640,y:300}})
+    await page.keyboard.down('KeyJ')
+    try{
+      assert(await frame.evaluate(()=>held.has('attack')),'J must enter real input controller')
+      await frame.evaluate(()=>{
+        const o=hexOrbs[0]
+        for(let i=0;i<Math.ceil(Hex.HOLD_TIME*120)+4&&!hexPaused;i++){hero.x=o.x;step(1/120)}
+      })
+    }finally{await page.keyboard.up('KeyJ')}
   }else await frame.evaluate(()=>{if(Hex.open())hexPaused=true})
   await page.locator('.hex-layer').waitFor()
   const choice=page.locator('.hex-choice[data-hex-id="'+id+'"]')
