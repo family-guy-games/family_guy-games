@@ -50,7 +50,7 @@ const orbHoldTime=Hex.HOLD_TIME??.45
 let nextId=1
 const inputs=new Map(),held=key=>[...inputs.values()].includes(key)
 const rawAxis=()=>Number(held('right'))-Number(held('left'))
-const axis=()=>cryActive()?(abs(boss.x-me.x)>BALANCE.tauntReach?sign(boss.x-me.x):0):rawAxis()*(confused>0?-1:1)
+const axis=()=>cryActive()?(abs(boss.x-me.x)>tauntReach()?-tauntSide():0):rawAxis()*(confused>0?-1:1)
 const alive=()=>foes.filter(e=>e.hp>0)
 function lift(a,dt){a.vz-=1840*dt;a.z=Math.max(0,a.z+a.vz*dt);if(!a.z){a.vz=0;a.jumps=0}a.x=clamp(a.x+a.dx*dt,56,W-56);a.dx*=Math.exp(-8*dt)}
 function effect(kind,x,y,color,life,extras={}){fx.push({kind,x,y,color,life,t:life,...extras})}
@@ -136,7 +136,7 @@ function stepBurrows(dt){
  }
  burrows=burrows.filter(g=>g.members.some(m=>!m.added))
 }
-function state(e,type,seconds){e.state=type;e.left=e.duration=seconds}
+function state(e,type,seconds){e.state=type;e.left=e.duration=seconds;if(type==='cry')e.crySide=0}
 function stagger(e,duration){if(!e.hp||e===boss&&bossLocked())return;e.dx=0;state(e,'dizzy',Math.max(duration,e.state==='dizzy'?e.left:0));e.cd=.45}
 function hexFieldActive(){return skills.field>0||!!(knight&&(sword.boost>0||skills.move?.type==='dragon'))}
 function hexReward(ev){
@@ -305,7 +305,7 @@ function projectiles(dt){
 // ----- 菌街专属机制：善良值、菌毒、审判者 -----
 // Numbers are isolated here for later real difficulty balancing.
 const BALANCE=Object.freeze({mercyDrain:20,mercyRecovery:15,recoveryWait:1.5,drainWindow:.65,
-  tauntDrain:40,tauntReach:92,poisonTick:2,purifyAt:30,bossHealth:[760,1260],
+  tauntDrain:40,poisonTick:2,purifyAt:30,bossHealth:[760,1260],
   blockScale:.18,chainHeight:54,chainSpeed:1180,poolTime:7})
 const mercy={value:100,sins:0,poisoned:false,weapon:0,drain:0,rest:0,tick:0}
 // Fist O is primarily an evasive dash. A contact still renews the same
@@ -323,6 +323,35 @@ function emptyMercy(){
 // Only effective hits renew the single drain window. The rate follows the
 // boss's CURRENT cry state, even when part of a window crosses a state boundary.
 const cryActive=()=>!!(boss?.bar===1&&boss.hp>0&&boss.state==='cry'&&!boss.stun&&!film)
+// Atlas alpha extents at actual draw scale (35% alpha threshold):
+// crying boss forward max 74.38px; player stop/walk forward max 69.62,
+// 84.55, 66.23, 66.83 respectively. Reserve >=12px visual separation,
+// including the widest walking frame; all values fit real base jab reach
+// (162px fist/183px blade against this elite). Attack limbs/weapon FX may
+// visually touch the target, but the character centers never cross.
+const TAUNT_REACH=Object.freeze({'lengmian-junman':158,maigei:172,'qiao-bu-re':154,'xiao-cheng-xu':155})
+const tauntReach=()=>TAUNT_REACH[hero]??158
+function tauntSide(){
+ if(!boss.crySide){
+   // On exact overlap use the open side of the arena (or the boss's own
+   // facing in the central region). Once picked, preserve it until cry ends.
+   const delta=me.x-boss.x,reach=tauntReach()
+   boss.crySide=abs(delta)>.01?sign(delta):boss.x<=56+reach?1:boss.x>=W-56-reach?-1:boss.dir
+ }
+ return boss.crySide
+}
+function stepTaunt(dt,from,walkScale){
+ const side=tauntSide(),reach=tauntReach(),step=Hex.speed(350*(haste>0?460/365:1)*walkScale)*dt
+ // At a wall the shorter side has no room for its full visual gap. Gently
+ // make space by moving the crying boss inward; don't teleport or swap sides.
+ const bossSafe=clamp(boss.x,side<0?56+reach:85,side>0?W-56-reach:W-85)
+ boss.x+=clamp(bossSafe-boss.x,-step,step)
+ const target=clamp(boss.x+side*reach,56,W-56)
+ const travel=clamp(target-from,-step,step)
+ me.x=clamp(from+travel,56,W-56);me.dx=0;me.dir=-side;boss.dir=side
+ if(abs(travel)>.001&&!skills.move&&!skills.charge)skills.running=true
+}
+
 function recordOffense(){
  mercy.drain=BALANCE.drainWindow;mercy.rest=BALANCE.recoveryWait
 }
@@ -554,19 +583,15 @@ function update(dt){
  puddles=puddles.filter(zone=>(zone.left-=dt)>0)
  // Freeze timers when paused; the inversion affects physical walking input, not knockback.
  skills.field=Math.max(0,skills.field-dt)
- const chargedWalk=skills.charge,walkFrom=me.x,walkScale=movementScale(),cryBefore=cryActive(),cryTarget=boss?.x
+ const chargedWalk=skills.charge,walkFrom=me.x,walkScale=movementScale(),cryBefore=cryActive()
+ if(cryBefore)tauntSide()
  skills.tick(dt*(skills.field?2:1))
  if(walkScale!==1&&chargedWalk&&skills.charge===chargedWalk)me.x=walkFrom+(me.x-walkFrom)*walkScale
  // Taunt owns horizontal travel only; shared attacks/cooldowns/jumps still tick.
  // Clip travel to the real-time walk step and melee gap, including dash/charge.
  // No teleport, passive attack, or opposite-key escape; if interrupted, input
  // is immediately normal again on the next simulation step.
- if(cryBefore&&cryActive()){
-   const gap=cryTarget-walkFrom,dir=sign(gap)
-   const step=Math.min(Math.max(0,abs(gap)-BALANCE.tauntReach),Hex.speed(350*(haste>0?460/365:1)*walkScale)*dt)
-   me.x=clamp(walkFrom+dir*step,56,W-56);me.dx=0;me.dir=dir
-   if(step>0&&!skills.move&&!skills.charge)skills.running=true
- }
+ if(cryBefore&&cryActive())stepTaunt(dt,walkFrom,walkScale)
  if(rewardLocked()||film||between||bossLocked())return
  if(boss?.bar===2&&mercy.sins>=5){beginExecution();return}
  confused=confused>dt+1e-9?confused-dt:0

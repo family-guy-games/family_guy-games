@@ -124,6 +124,30 @@ Object.defineProperty(window,'fixture',{value:{
   prepareChain(){clearAction();Object.assign(boss,{x:950,z:0,dir:-1,bar:2,h:330,cd:0});Object.assign(me,{x:505,z:0,vz:0,immune:0,jumps:0});beginBossAttack(boss,'chain');attackRelease(boss)},
   prepareGuard(){state(boss,'block',2);Object.assign(me,{x:boss.x-145,z:0,dx:0,vz:0})},
   prepareCry(){state(boss,'cry',2)},
+  crySpacing(){
+    function pose(bx,x,dir){
+      clearAction();resetMercy();Object.assign(boss,{bar:1,h:170,x:bx,dir,stun:0,cd:90})
+      Object.assign(me,{x,z:0,vz:0,dx:0,stun:0,immune:0,jumps:0,dir:-dir})
+      state(boss,'cry',2.3);render()
+    }
+    const snap=()=>({x:me.x,bx:boss.x,d:me.x-boss.x,face:me.dir,bface:boss.dir,mercy:mercy.value})
+    const cases=[]
+    for(const side of [-1,1]){
+      pose(640,640+side*380,side);press('reverse',side===-1?'left':'right');qaAdvance(.95)
+      const stop=snap();qaAdvance(.18);const still=snap();release('reverse')
+      const before=boss.hp;press('real-jab','jab');qaAdvance(.23);release('real-jab')
+      const attack={...snap(),damage:before-boss.hp,drain:mercy.drain}
+      // Keep existing side even if target drifts; horizontal correction is bounded.
+      const old=me.x;boss.x+=side*22;qaAdvance(.18);const follow=snap()
+      cases.push({side,stop,still,attack,follow,delta:me.x-old})
+      pose(640,640+side*4,side);const begin=snap();qaAdvance(.01);const first=snap();qaAdvance(.65);const separated=snap()
+      cases.push({side,begin,first,separated})
+      pose(side<0?85:1195,side<0?62:1218,side);const edgeBegin=snap();qaAdvance(.01);const edgeFirst=snap();qaAdvance(.75);const edge=snap()
+      cases.push({side,edgeBegin,edgeFirst,edge})
+    }
+    clearAction();resetMercy();state(boss,'walk',0)
+    return {reach:tauntReach(),cases}
+  },
   cryPlayer(distance=200){clearAction();resetMercy();Object.assign(boss,{x:950,stun:0,cd:90});state(boss,'cry',2.3);Object.assign(me,{x:950-distance,z:0,vz:0,dx:0,stun:0,immune:0,jumps:0,dir:1});render()},
   cryInterrupted(){boss.stun=.4;qaAdvance(.05)},
   cryNoHit(){
@@ -239,14 +263,14 @@ try{
  const taunt=await ev(()=>fixture.tauntMechanics())
  console.log('TAUNT',JSON.stringify(taunt))
  check(taunt.pulled.x>500&&taunt.pulled.axis===1&&taunt.pulled.value===100,'cry pulls against opposite key; walking costs no mercy')
- check(Math.abs(taunt.stop.gap-92)<1&&taunt.stop.value===100,'cry stops at melee gap without crossing')
+ check(Math.abs(taunt.stop.gap-158)<1&&taunt.stop.value===100,'cry stops at melee gap without crossing')
  check(taunt.frozen&&taunt.freed<850,'pause freezes cry and opposite walking restored after cry')
  check(taunt.immediate===100&&Math.abs(taunt.cryHalf-80)<.01&&Math.abs(taunt.second-60)<.01,'cry effective hits only drain 40/s, duplicate hit not stacked')
  check(Math.abs(taunt.normal-58)<.01&&Math.abs(taunt.again-56)<.01,'ongoing hit window switches between 40 and 20/s on cry boundaries')
  check(taunt.empty.value===0&&taunt.empty.sins===1&&taunt.empty.poisoned,'cry depletion adds exactly one sin')
  const cryMoves=await ev(()=>fixture.cryActions())
- check(cryMoves.moving.x>650&&cryMoves.moving.x<950&&cryMoves.moving.z>0&&cryMoves.gap>=91.9,'O and jump during taunt cannot reverse or cross boss; vertical jump remains')
- check(!cryMoves.interrupted&&cryMoves.free<858,'stun interrupts cry and restores directional control')
+ check(cryMoves.moving.x>650&&cryMoves.moving.x<950&&cryMoves.moving.z>0&&cryMoves.gap>=157.9,'O and jump during taunt cannot reverse or cross boss; vertical jump remains')
+ check(!cryMoves.interrupted&&cryMoves.free<752,'stun interrupts cry and restores directional control')
  const cryEmpty=await ev(()=>fixture.cryNoHit())
  check(cryEmpty.walking>290,'without any input forced walking still approaches the crying boss')
  check(cryEmpty.empty.hp===cryEmpty.hp&&cryEmpty.empty.mercy===100&&cryEmpty.empty.drain===0,'empty jab while crying costs no mercy and does not hit')
@@ -509,6 +533,34 @@ try{
 
  }
  await rewardPage.close()
+ // All four sprites use actual atlas-specific taunt spacing and the real
+ // shared jab hit pipeline. Draft roles are selectable only in this fixture.
+ for(const [name,expected] of [['冷面俊男',158],['麦给',172],['翘不惹',154],['萧承煦',155]]){
+   const spacingPage=await browser.newPage({viewport:{width:1280,height:720}})
+   spacingPage.on('pageerror',e=>errors.push(e.message))
+   await spacingPage.goto(pathToFileURL(out).href)
+   await spacingPage.getByText(name,{exact:true}).click();await spacingPage.locator('.loading').waitFor({state:'detached'})
+   const sf=spacingPage.frames()[1];await sf.waitForFunction(()=>window.fixture)
+   await sf.locator('canvas').click({position:{x:205,y:635}})
+   await sf.evaluate(()=>{fixture.street();fixture.start()})
+   const proof=await sf.evaluate(()=>fixture.crySpacing())
+   console.log('CRY SPACING',name,JSON.stringify(proof))
+   check(proof.reach===expected,name+' atlas-specific center spacing')
+   for(const q of proof.cases){
+     if(q.stop){
+       check(Math.abs(q.stop.d-q.side*expected)<.01&&q.stop.face===-q.side&&q.stop.bface===q.side&&q.stop.mercy===100&&q.still.x===q.stop.x,name+' position stable with opposing input side '+q.side)
+       check(q.attack.damage>0&&q.attack.drain>0&&Math.abs(q.attack.d-q.side*expected)<.01,name+' real jab reaches at safe gap side '+q.side)
+       check(Math.abs(q.follow.d-q.side*expected)<.05&&Math.abs(q.delta-22*q.side)<.5,name+' moving boss keeps same side without crossing '+q.side)
+     }else if(q.begin){
+       check(Math.abs(q.first.x-q.begin.x)<10&&Math.abs(q.separated.d-q.side*expected)<.02,name+' existing overlap separates gradually without side swap '+q.side)
+     }else{
+       check(Math.abs(q.edgeFirst.bx-q.edgeBegin.bx)<10&&Math.abs(q.edge.d-q.side*expected)<.05&&q.edge.x>=56&&q.edge.x<=1224,name+' wall space opens without teleport side '+q.side)
+     }
+   }
+   await sf.evaluate(()=>{fixture.cryPlayer(250);fixture.advance(.65)})
+   await spacingPage.screenshot({path:join(evidence,'cry-spacing-'+name+'.png')})
+   await spacingPage.close()
+ }
  // Mobile emulation: real pointer/touch events and the real rotated-canvas
  // computation, including the film freeze and active chain rendering.
  if(process.env.MOBILE==='1'){
@@ -551,7 +603,7 @@ try{
      await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[left]})
      await mv(()=>fixture.advance(.45))
      let t=await ms()
-     check(t.x>800&&t.mercy.value===100,layout+' opposing touch pad still pulled toward crying boss without drain')
+     check(t.x>750&&Math.abs(t.boss.x-t.x-(hero==='麦给'?172:155))<1&&t.mercy.value===100,layout+' opposing touch pad still pulled toward safe gap without drain')
      await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
      const hp=t.boss.hp
      await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[jab]})

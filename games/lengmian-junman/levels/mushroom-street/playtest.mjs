@@ -79,6 +79,13 @@ for(let i=0;i<2200;i++){
    await p.keyboard.down('j');await p.waitForTimeout(560);holdPickups++;continue
  }
  if(s.boss&&!captured.has('bar'+s.boss.bar)){captured.add('bar'+s.boss.bar);await p.screenshot({path:join(evidence,hero+'-bar-'+s.boss.bar+'.png')})}
+ if(s.boss?.bar===1&&s.boss.state==='cry'&&!captured.has('cry-gap')){
+   const expected={'冷面俊男':158,'麦给':172,'翘不惹':154,'萧承煦':155}[hero],gap=Math.abs(s.boss.x-s.x)
+   if(Math.abs(gap-expected)<1&&s.z<15&&!s.move){
+     captured.add('cry-gap');console.log('REAL CRY GAP',JSON.stringify({hero,gap,mercy:s.mercy.value,x:s.x,bossX:s.boss.x,hp:s.hp,bossHP:s.boss.hp}))
+     await p.screenshot({path:join(evidence,hero+'-cry-gap.png')})
+   }
+ }
  if(s.boss){
     const boss=s.boss,dist=Math.abs(boss.x-s.x),away=boss.x>s.x?'a':'d',toward=boss.x>s.x?'d':'a'
     // Every decision uses the visible windup, coordinates and real keys.
