@@ -42,6 +42,11 @@ const waves=[
 const TOTAL=waves.reduce((n,w)=>n+w.groups.reduce((sum,g)=>sum+g.members.reduce((k,[kind])=>k+1+(kind==='enoki'?3:0),0),0),0)
 const me={x:180,z:0,vz:0,dx:0,dir:1,jumps:0,stun:0,immune:0}
 let wave=0,foes=[],burrows=[],shots=[],hazards=[],puddles=[],fx=[],orbs=[],food=[],time=0,confused=0,paused=false,ended=false,playable=false,started=false,between=0,hexPaused=!!Hex.pending(),last=0,shake=0
+// Training is supplied by the trusted main runtime. Keep old standalone
+// branch compilers usable while adapting to the shared reward contract.
+const training=typeof Training==='undefined'?null:Training
+const rewardLocked=()=>hexPaused||!!training?.paused()
+const orbHoldTime=Hex.HOLD_TIME??.45
 let nextId=1
 const inputs=new Map(),held=key=>[...inputs.values()].includes(key)
 const rawAxis=()=>Number(held('right'))-Number(held('left'))
@@ -84,7 +89,7 @@ function bossFx(kind,x,y,color,life,extra={}){
 const deck=createBladeDeck(()=>preview&&knight&&!started&&!paused&&!ended&&ready,resetInputs,()=>skills)
 const {selectedCards,has,bookKey,bookClick,toggleBook}=deck
 const skills=level.skills.realtime({level,me,axis,held,has,lift,hit,stagger,alive,floor,width:W,
- get foes(){return foes},get boss(){return boss},get interrupted(){return ended||paused||hexPaused||bossLocked()},
+ get foes(){return foes},get boss(){return boss},get interrupted(){return ended||paused||rewardLocked()||bossLocked()},
  walkSpeed:()=>Hex.speed(350*movementScale()),maxHealth:e=>e.max,
  events:{pop,burst,effect,sound,ripple,quake,field:()=>ripple(me.x,floor-me.z-70,mint,340)},colors:{mint,gold,cream}})
 const {sword,flashCooldown}=skills
@@ -138,7 +143,7 @@ function kill(e){if(e.dead)return;e.dead=true
  // Children and kills are created exactly where the original gameplay creates them.
  effect('fungus-exit',e.x,floor-e.z,e.cap,.29,{kindName:e.kind,dir:e.dir,h:e.h,pose:monsterPose(e),split:e.kind==='enoki'})
  burst(e.x,floor-e.z-e.h*.6,e.cap,22);ripple(e.x,floor-e.z-30,e.col,80)
- if(Hex.shouldDrop(!!e.elite))orbs.push({x:e.x,z:28})
+ if(Hex.shouldDrop(!!e.elite))orbs.push({x:e.x,z:28,hold:0})
  if(e.elite)food.push({x:e.x,z:24,kind:'heal'})
  if(e.kind==='enoki'){
    // The parent counts once through level.hit; each child is a genuinely new target with its own HP.
@@ -150,7 +155,7 @@ function kill(e){if(e.dead)return;e.dead=true
  }
 }
 function hit(e,a){
- if(!foes.includes(e)||!e.hp||e.dead||ended||e.spawnGuard>0||bossLocked())return
+ if(!foes.includes(e)||!e.hp||e.dead||ended||rewardLocked()||e.spawnGuard>0||bossLocked())return
  const before=e.hp,oldBar=e.bar,oldKills=level.kills,baseAttack=p.attack,block=e===boss&&e.state==='block'
  // The shared hit and sword pipeline still owns damage, energy, growth and dedup.
  // Scoped multipliers apply to this hit only; never overwrite stat growth on a kill.
@@ -164,7 +169,7 @@ function hit(e,a){
  pop(e.x,floor-e.z-e.h-8,String(oldBar!==e.bar?before:before-e.hp),block?'#9de7ff':a.heavy?gold:cream)
  burst(e.x,floor-e.z-e.h*.5,block?'#9de7ff':e.col,a.heavy?13:6)
  if(e===boss){boss.lastHitDamage=oldBar!==e.bar?before:before-e.hp;onBossHit(oldBar,a,block);return}
- if(!e.hp){kill(e);return}
+ if(!e.hp){kill(e);if(rewardLocked())resetInputs();return}
  e.blink=.12;e.recoil=.18;e.recoilDir=a.dir||1
  if(a.type==='dragon'){stagger(e,kit.ultimate.stun);return}
  if(a.heavy&&!e.elite)stagger(e,.31)
@@ -261,7 +266,10 @@ const BALANCE=Object.freeze({mercyDrain:20,mercyRecovery:15,recoveryWait:1.5,dra
   tauntLoss:14,tauntGate:.45,poisonTick:2,purifyAt:30,bossHealth:[760,1260],
   blockScale:.18,chainHeight:54,chainSpeed:1180,poolTime:7})
 const mercy={value:100,sins:0,poisoned:false,weapon:0,drain:0,rest:0,tauntCD:0,tick:0}
-const isAttacking=()=>!!(skills.move||skills.charge||held('jab'))
+// Fist O is primarily an evasive dash. A contact still renews the same
+// effective-hit window via recordOffense; a pure dash does not delay recovery.
+// 麦给's sword flash remains an active blade move even when it misses.
+const isAttacking=()=>!!(skills.charge||held('jab')||skills.move&&(knight||skills.move.type!=='step'))
 function resetMercy(){Object.assign(mercy,{value:100,sins:0,poisoned:false,weapon:0,drain:0,rest:0,tauntCD:0,tick:0})}
 function emptyMercy(){
  if(mercy.value>1e-7||mercy.poisoned)return
@@ -477,14 +485,18 @@ function bossStep(dt){
 }
 
 function resume(){
- resetInputs();skills.interrupt();skills.clearLinks();Object.assign(me,{dx:0,vz:0,stun:0,immune:2});confused=0;ended=false;last=performance.now()
+ resetInputs();skills.interrupt();skills.clearLinks();Object.assign(me,{dx:0,vz:0,stun:0,immune:2});confused=0;ended=false;hexPaused=!!Hex.pending();last=performance.now()
  if(boss&&boss.hp>0){resetMercy();startBoss(true)}
  requestAnimationFrame(frame)
 }
 function die(){if(p.hp>0||ended)return false;ended=true;resetInputs();level.lose(resume);return true}
 Hex.onChange(e=>{if(!e.cancelled){Object.assign(p,Adventure.stats(run,level.kills));p.hp=Math.min(p.maxHp,p.hp+(e.card?.heal||0));pop(me.x,floor-me.z-170,e.card?.name||'海克斯生效',mint)}hexPaused=false;resetInputs()})
+training?.onChange(e=>{
+ if(!e.cancelled){Object.assign(p,Adventure.stats(run,level.kills));pop(me.x,floor-me.z-170,'技能升级',mint)}
+ resetInputs()
+})
 function update(dt){
- if(paused||ended||hexPaused||deck.book||!started)return
+ if(paused||ended||rewardLocked()||deck.book||!started)return
  time+=dt;shake=Math.max(0,shake-42*dt);impactCam.left=Math.max(0,impactCam.left-dt);if(!impactCam.left)impactCam.power=0
  fx=fx.filter(f=>(f.t-=dt)>0)
  if(die())return
@@ -504,7 +516,7 @@ function update(dt){
  const chargedWalk=skills.charge,walkFrom=me.x,walkScale=movementScale()
  skills.tick(dt*(skills.field?2:1))
  if(walkScale!==1&&chargedWalk&&skills.charge===chargedWalk)me.x=walkFrom+(me.x-walkFrom)*walkScale
- if(film||between||bossLocked())return
+ if(rewardLocked()||film||between||bossLocked())return
  if(boss?.bar===2&&mercy.sins>=5){beginExecution();return}
  confused=confused>dt+1e-9?confused-dt:0
  foes=alive()
@@ -520,14 +532,19 @@ function update(dt){
    }
    if(p.hp<=0)break
  }
- if(die()||film||bossLocked()||between)return
- projectiles(dt*(skills.field?.2:1));if(die())return
+ if(die()||rewardLocked()||film||bossLocked()||between)return
+ projectiles(dt*(skills.field?.2:1));if(die()||rewardLocked())return
  for(let i=0;i<foes.length;i++)for(let j=i+1;j<foes.length;j++){
    const a=foes[i],b=foes[j],dist=abs(a.x-b.x),gap=(a.h+b.h)*.25
    if(dist<gap&&a.state==='walk'&&b.state==='walk'){const push=(gap-dist)*dt*2*sign(a.x-b.x);a.x=clamp(a.x+push,52,W-52);b.x=clamp(b.x-push,52,W-52)}
  }
- for(const o of orbs){if(abs(o.x-me.x)<Hex.pickupRadius(52)&&me.z<125&&Hex.open()){o.used=true;hexPaused=true;resetInputs();break}}
- orbs=orbs.filter(o=>!o.used);if(hexPaused)return
+ for(const o of orbs){
+   const near=orbNear(o)
+   if(near&&held('jab')&&!rewardLocked())o.hold=(o.hold||0)+dt
+   else o.hold=0
+   if(near&&o.hold>=orbHoldTime&&!rewardLocked()&&Hex.open()){o.used=true;hexPaused=true;resetInputs();break}
+ }
+ orbs=orbs.filter(o=>!o.used);if(rewardLocked())return
  for(const f of food){if(abs(f.x-me.x)<Hex.pickupRadius(52)&&me.z<125){f.used=true;const gain=Math.min(p.maxHp-p.hp,25+Hex.fruitHeal());p.hp+=gain;pop(me.x,floor-me.z-165,'+'+gain,mint)}}food=food.filter(f=>!f.used)
  if(!boss&&!burrows.length&&!foes.length&&!shots.length&&!hazards.length&&!orbs.length){confused=0;between=1.15;skills.interrupt();pop(640,185,wave===waves.length-1?'审判者即将现身！':'区域清空',mint)}
 }
@@ -556,8 +573,10 @@ const pads=touch?[
 if(knight)pads.push(['book',...(touch?[400,638,127]:[491,641,53]),'H','海克斯','#dac6ff'])
 if(counter)pads.push(['tooth',...(touch?[400,638,127]:[501,643,45]),'F','回牙',cream])
 const topKeys=touch?[['mute',416,55,39],['pause',1220,55,41]]:[['mute',1153,51,30],['pause',1230,51,30]]
+function orbNear(o){return abs(o.x-me.x)<Hex.pickupRadius(52)&&me.z<125}
 function resetInputs(){
   inputs.clear()
+  for(const o of orbs)o.hold=0
   skills.charge=null
   skills.running=false
 }
@@ -566,7 +585,7 @@ function pause(on){
   resetInputs()
 }
 function press(id,key){
-  if(!playable||!ready||ended||hexPaused||!key||inputs.has(id))return
+  if(!playable||!ready||ended||rewardLocked()||!key||inputs.has(id))return
   if(!audio&&window.AudioContext)audio=new AudioContext()
   if(audio?.state==='suspended')audio.resume().catch(()=>{})
   if(key==='book'){toggleBook();return}
@@ -590,6 +609,8 @@ function press(id,key){
 function release(id,cancel=false){
   const key=inputs.get(id)
   inputs.delete(id)
+  if(key==='jab'&&!held('jab'))for(const o of orbs)o.hold=0
+  if(rewardLocked())return
   if(key==='kick'&&!held('kick')&&skills.charge){
     if(cancel)skills.charge=null
     else skills.release()
@@ -636,7 +657,7 @@ function padAt(ev){
   }
 }
 canvas.addEventListener('pointerdown',ev=>{
-  if(!playable)return
+  if(!playable||rewardLocked())return
   ev.preventDefault()
   canvas.setPointerCapture(ev.pointerId)
   if(deck.book){bookClick(...point(ev));return}
@@ -644,6 +665,7 @@ canvas.addEventListener('pointerdown',ev=>{
 })
 canvas.addEventListener('pointermove',ev=>{
   const key=inputs.get(ev.pointerId)
+  if(key==='jab'&&padAt(ev)!=='jab'){release(ev.pointerId,true);return}
   if(key!=='left'&&key!=='right')return
   const next=padAt(ev)
   if(next==='left'||next==='right')inputs.set(ev.pointerId,next)
@@ -652,7 +674,7 @@ canvas.addEventListener('pointerup',ev=>release(ev.pointerId))
 for(const type of ['pointercancel','lostpointercapture'])canvas.addEventListener(type,ev=>release(ev.pointerId,true))
 canvas.addEventListener('contextmenu',ev=>ev.preventDefault())
 addEventListener('keydown',ev=>{
-  if(!playable)return
+  if(!playable||rewardLocked())return
   if(ev.ctrlKey||ev.metaKey||ev.altKey)return
   if(deck.book||ev.code==='KeyH'&&knight){
     ev.preventDefault()
@@ -665,7 +687,7 @@ addEventListener('keydown',ev=>{
 })
 addEventListener('keyup',ev=>release(ev.code))
 function suspend(){
-  if(hexPaused)return
+  if(rewardLocked()){resetInputs();return}
   if(started&&!ended)pause(true)
   else resetInputs()
 }
@@ -1673,7 +1695,7 @@ function controls(){
     for(const pad of pads)touchButton(pad)
   }else desktopButtons()
   const tip=!started?'按 A / D 或点方向键开打　·　按住 J 连击　·　P 暂停查看招式':
-    !foes.length&&orbs.length?'靠近发光海克斯球继续。':!boss&&burrows.length&&!foes.length?'靠近地面菌帽 '+(burrows[0].x<me.x?'←':'→')+' 触发隐藏菌群':boss?'停止攻击可恢复善良；良知锁链须跳跃躲开。':waves[wave].tip
+    !foes.length&&orbs.length?'靠近发光海克斯球，长按 J 拾取。':!boss&&burrows.length&&!foes.length?'靠近地面菌帽 '+(burrows[0].x<me.x?'←':'→')+' 触发隐藏菌群':boss?'停止攻击可恢复善良；良知锁链须跳跃躲开。':waves[wave].tip
   ctx.font='900 19px "Microsoft YaHei", system-ui'
   const hint=knight&&preview&&!started?(touch?'点海克斯试装  ':'H 海克斯试装  ')+selectedCards.size+
     (touch?'/2　·　方向键开战　·　暂停查看连招':'/2　·　方向键开战　·　P 查看连招'):tip
@@ -1773,6 +1795,7 @@ function drawHexOrbs(){
     path([x,y-29,x+25,y-15,x+25,y+15,x,y+29,x-25,y+15,x-25,y-15],cream,ink,4)
     path([x,y-19,x+16,y-10,x+16,y+10,x,y+19,x-16,y+10,x-16,y-10],mint,ink,2)
     label('?',x,y+1,24,ink)
+    if(orbNear(orb)){label(touch?'长按普攻':'长按 J',x,y-58,17,gold,'center',3);rect(x-37,y+48,74,7,'#16252d',3);rect(x-35,y+50,70*clamp((orb.hold||0)/orbHoldTime,0,1),3,mint,2)}
     ctx.restore()
   }
 }
@@ -1935,7 +1958,7 @@ let running=false
 function frame(now){const dt=clamp((now-last)/1000,0,.075);last=now;const n=Math.max(1,Math.ceil(dt*120));for(let i=0;i<n&&!ended;i++)update(dt/n);render();if(!ended)requestAnimationFrame(frame)}
 function runGame(){if(running)return;running=playable=true;last=performance.now();requestAnimationFrame(frame)}
 // Debug-only introspection, no formal-save mutation. The local test uses actual controls.
-if(preview)Object.defineProperty(window,'mushroomDebug',{value:Object.freeze({snapshot:()=>({wave,totalKills:totalFoes,burrows:burrows.map(g=>({x:g.x,triggered:g.triggered,age:g.age,members:g.members.map(m=>({...m}))})),started,paused,ended,confused,x:me.x,z:me.z,hp:p.hp,kills:level.kills,hexPaused,mercy:{...mercy},attack:p.attack,energy:p.energy,pool,puddles:puddles.map(z=>({...z})),movementScale:movementScale(),film,immune:me.immune,maxHP:p.maxHp,dir:me.dir,cd:{...p.cd},move:skills.move?.type,boss:boss&&{hp:boss.hp,max:boss.max,bar:boss.bar,state:boss.state,attack:boss.attack,left:boss.left,duration:boss.duration,dir:boss.dir,x:boss.x,z:boss.z,h:boss.h,chainX:boss.chainX,target:boss.target,chainCount:boss.chainCount,chainDodges:boss.chainDodges,chainHits:boss.chainHits,guardHits:boss.guardHits,lastGuardDamage:boss.lastGuardDamage,stun:boss.stun,venom:boss.venom,barrageHits:boss.barrageHits,pose:bossPose(boss),sprite:(()=>{const f=bossSpriteSpec(boss);return {phase:f.phase,pose:f.pose,asset:f.asset,dir:f.dir,flipX:f.flipX,frame:{...f.frame}}})()},orbs:orbs.map(o=>({x:o.x})),foes:foes.map(e=>({id:e.id,kind:e.kind,hp:e.hp,x:e.x,state:e.state,attack:e.attack,left:e.left,duration:e.duration,gait:e.gait||0,z:e.z,travelling:!!e.travelling,pose:e===boss?bossPose(e):monsterPose(e)})),fx:fx.map(f=>f.kind),vfx:{active:fx.filter(f=>bossFxKind(f.kind)).length,kick:impactCam.left,pose:boss&&bossPose(boss)},hazards:hazards.map(h=>({type:h.type,left:h.left})),shots:shots.map(s=>({type:s.type,x:s.x,z:s.z}))})})})
+if(preview)Object.defineProperty(window,'mushroomDebug',{value:Object.freeze({snapshot:()=>({wave,totalKills:totalFoes,burrows:burrows.map(g=>({x:g.x,triggered:g.triggered,age:g.age,members:g.members.map(m=>({...m}))})),started,paused,ended,confused,x:me.x,z:me.z,hp:p.hp,kills:level.kills,hexPaused,trainingPaused:!!training?.paused(),skill:p.skill,mercy:{...mercy},attack:p.attack,energy:p.energy,pool,puddles:puddles.map(z=>({...z})),movementScale:movementScale(),film,immune:me.immune,maxHP:p.maxHp,dir:me.dir,cd:{...p.cd},move:skills.move?.type,boss:boss&&{hp:boss.hp,max:boss.max,bar:boss.bar,state:boss.state,attack:boss.attack,left:boss.left,duration:boss.duration,dir:boss.dir,x:boss.x,z:boss.z,h:boss.h,chainX:boss.chainX,target:boss.target,chainCount:boss.chainCount,chainDodges:boss.chainDodges,chainHits:boss.chainHits,guardHits:boss.guardHits,lastGuardDamage:boss.lastGuardDamage,stun:boss.stun,venom:boss.venom,barrageHits:boss.barrageHits,pose:bossPose(boss),sprite:(()=>{const f=bossSpriteSpec(boss);return {phase:f.phase,pose:f.pose,asset:f.asset,dir:f.dir,flipX:f.flipX,frame:{...f.frame}}})()},orbs:orbs.map(o=>({x:o.x,hold:o.hold||0})),foes:foes.map(e=>({id:e.id,kind:e.kind,hp:e.hp,x:e.x,state:e.state,attack:e.attack,left:e.left,duration:e.duration,gait:e.gait||0,z:e.z,travelling:!!e.travelling,pose:e===boss?bossPose(e):monsterPose(e)})),fx:fx.map(f=>f.kind),vfx:{active:fx.filter(f=>bossFxKind(f.kind)).length,kick:impactCam.left,pose:boss&&bossPose(boss)},hazards:hazards.map(h=>({type:h.type,left:h.left})),shots:shots.map(s=>({type:s.type,x:s.x,z:s.z}))})})})
 addEventListener('message',e=>{if(e.source===parent&&e.data?.type==='go'&&artNames.every(name=>art[name]))runGame()})
 rect(0,0,W,H,'#15352a');label('菌街  ·  美术资源加载中',640,360,30,gold)
 loadArt().then(()=>{

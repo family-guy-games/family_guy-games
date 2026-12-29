@@ -14,6 +14,9 @@ const original=pack('mushroom-street'),args=JSON.parse('['+original.bundle.slice
 let page=args[1]
 const hook=`
 let qaManual=true
+// Large synthetic hit sets in this legacy mechanism fixture intentionally bypass
+// training offers; a separate real-host fixture below tests actual reward gating.
+if(training)training.attach(training.state(),false,999)
 const qaAdvance=n=>{for(let i=0;i<Math.ceil(n*120);i++){if(ended)break;update(Math.min(1/120,n-i/120))}render()}
 const qaHit=(damage=10,a=null)=>{const attack=a||{type:'jab',dir:sign(boss.x-me.x),attack:level.attack(damage),base:damage,heavy:false};hit(boss,attack);return attack}
 Object.defineProperty(window,'fixture',{value:{
@@ -80,6 +83,35 @@ Object.defineProperty(window,'fixture',{value:{
     }
     render();return {cycles,seconds:ticks/120,hp:p.hp,bossHP:boss.hp}
   },
+  dashNoContact(){
+    spawn(0);started=true;clearAction();resetMercy()
+    mercy.value=50
+    press('dash-check','step');qaAdvance(.18);release('dash-check')
+    return {value:mercy.value,rest:mercy.rest,drain:mercy.drain,move:skills.move?.type}
+  },
+  dashContact(){
+    spawn(0);started=true;clearAction();resetMercy()
+    mercy.value=50;foes=[createFoe('belly',me.x+65)];foes[0].cd=90
+    press('dash-hit','step');qaAdvance(.25);release('dash-hit')
+    return {value:mercy.value,rest:mercy.rest,drain:mercy.drain,hp:foes[0].hp}
+  },
+  setOrb(){
+    spawn(0);started=true;clearAction();orbs=[{x:me.x,z:28,hold:0}];render()
+  },
+  placeOrb(){orbs=[{x:me.x,z:28,hold:0}];render()},
+  trainingSetup(){
+    spawn(0);started=true;resetMercy();clearAction()
+    training.attach(training.state(),false,p.level)
+    for(const g of [...burrows]){me.x=g.x;stepBurrows(.95)}
+    foes.push(createFoe('belly',250));foes.at(-1).cd=30
+    for(const e of foes.slice(0,4))hit(e,{type:'jab',dir:1,attack:level.attack(10000),heavy:false})
+    orbs=[{x:me.x,z:28,hold:0}]
+    render()
+  },
+  trainingProbeHit(){
+    const e=foes.find(e=>e.hp>0);const before=e.hp;hit(e,{type:'jab',dir:1,attack:level.attack(10000),heavy:false})
+    return {before,after:e.hp,kills:level.kills}
+  },
   setPuddles(v){puddles=v},
   advance:qaAdvance,hit:qaHit,
   dedup(){const a=qaHit(12);let before=boss.hp;qaHit(12,a);return before===boss.hp},
@@ -141,6 +173,13 @@ try{
  check(Math.abs(rates.multi-rates.single)<1e-7&&rates.kills===0,'multi-target and duplicate hits renew one window, not stacked rates')
  check(Math.abs(rates.beforeEmpty.value-2)<1e-7&&rates.beforeEmpty.sins===0&&rates.depleted.value===0&&rates.depleted.sins===1&&rates.depleted.poisoned,'100→0 at 5s continuous hits, one sin')
  check(Math.abs(rates.beforeWait-rates.waitBoundary)<.13&&Math.abs(rates.recovered-rates.waitBoundary-15)<.13,'stopping retains 1.5s wait and 15 points per second recovery')
+ const evade=await ev(()=>fixture.dashNoContact())
+ console.log('FIST DASH NO CONTACT',JSON.stringify(evade))
+ check(evade.value>50&&evade.rest===0&&evade.drain===0,'cold O pure evasion continues mercy recovery without drain')
+ const contact=await ev(()=>fixture.dashContact())
+ console.log('FIST DASH CONTACT',JSON.stringify(contact))
+ check(contact.hp<260&&contact.drain>0&&contact.rest>1,'cold O real contact renews standard mercy drain')
+ await ev(()=>fixture.restartStreet())
  const layouts=await ev(()=>fixture.street())
  check(layouts.slice(1).every(w=>w.foes.some(x=>x<w.entry)&&w.foes.some(x=>x>w.entry)),'second and third areas use actual flanking positions')
  check(JSON.stringify(layouts.map(w=>w.health))===JSON.stringify([[260,210,260,210],[235,260,225,210],[570,210,260,225,650,260]]),'high-health baseline across all waves')
@@ -246,6 +285,9 @@ try{
  const mf=q.frames()[1];await mf.waitForFunction(()=>window.fixture)
  await mf.locator('canvas').click({position:{x:205,y:635}})
  const mv=fn=>mf.evaluate(fn),ms=()=>mv(()=>mushroomDebug.snapshot())
+ const flash=await mv(()=>fixture.dashNoContact())
+ console.log('SWORD FLASH NO CONTACT',JSON.stringify(flash))
+ check(flash.value===50&&flash.rest>1&&flash.drain===0,'麦给 active sword flash delays recovery even on miss without consuming mercy')
  await mv(()=>{fixture.start();fixture.setBoss({state:'wind',attack:'slash',left:.1,duration:.56});fixture.damagePlayer(10);fixture.press('lasso');fixture.release('lasso');fixture.advance(.2)})
  let m=await ms();check(m.boss.state==='dizzy'&&m.boss.stun>0,'shared 麦给 F stuns boss before attack is released')
  await mv(()=>fixture.advance(.4));m=await ms();check(m.boss.hp<760,'shared 麦给 F pulls and damages boss')
@@ -347,6 +389,57 @@ try{
    }finally{fs.rmSync(frameDir,{recursive:true,force:true})}
  }
  await v.close()
+ // Real host reward binding on the trusted new-main runtime.
+ const rewardPage=await browser.newPage({viewport:{width:1280,height:720}})
+ rewardPage.on('pageerror',e=>errors.push(e.message))
+ await rewardPage.goto(pathToFileURL(out).href);await rewardPage.locator('select').nth(0).selectOption('10')
+ await rewardPage.getByText('冷面俊男',{exact:true}).click();await rewardPage.locator('.loading').waitFor({state:'detached'})
+ const rf=rewardPage.frames()[1];await rf.waitForFunction(()=>window.fixture)
+ const rv=fn=>rf.evaluate(fn),rs=()=>rv(()=>mushroomDebug.snapshot())
+ if(await rv(()=>typeof Training!=='undefined')){
+   await rv(()=>fixture.trainingSetup())
+   await rewardPage.locator('.skill-layer').waitFor()
+   const pre=await rs();check(pre.trainingPaused&&pre.kills===4&&pre.foes.some(e=>e.hp>0)&&pre.orbs.length===1,'real four kills request training while another live foe and orb exist')
+   await rv(()=>{fixture.press('jab');fixture.advance(.8);fixture.release('jab')})
+   const frozen=await rs(),blocked=await rv(()=>fixture.trainingProbeHit())
+   check(frozen.hp===pre.hp&&frozen.mercy.value===pre.mercy.value&&JSON.stringify(frozen.foes)===JSON.stringify(pre.foes)&&frozen.orbs[0].hold===0&&blocked.before===blocked.after&&blocked.kills===4,'training locks combat, mercy, orb hold and follow-up hits under modal')
+   const card=rewardPage.locator('.skill-choice').first(),id=await card.getAttribute('data-hex-id')
+   await card.click();await rewardPage.locator('.skill-layer').waitFor({state:'detached'})
+   await rf.waitForFunction(id=>{const s=mushroomDebug.snapshot();return !s.trainingPaused&&s.skill?.[id]?.level===1},id)
+   let after=await rs();check(!after.paused&&after.skill[id].level===1&&after.orbs.length===1,'host choice immediately synchronizes live skill stats, no ordinary pause or auto pickup')
+   await rv(()=>{fixture.advance(.3)})
+   check((await rs()).orbs[0].hold===0&&!await rewardPage.locator('.hex-layer:not(.skill-layer)').count(),'no J held: nearby orb remains uncollected')
+   await rv(()=>{fixture.placeOrb();fixture.press('jab');fixture.advance(.20)})
+   const partial=await rs();check(partial.orbs[0].hold>0&&partial.orbs[0].hold<.45,'short held J accumulates partial progress without opening')
+   await rv(()=>{fixture.release('jab');fixture.advance(.1)})
+   check((await rs()).orbs[0].hold===0,'physical release clears orb hold')
+   await rv(()=>{fixture.placeOrb();fixture.press('jab');fixture.advance(.2);fixture.setPlayer({x:100});fixture.advance(.15)})
+   check((await rs()).orbs[0].hold===0,'leaving nearby radius breaks partial hold even while button held')
+   await rv(()=>{fixture.release('jab');fixture.placeOrb();fixture.press('jab');fixture.advance(.46)})
+   await rewardPage.locator('.hex-layer:not(.skill-layer)').waitFor()
+   after=await rs();check(after.hexPaused&&after.orbs.length===0,'J held for .45 seconds opens exactly one real host Hex choice')
+   await rewardPage.locator('.hex-layer:not(.skill-layer) .hex-choice').first().click()
+   await rewardPage.locator('.hex-layer:not(.skill-layer)').waitFor({state:'detached'})
+   await rf.waitForFunction(()=>!mushroomDebug.snapshot().hexPaused)
+   const x=(await rs()).x;await rv(()=>{fixture.press('right');fixture.advance(.3);fixture.release('right')})
+   check((await rs()).x>x+40,'after chained skill and Hex choice actual movement resumes')
+   // Normal loss and host revive after the actual chosen skill. Mini-game win
+   // is injected just as in the existing isolated boss death fixture.
+   await rv(()=>{fixture.start();fixture.setHP(0);fixture.advance(.02)})
+   await rewardPage.getByText('挑战失败',{exact:true}).waitFor()
+   await rewardPage.getByText('玩小游戏变强').click()
+   await rewardPage.frameLocator('iframe:visible').locator('#start').waitFor()
+   const rewardMini=rewardPage.frames().find(k=>k!==rf&&k!==rewardPage.mainFrame())
+   await rewardMini.evaluate(()=>miniGame.win())
+   await rewardPage.getByRole('button',{name:/体魄/}).click()
+   await rf.waitForFunction(()=>!mushroomDebug.snapshot().ended)
+   const revived=await rs()
+   check(!revived.trainingPaused&&!revived.hexPaused&&!revived.paused&&revived.skill[id].level===1&&revived.hp===revived.maxHP,'real host revive preserves chosen training and unlocks simulation')
+   const rx=revived.x;await rv(()=>{fixture.press('right');fixture.advance(.3);fixture.release('right')})
+   check((await rs()).x>rx+40,'revived player accepts actual movement without stale reward locks')
+
+ }
+ await rewardPage.close()
  // Mobile emulation: real pointer/touch events and the real rotated-canvas
  // computation, including the film freeze and active chain rendering.
  if(process.env.MOBILE==='1'){
@@ -362,6 +455,22 @@ try{
        return layout==='portrait'?{x:rect.x+(1-y/720)*rect.width,y:rect.y+x/1280*rect.height}:{x:rect.x+x/1280*rect.width,y:rect.y+y/720*rect.height}
      }
      const mv=fn=>mf.evaluate(fn),ms=()=>mv(()=>mushroomDebug.snapshot())
+     await mv(()=>fixture.setOrb())
+     const jab=await coord(1059,638)
+     await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[jab]})
+     await mv(()=>fixture.advance(.2))
+     check((await ms()).orbs[0].hold>0,layout+' real touch J accumulates orb hold')
+     await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+     check((await ms()).orbs[0].hold===0,layout+' real touch release clears partial pickup')
+     await mv(()=>fixture.setOrb())
+     await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[jab]})
+     await mv(()=>fixture.advance(.50))
+     await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+     await mobile.locator('.hex-layer:not(.skill-layer)').waitFor()
+     check((await ms()).hexPaused,layout+' .45s touch hold opens real host reward')
+     await mobile.locator('.hex-layer:not(.skill-layer) .hex-choice').first().tap()
+     await mobile.locator('.hex-layer:not(.skill-layer)').waitFor({state:'detached'})
+     await mf.waitForFunction(()=>!mushroomDebug.snapshot().hexPaused)
      await mv(()=>fixture.start())
      const before=await ms(),right=await coord(222,626)
      await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[right]})
