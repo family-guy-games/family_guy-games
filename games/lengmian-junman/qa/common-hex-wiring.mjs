@@ -1,0 +1,159 @@
+// Integration rather than a mock of the card engine: use the exact shared
+// createHex and Adventure sources which host/sandboxes serialize in production.
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
+const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8')
+const heroes=['lengmian-junman','maigei','qiao-bu-re','xiao-cheng-xu']
+const stages=['upside-down-street','carrot-rescue','next-stop','gold-coast'].map(id=>({id}))
+const readJson=f=>JSON.parse(read(f))
+const roster=Object.fromEntries(heroes.map(hero=>[hero,{
+  ...readJson('characters/'+hero+'/character.json'),
+  skills:readJson('characters/'+hero+'/skills.json')
+}]))
+const source=[
+  read('characters/maigei/card-catalog.js'),read('core/hex-common-expansion.js'),
+  read('core/hex-cold-expansion.js'),read('core/hex.js'),
+  read('core/adventure.js').replace('/* roster */',JSON.stringify(roster)),
+  ';({H:createHex(),A:Adventure,common:createCommonExpansionCards()})'
+].join('\n')
+const world={}
+const {H,A,common}=runInNewContext(source,{window:world,parent:world,addEventListener(){}})
+const plain=x=>JSON.parse(JSON.stringify(x))
+const byTier=(cards)=>[0,1,2].map(tier=>cards.filter(c=>c.tier===tier).length)
+const commonCards=H.cards.filter(c=>c.owner==='common')
+assert.equal(common.length,24)
+assert.equal(commonCards.length,50)
+assert.deepEqual(byTier(commonCards),[17,17,16])
+assert.equal(H.cards.length,289) // 260 currently selectable + 29 retained future-role cards
+assert.equal(new Set(H.cards.map(c=>c.id)).size,H.cards.length)
+assert.equal(new Set(commonCards.map(c=>c.name)).size,50)
+for(const hero of heroes){
+  for(let i=0;i<stages.length;i++){
+    const ban=stages[i].id==='next-stop'?['sugar']:[]
+    const pool=H.poolFor(hero,null,i+1,ban)
+    assert(pool.every(c=>c.owner==='common'||c.owner===hero))
+    assert.equal(pool.filter(c=>c.owner==='common').length,50-ban.length)
+    if(hero==='lengmian-junman'||hero==='maigei'){
+      assert.equal(pool.length,155-ban.length)
+      assert.deepEqual(byTier(pool),[52-ban.length,52,51])
+    }
+    for(const c of common)assert(pool.some(x=>x.id===c.id),hero+' '+stages[i].id+' '+c.id)
+  }
+}
+
+function forceOffer(run,id){
+  const stage=stages.findIndex(l=>l.id===run.stage)+1
+  const pool=H.poolFor(run.hero,run.hex,stage)
+  const card=pool.find(c=>c.id===id)
+  assert(card,'card not eligible '+id)
+  const peers=pool.filter(c=>c.tier===card.tier&&c.id!==id).slice(0,2).map(c=>c.id)
+  const selected=[id,...peers]
+  const ban=pool.filter(c=>!selected.includes(c.id)).map(c=>c.id)
+  const offer=A.offerHex(run,stage,()=>.1,ban)
+  assert(offer&&offer.hex.pending.offer.includes(id),id)
+  assert.equal(offer.hex.pending.offer.length,3)
+  return offer
+}
+function pickAndPersist(hero,id){
+  let run=A.begin(hero,stages[0].id)
+  const pre=forceOffer(run,id)
+  assert(A.valid(pre,stages),'pending save invalid')
+  // A full temporary hand must route through replacement instead of growing
+  // past four or silently clearing another card.
+  run={...run,hex:{...run.hex,active:['gongji','tipo','fist','skin']}}
+  const pending=A.pickHex(forceOffer(run,id),id)
+  assert.equal(pending.hex.pending.pick,id)
+  assert.equal(pending.hex.active.length,4)
+  assert(A.replaceHex(pending,'gongji'))
+  const replaced=A.replaceHex(pending,'gongji')
+  assert(replaced.hex.active.includes(id)&&!replaced.hex.active.includes('gongji'))
+  assert.equal(replaced.hex.active.length,4)
+  const active=A.pickHex(pre,id)
+  assert.deepEqual(plain(active.hex.active),[id])
+  assert(A.valid(active,stages))
+  assert(!H.poolFor(hero,active.hex,1).some(c=>c.id===id))
+  const roundtrip=A.resume(plain(active),stages)
+  assert.deepEqual(plain(roundtrip.hex),plain(active.hex))
+  const settled=A.clear(active,{kills:0,hp:100},10)
+  const kept=A.keepHex(settled,id,stages)
+  assert.equal(kept.stage,stages[1].id)
+  assert.deepEqual(plain(kept.hex.kept),[id])
+  assert.equal(kept.hex.active.length,0)
+  assert(!H.poolFor(hero,kept.hex,2).some(c=>c.id===id))
+  assert(A.valid(A.resume(plain(kept),stages),stages))
+  return {active:roundtrip.hex,kept:kept.hex}
+}
+
+function fight(hex){
+  H.attach(hex)
+  const p={hp:60,maxHp:100,energy:10,shield:0,cd:{punch:3,kick:2,step:1}}
+  const target=()=>({hp:100,max:100}),a=target(),b=target(),c=target()
+  function hit(target=a,amount=20){
+    const d=H.damage(p,amount,{target,type:'hit'})
+    H.hit(p,{amount:d,target,type:'hit'})
+    return d
+  }
+  function hurt(n){
+    const ev=H.hurt(p,n,{kind:'melee'})
+    p.hp=Math.max(0,p.hp-ev.damage)
+    return ev.damage
+  }
+  const tick=t=>H.tick(p,t,{standing:false})
+  const kill=()=>H.kill(p)
+  const field=()=>{p.energy=0;H.fieldStart(p)}
+  return {p,a,b,c,hit,hurt,tick,kill,field}
+}
+const cases=[
+  ['first-impression',f=>[f.hit(),f.hit(),f.hit(f.b)],[24,20,24]],
+  ['padding',f=>{const a=f.hurt(2),b=f.hurt(9);f.tick(6);return [a,b,f.hurt(9)]},[1,9,6]],
+  ['pocket',f=>{f.kill();f.kill();const a=f.p.energy;f.tick(1.5);f.kill();return [a,f.p.energy]},[14,18]],
+  ['armorer',f=>{for(let i=0;i<7;i++)f.hit();const a=f.p.shield;f.hit();return [a,f.p.shield]},[0,6]],
+  ['reflection',f=>{f.hurt(10);return Object.values(f.p.cd)},[2.6,1.6,.6]],
+  ['crisis-charge',f=>{f.p.hp=35;f.hurt(1);const a=f.p.energy;f.p.hp=35;f.hurt(1);return [a,f.p.energy]},[28,28]],
+  ['recycle',f=>{f.kill();return Object.values(f.p.cd)},[2.2,2,1]],
+  ['field-medic',f=>{f.field();const a=f.p.hp;f.field();f.tick(8);f.field();return [a,f.p.hp]},[66,72]],
+  ['breath',f=>{f.tick(3);return [f.hit(),f.hit()]},[28,20]],
+  ['tough',f=>{f.p.hp=90;return [f.hurt(20),f.hurt(20)]},[16,20]],
+  ['bandage',f=>{f.hurt(10);f.kill();return f.p.hp},58],
+  ['triad',f=>{f.hit(f.a);f.hit(f.b);f.tick(1.9);f.hit(f.c);return f.p.hp},65],
+  ['retort',f=>{f.hurt(5);return [f.hit(),f.hit()]},[28,20]],
+  ['engine',f=>{const out=[];for(let i=0;i<7;i++){out.push(f.hit());f.tick(.5)}return out},[20,20,20,20,20,32,20]],
+  ['field-shield',f=>{f.field();const a=f.p.shield;f.tick(8);f.field();return [a,f.p.shield]},[18,25]],
+  ['comeback',f=>{f.p.hp=30;const d=f.hurt(6);return [d,f.p.hp,f.p.shield]},[6,24,20]],
+  ['reserve',f=>{f.p.hp=30;f.field();return [f.p.hp,f.p.energy]},[42,12]],
+  ['rotation',f=>{f.hit();return Object.values(f.p.cd)},[1.8,.8,0]],
+  ['low-charge',f=>{f.p.energy=24;f.hit();return f.p.energy},33],
+  ['finisher',f=>{f.a.hp=20;const a=f.hit(f.a,100);f.a.hp=19;return [a,f.hit(f.a,100),f.hit(f.a,20)]},[100,112,23]],
+  ['respite',f=>{f.p.hp=30;f.hurt(6);f.tick(4.9);const a=f.p.hp;f.tick(.2);return [a,f.p.hp]},[24,34]],
+  ['kill-shield',f=>{f.kill();const a=f.p.shield;f.kill();f.tick(3);f.kill();return [a,f.p.shield]},[8,16]],
+  ['scars',f=>{for(let i=0;i<3;i++)f.hurt(1);return [f.hit(),f.hit()]},[40,20]],
+  ['cd-pressure',f=>{const a=f.hit(f.a,100);f.p.cd.kick=f.p.cd.step=0;return [a,f.hit(f.a,100)]},[110,100]]
+]
+const round=x=>Array.isArray(x)?x.map(round):Math.round(x*1e6)/1e6
+assert.equal(cases.length,24)
+assert.deepEqual(cases.map(([id])=>'common-'+id).sort(),Array.from(common,c=>c.id).sort())
+for(const [name,exercise,expected] of cases){
+  const id='common-'+name
+  const baseline=round(exercise(fight(H.begin())))
+  assert.notDeepEqual(baseline,expected,id+' test must distinguish effect from control')
+  for(const hero of heroes){
+    const {active,kept}=pickAndPersist(hero,id)
+    for(const [origin,hex] of Object.entries({active,kept})){
+      assert(H.valid(hex))
+      const actual=round(exercise(fight(hex)))
+      assert.deepEqual(actual,expected,id+' '+hero+' '+origin)
+    }
+  }
+}
+// Reroll with a populated pool never repeats the previous offer when enough
+// alternatives exist; quality/ownership/three-card guarantee stay in force.
+let reroll=A.addHexDice(A.begin('maigei',stages[0].id),1)
+reroll=A.offerHex(reroll,1,()=>.15)
+const old=new Set(reroll.hex.pending.offer)
+reroll=A.rerollHex(reroll,1,()=>.15)
+assert.equal(reroll.hex.dice,0)
+assert.equal(reroll.hex.pending.offer.length,3)
+assert(reroll.hex.pending.offer.every(id=>!old.has(id)))
+assert(reroll.hex.pending.offer.every(id=>['maigei','common'].includes(H.card(id).owner)))
+console.log('24/24 new common cards: actual Adventure offer/pick/replace/save/keep + actual Hex combat hooks, all four role identities and active/kept ownership')
