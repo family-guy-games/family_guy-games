@@ -124,6 +124,54 @@ Object.defineProperty(window,'fixture',{value:{
   prepareChain(){clearAction();Object.assign(boss,{x:950,z:0,dir:-1,bar:2,h:330,cd:0});Object.assign(me,{x:505,z:0,vz:0,immune:0,jumps:0});beginBossAttack(boss,'chain');attackRelease(boss)},
   prepareGuard(){state(boss,'block',2);Object.assign(me,{x:boss.x-145,z:0,dx:0,vz:0})},
   prepareCry(){state(boss,'cry',2)},
+  cryPlayer(distance=200){clearAction();resetMercy();Object.assign(boss,{x:950,stun:0,cd:90});state(boss,'cry',2.3);Object.assign(me,{x:950-distance,z:0,vz:0,dx:0,stun:0,immune:0,jumps:0,dir:1});render()},
+  cryInterrupted(){boss.stun=.4;qaAdvance(.05)},
+  cryNoHit(){
+    clearAction();resetMercy();Object.assign(boss,{x:950,stun:0,cd:90});state(boss,'cry',2.3)
+    Object.assign(me,{x:250,z:0,vz:0,dx:0,stun:0,immune:0,jumps:0,dir:1})
+    const hp=boss.hp;qaAdvance(.2);const walking=me.x
+    press('empty','jab');qaAdvance(.2);release('empty')
+    const empty={hp:boss.hp,mercy:mercy.value,drain:mercy.drain,x:me.x}
+    hexPaused=true;const pre={x:me.x,left:boss.left,value:mercy.value};qaAdvance(.4)
+    const frozen=me.x===pre.x&&boss.left===pre.left&&mercy.value===pre.value;hexPaused=false
+    clearAction();resetMercy();state(boss,'walk',0)
+    return {hp,walking,empty,frozen}
+  },
+  cryActions(){
+    clearAction();resetMercy();Object.assign(boss,{x:950,stun:0,cd:90});state(boss,'cry',2.3)
+    Object.assign(me,{x:650,z:0,vz:0,dx:0,stun:0,immune:0,jumps:0,dir:-1})
+    press('opposite','left');press('jump','jump');press('dash','step');qaAdvance(.25)
+    const moving={x:me.x,z:me.z};release('jump');release('dash')
+    qaAdvance(.5);const gap=boss.x-me.x
+    boss.stun=.4;qaAdvance(.3);const interrupted=cryActive();qaAdvance(.5);const free=me.x
+    release('opposite');clearAction();resetMercy();state(boss,'walk',0)
+    return {moving,gap,interrupted,free}
+  },
+  tauntMechanics(){
+    clearAction();resetMercy()
+    Object.assign(boss,{bar:1,x:950,stun:0,cd:90});state(boss,'cry',2.3)
+    Object.assign(me,{x:350,z:0,vz:0,dx:0,stun:0,immune:0,dir:1})
+    press('opposite','left');qaAdvance(.5)
+    const pulled={x:me.x,value:mercy.value,axis:axis()};qaAdvance(1.3)
+    const stop={gap:boss.x-me.x,value:mercy.value}
+    paused=true;const pre=boss.left;qaAdvance(.3);const frozen=boss.left===pre;paused=false
+    state(boss,'walk',0);qaAdvance(.2);const freed=me.x
+    release('opposite')
+    // Hit window crosses both boundaries: no immediate penalty, actual hit renews
+    // the same .65s window, only active state changes rate.
+    resetMercy();state(boss,'cry',2.3)
+    const tick=n=>{for(let i=0;i<n;i++)tickMercy(1/120)}
+    const startHP=boss.hp;qaHit(10)
+    const immediate=mercy.value
+    tick(60);const cryHalf=mercy.value
+    const a=qaHit(10);qaHit(10,a);tick(60);const second=mercy.value
+    state(boss,'walk',0);tick(12);const normal=mercy.value
+    state(boss,'cry',2.3);tick(6);const again=mercy.value
+    resetMercy();mercy.value=2;qaHit(1);tick(12)
+    const empty={value:mercy.value,sins:mercy.sins,poisoned:mercy.poisoned}
+    clearAction();resetMercy();state(boss,'walk',0)
+    return {pulled,stop,frozen,freed,immediate,cryHalf,second,normal,again,empty,damage:startHP-boss.hp}
+  },
   cast(kind,distance){
     clearAction();fx=[];pool=0;puddles=[];impactCam.left=impactCam.power=0;shake=0;resetMercy()
     Object.assign(boss,{x:960,z:0,dir:-1,cd:0,state:'walk',blink:0,stun:0,venom:0})
@@ -132,6 +180,7 @@ Object.defineProperty(window,'fixture',{value:{
   },
   measure(n=24){const times=[];for(let i=0;i<n;i++){const t=performance.now();render();times.push(performance.now()-t)}times.sort((a,b)=>a-b);return {median:times[Math.floor(n*.5)],p95:times[Math.floor(n*.95)],max:times[n-1]}},
   exportFrame(){render();return canvas.toDataURL('image/jpeg',.85)},
+  tauntVisual(){return {visible:tauntVisible(),time}},
   damagePlayer(n){me.immune=0;return hurt(n,1,boss)},
   render,
   press(key){press(key,key)},release(key){release(key)}
@@ -186,9 +235,22 @@ try{
  check(JSON.stringify(layouts.map(w=>w.damage))===JSON.stringify([[7,6,7,6],[5,7,4,6],[8,6,7,4,12,7]]),'enemy damage reduced without changing boss damage')
  check(JSON.stringify(layouts[1].sprouts)==='[54,54,54]','each real split child inherits 54 maximum HP')
  await ev(()=>fixture.start());let s=await snap();check(s.boss.bar===1&&s.kills===17,'fixture cleared seventeen real hit targets, boss first bar begins at seventeen kills')
- // Taunt penalty then dedup repeated application to same attack.
- await ev(()=>{fixture.prepareCry();fixture.hit(10)})
- s=await snap();check(s.mercy.value===86,'taunt penalty −14')
+ // Taunt movement and rate changes are real shared-update and hit paths.
+ const taunt=await ev(()=>fixture.tauntMechanics())
+ console.log('TAUNT',JSON.stringify(taunt))
+ check(taunt.pulled.x>500&&taunt.pulled.axis===1&&taunt.pulled.value===100,'cry pulls against opposite key; walking costs no mercy')
+ check(Math.abs(taunt.stop.gap-92)<1&&taunt.stop.value===100,'cry stops at melee gap without crossing')
+ check(taunt.frozen&&taunt.freed<850,'pause freezes cry and opposite walking restored after cry')
+ check(taunt.immediate===100&&Math.abs(taunt.cryHalf-80)<.01&&Math.abs(taunt.second-60)<.01,'cry effective hits only drain 40/s, duplicate hit not stacked')
+ check(Math.abs(taunt.normal-58)<.01&&Math.abs(taunt.again-56)<.01,'ongoing hit window switches between 40 and 20/s on cry boundaries')
+ check(taunt.empty.value===0&&taunt.empty.sins===1&&taunt.empty.poisoned,'cry depletion adds exactly one sin')
+ const cryMoves=await ev(()=>fixture.cryActions())
+ check(cryMoves.moving.x>650&&cryMoves.moving.x<950&&cryMoves.moving.z>0&&cryMoves.gap>=91.9,'O and jump during taunt cannot reverse or cross boss; vertical jump remains')
+ check(!cryMoves.interrupted&&cryMoves.free<858,'stun interrupts cry and restores directional control')
+ const cryEmpty=await ev(()=>fixture.cryNoHit())
+ check(cryEmpty.walking>290,'without any input forced walking still approaches the crying boss')
+ check(cryEmpty.empty.hp===cryEmpty.hp&&cryEmpty.empty.mercy===100&&cryEmpty.empty.drain===0,'empty jab while crying costs no mercy and does not hit')
+ check(cryEmpty.frozen,'reward overlay freezes actual forced travel and cry/mercy timers')
  check(await ev(()=>fixture.dedup()),'same attack deduplicated')
  // Trigger one depletion; poison drains and attack modifier is scoped.
  await ev(()=>{fixture.setBoss({state:'walk',cd:90});fixture.setMercy({value:.1,drain:.4,rest:2});fixture.advance(.2)})
@@ -319,8 +381,15 @@ try{
  check((await vs()).fx.includes('boss-slash'),'P1 short blade sweep effect at actual release');await shot('vfx-p1-slash')
  await vv(()=>{fixture.cast('jump',250);fixture.advance(1.48)})
  check((await vs()).fx.includes('boss-jump-impact'),'P1 jump impact FX at actual landing');await shot('vfx-p1-jump')
- await vv(()=>{fixture.cast('cry',175);fixture.advance(.56)})
- check((await vs()).boss.state==='cry','P1 cry/taunt visible after actual release');await shot('vfx-p1-cry')
+ await vv(()=>{fixture.cast('cry',175);fixture.advance(.16)})
+ check(!(await vv(()=>fixture.tauntVisual())).visible,'player aura absent before actual cry release');await shot('vfx-p1-cry-before')
+ await vv(()=>fixture.advance(.4))
+ check((await vs()).boss.state==='cry'&&(await vv(()=>fixture.tauntVisual())).visible,'P1 actual cry concurrently shows player status aura');await shot('vfx-p1-cry')
+ const tell=await vv(()=>fixture.tauntVisual())
+ await vv(()=>{fixture.setPaused(true);fixture.advance(.4)})
+ check((await vv(()=>fixture.tauntVisual())).visible&&(await vv(()=>fixture.tauntVisual())).time===tell.time,'paused cry status persists with its animation clock frozen')
+ await vv(()=>{fixture.setPaused(false);fixture.cryInterrupted()})
+ check(!(await vv(()=>fixture.tauntVisual())).visible,'stun clears player aura immediately');await shot('vfx-p1-cry-after')
  await vv(()=>{fixture.cast('poison',195);fixture.advance(1.03)})
  check((await vs()).boss.venom>0&&(await vs()).fx.includes('boss-poison'),'P1 blade coat FX on actual poison release');await shot('vfx-p1-poison')
  await vv(()=>{fixture.hit(10000);fixture.advance(1.86)})
@@ -477,6 +546,20 @@ try{
      await mv(()=>fixture.advance(.3))
      await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
      check((await ms()).x>before.x+40,layout+' real touch right pad moves')
+     await mv(()=>fixture.cryPlayer(220))
+     const left=await coord(86,626)
+     await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[left]})
+     await mv(()=>fixture.advance(.45))
+     let t=await ms()
+     check(t.x>800&&t.mercy.value===100,layout+' opposing touch pad still pulled toward crying boss without drain')
+     await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+     const hp=t.boss.hp
+     await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[jab]})
+     await mv(()=>fixture.advance(.55))
+     await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+     t=await ms();check(t.boss.hp<hp&&t.mercy.value<100&&t.mercy.drain>0,layout+' touch J remains active during cry and valid hit drains mercy')
+     await mv(()=>fixture.cryInterrupted())
+
      await mv(()=>{fixture.hit(10000);fixture.advance(1.86)})
      const pre=await ms(),pause=await coord(1220,55)
      await mobile.touchscreen.tap(pause.x,pause.y);await mv(()=>fixture.advance(.38))

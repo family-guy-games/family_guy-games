@@ -50,7 +50,7 @@ const orbHoldTime=Hex.HOLD_TIME??.45
 let nextId=1
 const inputs=new Map(),held=key=>[...inputs.values()].includes(key)
 const rawAxis=()=>Number(held('right'))-Number(held('left'))
-const axis=()=>rawAxis()*(confused>0?-1:1)
+const axis=()=>cryActive()?(abs(boss.x-me.x)>BALANCE.tauntReach?sign(boss.x-me.x):0):rawAxis()*(confused>0?-1:1)
 const alive=()=>foes.filter(e=>e.hp>0)
 function lift(a,dt){a.vz-=1840*dt;a.z=Math.max(0,a.z+a.vz*dt);if(!a.z){a.vz=0;a.jumps=0}a.x=clamp(a.x+a.dx*dt,56,W-56);a.dx*=Math.exp(-8*dt)}
 function effect(kind,x,y,color,life,extras={}){fx.push({kind,x,y,color,life,t:life,...extras})}
@@ -174,7 +174,7 @@ function hit(e,a){
  }finally{if(!connected)p.attack=baseAttack;else Object.assign(p,Adventure.stats(run,level.kills))}
  if(!connected)return
  if(p.hexFieldPlus||p.hexBloom){hexReward({fieldPlus:p.hexFieldPlus,bloom:p.hexBloom});p.hexFieldPlus=0;p.hexBloom=false}
- recordOffense(e===boss&&e.state==='cry')
+ recordOffense()
  pop(e.x,floor-e.z-e.h-8,String(oldBar!==e.bar?before:before-e.hp),block?'#9de7ff':a.heavy?gold:cream)
  burst(e.x,floor-e.z-e.h*.5,block?'#9de7ff':e.col,a.heavy?13:6)
  if(e===boss){boss.lastHitDamage=oldBar!==e.bar?before:before-e.hp;onBossHit(oldBar,a,block);return}
@@ -305,14 +305,14 @@ function projectiles(dt){
 // ----- 菌街专属机制：善良值、菌毒、审判者 -----
 // Numbers are isolated here for later real difficulty balancing.
 const BALANCE=Object.freeze({mercyDrain:20,mercyRecovery:15,recoveryWait:1.5,drainWindow:.65,
-  tauntLoss:14,tauntGate:.45,poisonTick:2,purifyAt:30,bossHealth:[760,1260],
+  tauntDrain:40,tauntReach:92,poisonTick:2,purifyAt:30,bossHealth:[760,1260],
   blockScale:.18,chainHeight:54,chainSpeed:1180,poolTime:7})
-const mercy={value:100,sins:0,poisoned:false,weapon:0,drain:0,rest:0,tauntCD:0,tick:0}
+const mercy={value:100,sins:0,poisoned:false,weapon:0,drain:0,rest:0,tick:0}
 // Fist O is primarily an evasive dash. A contact still renews the same
 // effective-hit window via recordOffense; a pure dash does not delay recovery.
 // 麦给's sword flash remains an active blade move even when it misses.
 const isAttacking=()=>!!(skills.charge||held('jab')||skills.move&&(knight||skills.move.type!=='step'))
-function resetMercy(){Object.assign(mercy,{value:100,sins:0,poisoned:false,weapon:0,drain:0,rest:0,tauntCD:0,tick:0})}
+function resetMercy(){Object.assign(mercy,{value:100,sins:0,poisoned:false,weapon:0,drain:0,rest:0,tick:0})}
 function emptyMercy(){
  if(mercy.value>1e-7||mercy.poisoned)return
  mercy.value=0;mercy.poisoned=true;mercy.sins++;mercy.tick=1
@@ -320,21 +320,18 @@ function emptyMercy(){
  burst(me.x,floor-me.z-85,'#b5e965',18)
  sound(165,52,.4,'triangle')
 }
-function recordOffense(taunted){
+// Only effective hits renew the single drain window. The rate follows the
+// boss's CURRENT cry state, even when part of a window crosses a state boundary.
+const cryActive=()=>!!(boss?.bar===1&&boss.hp>0&&boss.state==='cry'&&!boss.stun&&!film)
+function recordOffense(){
  mercy.drain=BALANCE.drainWindow;mercy.rest=BALANCE.recoveryWait
- if(taunted&&mercy.tauntCD<=0){
-   mercy.value=Math.max(0,mercy.value-BALANCE.tauntLoss);mercy.tauntCD=BALANCE.tauntGate
-   pop(me.x,floor-me.z-213,'装可怜：善良 −'+BALANCE.tauntLoss,'#eac7ff')
-   emptyMercy()
- }
 }
 function tickMercy(dt){
- mercy.tauntCD=Math.max(0,mercy.tauntCD-dt)
  if(isAttacking())mercy.rest=BALANCE.recoveryWait
  else mercy.rest=Math.max(0,mercy.rest-dt)
  const active=Math.min(dt,mercy.drain);mercy.drain=Math.max(0,mercy.drain-dt)
  if(active){
-   mercy.value=Math.max(0,mercy.value-BALANCE.mercyDrain*active);emptyMercy()
+   mercy.value=Math.max(0,mercy.value-(cryActive()?BALANCE.tauntDrain:BALANCE.mercyDrain)*active);emptyMercy()
  }else if(!mercy.rest)mercy.value=Math.min(100,mercy.value+BALANCE.mercyRecovery*dt)
  if(mercy.poisoned&&mercy.value>=BALANCE.purifyAt){
    mercy.poisoned=false;pop(me.x,floor-me.z-206,'菌毒解除',mint)
@@ -425,7 +422,7 @@ function attackRelease(e){
    if((me.x-e.x)*d>=-48&&abs(me.x-e.x)<r&&me.z<e.h*.72){if(hurt(e.bar===1?13:18,d,e)){bossFx('boss-hit-spark',me.x,floor-me.z-77,'#ffc67d',.34,{r:e.bar===2?100:65,dir:d});impactKick(e.bar===2?10:6,.14)}}
    sound(210,45,.2,'triangle');recoverBoss(e,.68)
  }else if(kind==='jump'){e.from=e.x;e.dest=clamp(e.target,85,W-85);state(e,'leap',.7);effect('foot-dust',e.x,floor,e.col,.3,{r:55,dir:d})}
- else if(kind==='cry'){state(e,'cry',2.3)}
+ else if(kind==='cry'){state(e,'cry',2.3);pop(me.x,floor-me.z-190,'被嘲讽：攻击消耗善良 ×2','#eac7ff')}
  else if(kind==='poison'){e.venom=11;state(e,'lick',.47);bossFx('boss-poison',e.x+d*52,floor-e.h*.63,'#b8f36d',.65,{dir:d,r:78});sound(200,550,.26)}
  else if(kind==='thrust'){state(e,'thrust',.49);sound(370,90,.24,'triangle');effect('rush-start',e.x,floor,e.col,.32,{dir:d,r:110});bossFx('boss-thrust-launch',e.x,floor-120,'#edc9ff',.38,{dir:d,r:180})}
  else if(kind==='block'){state(e,'block',1.8)}
@@ -557,9 +554,19 @@ function update(dt){
  puddles=puddles.filter(zone=>(zone.left-=dt)>0)
  // Freeze timers when paused; the inversion affects physical walking input, not knockback.
  skills.field=Math.max(0,skills.field-dt)
- const chargedWalk=skills.charge,walkFrom=me.x,walkScale=movementScale()
+ const chargedWalk=skills.charge,walkFrom=me.x,walkScale=movementScale(),cryBefore=cryActive(),cryTarget=boss?.x
  skills.tick(dt*(skills.field?2:1))
  if(walkScale!==1&&chargedWalk&&skills.charge===chargedWalk)me.x=walkFrom+(me.x-walkFrom)*walkScale
+ // Taunt owns horizontal travel only; shared attacks/cooldowns/jumps still tick.
+ // Clip travel to the real-time walk step and melee gap, including dash/charge.
+ // No teleport, passive attack, or opposite-key escape; if interrupted, input
+ // is immediately normal again on the next simulation step.
+ if(cryBefore&&cryActive()){
+   const gap=cryTarget-walkFrom,dir=sign(gap)
+   const step=Math.min(Math.max(0,abs(gap)-BALANCE.tauntReach),Hex.speed(350*(haste>0?460/365:1)*walkScale)*dt)
+   me.x=clamp(walkFrom+dir*step,56,W-56);me.dx=0;me.dir=dir
+   if(step>0&&!skills.move&&!skills.charge)skills.running=true
+ }
  if(rewardLocked()||film||between||bossLocked())return
  if(boss?.bar===2&&mercy.sins>=5){beginExecution();return}
  confused=confused>dt+1e-9?confused-dt:0
@@ -1379,6 +1386,10 @@ function bossBody(e){
    for(let i=0;i<5;i++){const q=(time*2.7+i*.19)%1,x=e.x+e.dir*(22+i*7+q*13),yy=y-e.h*.63+q*57
      oval(x,yy,3.3+q*2.5,6+q*5,'#7bcaff','#e5fbff',1.3);oval(x-1,yy-2,1.3,2.2,'#efffff')}
    if(rise<.25)flare(e.x+e.dir*30,y-e.h*.66,14,'#bbe6ff',.4,.75)
+   // Soft spores flow from the captive player toward the crying boss.
+   for(let i=0;i<8;i++){const q=(time*1.6+i/8)%1,x=me.x+(e.x-me.x)*q,yy=floor-me.z-27+(me.z-24)*q+Math.sin(q*Math.PI*2+i)*6
+     oval(x,yy,2.4+q*1.6,2.2,'#efcafa','#fff3e5',.8)}
+
  }
  if(e.state==='block'){
    const x=e.x+e.dir*96,cy=y-e.h*.46
@@ -1613,8 +1624,8 @@ function bossHUD(){
  label('罪孽 ×'+mercy.sins,x+w-14,y+17,20,mercy.sins>=4?red:gold,'right')
  rect(x+12,y+34,w-24,11,'#312541',4)
  rect(x+12,y+34,(w-24)*mercy.value/100,11,mercy.poisoned?'#b5e46b':'#71efd0',4)
- const desc=mercy.poisoned?'菌毒 · 攻击 −15%':mercy.weapon>0?'刀毒 '+Math.ceil(mercy.weapon)+' 秒':inSoup()?'菌汤 · 移速 −30%':inPuddle()?'菌汤 · 移速 −15%':mercy.rest>0?'停止攻击后恢复':'善良逐渐恢复'
- label(desc,x+w/2,y+54,14,mercy.poisoned?'#d7ef96':cream)
+ const desc=cryActive()?'被嘲讽 · 攻击消耗善良 ×2':mercy.poisoned?'菌毒 · 攻击 −15%':mercy.weapon>0?'刀毒 '+Math.ceil(mercy.weapon)+' 秒':inSoup()?'菌汤 · 移速 −30%':inPuddle()?'菌汤 · 移速 −15%':mercy.rest>0?'停止攻击后恢复':'善良逐渐恢复'
+ label(desc,x+w/2,y+54,14,cryActive()?'#efcafa':mercy.poisoned?'#d7ef96':cream)
  if(!boss)return
  const bx=392,by=128,bw=490
  rect(bx-11,by-12,bw+22,52,'#141527f0',13,'#c4aa70',2)
@@ -1946,6 +1957,34 @@ function fungusFx(f,ratio,u){
    break
  }
 }
+// Local taunt tell around the player, not a world tint or hitbox. All phase
+// offsets use the same frozen simulation clock as walking and the other FX.
+const tauntVisible=()=>cryActive()&&!ended&&p.hp>0
+function drawTauntPlayer(front){
+ if(!tauntVisible())return
+ const x=me.x,y=floor-me.z,cy=y-75,dir=sign(boss.x-x)
+ ctx.save()
+ if(!front){
+   const pulse=.65+.35*Math.sin(time*8)
+   oval(x,floor+1,49+pulse*7,11+pulse*3,'#e97ebc25','#eb92d5',2.5)
+   ctx.globalAlpha=.62
+   ctx.beginPath();ctx.ellipse(x,cy,59,75,-dir*.10,0,TAU)
+   ctx.strokeStyle='#e879c4';ctx.lineWidth=3;ctx.shadowBlur=9;ctx.shadowColor='#f9a5ed';ctx.stroke()
+ }else{
+   // Outside the character silhouette, leave the head/face legible.
+   for(let i=0;i<7;i++){const a=time*4.8+i*TAU/7,xx=x+Math.cos(a)*64,yy=cy+Math.sin(a)*76
+     oval(xx,yy,3.5,4.6,i%2?'#f1a4e8':'#ffc6e3','#ffe7f5',1)}
+   for(let i=0;i<3;i++){const q=(time*2.8+i/3)%1,xx=x+dir*(45+q*36),yy=y-31-i*8
+     ctx.globalAlpha=(1-q)*.8
+     line(xx-dir*15,yy,xx,yy,'#f6a4e2',2.1)
+     path([xx-dir*6,yy-4,xx,yy,xx-dir*6,yy+4],'','#ffcfed',1.6)}
+   ctx.globalAlpha=1
+   const high=y-180<195,tx=clamp(x+(high?-dir*83:0),62,W-62),ty=high?Math.max(196,cy+2):y-180
+   rect(tx-45,ty-13,90,26,'#50264ff0',8,'#ffa9eb',2)
+   label('被嘲讽',tx,ty,16,'#ffe2f5','center',2)
+ }
+ ctx.restore()
+}
 function render(){
  ctx.lineJoin=ctx.lineCap='round'
  if(deck.book){drawBook();return}
@@ -1970,10 +2009,12 @@ function render(){
  drawHexOrbs();drawPickups()
  oval(me.x,floor+3,36,9,'#10251e99')
  if(skills.anger){const x=skills.anger.x,y=floor-skills.anger.z-skills.anger.h-56+Math.sin(time*8)*4;path([x-15,y,x+15,y,x,y+16],red,cream,3)}
+ drawTauntPlayer(false)
  if(boss?.state==='executeSlash'){
    const fade=clamp(boss.left/.46,0,1);ctx.save();ctx.globalAlpha=fade;drawHero();ctx.restore()
    for(let i=0;i<16;i++){const u=1-boss.left/boss.duration;rect(me.x+Math.sin(i*13)*60*u-4,floor-20-i%6*20-Math.cos(i)*28*u,5+2*(i%3),5+2*(i%3),'#efd9b5')}
  }else drawHero()
+ drawTauntPlayer(true)
  if(mercy.poisoned||mercy.weapon>0){for(let i=0;i<6;i++){const a=time*4+i*TAU/6;oval(me.x+Math.cos(a)*40,floor-me.z-70+Math.sin(a)*50,3.8,3.8,'#bce373')}}
  bossWorldFX()
  if(confused>0){
