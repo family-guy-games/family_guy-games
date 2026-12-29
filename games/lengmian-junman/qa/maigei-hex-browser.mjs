@@ -91,7 +91,8 @@ async function pick(frame,id,first=false){
       assert(await frame.evaluate(()=>held.has('attack')),'J must enter real input controller')
       await frame.evaluate(()=>{
         const o=hexOrbs[0]
-        for(let i=0;i<Math.ceil(Hex.HOLD_TIME*120)+4&&!hexPaused;i++){hero.x=o.x;step(1/120)}
+        // 击杀后的收招与顿帧期间不算站立，长按要从收招结束重新累计完整的 HOLD_TIME。
+        for(let i=0;i<Math.ceil(Hex.HOLD_TIME*120)+60&&!hexPaused;i++){hero.x=o.x;step(1/120)}
       })
     }finally{await page.keyboard.up('KeyJ')}
   }else await frame.evaluate(()=>{if(Hex.open())hexPaused=true})

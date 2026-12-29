@@ -98,7 +98,7 @@ for(const name of ['冷面俊男','麦给']){
       await page.keyboard.down('KeyJ')
       try{
         assert(await frame.evaluate(()=>held.has('attack')))
-        await frame.evaluate(()=>{const o=hexOrbs[0];for(let i=0;i<Math.ceil(Hex.HOLD_TIME*120)+4&&!hexPaused;i++){hero.x=o.x;step(1/120)}})
+        await frame.evaluate(()=>{const o=hexOrbs[0];for(let i=0;i<Math.ceil(Hex.HOLD_TIME*120)+60&&!hexPaused;i++){hero.x=o.x;step(1/120)}})
       }finally{await page.keyboard.up('KeyJ')}
     }else await frame.evaluate(()=>{if(Hex.open())hexPaused=true})
     await page.locator('.hex-layer').waitFor()
