@@ -474,17 +474,28 @@ try{
   phone.setDefaultTimeout(20000);phone.setDefaultNavigationTimeout(20000)
   phone.on('pageerror',e=>errors.push(e.stack))
   let mobile=await enterScene(phone,url+'?practice=1')
+  await phone.bringToFront()
   const tap=(x,y)=>phone.touchscreen.tap(390-y*390/720,422+(x-640)*390/720)
   await tap(1220,55);assert.equal(await mobile.evaluate(()=>mode),'pause')
   await tap(775,526);assert.equal(await mobile.evaluate(()=>mode),'play')
-  // Latch the real jump's minimum height so a busy runner cannot miss its apex.
+  // Use the real rotated touch input, then advance physics deterministically.
+  // A loaded runner must not sample after the jump has already landed.
   await mobile.evaluate(()=>{
-    const update=step
-    window.__qaJumpY=hero.y
-    step=function(dt){update(dt);window.__qaJumpY=Math.min(window.__qaJumpY,hero.y)}
+    window.__qaJumpStep=step
+    step=()=>{}
   })
   await tap(1197,638)
-  await mobile.waitForFunction(()=>window.__qaJumpY<530,null,{polling:30,timeout:6000})
+  assert(await mobile.evaluate(()=>{
+    const update=window.__qaJumpStep
+    try{
+      if(hero.vy>=0||hero.ground||hero.jumps!==1){
+        throw Error('portrait jump input: '+JSON.stringify({mode,playable,hexPaused,
+          training:Training.paused(),vy:hero.vy,ground:hero.ground,jumps:hero.jumps}))
+      }
+      for(let i=0;i<20;i++)update(1/120)
+      return hero.y<530
+    }finally{step=update;delete window.__qaJumpStep}
+  }),'portrait touch starts a jump and moves the hero upward')
   await mobile.waitForFunction(()=>ambient?.loop&&soundCtx.state==='running')
   assert(await mobile.evaluate(()=>ambient.buffer.duration>=ambient.loopEnd-.01))
   await tap(416,55)

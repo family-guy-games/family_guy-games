@@ -11,6 +11,8 @@ const identity=createDifficulty()
 assert.equal(identity.health(99,true),99)
 assert.equal(identity.hit(0),0)
 assert.equal(identity.hit(9),9)
+assert.equal(identity.bossHit(9),9)
+assert.equal(createDifficulty({...identity,adjust:{normalHp:1,eliteHp:1,damage:1.2}}).bossHit(10),12)
 assert.deepEqual(identity.bars([520,520]),[520,520])
 assert.deepEqual(reference(0),{entryXp:0,level:1,hp:100,attack:1,hit:13.8})
 assert.equal(reference(310).level,8)
@@ -18,7 +20,7 @@ const expected={
  'upside-down-street':[1,0,532,330,880,17],
  'carrot-rescue':[1.15,130,306,543,1120,21],
  'next-stop':[1.30,200,648,720,2240,18],
- 'gold-coast':[1.50,310,703,520,2520,24]
+ 'gold-coast':[1.50,310,825,493,2772,26]
 }
 const profile=id=>JSON.parse(read('levels/'+id+'/level.json')).difficulty
 for(const [id,want] of Object.entries(expected)){
@@ -61,10 +63,10 @@ try{
 }finally{rmSync(temp,{recursive:true,force:true})}
 const d=createDifficulty(p);assert.equal(d.health(70),84);assert.equal(d.hit(10),12)
 assert.equal(d.hit(1),1);assert.equal(d.hit(0),0)
-assert.equal(summarizeDifficulty(profile('gold-coast')).boss,2520)
+assert.equal(summarizeDifficulty(profile('gold-coast')).boss,2772)
 assert(Math.abs(budgetIndex(summarizeDifficulty(profile('upside-down-street'))).index-.985)<.01)
 assert.equal(identity.recovery(1.2),1.2)
-assert.equal(createDifficulty(profile('gold-coast')).recovery(1.2),1.08)
+assert.equal(createDifficulty(profile('gold-coast')).recovery(1.2),1.2)
 assert.equal(createDifficulty(profile('gold-coast')).recovery(1.2,true),1.2)
 assert.throws(()=>checkDifficulty({...p,adjust:{...p.adjust,normalRest:.3}}),/收招/)
 // Source-authored fixed encounter rows must agree with the declared budget.
@@ -98,5 +100,16 @@ checkRows('next-stop',heatRows)
 const gold=read('levels/gold-coast/game.js'),stats=literal(gold,'stats','\n]'),goldRows={normal:[],elite:[]}
 literal(gold,'roads','\n]').forEach((r,n)=>r[4].forEach(([type])=>goldRows[type===2||n===2&&type===0?'elite':'normal'].push(stats[type].hp)))
 checkRows('gold-coast',goldRows)
+const gp=profile('gold-coast'),gd=createDifficulty(gp),gb=checkDifficulty(gp)
+assert.equal(gd.hit(12),15);assert.equal(gd.bossHit(17),26);assert.equal(gd.bossHit(13),20)
+assert.deepEqual([gb.normalMaxHit,gb.bossMaxHit,gb.fixedMaxHit,gb.maxHit],[15,26,12,26])
+assert.equal(Math.max(...stats.map(s=>s.power)),gp.encounter.maxHit)
+assert.equal(Math.max(...[...gold.matchAll(/bossPower\((\d+)\)/g)].map(m=>Number(m[1]))),gp.encounter.bossMaxHit)
+assert.equal(Math.max(...[...gold.matchAll(/damage\((\d+),/g)].map(m=>Number(m[1]))),gp.encounter.fixedMaxHit)
+assert.equal(Math.max(...literal(gold,'roads','\n]').map(r=>r[4].length)),gp.encounter.peakEnemies)
+assert.throws(()=>checkDifficulty({...gp,adjust:{...gp.adjust,bossDamage:2.5}}),/伤害超过/)
+assert.throws(()=>checkDifficulty({...gp,encounter:{...gp.encounter,bossMaxHit:undefined}}),/bossMaxHit/)
+assert.throws(()=>checkDifficulty({...gp,encounter:{...gp.encounter,fixedMaxHit:99}}),/伤害超过/)
+
 
 console.log('Static difficulty profile budgets, safety caps, validation, rounding and legacy identity OK')
