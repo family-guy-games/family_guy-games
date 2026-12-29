@@ -6,13 +6,32 @@ import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 const b=await chromium.launch({channel:'chrome'})
+// requestAnimationFrame is deliberately frozen in these deterministic scenes.
+// Keep a wall-clock deadline outside the renderer (even a hung image decode
+// must fail the test, not silently consume the whole ten-minute CI job).
+async function checkedStep(label,task,timeout=22000){
+  console.log('[qa/check] begin '+label)
+  let timer
+  try{
+    const value=await Promise.race([
+      Promise.resolve().then(task),
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('[qa/check] timed out: '+label+' ('+timeout+'ms)')),timeout)})
+    ])
+    console.log('[qa/check] passed '+label)
+    return value
+  }catch(error){
+    console.error('[qa/check] failed '+label)
+    throw error
+  }finally{clearTimeout(timer)}
+}
 const assetsReady=async frame=>{
   await frame.waitForFunction(()=>typeof assets!=='undefined',null,{polling:30,timeout:8000})
-  await frame.evaluate(()=>Promise.all(assets))
+  await checkedStep('decode stage images',()=>frame.evaluate(()=>Promise.all(assets)),20000)
 }
 const ready=frame=>frame.waitForFunction(()=>{try{return playable}catch{return true}},null,{polling:50,timeout:8000})
 try{
   const p=await b.newPage({viewport:{width:1280,height:720}})
+  p.setDefaultTimeout(20000);p.setDefaultNavigationTimeout(20000)
   const errors=[]
   p.on('pageerror',e=>errors.push(e.stack))
   const url=pathToFileURL(offlineFile).href
@@ -223,6 +242,7 @@ try{
     if(deck.some(c=>['破釜沉舟','全彩扉页','第五脚，提前播'].includes(c.name)&&c.unlock!==5))throw Error('early burst')
   })
   const phone=await b.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
+  phone.setDefaultTimeout(20000);phone.setDefaultNavigationTimeout(20000)
   phone.on('pageerror',e=>errors.push(e.stack))
   let mobile=await enterScene(phone,url+'?practice=1')
   const tap=(x,y)=>phone.touchscreen.tap(390-y*390/720,422+(x-640)*390/720)
@@ -429,36 +449,52 @@ try{
     return 'Carrot level and maigei OK'
   })
   console.log(extra)
-  await p.goto(carrotPage)
-  await p.getByText('麦给',{exact:true}).click()
-  await p.waitForSelector('iframe')
-  farm=p.frames()[1]
+  await checkedStep('reopen carrot preview',()=>p.goto(carrotPage))
+  await checkedStep('select Maige and enter carrot',async()=>{
+    await p.getByText('麦给',{exact:true}).click()
+    await p.waitForSelector('iframe')
+    farm=p.frames()[1]
+  })
   await assetsReady(farm)
-  await ready(farm)
-  await farm.evaluate(()=>{startCarrot();startRabbit();hero.inv=0;hero.hp=1;damage(30,1);frame()})
-  assert.equal(await farm.evaluate(()=>mode),'lost')
-  await p.keyboard.press('Enter')
-  assert.equal(await farm.evaluate(()=>mode+' '+hero.hp+' '+(boss&&boss.kind)),'play '+await farm.evaluate(()=>hero.maxHp)+' rabbit')
-  await farm.evaluate(()=>{hero.inv=0;hero.hp=1;damage(30,1);frame()})
-  const box=await p.locator('iframe').boundingBox()
-  await p.mouse.click(box.x+775*box.width/1280, box.y+526*box.height/720)
-  assert.equal(await farm.evaluate(()=>mode+' '+hero.hp+' '+(!!boss)),'play '+await farm.evaluate(()=>hero.maxHp)+' true')
-  await farm.evaluate(()=>{
+  await checkedStep('carrot preview playable',()=>ready(farm))
+  await checkedStep('rabbit defeat and keyboard retry',async()=>{
+    await farm.evaluate(()=>{startCarrot();startRabbit();hero.inv=0;hero.hp=1;damage(30,1);frame()})
+    assert.equal(await farm.evaluate(()=>mode),'lost')
+    await p.keyboard.press('Enter')
+    assert.equal(await farm.evaluate(()=>mode+' '+hero.hp+' '+(boss&&boss.kind)),'play '+await farm.evaluate(()=>hero.maxHp)+' rabbit')
+  })
+  // Actual canvas can be letterboxed inside its iframe. Click the same
+  // logical button coordinates using the real visible canvas geometry.
+  const retryClick=async(x,y)=>{
+    const box=await farm.locator('canvas').boundingBox()
+    assert(box&&box.width>0&&box.height>0,'retry canvas has no visible bounds')
+    await p.mouse.click(box.x+x*box.width/1280,box.y+y*box.height/720)
+  }
+  await checkedStep('rabbit defeat and mouse retry',async()=>{
+    await farm.evaluate(()=>{hero.inv=0;hero.hp=1;damage(30,1);frame()})
+    await retryClick(775,526)
+    assert.equal(await farm.evaluate(()=>mode+' '+hero.hp+' '+(!!boss)),'play '+await farm.evaluate(()=>hero.maxHp)+' true')
+  })
+  await checkedStep('retry movement and third defeat',()=>farm.evaluate(()=>{
     const x=hero.x
     held.add('right');for(let i=0;i<40;i++)step(1/120);held.delete('right')
     if(hero.x<=x)throw Error('retry input')
     hero.inv=0;hero.hp=1;damage(30,1);frame()
+  }))
+  await checkedStep('mouse restart and new iframe',async()=>{
+    await retryClick(496,526)
+    // 「从头开始」交给宿主重开这一关，旧沙盒会整个换掉。
+    for(const until=Date.now()+8000;!p.frames()[1]||p.frames()[1]===farm;){
+      if(Date.now()>until)throw Error('restart did not reload the stage')
+      await p.waitForTimeout(30)
+    }
+    farm=p.frames()[1]
   })
-  await p.mouse.click(box.x+496*box.width/1280, box.y+526*box.height/720)
-  // 「从头开始」交给宿主重开这一关，旧沙盒会整个换掉。
-  for(const until=Date.now()+8000;!p.frames()[1]||p.frames()[1]===farm;){
-    if(Date.now()>until)throw Error('restart did not reload the stage')
-    await p.waitForTimeout(30)
-  }
-  farm=p.frames()[1]
   await assetsReady(farm)
-  await ready(farm)
-  assert.equal(await farm.evaluate(()=>mode+' '+stage+' '+!boss+' '+hero.hp),'play 0 true '+await farm.evaluate(()=>hero.maxHp))
+  await checkedStep('new iframe playable and clean stage',async()=>{
+    await ready(farm)
+    assert.equal(await farm.evaluate(()=>mode+' '+stage+' '+!boss+' '+hero.hp),'play 0 true '+await farm.evaluate(()=>hero.maxHp))
+  })
 
   const canvasPoint=async(page,x,y)=>{
     const frame=page.frames()[1]
@@ -950,4 +986,4 @@ try{
   assert.equal(bugHit.fieldEnergy,0)
   assert.equal(bugHit.fieldLeft,0)
   assert.deepEqual(errors,[]);console.log('Touch, rotation and direct boss launch OK')
-}finally{await b.close()}
+}finally{await checkedStep('browser close',()=>b.close(),10000)}

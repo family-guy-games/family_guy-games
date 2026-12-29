@@ -889,6 +889,17 @@
       const init=JSON.stringify({run,debug,practice,canPlayMini:!practice&&minis.length>0,preview:preview&&!single}).replaceAll('<','\\u003c')
       node.srcdoc=pages.get(item.id).replace('/* runtime */',()=>{
         const shared='const Training=('+createSkillTraining.toString()+')();\n'+
+          'const createMaigeiCardGroups='+createMaigeiCardGroups.toString()+';\n'+
+          'const createCommonExpansionCards='+createCommonExpansionCards.toString()+';\n'+
+          'const createCommonExpansion='+createCommonExpansion.toString()+';\n'+
+          'const createColdExpansionCards='+createColdExpansionCards.toString()+';\n'+
+          'const createColdExpansion='+createColdExpansion.toString()+';\n'+
+          'const createUniversalACards='+createUniversalACards.toString()+';\n'+
+          'const createUniversalA='+createUniversalA.toString()+';\n'+
+          'const createUniversalBCards='+createUniversalBCards.toString()+';\n'+
+          'const createUniversalB='+createUniversalB.toString()+';\n'+
+          'const createUniversalCCards='+createUniversalCCards.toString()+';\n'+
+          'const createUniversalC='+createUniversalC.toString()+';\n'+
           'const Hex=('+createHex.toString()+')();\n'+
           'const Adventure=('+createAdventure.toString()+')('+JSON.stringify(Adventure.roster)+',Hex,Training)'
         return shared+';\n'+runtime.replace('/* session */',()=>init)

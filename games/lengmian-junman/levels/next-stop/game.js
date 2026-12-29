@@ -160,11 +160,12 @@ function lift(a,dt){
   a.x=clamp(a.x+a.dx*dt,53,W-53)
   a.dx*=Math.exp(-8*dt)
 }
+function hexFieldActive(){return skills.field>0||!!(knight&&(skills.sword.boost>0||skills.move?.type==='dragon'))}
 function hurt(damage,dir,source,pullTo,kind='melee'){
   if(me.immune>0||debug?.invincible||p.hp<=0)return false
   skills.remember(dir)
   damage=Hex.taken(skills.defend(damage),kind)
-  const hurt=Hex.hurt(p,damage,{inField:skills.field>0})
+  const hurt=Hex.hurt(p,damage,{inField:hexFieldActive(),kind})
   damage=hurt.damage
   if(hurt.crown)hexDamageNearest(hurt.crown)
   if(hurt.absorbed)pop(me.x,floor-me.z-150,'护盾 -'+hurt.absorbed,'#9fe8ff')
@@ -217,7 +218,7 @@ function knockOut(e){
   maybeDropHex(e)
   maybeDropLoot(e)
   const beforeMax=p.maxHp
-  const ev=Hex.kill(p,{inField:skills.field>0})
+  const ev=Hex.kill(p,{inField:hexFieldActive()})
   if(ev.fieldPlus)skills.field+=ev.fieldPlus
   if(ev.heal)pop(me.x,floor-me.z-160,'+'+ev.heal,mint)
   if(ev.bloom)pop(me.x,floor-me.z-200,'百花齐放 · 盛放！',yellow)
@@ -250,7 +251,7 @@ function hexAuto(){
 }
 function hexTick(dt){
   const standing=me.z===0&&axis()===0&&me.stun<=0&&!skills.move&&!skills.charge&&!skills.running
-  const hx=Hex.tick(p,dt,{inField:skills.field>0,canField:!skills.field&&p.energy>=100,standing})
+  const hx=Hex.tick(p,dt,{inField:hexFieldActive(),canField:!hexFieldActive()&&p.energy>=100,standing})
   if(hx.openField&&!skills.field&&p.energy>=100)skills.press('field')
   if(hx.auto)hexAuto()
   if(hx.echoes.length){
