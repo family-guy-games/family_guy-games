@@ -71,6 +71,10 @@ const enemyFrames=[
   [26,18,363,379],[398,51,330,347],[753,0,429,397],[1233,4,307,394],[1574,4,409,394],
   [0,430,391,337],[395,456,318,312],[709,432,519,336],[1153,451,379,317],[1515,437,468,331]
 ]
+// GPT raster poses: idle, punch, defeated. Each cell shares the same foot anchor.
+function drawBoxer(pose){
+  c.drawImage(art.boxer,pose*768,0,768,640,-384,-600,768,640)
+}
 function boy(x,y,n,dir=1){
   const [u,v,w,h]=frames[n],s=.546
   // 麦给图集默认朝左，左右移动时要按 facing 再翻一次。
@@ -373,7 +377,7 @@ function monsters(){
     if(type===berryType){berry(e);continue}
     const attacking=e.swing>0||type===3&&sin(clock*5)>0
     const idx=type+(attacking?5:0),[a,b,w,l]=enemyFrames[idx]
-    const s=h/enemyFrames[type][3]
+    const s=h/(type===0?540:enemyFrames[type][3])
     const sp=spawnPose(e.spawn)
     oval(x,e.floor,48*sp.sh,7*sp.sh,'#100d316b')
     spawnBurst(x,e.floor,sp,type===3?yellow:mint)
@@ -388,7 +392,8 @@ function monsters(){
     if(idx===8)poly([-w/2,-l,w/2,-l,w/2-22,0,-w/2+82,0,-w/2+65,-116,-w/2,-225],null)
     if(idx===9)poly([-w/2,-l,w/2,-l,w/2,0,-w/2+34,0,-w/2+29,-108,-w/2,-159],null)
     if(idx>=7)c.clip()
-    c.drawImage(art.foes,a,b,w,l,-w/2,-l+3,w,l)
+    if(type===0)drawBoxer(attacking?1:0)
+    else c.drawImage(art.foes,a,b,w,l,-w/2,-l+3,w,l)
     end()
     c.restore()
     if(sp.t<.9)continue
@@ -396,8 +401,8 @@ function monsters(){
     const top=y-h-21
     rect(x-bar/2-2,top-3,bar+4,11,ink)
     rect(x-bar/2,top,bar*e.hp/e.max,5,type===3?yellow:red)
-    if(type>=2||e.buff)text(e.name+(e.buff?' ↑':''),x,top-19,17,e.buff||type===3?yellow:white,5)
-    if(e.prep)text('!',x,top-(type>=2||e.buff?52:27),38,yellow,6)
+    if(type===0||type>=2||e.buff)text(e.name+(e.buff?' ↑':''),x,top-19,17,e.buff||type===3?yellow:white,5)
+    if(e.prep)text('!',x,top-(type===0||type>=2||e.buff?52:27),38,yellow,6)
     if(e.buff){
       for(let i=0;i<3;i++){
         const py=y-(clock*68+i*34)%105
@@ -453,6 +458,16 @@ function drawDeaths(){
     }
     deathCloud(x0,d.y-d.h*.5-10*p.poof,d.h*.34+10,p.poof)
     if(p.t>=.82)continue
+    if(d.type===0){
+      // This pose already lies down; keep the shared flight/landing timing,
+      // without rotating the tail upright as if this were a standing sprite.
+      oval(x0,d.floor,48*(1-p.hop*.5-p.bounce*.3),7*(1-p.hop*.4),'#100d316b')
+      const s=d.h/540
+      move(x0,y,-d.dir*.18*p.hop,-d.dir*s*sx,s*sy)
+      if(d.age<.075)c.filter='brightness(3.2)'
+      drawBoxer(2);end()
+      continue
+    }
     const [a,b,w,l]=enemyFrames[d.idx],s=d.h/enemyFrames[d.type][3]
     c.save()
     oval(x0,d.floor,48*(1-p.hop*.5-p.bounce*.3),7*(1-p.hop*.4),'#100d316b')

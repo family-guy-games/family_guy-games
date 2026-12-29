@@ -1,0 +1,51 @@
+{
+  "issue": "XIONGJI-136",
+  "version": "v5",
+  "model": "gpt-image-2",
+  "quality": "high",
+  "mode": "imagegen CLI edit",
+  "background": "local chroma key; not native alpha",
+  "reference_files": [
+    "../../art/fringe.png",
+    "../../art/fury.png"
+  ],
+  "poses": {
+    "idle": "V4 pose-1.png unchanged",
+    "attack": "attack-target.png -> attack-generated.png -> attack-refined.png -> attack.png",
+    "defeat": "defeat-target.png -> defeat-generated.png -> defeat-refined.png -> defeat.png"
+  },
+  "atlas": {
+    "path": "../../art/melancholy-boxer.png",
+    "cell": [
+      768,
+      640
+    ],
+    "foot": [
+      384,
+      600
+    ],
+    "standingHeight": 540,
+    "defeatedHeight": 330
+  },
+  "files": {
+    "README.md": "bc2047d024038d3feecda44162aba95605b38bb91c619b9a60e3be62bf12f977",
+    "attack-generated.png": "5b522af85cc0aad5eb39295b21e19371de358f048645b05305d1b6b6f9e7153a",
+    "attack-mask.png": "f53fbe1e748577d969b84330f72a7a4425732ae28021f084ba8b9c0a94fe8b3f",
+    "attack-prompt.txt": "e6bfe5c41e903200c5a107354f1eb2827c73a5a0e81f4ba9f26c048f333b1aec",
+    "attack-refine-prompt.txt": "e893992b1f4e5cf0167cb4d507a15f5f7b09b36f39507541f7ea5469bdf11c65",
+    "attack-refined.png": "c673065949fdb08dc3abbec0ecea3d65e322d31aee642ea391800a21eae51e70",
+    "attack-target.png": "f2475ae57fb316ec0e6c5f0cb526fc2e5f9775a2f46bb1295d761f0cb05908f9",
+    "attack.png": "30a76f00b99e68cfa58ac89c93df659d446c716d0a74b6f9d4a02f25fb2c0f53",
+    "build-atlas.py": "5e940575bfc6b9e6bd404b55879670f9a071badaf873940ee4062504b8b1de64",
+    "defeat-generated.png": "ae75e9bb731b2f443681cfe1189265fdce8000728b4021a27c50689e37c1e3d1",
+    "defeat-mask.png": "4c4354de552fbcede4089d604f3bd32970779d2d34d7e7bf4de8d846a6523379",
+    "defeat-prompt.txt": "75963085c319dbcedc44bf0fb4f0050b0cbff3aee0e881298c957ce71939de16",
+    "defeat-refine-prompt.txt": "d73c92c1d02cd5cfd5feed26c704f229cae6c3546e580a5fb505588e640e9f03",
+    "defeat-refined.png": "54eb804cec17160aac3f73934db92b18b3f5fc5926808c5b1c53dda3c8cf106c",
+    "defeat-target.png": "7d3af90f0751167d3766565ac1479e6c73814e26ef30171b280cba2d2a51f7dc",
+    "defeat.png": "cbb25e87071eb702c7797d532c25f8ea97c844d58a09f9acceab9a0d26925f30",
+    "idle.png": "8effa0ba445d556d4cf9181c5f0495ce8e2b606be50e7f2221f1312351e20b2c",
+    "v4-generated.png": "e3983fa5f5fd643a34cd858eacb9674cf3a40969b31f33deb5d0103b1ce6809f",
+    "v4-prompt.txt": "87ba475b4676334cb88c99b370aa1028f7cc15ab2c2fb887d23439d7bb677e4d"
+  }
+}
