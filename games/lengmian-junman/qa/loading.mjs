@@ -144,7 +144,11 @@ try{
     await page.waitForSelector('.hex-layer')
     assert.equal(await page.locator('.hex-layer').count(),1,'pending rewards mount only after reveal')
     assert.equal(await page.evaluate(()=>document.querySelector('iframe').inert),true,'pending reward keeps the sandbox sealed')
-    assert.equal(await page.locator('.hex-layer').getAttribute('class'),'hex-layer skill-layer')
+    assert.equal(await page.locator('.hex-layer').getAttribute('class'),'hex-layer')
+    assert.equal(await page.locator('.skill-layer').count(),0,'旧档的技能候选在读档时自动补学，不再弹层')
+    const settled=await page.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)))
+    assert.equal(settled.skillPending,null)
+    assert.equal(Object.values(settled.skillLevels).reduce((sum,n)=>sum+n,0),1)
     assert.notEqual(await page.evaluate(()=>document.activeElement?.tagName),'IFRAME','reward owns focus after reveal')
     assert.deepEqual(errors,[])
     await page.close()
@@ -180,6 +184,39 @@ try{
   assert.deepEqual(errors,[])
   console.log('Loading input gate, cancel cleanup and fresh session OK')
   await page.close()
+
+  // ---- 竖屏手机：每关结束后的加载页跟随横屏画布旋转 90° ----
+  {
+    const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
+    const phone=await mobile.newPage()
+    const phoneErrors=[]
+    phone.on('pageerror',error=>phoneErrors.push(error.message))
+    await slow(phone)
+    await phone.goto(pathToFileURL(offlineFile).href+'?practice=1')
+    await phone.waitForSelector('iframe')
+    await phone.locator('.loading').waitFor({timeout:8000})
+    const portrait=await phone.evaluate(()=>{
+      const layer=document.querySelector('.loading')
+      const matrix=new DOMMatrixReadOnly(getComputedStyle(layer).transform)
+      const box=layer.getBoundingClientRect()
+      const section=layer.querySelector('section')
+      return {a:matrix.a,b:matrix.b,c:matrix.c,d:matrix.d,
+        box:{x:box.x,y:box.y,width:box.width,height:box.height},
+        section:{width:section.offsetWidth,height:section.offsetHeight}}
+    })
+    assert(Math.abs(portrait.a)<1e-5&&Math.abs(portrait.b-1)<1e-5&&Math.abs(portrait.c+1)<1e-5&&Math.abs(portrait.d)<1e-5,
+      '竖屏加载页应旋转 90°，与横屏画布同向: '+JSON.stringify(portrait))
+    assert(portrait.box.x>=-1&&portrait.box.y>=-1&&
+      portrait.box.x+portrait.box.width<=391&&portrait.box.y+portrait.box.height<=845,
+      '旋转后的加载页要铺满竖屏: '+JSON.stringify(portrait))
+    assert(portrait.section.width>300&&portrait.section.width<=540,
+      '旋转后的加载卡片按横屏宽度排版: '+JSON.stringify(portrait))
+    const phoneFrame=phone.frames()[1]
+    await phoneFrame.evaluate(()=>window.__qaReleaseAudio?.())
+    await phone.locator('.loading').waitFor({state:'detached',timeout:8000})
+    assert.deepEqual(phoneErrors,[])
+    await mobile.close()
+  }
 }finally{
   await browser.close()
 }
