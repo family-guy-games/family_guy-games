@@ -507,7 +507,7 @@ try{
       let seed=519
       Math.random=()=>((seed=seed*16807%2147483647)/2147483647)
       window.wins=[]
-      addEventListener('message',e=>{if(e.data?.type==='win')window.wins.push(e.data)})
+      addEventListener('message',e=>{if(e.data?.type==='win'&&Number.isSafeInteger(e.data.kills)&&typeof e.data.bossEscaped==='boolean')window.wins.push(e.data)})
     }
   })
   const child=()=>page.frames()[1]
