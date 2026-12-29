@@ -165,6 +165,31 @@ window.test={
     reset()
     return out
   },
+  legacyNearOrb(){
+    reset()
+    Hex.attach({active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    started=true
+    const floor=roads[0][2]
+    Object.assign(hero,{x:300,y:floor,vy:0,ground:true,stun:0,act:null,charge:0,combo:0,chain:0,dir:1})
+    hexOrbs=[{x:hero.x,y:floor-43,vy:0,floor:floor-43,phase:0,hold:0}]
+    enemies=[]
+    held.clear()
+    const saved=side.nearOrb
+    delete side.nearOrb
+    try{
+      const inside=pickupOrb()===hexOrbs[0]
+      // 默认回退半径与旧关卡一致：56 / 92。
+      hexOrbs[0].x=hero.x+70
+      const outside=pickupOrb()===null
+      hexOrbs[0].x=hero.x
+      hero.stun=1
+      const stunned=pickupOrb()===null
+      hero.stun=0
+      return {inside,outside,stunned}
+    }finally{
+      side.nearOrb=saved
+    }
+  },
   pickupStates(){
     reset()
     Hex.attach({active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
@@ -1138,6 +1163,10 @@ try{
   assert.deepEqual(pickStates.dashing,{act:'step',pickup:false})
   assert.equal(pickStates.cleared,0)
   console.log('跳跃、受击、蓄力、冲锋、松手同帧重按与暂停 1.4 秒都会立即清空拾取进度通过')
+  const legacyNearOrb=await run(()=>test.legacyNearOrb())
+  assert.deepEqual(legacyNearOrb,{inside:true,outside:true,stunned:true},
+    '旧关卡缺少 side.nearOrb 时应回退到默认拾取半径并保持状态门控')
+  console.log('旧关卡缺少 nearOrb 适配器时按默认半径回退、不阻断状态门控通过')
   await start(base+'debug.html',0)
   const fifthNoCard=await run(()=>test.pickupCase({combo:4,chain:1,enemyX:150}))
   assert(!fifthNoCard.pickupBefore&&fifthNoCard.act==='hit',JSON.stringify(fifthNoCard))

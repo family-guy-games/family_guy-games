@@ -53,12 +53,19 @@ function canPickupOrb(p){
   if(!p.ground||p.vy!==0||p.stun>0||p.act||p.charge||walk())return false
   return !(sword()&&(blade?.move||blade?.charge))
 }
+// 旧关卡分支的预览会混用最新引擎，可能没有 side.nearOrb：沿用它原本的发球位置判定。
+function defaultNearOrb(orb,p){
+  return typeof Hex!=='undefined'&&Math.abs(orb.x-p.x)<Hex.pickupRadius(56)&&
+    Math.abs(orb.y-p.y+66)<Hex.pickupRadius(92)
+}
 function pickupOrb(){
+  if(typeof hexOrbs==='undefined')return null
   const p=hero
+  const near=typeof side.nearOrb==='function'?side.nearOrb:defaultNearOrb
   if(!canPickupOrb(p)||foeInReach(p))return null
   for(const orb of hexOrbs){
     if(orb.used||orb.y<orb.floor)continue
-    if(side.nearOrb(orb,p))return orb
+    if(near(orb,p))return orb
   }
   return null
 }
