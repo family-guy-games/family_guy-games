@@ -183,7 +183,7 @@ try{
         max:boss?.max,rage:boss?.rage,phase:boss?.phase,finale:boss?.finale,death:boss?.death,
         heroHp:hero.hp,heroMax:hero.maxHp}))
       assert.deepEqual([restarted.stage,restarted.kills,restarted.foes,restarted.hp,restarted.max,restarted.rage],
-        [3,4,0,520,520,false])
+        [3,4,0,440,440,false])
       assert(restarted.phase!=='fallen'&&!restarted.finale&&!restarted.death)
       assert.equal(restarted.heroHp,restarted.heroMax)
     }else assert.deepEqual(await progress(),atDeath)

@@ -88,7 +88,7 @@ try{
     activate('accept');check(hero.hp===100&&mode==='play'&&!started,'reset')
     reset(true);started=true
     hero.x=boss.x;hero.y=boss.y
-    attack();strike(hero.act);check(boss.hp===520,'immune on entry')
+    attack();strike(hero.act);check(boss.hp===440,'immune on entry')
     for(const phase of ['fly','aim','dive','burrow','tunnel','lock','burst','land','escape']){
       boss.phase=phase;attack();strike(hero.act)
       check(boss.hp===boss.max&&hero.energy===0,'immune in '+phase)
@@ -104,25 +104,25 @@ try{
       frame();check(boss.phase===phase,'reach '+phase+' from '+boss.phase)
     }
     const near=(spans,base,rate)=>spans.every((s,i)=>abs(s-base[i]/rate)<.02)
-    boss.phase='rest';boss.hp=280
+    boss.phase='rest';boss.hp=240
     action('hit',8,.2,0,122,25);strike(hero.act)
-    check(boss.hp===260&&!boss.rage,'first phase continues at half hp')
+    check(boss.hp===220&&!boss.rage,'first phase continues at half hp')
     boss.hp=1
     action('hit',8,.2,0,122,25);strike(hero.act);strike(hero.act)
     check(boss.hp===0&&!boss.rage&&boss.phase==='burrow','first bar starts the burrow')
     check(!kills&&mode==='play','first bar does not count as a kill')
     // The killing blow's hit-stop pauses the fight. Clear it so the spans time the burrow alone.
     freeze=0;const firstSpans=['burrow','tunnel','lock','burst','land'].map(span)
-    check(boss.hp===520&&boss.rage&&boss.rate>1&&boss.speed>1,'full second bar underground without overkill')
+    check(boss.hp===440&&boss.rage&&boss.rate>1&&boss.speed>1,'full second bar underground without overkill')
     check(near(firstSpans,[.6,1.4,.75,.35,.4],1),'first burrow timing '+firstSpans)
-    check(hero.hp===82&&fx.some(f=>f.text==='正中屁股！')&&!kills,'burrow pecks a hero who stands still')
+    check(hero.hp===86&&fx.some(f=>f.text==='正中屁股！')&&!kills,'burrow pecks a hero who stands still')
     check(boss.phase==='needles','lands into the opening needles')
     hero.x=boss.x-100;hero.dir=1
     action('hit',8,.2,0,122,25);strike(hero.act);strike(hero.act)
-    check(boss.hp===495,'defense and single hit after landing')
+    check(boss.hp===415,'defense and single hit after landing')
     const locked=boss.lane
     hero.x=locked-102;hero.inv=0;until('stalk')
-    check(hero.hp===82&&boss.lane===locked,'dodge the opening needles between lanes')
+    check(hero.hp===86&&boss.lane===locked,'dodge the opening needles between lanes')
     function duel(phase,offset){
       reset(true);started=true;boss.phase=phase;hero.x=boss.x-offset
     }
@@ -172,7 +172,7 @@ try{
     function revived(label){
       check(mode==='play'&&started,label+' resumes the fight')
       check(hero.hp===hero.maxHp&&hero.x===cam+200&&hero.y===arenaY,label+' hero is full at the arena start')
-      check(boss.hp===520&&boss.max===520&&boss.phase==='intro'&&!boss.rage&&!boss.finale&&!boss.death,
+      check(boss.hp===440&&boss.max===440&&boss.phase==='intro'&&!boss.rage&&!boss.finale&&!boss.death,
         label+' rooster restarts at full health in the first phase')
       check(kills===0,label+' does not keep the previous boss kill')
     }
@@ -187,14 +187,14 @@ try{
     check(boss.hp===20&&!boss.rage,'no healing before rage')
     action('hit',8,.2,0,122,25);strike(hero.act)
     check(boss.phase==='burrow'&&boss.hp===0&&!boss.rage,'exact lethal hit starts the burrow')
-    until('tunnel');check(boss.rage&&boss.hp===520,'second bar fills underground')
+    until('tunnel');check(boss.rage&&boss.hp===440,'second bar fills underground')
     until('needles')
     // The hero was pecked underground. Refill so the boss loop below cannot end the fight.
-    hero.hp=hero.maxHp;hero.x=boss.lane-102;boss.hp=260;advance(2.05)
-    check(boss.rage&&boss.hp===265,'regenerate past half without reverting')
-    activate('pause');advance(1);check(boss.hp===265,'pause stops healing')
+    hero.hp=hero.maxHp;hero.x=boss.lane-102;boss.hp=220;advance(2.05)
+    check(boss.rage&&boss.hp===224,'regenerate past half without reverting')
+    activate('pause');advance(1);check(boss.hp===224,'pause stops healing')
     activate('accept');hero.energy=100;activate('field');advance(2)
-    check(boss.hp===266,'field slows regeneration')
+    check(boss.hp===225,'field slows regeneration')
     boss.hp=boss.max-1;advance(3)
     check(boss.hp===boss.max,'healing capped at max')
     field=0;Object.assign(boss,{phase:'rest',t:0,y:arenaY,bombs:[]})
@@ -212,39 +212,39 @@ try{
     check(abs(escaped-dig.escape)<.02&&mode==='won'&&hero.hp>0&&hero.hp<30&&kills===1,'boss flies out, then the hero wins '+escaped)
     duel('needles',200);boss.lane=hero.x;advance(1.34)
     check(hero.hp===100,'needle warning')
-    advance(.18);check(hero.hp===86,'needle hit')
+    advance(.18);check(hero.hp===89,'needle hit')
     duel('stalk',135);advance(.47)
     check(boss.phase==='peck'&&hero.hp===100,'point blank windup')
-    advance(.23);check(hero.hp===91,'peck hit')
+    advance(.23);check(hero.hp===93,'peck hit')
     duel('peck',110);activate('jump');advance(.78);check(hero.hp===100,'hop over first peck')
-    advance(.31);check(hero.hp===91,'second peck hit')
+    advance(.31);check(hero.hp===93,'second peck hit')
     duel('stalk',653);advance(1.5)
     check(boss.phase==='kick'&&hero.hp===100,'long range kick warning')
-    advance(.49);check(hero.hp===85,'kick hit')
+    advance(.49);check(hero.hp===88,'kick hit')
     duel('kick',300);advance(.59);activate('jump');advance(.61)
     check(hero.hp===100,'jump kick dodge')
     duel('sweep',-136);advance(1.07)
     check(hero.hp===100,'back sweep warning')
-    advance(.21);check(hero.hp===87,'hair sweeps behind')
+    advance(.21);check(hero.hp===90,'hair sweeps behind')
     duel('sweep',175);boss.rage=true;boss.rate=1.4
     advance(.61);activate('jump');advance(.67)
     check(hero.hp===100,'first wave jump')
-    advance(.64);check(hero.hp===87,'second rage wave')
+    advance(.64);check(hero.hp===90,'second rage wave')
     reset(true);started=true;advance(1.68)
     check(boss.bombs.length===1&&hero.hp===100,'bomb warning')
     const age=boss.bombs[0].age;activate('pause');advance(1)
     check(age===boss.bombs[0].age,'boss pause')
-    activate('accept');advance(1);check(hero.hp===88,'bomb impact')
+    activate('accept');advance(1);check(hero.hp===90,'bomb impact')
     reset(true);started=true;advance(1.68);activate('right');advance(1)
     check(hero.hp===100,'bomb dodge')
     reset(true);started=true;boss.phase='charge'
-    advance(1.18);check(hero.hp===100,'beam warning');advance(.24);check(hero.hp===79,'beam hit')
+    advance(1.18);check(hero.hp===100,'beam warning');advance(.24);check(hero.hp===83,'beam hit')
     reset(true);started=true;boss.phase='charge';advance(1.12);activate('jump');advance(.34);held.delete('jump');activate('jump');advance(.57)
     check(hero.hp===100,'jump laser')
     reset(true);started=true;boss.phase='charge';hero.x=boss.x+110;advance(2)
     check(hero.hp===100,'behind laser')
     reset(true);started=true;boss.phase='aim';boss.sx=boss.x;boss.tx=hero.x
-    advance(1.32);check(hero.hp===83&&boss.phase==='rest','dive impact')
+    advance(1.32);check(hero.hp===86&&boss.phase==='rest','dive impact')
     hero.hp=1;hero.inv=0;damage(10,1);activate('accept')
     check(mode==='play'&&boss.hp===boss.max&&hero.hp===100&&hero.energy===0,'rematch')
     return 'Mechanics and boss thresholds OK'
@@ -283,9 +283,9 @@ try{
     }
     check(berryPoop({form:1,dying:0})&&!berryPoop({form:1,dying:1}),'poop look only while alive')
     e=lone()
-    check(e.hp===50&&e.power===8&&e.wind===.8&&e.speed===90&&e.blast===14&&e.radius===120,'berry stats')
+    check(e.hp===45&&e.power===6&&e.wind===.8&&e.speed===90&&e.blast===11&&e.radius===120,'calibrated berry stats')
     hero.x=e.x-330;e.delay=0;advance(1.7)
-    check(hero.hp===92,'lob hits a player who stands still')
+    check(hero.hp===94,'lob hits a player who stands still')
     e=lone();hero.x=e.x-330;e.delay=0;advance(.82)
     check(shots.length===1&&shots[0].g&&!e.prep,'lob released')
     hero.x-=150;advance(1.2)
@@ -313,7 +313,7 @@ try{
     hero.x=e.x-80;advance(.3)
     check(e.x===x&&e.dying>0&&!kills,'berry stands still while the ring shows')
     advance(.3)
-    check(!enemies.length&&kills===1&&hero.hp===86&&cleared,'burst hurts nearby player and counts once')
+    check(!enemies.length&&kills===1&&hero.hp===89&&cleared,'burst hurts nearby player and counts once')
     advance(1);check(kills===1,'no double count')
     e=lone();e.hp=0;e.dying=.1;hero.x=e.x-200;advance(.2)
     check(kills===1&&hero.hp===100,'burst misses players outside the radius')
@@ -380,7 +380,7 @@ try{
     advance(2.5)
     check(kills===1&&cleared,'field does not stall the burst')
     reset();enter(1)
-    check(enemies.some(m=>m.type===berryType&&!m.dying&&m.hp===50)&&!kills&&!hero.poison,'retry restores berries')
+    check(enemies.some(m=>m.type===berryType&&!m.dying&&m.hp===45)&&!kills&&!hero.poison,'retry restores berries')
     return 'Blueberry states OK'
   }))
   const run=await levelPage.evaluate(()=>{
@@ -403,7 +403,8 @@ try{
         }else if(boss.phase==='aim'||boss.phase==='dive'){
           if(abs(hero.x-boss.tx)<200)keysAt(boss.tx>cam+640?'left':'right')
           else keysAt()
-        }else if(boss.phase==='charge'&&boss.t>.68&&hero.ground)keysAt('jump')
+        }else if(boss.phase==='charge'&&!phases.has('beam'))keysAt(...(hero.ground&&boss.t>.68?['jump']:[]))
+        else if(boss.phase==='charge'&&boss.t>.68&&hero.ground)keysAt('jump')
         else if(boss.phase==='lock'&&boss.t*boss.dig>.2&&hero.ground)keysAt('jump')
         else if(boss.phase==='beam'||!hero.ground)keysAt()
         else if(!airborne()&&abs(dx)>152)keysAt(forward)
@@ -448,7 +449,7 @@ try{
     const last=first()
     reset()
     return [start,elite,flag,last,first()]
-  }),[[135,14],[330,23],0,[135,14],[135,14]])
+  }),[[122,11],[314,18],0,[122,11],[122,11]])
   const failedAssets=[]
   p.on('requestfailed',request=>failedAssets.push(request.url()))
   await p.goto(pathToFileURL('playground/海克斯试抽.html').href)
@@ -476,8 +477,14 @@ try{
   const tap=(x,y)=>phone.touchscreen.tap(390-y*390/720,422+(x-640)*390/720)
   await tap(1220,55);assert.equal(await mobile.evaluate(()=>mode),'pause')
   await tap(775,526);assert.equal(await mobile.evaluate(()=>mode),'play')
+  // Latch the real jump's minimum height so a busy runner cannot miss its apex.
+  await mobile.evaluate(()=>{
+    const update=step
+    window.__qaJumpY=hero.y
+    step=function(dt){update(dt);window.__qaJumpY=Math.min(window.__qaJumpY,hero.y)}
+  })
   await tap(1197,638)
-  await mobile.waitForFunction(()=>hero.y<530,null,{polling:30,timeout:2000})
+  await mobile.waitForFunction(()=>window.__qaJumpY<530,null,{polling:30,timeout:6000})
   await mobile.waitForFunction(()=>ambient?.loop&&soundCtx.state==='running')
   assert(await mobile.evaluate(()=>ambient.buffer.duration>=ambient.loopEnd-.01))
   await tap(416,55)
@@ -525,16 +532,16 @@ try{
     hero.energy=100;press('field')
     check(hero.act.type==='dragon'&&hero.energy===0&&!field,'no old field')
     blade.tick(.70)
-    check(boss.hp===480&&!boss.stun,'no damage before landing')
+    check(boss.hp===560&&!boss.stun,'no damage before landing')
     blade.tick(.011)
-    check(boss.hp===335&&!boss.rage&&boss.stun===1.5,'dragon 145 and stun on surviving rabbit')
+    check(boss.hp===415&&!boss.rage&&boss.stun===1.5,'dragon 145 and stun on surviving rabbit')
     check(blade.sword.boost===5&&blade.defend(20)===14,'five seconds of defense')
     tickRabbit(1.49)
     check(boss.t===0&&boss.stun>0,'boss clock stopped')
     tickRabbit(.02);tickRabbit(.01)
     check(boss.t>0,'stun expires')
     blade.tick(.23);attack();blade.tick(.02)
-    check(boss.hp===321&&hero.energy===0,'boosted sword does not gain energy')
+    check(boss.hp===401&&hero.energy===0,'boosted sword does not gain energy')
     blade.tick(4.75)
     check(blade.sword.boost===0&&blade.defend(20)===20,'boost expires')
     startCarrot();land()
@@ -558,7 +565,7 @@ try{
     hero.hp=70;hero.x=enemies[0].x-72
     press('punch')
     for(let i=0;i<59;i++)blade.tick(.008)
-    check(hero.hp===78&&hero.energy===20&&enemies[0].hp===37,'four thrusts, heal and charge')
+    check(hero.hp===78&&hero.energy===20&&enemies[0].hp===51,'four thrusts, heal and charge')
     press('kick')
     check(Math.abs(hero.charge-.35)<.001,'preloaded draw')
     press('step')
@@ -808,12 +815,12 @@ try{
   })
   const basket=chapterStats.zone1.find(e=>e.type===5)
   const flag=chapterStats.zone2.find(e=>e.type===7)
-  assert.equal(basket.hp,70)
-  assert.equal(basket.power,10)
+  assert.equal(basket.hp,84)
+  assert.equal(basket.power,12)
   assert.equal(flag.power,0)
   assert.deepEqual(chapterStats.retry,chapterStats.zone1)
-  assert(chapterStats.zone2.every(e=>e.hp===Math.round({5:58,6:46,7:50,8:148,9:228}[e.type]*1.2)))
-  assert(chapterStats.zone2.filter(e=>e.type!==7).every(e=>e.power==={6:8,8:17,9:16}[e.type]+1))
+  assert(chapterStats.zone2.every(e=>e.hp===Math.round(Math.round({5:58,6:46,7:50,8:148,9:228}[e.type]*1.2)*1.2)))
+  assert(chapterStats.zone2.filter(e=>e.type!==7).every(e=>e.power===Math.round(({6:8,8:17,9:16}[e.type]+1)*1.18)))
 
   await farm.evaluate(()=>{startCarrot();enter(2);frame()})
   await p.keyboard.down('j')
