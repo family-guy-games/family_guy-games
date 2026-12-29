@@ -56,6 +56,7 @@ function maybeDropHex(e){
   if(!guaranteed&&!Hex.shouldDrop(e.type===2||e.type===4))return
   droppedHex=true
   hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013,hold:0})
+  Hex.notifyDrop()
 }
 function maybeDropLoot(e){
   if(e.type===3)fruit.push({x:e.x,y:e.floor-49,kind:'speed'})

@@ -697,6 +697,7 @@
     pumpReward()
   }
   async function requestHex(){
+    closeHexGuide()
     if(hexOpen)return
     if(run?.hex?.pending)return showHex()
     const next=run?Adventure.offerHex(run,hexStage(),undefined,HEX_BAN[run.stage]):null
@@ -710,6 +711,24 @@
     if(!next)return
     if(!await persist(next,true))return
     frame?.contentWindow?.postMessage({type:'hex-sync',hex:next.hex},'*')
+  }
+  function closeHexGuide(){
+    root.querySelector('.hex-pickup-guide-wrap')?.remove()
+  }
+  async function firstHexDrop(owner){
+    if(preview||practice||owner!==frame||!owner)return
+    const next=Adventure.markHexGuide(run)
+    if(!next)return
+    // Keep the iframe and input focus; this is a transient hint, never a reward overlay.
+    if(!await persist(next,true)||owner!==frame)return
+    const wrap=element('div','',root)
+    wrap.className='hex-pickup-guide-wrap'
+    const tip=element('div','',wrap)
+    tip.className='hex-pickup-guide'
+    tip.setAttribute('role','status')
+    element('span','首次掉落海克斯',tip)
+    element('strong','靠近法球，长按普攻拾取海克斯',tip)
+    setTimeout(()=>wrap.remove(),6500)
   }
   function failure(title,followCanvas=true){
     screen(title,followCanvas)
@@ -929,6 +948,10 @@
     if(msg?.type==='error')return failure('关卡运行出错')
     if(msg?.type==='lose'){miniChance=!practice;return failRun('挑战失败')}
     if(msg?.type==='restart')return restartStage()
+    if(msg?.type==='hex-drop'){
+      const owner=frame
+      return serializeReward(()=>firstHexDrop(owner))
+    }
     if(msg?.type==='hex-open')return serializeReward(requestHex)
     if(msg?.type==='skill-open')return serializeReward(()=>requestSkill(msg.level))
     if(msg?.type==='hex-pickup')return pickupHex(msg)

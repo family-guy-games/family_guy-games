@@ -268,7 +268,7 @@ function createHex(){
       })))
   ].map(card=>Object.freeze({...card,mods:Object.freeze({...card.mods})})))
   const byId=new Map(cards.map(card=>[card.id,card]))
-  let currentHero=null,current=begin(),attached=false,locked=false,listening=false,echoes=[]
+  let currentHero=null,current=begin(),attached=false,locked=false,listening=false,echoes=[],dropNotified=false
   let signatureLead=null,signatureCursor=0
   const listeners=new Set()
 
@@ -1364,6 +1364,12 @@ function createHex(){
       }
     })
   }
+  // Tell the host once per sandbox, and only after a real orb was created.
+  function notifyDrop(){
+    if(dropNotified||!attached||typeof parent==='undefined'||parent===window)return
+    dropNotified=true
+    parent.postMessage({type:'hex-drop'},'*')
+  }
   function open(){
     if(!attached||locked||current.pending)return false
     locked=true
@@ -1385,6 +1391,6 @@ function createHex(){
     has,cap,gain,stack,stacks,markCap,damage,hit,kill,hurt,tick,fieldBonus,fieldStart,chargeSpeed,rangeScale,
     stepCharges,stackList,stackText,cast,toothWindow,canTooth,canRecover,heal:healPlayer,signature:nextSignature,signatureProfile,
     drawSignature,drawBondHex,
-    attach,open,onChange,pending:()=>current.pending,activeCount:()=>current.active.length,
+    attach,notifyDrop,open,onChange,pending:()=>current.pending,activeCount:()=>current.active.length,
     keptCount:()=>current.kept.length,luck:()=>current.luck,dice:()=>current.dice,state:()=>current}
 }

@@ -314,6 +314,7 @@ function maybeDropHex(e){
   e.hexRolled=true
   if(!Hex.shouldDrop(!!e.elite))return
   hexOrbs.push({x:clamp(e.x,72,W-72),z:55,phase:e.x*.013,hold:0})
+  Hex.notifyDrop()
 }
 function maybeDropLoot(e){
   const x=clamp(e.x,72,W-72)
