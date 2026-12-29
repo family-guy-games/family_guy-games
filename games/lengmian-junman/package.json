@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "build": "node build.mjs",
-    "test": "node qa/scope.mjs && node qa/skill-rules.mjs && node qa/maigei-hex.mjs && node qa/common-hex.mjs && node qa/cold-hex-expansion.mjs && node qa/check.mjs && node qa/loading.mjs && node qa/spawn.mjs && node qa/levels.mjs && node qa/training.mjs && node qa/rewards.mjs && node qa/restart.mjs && node qa/legacy.mjs && node qa/hex.mjs && node qa/skills.mjs && node qa/mini-games.mjs && node levels/gold-coast/check.mjs",
+    "test": "node qa/scope.mjs && node qa/skill-rules.mjs && node qa/maigei-hex.mjs && node qa/common-hex.mjs && node qa/common-hex-wiring.mjs && node qa/cold-hex-expansion.mjs && node qa/check.mjs && node qa/loading.mjs && node qa/spawn.mjs && node qa/levels.mjs && node qa/training.mjs && node qa/rewards.mjs && node qa/restart.mjs && node qa/legacy.mjs && node qa/hex.mjs && node qa/skills.mjs && node qa/mini-games.mjs && node levels/gold-coast/check.mjs",
     "test:hex-browser": "node qa/maigei-hex-browser.mjs && node qa/cold-hex-browser.mjs",
     "character": "node platform/characters.mjs",
     "new": "node platform/levels.mjs new",
