@@ -894,6 +894,12 @@
           'const createCommonExpansion='+createCommonExpansion.toString()+';\n'+
           'const createColdExpansionCards='+createColdExpansionCards.toString()+';\n'+
           'const createColdExpansion='+createColdExpansion.toString()+';\n'+
+          'const createUniversalACards='+createUniversalACards.toString()+';\n'+
+          'const createUniversalA='+createUniversalA.toString()+';\n'+
+          'const createUniversalBCards='+createUniversalBCards.toString()+';\n'+
+          'const createUniversalB='+createUniversalB.toString()+';\n'+
+          'const createUniversalCCards='+createUniversalCCards.toString()+';\n'+
+          'const createUniversalC='+createUniversalC.toString()+';\n'+
           'const Hex=('+createHex.toString()+')();\n'+
           'const Adventure=('+createAdventure.toString()+')('+JSON.stringify(Adventure.roster)+',Hex,Training)'
         return shared+';\n'+runtime.replace('/* session */',()=>init)

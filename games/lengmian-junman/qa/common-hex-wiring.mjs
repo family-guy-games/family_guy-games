@@ -13,32 +13,32 @@ const roster=Object.fromEntries(heroes.map(hero=>[hero,{
 }]))
 const source=[
   read('characters/maigei/card-catalog.js'),read('core/hex-common-expansion.js'),
-  read('core/hex-cold-expansion.js'),read('core/hex.js'),
+  read('core/hex-cold-expansion.js'),read('core/hex-universal-a.js'),read('core/hex-universal-b.js'),read('core/hex-universal-c.js'),read('core/hex.js'),
   read('core/adventure.js').replace('/* roster */',JSON.stringify(roster)),
-  ';({H:createHex(),A:Adventure,common:createCommonExpansionCards(),cold:createColdExpansionCards()})'
+  ';({H:createHex(),A:Adventure,common:createCommonExpansionCards(),cold:createColdExpansionCards(),universal:[...createUniversalACards(),...createUniversalBCards(),...createUniversalCCards()]})'
 ].join('\n')
 const world={}
-const {H,A,common,cold}=runInNewContext(source,{window:world,parent:world,addEventListener(){}})
+const {H,A,common,cold,universal}=runInNewContext(source,{window:world,parent:world,addEventListener(){}})
 const plain=x=>JSON.parse(JSON.stringify(x))
 const byTier=(cards)=>[0,1,2].map(tier=>cards.filter(c=>c.tier===tier).length)
 const commonCards=H.cards.filter(c=>c.owner==='common')
 assert.equal(common.length,24)
-assert.equal(commonCards.length,50)
-assert.deepEqual(byTier(commonCards),[17,17,16])
-assert.equal(H.cards.length,289)
-assert.equal(new Set([...H.poolFor('lengmian-junman'),...H.poolFor('maigei')].map(c=>c.id)).size,260)
-assert.equal(H.cards.filter(c=>!['common','lengmian-junman','maigei'].includes(c.owner)).length,29) // 260 currently selectable + 29 retained future-role cards
+assert.equal(commonCards.length,150)
+assert.deepEqual(byTier(commonCards),[50,50,50])
+assert.equal(H.cards.length,389)
+assert.equal(new Set([...H.poolFor('lengmian-junman'),...H.poolFor('maigei')].map(c=>c.id)).size,360)
+assert.equal(H.cards.filter(c=>!['common','lengmian-junman','maigei'].includes(c.owner)).length,29) // 360 currently selectable + 29 retained future-role cards
 assert.equal(new Set(H.cards.map(c=>c.id)).size,H.cards.length)
-assert.equal(new Set(commonCards.map(c=>c.name)).size,50)
+assert.equal(new Set(commonCards.map(c=>c.name)).size,150)
 for(const hero of heroes){
   for(let i=0;i<stages.length;i++){
     const ban=stages[i].id==='next-stop'?['sugar']:[]
     const pool=H.poolFor(hero,null,i+1,ban)
     assert(pool.every(c=>c.owner==='common'||c.owner===hero))
-    assert.equal(pool.filter(c=>c.owner==='common').length,50-ban.length)
+    assert.equal(pool.filter(c=>c.owner==='common').length,150-ban.length)
     if(hero==='lengmian-junman'||hero==='maigei'){
-      assert.equal(pool.length,155-ban.length)
-      assert.deepEqual(byTier(pool),[52-ban.length,52,51])
+      assert.equal(pool.length,255-ban.length)
+      assert.deepEqual(byTier(pool),[85-ban.length,85,85])
     }
     for(const c of common)assert(pool.some(x=>x.id===c.id),hero+' '+stages[i].id+' '+c.id)
   }
@@ -148,6 +148,17 @@ for(const [name,exercise,expected] of cases){
     }
   }
 }
+assert.equal(universal.length,100)
+assert.deepEqual(byTier(universal),[33,33,34])
+for(const card of universal){
+  for(const hero of heroes){
+    for(let i=0;i<stages.length;i++)assert(H.poolFor(hero,null,i+1,stages[i].id==='next-stop'?['sugar']:[]).some(c=>c.id===card.id))
+    const {active,kept}=pickAndPersist(hero,card.id)
+    H.attach(active);assert(H.has(card.id))
+    H.attach(kept);assert(H.has(card.id))
+  }
+}
+console.log('100/100 additional universal cards: four identities, every stage eligibility, full hand replace, save and keep')
 // All 105+105 role-specific cards remain reachable from stage 1 and
 // are routed through the same formal pick/replace/refresh/keep lifecycle.
 for(const hero of ['lengmian-junman','maigei']){
@@ -202,4 +213,31 @@ for(const hero of ['lengmian-junman','maigei']){
   const mods=H.modifiers()
   assert(mods.cooldown>=.2&&mods.damageTaken>=.1&&Number.isFinite(mods.directDamage))
 }
-console.log('Common + exclusive extreme combination bounds: both selectable roles, all 155 cards, 220 mixed contacts')
+console.log('Common + exclusive extreme combination bounds: both selectable roles, all 255 cards, 220 mixed contacts')
+// Feasible late-fourth-level slot limit (4 temporary + 3 retained): deliberately
+// combine old strong modifiers with new tradeoffs and on-hit/field refunds.
+// This is a bounded stress scenario, not an exhaustive balance simulation.
+for(const hero of ['lengmian-junman','maigei']){
+  const active=['universal-a-wager','universal-c-overcharge-debt','universal-b-shield-sacrifice','universal-b-strong-shield-repay']
+  const kept=['common-rotation','common-field-shield',hero==='lengmian-junman'?'cold-fieldcharge':'common-reserve']
+  const run={...H.begin(),active,kept}
+  assert(H.valid(run));H.attach(run)
+  const p={hp:72,maxHp:120,energy:90,shield:18,cd:{punch:2,kick:2,step:2}},e={hp:90,max:100}
+  for(let i=0;i<120;i++){
+    p.energy=Math.min(99,p.energy+3)
+    for(const k of Object.keys(p.cd))p.cd[k]=Math.max(.3,p.cd[k])
+    H.cast(p,'punch',{inField:false})
+    H.hit(p,{type:'hit',target:e,amount:20,inField:false})
+    H.damage(p,100,{type:'punch',target:e,inField:false})
+    H.hit(p,{type:'punch',target:e,amount:100,inField:false})
+    const hurt=H.hurt(p,14,{kind:'melee',inField:false})
+    p.hp=Math.max(1,p.hp-hurt.damage)
+    H.tick(p,.3,{inField:false})
+    if(i%20===0){p.energy=0;H.cast(p,'field',{inField:true});H.fieldStart(p);H.tick(p,.3,{inField:true})}
+    assert(p.hp>0&&p.hp<=p.maxHp)
+    assert(p.energy>=0&&p.energy<=100)
+    assert(p.shield>=0&&p.shield<=25)
+    assert(Object.values(p.cd).every(x=>Number.isFinite(x)&&x>=0))
+  }
+}
+console.log('Feasible 4 active + 3 retained high-risk resource combinations bounded for both selectable roles')

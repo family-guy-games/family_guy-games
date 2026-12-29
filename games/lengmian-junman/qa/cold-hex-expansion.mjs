@@ -12,10 +12,10 @@ const cards=createCards()
 // contact history; then actual attach toggles candidate card ownership.
 const read=f=>readFileSync(new URL('../'+f,import.meta.url),'utf8')
 const actualSource=['characters/maigei/card-catalog.js','core/hex-common-expansion.js',
-  'core/hex-cold-expansion.js','core/hex.js'].map(read).join('\n')+'\n;createHex'
+  'core/hex-cold-expansion.js','core/hex-universal-a.js','core/hex-universal-b.js','core/hex-universal-c.js','core/hex.js'].map(read).join('\n')+'\n;createHex'
 const actualWindow={}
 const createHex=runInNewContext(actualSource,{window:actualWindow,parent:actualWindow,addEventListener(){}})
-assert.equal(createHex().poolFor('lengmian-junman').length,155)
+assert.equal(createHex().poolFor('lengmian-junman').length,255)
 const oldCounts={
   连击:[2,1,1],身法:[0,0,0],冲拳蓄踢:[0,0,0],回牙:[1,0,1],牙印:[1,1,1],时停:[1,2,1],连招:[0,0,0]
 }

@@ -153,6 +153,9 @@ function createHex(){
     {id:'reckless',owner:'common',tier:2,unlock:1,kind:'经典通用',name:'破釜沉舟',
       effect:'所有直接攻击伤害 +50%，受到的敌人伤害也提高 20%。',mods:{direct:.50,taken:.20}},
     ...createCommonExpansionCards(),
+    ...createUniversalACards(),
+    ...createUniversalBCards(),
+    ...createUniversalCCards(),
     ...createColdExpansionCards(),
     // 麦给 7×3×5 张技能卡，与调试试装共享原始目录/名称/说明。
     ...Object.entries(createMaigeiCardGroups()).flatMap(([kind,group])=>
@@ -419,6 +422,57 @@ function createHex(){
   const cardsActive=()=>current.active.length+current.kept.length>0
   const commonExpansion=createCommonExpansion({has,healPlayer})
   const coldExpansion=createColdExpansion({has,healPlayer,mark,markCap,stack,gain,cards:createColdExpansionCards()})
+  const universalExpansions=[createUniversalA,createUniversalB,createUniversalC].map(factory=>factory({has,healPlayer}))
+  const newUniversalHeld=()=>[...current.active,...current.kept].some(id=>id.startsWith('universal-'))
+  // Preserve old card arithmetic. The 100 new universal cards share an
+  // additive, bounded incremental budget per event across all three groups.
+  // Existing effects run before this wrapper, and are never capped/reversed.
+  function universalResources(p,ev,apply){
+    if(!p)return apply()
+    const before={hp:p.hp,energy:p.energy,shield:p.shield,cd:{...p.cd},
+      heal:ev?.heal||0,gain:ev?.energy||0}
+    const result=apply()
+    if(Number.isFinite(p.hp)&&Number.isFinite(before.hp))
+      p.hp=Math.max(0,Math.min(p.hp,before.hp+12,p.maxHp??Infinity))
+    if(Number.isFinite(p.energy))
+      p.energy=Math.max(0,Math.min(p.energy,100,(before.energy||0)+18))
+    if(Number.isFinite(p.shield))
+      p.shield=Math.max(0,Math.min(p.shield,Math.max(25,before.shield||0)))
+    for(const key of ['punch','kick','step','lasso']){
+      if(p.cd&&Number.isFinite(p.cd[key])&&Number.isFinite(before.cd[key]))
+        p.cd[key]=Math.max(0,p.cd[key],Math.min(before.cd[key],before.cd[key]-1.2))
+    }
+    if(ev){
+      if(Number.isFinite(p.hp)&&Number.isFinite(before.hp)&&('heal' in ev||p.hp>before.hp))
+        ev.heal=before.heal+Math.max(0,p.hp-before.hp)
+      if(Number.isFinite(p.energy)&&('energy' in ev||p.energy>(before.energy||0)))
+        ev.energy=before.gain+Math.max(0,p.energy-(before.energy||0))
+    }
+    return result
+  }
+  function universalDamage(p,amount,ctx){
+    if(!newUniversalHeld())return amount
+    let delta=0
+    universalResources(p,null,()=>{for(const x of universalExpansions)delta+=(x.damage?.(p,amount,ctx)??amount)-amount})
+    return Math.max(1,Math.round(amount+Math.max(-amount*.35,Math.min(Math.max(24,Math.floor(amount*.65)+18),delta))))
+  }
+  function universalHurt(p,d,ctx,ev){
+    if(!newUniversalHeld()||!(d>0))return d
+    let delta=0
+    universalResources(p,ev,()=>{for(const x of universalExpansions)delta+=(x.hurt?.(p,d,ctx,ev)??d)-d})
+    return Math.max(d*.45,d+delta)
+  }
+  function universalEvent(event,p,...args){
+    // Run passive histories only while any new card is held; ownership change
+    // discards per-card pending windows (each factory implements syncOwnership).
+    if(!newUniversalHeld())return
+    const ev=['hit','kill','afterHurt','tick'].includes(event)?args.at(-1):null
+    return universalResources(p,ev,()=>{for(const x of universalExpansions)x[event]?.(p,...args)})
+  }
+  function syncExpansionOwnership(){
+    commonExpansion.syncOwnership?.();coldExpansion.syncOwnership?.()
+    for(const x of universalExpansions)x.syncOwnership?.()
+  }
   function postStacks(){
     if(!attached||typeof parent==='undefined'||parent===window)return
     parent.postMessage({type:'hex-stacks',stacks:current.stacks},'*')
@@ -514,7 +568,7 @@ function createHex(){
     let resolved=Math.max(1,Math.round(amount*mul)+flat)
     resolved=commonExpansion.damage(p,resolved,ctx)
     resolved=coldExpansion.damage(p,resolved,ctx)
-    return Math.max(1,Math.round(resolved))
+    return universalDamage(p,Math.max(1,Math.round(resolved)),ctx)
   }
   // Called after damage lands. Mutates player energy/health/timers and target marks.
   function hit(p,ctx={}){
@@ -580,6 +634,7 @@ function createHex(){
     }
     if(type==='auto'&&has('quanzidong'))add(4)
     commonExpansion.hit(p,ctx,ev);coldExpansion.hit(p,ctx,ev)
+    universalEvent('hit',p,ctx,ev)
     return ev
   }
   // Called after an enemy dies.
@@ -602,6 +657,7 @@ function createHex(){
     if(has('huahai'))p.seaBuff=4
     if(has('shizhiren')&&ctx.inField){ev.fieldPlus=.8;ev.events.push({kind:'fieldPlus'})}
     commonExpansion.kill(p,ctx,ev);coldExpansion.kill(p,ctx,ev)
+    universalEvent('kill',p,ctx,ev)
     return ev
   }
   // Called before hp is subtracted. Shields, flat reduction and death saves live here.
@@ -617,6 +673,7 @@ function createHex(){
     if(has('changakai')&&p.standing)d*=.7
     d=commonExpansion.hurt(p,d,ctx,ev)
     d=coldExpansion.hurt(p,d,ctx,ev)
+    d=universalHurt(p,d,ctx,ev)
     if((p.shield||0)>0&&d>0){
       const absorbed=Math.min(p.shield,Math.max(0,d))
       p.shield-=absorbed
@@ -641,6 +698,7 @@ function createHex(){
     ev.damage=Math.max(0,Math.round(d))
     commonExpansion.afterHurt?.(p,ev.damage,ctx,ev)
     coldExpansion.afterHurt?.(p,ev.damage,ctx,ev)
+    universalEvent('afterHurt',p,ev.damage,ctx,ev)
     return ev
   }
   // Called once per simulation frame. Returns auto-attack, auto-field, echoes.
@@ -710,6 +768,7 @@ function createHex(){
     }
     echoes=echoes.filter(echo=>!echo.done)
     commonExpansion.tick(p,dt,ctx,ev);coldExpansion.tick(p,dt,ctx,ev)
+    universalEvent('tick',p,dt,ctx,ev)
     return ev
   }
   function fieldBonus(){
@@ -727,6 +786,12 @@ function createHex(){
     if(has('xunhuan'))gain+=45
     gain=commonExpansion.fieldStart(p,gain)
     gain=coldExpansion.fieldStart(p,gain)
+    if(newUniversalHeld()){
+      const base=gain
+      let extra=0
+      universalResources(p,null,()=>{for(const x of universalExpansions)extra+=(x.fieldStart?.(p,base)??base)-base})
+      gain=base+Math.max(0,Math.min(18,extra))
+    }
     if(gain)p.energy=Math.min(100,(p.energy||0)+gain)
     return gain
   }
@@ -742,7 +807,9 @@ function createHex(){
     return coldExpansion.stepCharges?.(count)??count
   }
   function cast(p,type,ctx={}){
-    return coldExpansion.cast?.(p,type,ctx)||{}
+    const tune=coldExpansion.cast?.(p,type,ctx)||{}
+    universalEvent('cast',p,type,ctx)
+    return tune
   }
   function toothWindow(base=2){
     return coldExpansion.toothWindow?.(base)??base
@@ -763,7 +830,7 @@ function createHex(){
 
   function attach(value){
     current=normalize(value)
-    commonExpansion.syncOwnership?.();coldExpansion.syncOwnership?.()
+    syncExpansionOwnership()
     echoes=[]
     attached=true
     locked=!!current.pending
@@ -773,7 +840,7 @@ function createHex(){
       if(event.source!==parent||!event.data||typeof event.data!=='object')return
       if(event.data.type==='hex-apply'){
         current=normalize(event.data.hex)
-        commonExpansion.syncOwnership?.();coldExpansion.syncOwnership?.()
+        syncExpansionOwnership()
         locked=false
         for(const listener of listeners)listener({card:byId.get(event.data.cardId),hex:current})
       }else if(event.data.type==='hex-cancel'){
@@ -781,7 +848,7 @@ function createHex(){
         for(const listener of listeners)listener({cancelled:true,hex:current})
       }else if(event.data.type==='hex-sync'&&event.data.hex){
         current=normalize(event.data.hex)
-        commonExpansion.syncOwnership?.();coldExpansion.syncOwnership?.()
+        syncExpansionOwnership()
       }
     })
   }

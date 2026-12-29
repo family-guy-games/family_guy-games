@@ -166,6 +166,10 @@ function createRealtimeSkills(io){
     chain=0
     me.dx=0
     move={type,dir:me.dir,t:0,life,reach,...data}
+    // For universal action-trigger cards a committed sword move counts once.
+    // Dragon uses the existing single fieldStart cast; charge/rejected input
+    // doesn't count until the draw (or linked flash) is actually released.
+    if(type!=='dragon'&&typeof Hex!=='undefined')Hex.cast?.(p,type,{inField:field>0||sword.boost>0,ground:me.z<=0})
     if(damage)blade(move,damage)
     io.events.phase?.('start',move)
   }
@@ -432,7 +436,7 @@ function createRealtimeSkills(io){
 
   // Every swing, including a dash through a group, owns a single Combat hit set.
   function strike(type,damage,life,reach,speed,pose,options={}){
-    const tune=typeof Hex!=='undefined'&&!knight?(Hex.cast?.(p,type,{inField:field>0,ground:me.z<=0})||{}):{}
+    const tune=typeof Hex!=='undefined'?(Hex.cast?.(p,type,{inField:field>0||sword.boost>0,ground:me.z<=0})||{}):{}
     move={type,dir:me.dir,life,t:0,reach:reach*rangeScale(type),speed:speed*(tune.travelScale||1),pose,heavy:damage>=22,hexChainBonus:tune.chainBonus||0,...options}
     if(knight)blade(move,damage)
     else{

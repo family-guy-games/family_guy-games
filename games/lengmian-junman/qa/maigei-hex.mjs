@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 const read=f=>readFileSync(f,'utf8')
 const kit=JSON.parse(read('characters/maigei/skills.json'))
 const source=[
-  read('characters/maigei/card-catalog.js'),read('core/hex-common-expansion.js'),read('core/hex-cold-expansion.js'),read('core/hex.js'),'const Hex=createHex()',
+  read('characters/maigei/card-catalog.js'),read('core/hex-common-expansion.js'),read('core/hex-cold-expansion.js'),read('core/hex-universal-a.js'),read('core/hex-universal-b.js'),read('core/hex-universal-c.js'),read('core/hex.js'),'const Hex=createHex()',
   read('core/adventure.js').replace('/* roster */',JSON.stringify({maigei:{skills:kit}})),
   read('core/combat.js'),read('core/skills.js'),read('characters/maigei/cards.js'),
   '({Hex,Adventure,Combat,Skills,createBladeDeck,createMaigeiCardGroups})'
@@ -23,9 +23,9 @@ const groups=Object.entries(createMaigeiCardGroups())
 const ids=groups.flatMap(([,rows])=>rows.map(r=>r[0]))
 assert.equal(ids.length,105)
 assert.equal(new Set(ids).size,105)
-assert.equal(H.cards.length,289)
-assert.equal(H.poolFor('maigei').length,155)
-assert.equal(H.poolFor('lengmian-junman').length,155)
+assert.equal(H.cards.length,389)
+assert.equal(H.poolFor('maigei').length,255)
+assert.equal(H.poolFor('lengmian-junman').length,255)
 for(const [kind,rows] of groups){
   assert.equal(rows.length,15)
   for(const [index,[id,,name,effect]] of rows.entries()){
