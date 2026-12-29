@@ -85,7 +85,7 @@ function foeInReach(){
   })
 }
 function pickupOrb(){
-  if(paused||ended||hexPaused||Training.paused()||between||film)return null
+  if(paused||ended||hexPaused||Training.paused()||(between&&boss)||film)return null
   if(axis()||me.z>0||me.vz>0||me.stun>0||Math.abs(me.dx)>=1)return null
   if(skills.move||skills.charge||foeInReach())return null
   for(const orb of hexOrbs)if(!orb.used&&Math.abs(orb.x-me.x)<52)return orb
@@ -127,6 +127,7 @@ function spawn(index){
   foes=waves[wave].group.map(([kind,x],i)=>createFoe(kind,x,i))
   if(index){
     Object.assign(me,{x:165,z:0,vz:0,dx:0,dir:1,jumps:0,stun:0,immune:.45})
+    p.toothAgain=0
     skills.tooth=skills.charge=skills.move=null
     skills.chain=0
     const bonus=Math.min(12,p.maxHp-p.hp)
@@ -161,6 +162,21 @@ function burst(x,y,color,count=8){
     effect('spark',x,y,i%3?color:cream,rand(.15,.4),{vx:v*Math.cos(a),vy:v*Math.sin(a)-70})
   }
 }
+function showHexSignature(signature,x,y,power=false,bonds=[]){
+  if(!signature)return
+  effect('signature',x,y,signature.color,.44+signature.tier*.05,{signature,power})
+  if(signature.lead)pop(x,y-74,signature.name,signature.accent)
+  for(const bond of bonds){
+    effect('bond',x,y,bond.color,.86,{bond,power})
+    pop(x,y-110,bond.name+' · 羁绊',bond.accent)
+  }
+}
+level.onHexHit?.((event,target,action)=>{
+  if(!event||!target)return
+  const heavy=action?.heavy??action?.damage>=22
+  showHexSignature(event.signature,target.x-(action?.dir||1)*24,
+    floor-target.z-(target.h||110)*.55,!!heavy,event.bondHexes||[])
+})
 function ripple(x,y,color,radius){
   effect('ring',x,y,color,.34,{radius})
 }
@@ -202,6 +218,7 @@ function hurt(damage,dir,source,pullTo,kind='melee'){
   if(pullTo!==undefined)me.dx=clamp((pullTo-me.x)*8,-2900,2900)
   me.immune=.78
   if(hurt.saved){p.hp=Math.max(1,p.hp);me.immune=1.6}
+  me.canRestart=damage>0
   me.stun=.24
   skills.interrupt()
   flash=.29
@@ -247,7 +264,7 @@ function knockOut(e){
   if(ev.fieldPlus)skills.field+=ev.fieldPlus
   if(ev.heal)pop(me.x,floor-me.z-160,'+'+ev.heal,mint)
   if(ev.bloom)pop(me.x,floor-me.z-200,'百花齐放 · 盛放！',yellow)
-  if(ev.fieldPlus)pop(me.x,floor-me.z-215,'时之刃 · 力场延长',mint)
+  if(ev.fieldPlus)pop(me.x,floor-me.z-215,'力场延长',mint)
   Object.assign(p,Adventure.stats(run,level.kills))
   if(p.maxHp>beforeMax)p.hp=Math.min(p.maxHp,p.hp+(p.maxHp-beforeMax))
   if(e.kind==='pot'){
@@ -311,6 +328,7 @@ function applyHex(event){
   p.hp=Math.min(p.maxHp,p.hp+(event.card?.heal||0))
   hexPaused=false
   resetInputs()
+  if(event.card)showHexSignature(Hex.signatureProfile(event.card),me.x,floor-me.z-95,true)
   pop(me.x,floor-me.z-185,event.card?.name||'海克斯生效',mint)
   render()
 }
@@ -327,7 +345,7 @@ function hit(e,a){
   if(!skills.connect(a,e))return
   if(p.hexFieldPlus){
     skills.field+=p.hexFieldPlus;p.hexFieldPlus=0
-    pop(me.x,floor-me.z-215,'时之刃 · 力场延长',mint)
+    pop(me.x,floor-me.z-215,'力场延长',mint)
   }
   if(p.hexBloom){p.hexBloom=false;pop(me.x,floor-me.z-200,'百花齐放 · 盛放！',yellow)}
   const x=e.x-a.dir*24, y=floor-e.z-e.h*.55
@@ -379,6 +397,7 @@ function startBoss(){
   hazards=[]
   shots=[]
   oilIn=rand(4,6)
+  p.toothAgain=0
   skills.tooth=skills.charge=skills.move=null
   Object.assign(me,{x:185,z:0,vz:0,dx:0,dir:1,jumps:0,stun:0,immune:.5})
   const gain=Math.min(38,p.maxHp-p.hp)
@@ -415,6 +434,7 @@ function shockwave(){
     a.vz=396
     if(a===me){
       if(skills.move?.type!=='dragon')skills.move=skills.charge=null
+      me.canRestart=false
       me.stun=.24
     }else stagger(a,.67)
   }
@@ -430,6 +450,7 @@ function onBossHit(oldBar,stun){
       radius:rand(249,618),height:rand(65,118),delay:i/35
     }))}
     resetInputs()
+    p.toothAgain=0
     skills.move=skills.tooth=skills.anger=null
     shots=[]
     hazards=[]
@@ -929,6 +950,19 @@ function updateHazards(dt){
   }
   hazards=hazards.filter(h=>h.t>0)
 }
+function updateOrbPickup(dt){
+  const candidate=held('jab')?pickupOrb():null
+  for(const orb of hexOrbs){
+    const near=candidate===orb
+    if(near)orb.hold=(orb.hold||0)+dt
+    else orb.hold=0
+    if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
+      orb.used=true;hexPaused=true;resetInputs()
+      break
+    }
+  }
+  hexOrbs=hexOrbs.filter(orb=>!orb.used)
+}
 function update(dt){
   if(paused||ended||hexPaused||Training.paused())return
   time+=dt
@@ -937,6 +971,15 @@ function update(dt){
   if(film){updateFilm(dt);return}
   if(stop>0){stop-=dt;return}
   if(between>0){
+    if(!boss){
+      me.stun=Math.max(0,me.stun-dt)
+      const dir=axis()
+      skills.running=!!dir&&!me.stun
+      if(skills.running){me.dir=dir;me.x+=dir*Hex.speed(368)*dt}
+      lift(me,dt)
+      updateOrbPickup(dt)
+      if(hexPaused||hexOrbs.some(orb=>orb.hold>0&&orb.hold<Hex.HOLD_TIME))return
+    }
     between=Math.max(0,between-dt)
     if(!between){
       if(boss){ended=true;level.win()}
@@ -946,16 +989,7 @@ function update(dt){
     return
   }
   elapsed+=dt
-  for(const orb of hexOrbs){
-    const near=pickupOrb()===orb
-    if(near&&held('jab'))orb.hold=(orb.hold||0)+dt
-    else orb.hold=0
-    if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
-      orb.used=true;hexPaused=true;resetInputs()
-      break
-    }
-  }
-  hexOrbs=hexOrbs.filter(orb=>!orb.used)
+  updateOrbPickup(dt)
   if(hexPaused)return
   for(const item of pickups){
     if(item.used||Math.abs(item.x-me.x)>=Hex.pickupRadius(52)||me.z>=Hex.pickupRadius(125))continue
@@ -1078,7 +1112,7 @@ function press(id,key){
     if(['left','right','jab'].includes(key))inputs.set(id,key)
     return
   }
-  if((key==='lasso'&&!skills.anger)||(key==='tooth'&&!skills.tooth&&!(Hex.has('huimaqiang')&&(p.toothAgain||0)>0))||(key==='field'&&p.energy<100))return
+  if((key==='lasso'&&!skills.anger)||(key==='tooth'&&!Hex.canTooth(p,skills.tooth))||(key==='field'&&p.energy<100))return
   if(held(key)){inputs.set(id,key);return}
   inputs.set(id,key)
   started=true
@@ -1732,6 +1766,16 @@ function drawFx(){
   for(const f of effects){
     const ratio=f.t/f.life
     ctx.globalAlpha=Math.min(1,ratio*2.6)
+    if(f.kind==='signature'){
+      Hex.drawSignature(ctx,f.signature,1-ratio,f.x,f.y,f.power)
+      ctx.globalAlpha=1
+      continue
+    }
+    if(f.kind==='bond'){
+      Hex.drawBondHex(ctx,f.bond,1-ratio,f.x,f.y,f.power)
+      ctx.globalAlpha=1
+      continue
+    }
     if(f.kind==='stab'||f.kind==='circle')bladeEffect(f,ratio)
     if(f.kind==='text')label(f.text,f.x,f.y,23+Math.max(0,ratio-.8)*22,f.color,'center',5)
     if(f.kind==='spark')path([f.x,f.y,f.x-f.vx*.042,f.y-f.vy*.042],'',f.color,4)
@@ -1855,7 +1899,7 @@ function hud(){
     }
   }
   if(sticky>0){
-    const y=(skills.field||skills.tooth||skills.anger||skills.chargedSword||p.cd.lasso?151:111)+(sword.boost?48:0)
+    const y=(skills.field||Hex.canTooth(p,skills.tooth)||skills.anger||skills.chargedSword||p.cd.lasso?151:111)+(sword.boost?48:0)
     rect(34,y,215,40,'#27172aee',11,tea.color,2)
     pearl(52,y+17,9)
     label('移速 −'+Math.round(tea.slow*100)+'%   '+(Math.ceil(sticky*10-1e-9)/10).toFixed(1)+'s',151,y+17,20,tea.color)
@@ -1871,8 +1915,8 @@ function hud(){
     rect(211,y,167,33,'#161836f0',10)
     label('捆绑冷却 '+p.cd.lasso.toFixed(1)+'s',294,y+16,18,cream)
   }
-  if(skills.field||skills.chargedSword||skills.tooth||skills.anger){
-    const effect=skills.anger?'发怒！  F 捆绑':skills.field?'动漫力场  '+skills.field.toFixed(1)+' s':skills.chargedSword?'剑心  +'+(has('edge')?8:6):'回牙  '+skills.tooth.life.toFixed(1)+' s'
+  if(skills.field||skills.chargedSword||Hex.canTooth(p,skills.tooth)||skills.anger){
+    const effect=skills.anger?'发怒！  F 捆绑':skills.field?'动漫力场  '+skills.field.toFixed(1)+' s':skills.chargedSword?'剑心  +'+(has('edge')?8:6):'回牙  '+(skills.tooth?.life??p.toothAgain).toFixed(1)+' s'
     const top=sword.boost?159:111
     rect(34,top,173,33,'#161836f0',10)
     label(effect,121,top+16,18,skills.anger?'#ff856e':skills.field?'#daaaff':gold)
@@ -1889,7 +1933,7 @@ function touchButton([key,x,y,w,,name,color]){
     ctx.restore()
     return
   }
-  if(key==='tooth'&&!skills.tooth)return
+  if(key==='tooth'&&!Hex.canTooth(p,skills.tooth))return
   const prompt=key==='book'&&(started||!preview)?comboPrompt():null
   if(key==='book'&&(started||!preview)&&!prompt)return
   const pick=key==='jab'?Hex.holdUi(pickupOrb()?.hold):0
@@ -1952,7 +1996,7 @@ function desktopButtons(){
       continue
     }
     const on=held(key), y=cy+(on?5:0)
-    const disabled=key==='tooth' ? !skills.tooth :
+    const disabled=key==='tooth' ? !Hex.canTooth(p,skills.tooth) :
       key==='field' ? p.energy<100||!!skills.field||!!sword.boost||skills.move?.type==='dragon' :
       key==='step' ? !skills.steps : p.cd[key]>0
     const wait=p.cd[key]||0
@@ -1983,7 +2027,7 @@ function desktopButtons(){
     if(key==='field'&&sword.boost)arc(x,y,r-4,sword.boost/sword.maxBoost,mint)
     else if(key==='field'&&p.energy>0&&!skills.field)arc(x,y,r-4,p.energy/100,gold)
     if(key==='step')for(let i=0;i<2;i++)oval(x+31+i*14,y-40,7,7,i<skills.steps?mint:'#393557',ink,3)
-    if((key==='field'&&!disabled)||(key==='tooth'&&skills.tooth))
+    if((key==='field'&&!disabled)||(key==='tooth'&&Hex.canTooth(p,skills.tooth)))
       oval(x,y,r+3+2*Math.sin(time*8),r+3+2*Math.sin(time*8),'',gold,4)
   }
 }
