@@ -24,6 +24,8 @@
 
 在 games/lengmian-junman 运行 `npm run preview -- upside-down-street`，打开游戏目录下的 `output/preview/upside-down-street.html` 即可单独试玩。需要 Node.js 20+ 和 cwebp。检查与其他关卡的衔接时，运行 `npm run build` 和 `npm test`。
 
+凶鸡第一条血归零只转阶段；第二条血归零后先完成最后钻地啄击，玩家存活并等到首领离场才计一次击杀、发放海克斯及技能击杀收益、通关。失败和重战丢弃本次待发收益，小游戏复活仍从双方满血、第一阶段入场重打。`check-finale.mjs` 使用实际打包场景验证盾牌、麦给回血、同帧死亡、暂停及重战，已接入 `npm test`。
+
 ## 六只怪物与状态
 
 已接入 XIONGJI-135～141 经发起人确认的 GPT 素材，来源、版本和图集重建方式见 `art-src/README.md`。主体不再使用上一版程序化绘制。出场、受击闪白、死亡及淡出沿用本关的暂停和重试时钟。

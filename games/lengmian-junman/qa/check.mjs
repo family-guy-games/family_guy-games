@@ -153,7 +153,7 @@ try{
     duel('rest',100);hero.dir=1;hero.hp=5;hero.inv=0
     Object.assign(boss,{rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
     action('hit',8,.2,0,122,25);strike(hero.act)
-    check(boss.finale&&boss.phase==='burrow'&&boss.hp===0&&kills===1,'second bar counts one kill when it empties')
+    check(boss.finale&&boss.phase==='burrow'&&boss.hp===0&&kills===0,'second bar waits for the final counter')
     freeze=0;const rageSpans=['burrow','tunnel','lock'].map(span)
     check(near(rageSpans,[.6,1.4,.75],1.4),'rage burrow timing '+rageSpans)
     // A lethal final peck starts the death sequence instead of opening the loss modal at once.
@@ -202,7 +202,7 @@ try{
     check(boss.hp===boss.max,'healing capped at max')
     field=0;Object.assign(boss,{phase:'rest',t:0,y:arenaY,bombs:[]})
     hero.x=boss.x;boss.hp=1;attack();strike(hero.act)
-    check(boss.hp===0&&kills===1&&mode==='play'&&boss.phase==='burrow','second bar counts as one kill')
+    check(boss.hp===0&&kills===0&&mode==='play'&&boss.phase==='burrow','second bar does not yet count a kill')
     until('escape');span('escape')
     check(boss.hp===0&&mode==='won'&&kills===1,'second bar stops healing and wins once')
     // Non-lethal final peck: the boss flees at 0 HP and the hero wins with the remaining HP.
@@ -210,7 +210,7 @@ try{
     Object.assign(boss,{rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
     action('hit',8,.2,0,122,25);strike(hero.act)
     until('escape')
-    check(boss.hp===0&&kills===1,'boss flees at 0 hp when the final peck is not lethal')
+    check(boss.hp===0&&kills===0,'boss flees at 0 hp before confirming the kill')
     const escaped=span('escape')
     check(abs(escaped-dig.escape)<.02&&mode==='won'&&hero.hp>0&&hero.hp<30&&kills===1,'boss flies out, then the hero wins '+escaped)
     duel('needles',200);boss.lane=hero.x;advance(1.34)
@@ -474,6 +474,10 @@ try{
     if(deck.some(c=>['破釜沉舟','全彩扉页','第五脚，提前播'].includes(c.name)&&c.unlock!==5))throw Error('early burst')
   })
   const phone=await b.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
+  // Chrome can apply touch emulation to a new srcdoc frame after its first
+  // script has captured maxTouchPoints=0. Set the declared fixture capability
+  // before scripts run; the interactions below still use real touch events.
+  await phone.addInitScript(()=>Object.defineProperty(navigator,'maxTouchPoints',{value:1,configurable:true}))
   phone.setDefaultTimeout(20000);phone.setDefaultNavigationTimeout(20000)
   phone.on('pageerror',e=>errors.push(e.stack))
   let mobile=await enterScene(phone,url+'?practice=1')
@@ -1102,6 +1106,7 @@ assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,h
   await p.goto(adventure)
   await p.evaluate(()=>localStorage.removeItem('junman.v1:'+location.pathname))
   await p.reload()
+  await p.evaluate(()=>{window.wins=[];addEventListener('message',e=>{if(e.data?.type==='win')wins.push(e.data)})})
   await p.getByText('冷面俊男',{exact:true}).click()
   await p.waitForSelector('iframe')
   const lost=await p.frames()[1].evaluate(()=>{
@@ -1112,9 +1117,8 @@ assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,h
     for(let j=0;j<720;j++)step(1/120)
     return {mode,kills,hp:hero.hp,bossHp:boss.hp,phase:boss.phase}
   })
-  assert.deepEqual(lost,{mode:'lost',kills:1,hp:0,bossHp:1,phase:'fallen'})
-  // The fresh page has no win listener, and a loss never sends a win.
-  assert.deepEqual(await p.evaluate(()=>{const seen=[];addEventListener('message',e=>{if(e.data?.type==='win')seen.push(e.data)});return seen}),[])
+  assert.deepEqual(lost,{mode:'lost',kills:0,hp:0,bossHp:1,phase:'fallen'})
+  assert.deepEqual(await p.evaluate(()=>wins),[],'lethal finale never reports a win to the host')
 
   await p.goto(adventure)
   await p.evaluate(()=>{
