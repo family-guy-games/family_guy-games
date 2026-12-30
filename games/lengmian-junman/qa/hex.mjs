@@ -1471,14 +1471,14 @@ try{
     for(let i=0;i<30;i++)api.update(1/120)
     api.release('KeyD')
     for(let i=0;i<200&&api.between>.15;i++)api.update(1/120)
-    const inReach=!!api.pickupOrb()
-    api.press('KeyJ','jab');api.update(.1);api.release('KeyJ')
-    const cancelled=api.hexOrbs[0].hold
+    const inReach=!!api.pickupOrb(),before=api.hexOrbs.length,wasPaused=api.hexPaused
     api.press('KeyJ','jab')
+    const immediate={paused:api.hexPaused,orbs:api.hexOrbs.length}
+    api.release('KeyJ');api.press('KeyJ','jab')
     for(let i=0;i<182;i++)api.update(1/120)
-    return {inReach,cancelled,paused:api.hexPaused,orbs:api.hexOrbs.length,safe:api.between>0}
+    return {inReach,before,wasPaused,immediate,paused:api.hexPaused,orbs:api.hexOrbs.length,safe:api.between>0}
   })
-  assert.deepEqual(intermission,{inReach:true,cancelled:0,paused:true,orbs:0,safe:true})
+  assert.deepEqual(intermission,{inReach:true,before:1,wasPaused:false,immediate:{paused:true,orbs:0},paused:true,orbs:0,safe:true})
   await heatRulePage.close()
   console.log('热量城实际普攻范围、上下层判定、跳跃/受击/冲刺/蓄力及松手暂停即时清零通过')
 

@@ -213,11 +213,13 @@ window.test={
     reset()
     Hex.attach({active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
     started=true
-    const floor=roads[0][2]
+    const floor=roads[0][2],remote={...enemies[0]}
     const prep=()=>{
       Object.assign(hero,{x:300,y:floor,vy:0,ground:true,stun:0,act:null,charge:0,combo:0,chain:0,dir:1})
       hexOrbs=[{x:300,y:floor-43,vy:0,floor:floor-43,phase:0,hold:0}]
-      enemies=[]
+      // Active combat: a distant live foe must not block pickup, and the
+      // district is not cleared, so the full long-hold gate still applies.
+      enemies=[{...remote,hp:999,max:999,x:1000,y:floor,floor,spawn:0,stun:999,prep:0,delay:999,push:0}];cleared=false
       held.clear()
     }
     const holdNear=t=>{
@@ -267,9 +269,9 @@ window.test={
     held.add('attack')
     holdNear(.1)
     clearInput()
-    const cleared=hexOrbs[0].hold
+    const clearedHold=hexOrbs[0].hold
     reset()
-    return {steady,jumpState,jumpHold,releaseNow,reheld,beforePause,pauseNow,resumed,stunned,charging,dashing,cleared}
+    return {steady,jumpState,jumpHold,releaseNow,reheld,beforePause,pauseNow,resumed,stunned,charging,dashing,cleared:clearedHold}
   },
   arena(){reset(true);started=true;frame()},
   resetHexCombat(){
@@ -430,7 +432,7 @@ window.test={
     }finally{Math.random=rng}
   },
   pickAtDistance(){
-    // 隔 90 像素击倒一个精英：发球不会自动拾取，只有“外卖送到”进入拾取范围并长按普攻才会捡起。
+    // 隔90像素击倒最后一个精英：发球不会自动拾取；清场后拾取范围内新按J一次即领取。
     started=true
     enter(1)
     hero.x=roads[1][0]+180;hero.y=roads[1][2]
@@ -443,11 +445,11 @@ window.test={
       contact(level.attack(200),e)
     }finally{Math.random=rng}
     clearWave()
-    // 发球先落地，之后才允许长按普攻累计进度。
+    // 落地且收招后，清场的下一次真实普攻按下才拾取；未进入半径仍不能领取。
     this.advance(.7)
     const idle=[hexOrbs.length,hexPaused]
-    held.add('attack')
-    this.advance(Hex.HOLD_TIME+.05)
+    held.add('attack');press('attack')
+    this.advance(.1)
     held.delete('attack')
     return [...idle,hexOrbs.length,hexPaused]
   },
@@ -593,6 +595,7 @@ window.test={
           else if(hero.ground&&Math.abs(dx)<150)press('jump')
         }
         hold('left',dir<0);hold('right',dir>0)
+        if(quickPickupReady()&&pickupOrb())hold('attack',false) // require a new press after clearing, never auto-collect
         hold('attack',Math.abs(dx)<48&&nearY)
         advance6()
         continue
@@ -1304,7 +1307,7 @@ try{
   await checkEntry(2)
   await enterSaved()
   await checkEntry(2)
-  // 不带“外卖送到”时差 90 像素够不到发球。有拾取增益且已满四张时，长按普攻后弹出替换。
+  // 不带“外卖送到”时差 90 像素够不到发球。有拾取增益且已满四张时，清场新按普攻后弹出替换。
   assert.deepEqual(await run(()=>test.pickAtDistance()),[1,false,1,false])
   const four=['delivery','skin','saver','battery']
   await fixture('replace',four)
