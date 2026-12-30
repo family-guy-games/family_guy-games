@@ -668,6 +668,8 @@ try{
     action('hit',8,.2,0,160,40);strike(hero.act);strike(hero.act)
     const beforeBar=kills
     check(boss.rage&&boss.hp===boss.max&&kills===beforeBar,'first rabbit bar is not a kill')
+    advance(2.65)
+    check(boss.phase==='swarm'&&bugs.length===3,'three roaches are released only after the protected break cutscene')
     bugs=[{x:hero.x+40,y:hero.y,hp:8,flash:0,dir:-1},{x:hero.x+70,y:hero.y,hp:8,flash:0,dir:-1}]
     hero.dir=1;action('hit',8,.2,0,160,24);strike(hero.act)
     check(bugs.length===0,'one swing clears several cockroaches')

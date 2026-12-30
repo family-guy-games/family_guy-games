@@ -101,7 +101,7 @@ try{
         startBoss()
         boss.rage=true;boss.phase='rest';boss.hp=123
       }else if(run.hero==='xiao-cheng-xu'){
-        startRabbit()
+        kills=6;startRabbit()
         boss.hp=234;boss.x=hero.x+120
       }else if(run.hero==='qiao-bu-re'){
         enter(2)
@@ -113,7 +113,7 @@ try{
         enemies.shift()
         hero.x=enemies[0].x-45;hero.y=530
       }
-      kills=4;hero.energy=55
+      if(run.hero!=='xiao-cheng-xu')kills=4;hero.energy=55
       if(run.hero==='maigei')damage(999,1)
     })
     // Low-HP fixtures let an enemy or the rabbit boss land the lethal hit.
@@ -186,6 +186,17 @@ try{
         [3,4,0,440,440,false])
       assert(restarted.phase!=='fallen'&&!restarted.finale&&!restarted.death)
       assert.equal(restarted.heroHp,restarted.heroMax)
+    }else if(life){
+      // Rabbit encounters now restart from P1 after the real revive mini-game:
+      // six already-cleared farm enemies and owned cards remain; transient objects and old bar do not.
+      const restarted=await scene.evaluate(()=>({stage,kills,energy:hero.energy,enemy:enemies.length,
+        hp:boss.hp,max:boss.max,rage:boss.rage,phase:boss.phase,bugs:bugs.length,shots:shots.length,
+        fruit:fruit.length,feed,cratesUp,active:run.hex.active}))
+      assert.equal(restarted.stage,2);assert.equal(restarted.kills,6);assert.equal(restarted.energy,0)
+      assert.equal(restarted.enemy,0);assert.equal(restarted.hp,560);assert.equal(restarted.max,560)
+      assert.equal(restarted.rage,false);assert.equal(restarted.phase,'intro')
+      assert.equal(restarted.bugs,0);assert.equal(restarted.shots,0);assert.equal(restarted.fruit,0)
+      assert.equal(restarted.feed,null);assert.equal(restarted.cratesUp,false);assert.deepEqual(restarted.active,['fruit'])
     }else assert.deepEqual(await progress(),atDeath)
     assert(await scene.evaluate(life=>hero.level===2&&hero.attack===(life?1.04:1.19)&&hero.inv>0,life))
     if(heroId==='qiao-bu-re')assert(await scene.evaluate(()=>feed.phase==='play'&&feed.full===1&&feed.time>0&&carrots===feed.bank))

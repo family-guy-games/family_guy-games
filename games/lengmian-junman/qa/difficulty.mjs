@@ -18,7 +18,7 @@ assert.deepEqual(reference(0),{entryXp:0,level:1,hp:100,attack:1,hit:13.8})
 assert.equal(reference(310).level,8)
 const expected={
  'upside-down-street':[1,0,532,330,880,17],
- 'carrot-rescue':[1.15,130,306,543,1120,21],
+ 'carrot-rescue':[1.15,130,306,543,1170,21],
  'next-stop':[1.30,200,648,720,2240,18],
  'gold-coast':[1.50,310,825,493,2772,26],
  'mushroom-street':[1.75,460,2987,1220,2020,26]

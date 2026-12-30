@@ -1,0 +1,444 @@
+{
+  "rabbit-p1": {
+    "cell": 480,
+    "columns": 4,
+    "rows": 2,
+    "asset": "rabbit-p1.webp",
+    "frames": {
+      "cute": {
+        "col": 0,
+        "row": 0,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          87,
+          117,
+          291,
+          357
+        ],
+        "sourceBox": [
+          43,
+          10,
+          381,
+          425
+        ],
+        "scale": 0.86
+      },
+      "jarIdle": {
+        "col": 1,
+        "row": 0,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          65,
+          116,
+          332,
+          358
+        ],
+        "sourceBox": [
+          462,
+          10,
+          848,
+          426
+        ],
+        "scale": 0.86
+      },
+      "punch": {
+        "col": 2,
+        "row": 0,
+        "anchorX": 243,
+        "anchorY": 474,
+        "drawRect": [
+          6,
+          128,
+          379,
+          346
+        ],
+        "sourceBox": [
+          888,
+          26,
+          1329,
+          428
+        ],
+        "scale": 0.86
+      },
+      "spit": {
+        "col": 3,
+        "row": 0,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          77,
+          126,
+          316,
+          348
+        ],
+        "sourceBox": [
+          1374,
+          20,
+          1741,
+          425
+        ],
+        "scale": 0.86
+      },
+      "bowl": {
+        "col": 0,
+        "row": 1,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          84,
+          128,
+          303,
+          346
+        ],
+        "sourceBox": [
+          57,
+          450,
+          409,
+          852
+        ],
+        "scale": 0.86
+      },
+      "jarShake": {
+        "col": 1,
+        "row": 1,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          71,
+          129,
+          319,
+          345
+        ],
+        "sourceBox": [
+          482,
+          451,
+          853,
+          852
+        ],
+        "scale": 0.86
+      },
+      "jump": {
+        "col": 2,
+        "row": 1,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          90,
+          157,
+          293,
+          317
+        ],
+        "sourceBox": [
+          909,
+          483,
+          1250,
+          852
+        ],
+        "scale": 0.86
+      },
+      "jarSmash": {
+        "col": 3,
+        "row": 1,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          71,
+          142,
+          301,
+          332
+        ],
+        "sourceBox": [
+          1365,
+          470,
+          1715,
+          856
+        ],
+        "scale": 0.86
+      }
+    }
+  },
+  "rabbit-p2": {
+    "cell": 480,
+    "columns": 4,
+    "rows": 2,
+    "asset": "rabbit-p2.webp",
+    "frames": {
+      "idle": {
+        "col": 0,
+        "row": 0,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          102,
+          136,
+          278,
+          338
+        ],
+        "sourceBox": [
+          34,
+          22,
+          357,
+          415
+        ],
+        "scale": 0.86
+      },
+      "propeller": {
+        "col": 1,
+        "row": 0,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          16,
+          251,
+          450,
+          223
+        ],
+        "sourceBox": [
+          396,
+          154,
+          919,
+          413
+        ],
+        "scale": 0.86
+      },
+      "bounce": {
+        "col": 2,
+        "row": 0,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          76,
+          151,
+          329,
+          323
+        ],
+        "sourceBox": [
+          923,
+          10,
+          1305,
+          386
+        ],
+        "scale": 0.86
+      },
+      "banquet": {
+        "col": 3,
+        "row": 0,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          80,
+          129,
+          321,
+          345
+        ],
+        "sourceBox": [
+          1354,
+          14,
+          1727,
+          415
+        ],
+        "scale": 0.86
+      },
+      "roll": {
+        "col": 0,
+        "row": 1,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          89,
+          160,
+          301,
+          314
+        ],
+        "sourceBox": [
+          21,
+          498,
+          371,
+          863
+        ],
+        "scale": 0.86
+      },
+      "cryCute": {
+        "col": 1,
+        "row": 1,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          97,
+          155,
+          283,
+          319
+        ],
+        "sourceBox": [
+          426,
+          491,
+          755,
+          862
+        ],
+        "scale": 0.86
+      },
+      "slam": {
+        "col": 2,
+        "row": 1,
+        "anchorX": 259,
+        "anchorY": 474,
+        "drawRect": [
+          6,
+          148,
+          384,
+          326
+        ],
+        "sourceBox": [
+          778,
+          479,
+          1224,
+          858
+        ],
+        "scale": 0.86
+      },
+      "earSweep": {
+        "col": 3,
+        "row": 1,
+        "anchorX": 343,
+        "anchorY": 474,
+        "drawRect": [
+          6,
+          154,
+          449,
+          320
+        ],
+        "sourceBox": [
+          1251,
+          485,
+          1773,
+          857
+        ],
+        "scale": 0.86
+      }
+    }
+  },
+  "rabbit-roaches": {
+    "cell": 480,
+    "columns": 3,
+    "rows": 2,
+    "asset": "rabbit-roaches.webp",
+    "frames": {
+      "boxerIdle": {
+        "col": 0,
+        "row": 0,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          74,
+          123,
+          329,
+          351
+        ],
+        "sourceBox": [
+          50,
+          32,
+          446,
+          455
+        ],
+        "scale": 0.83
+      },
+      "sumoIdle": {
+        "col": 1,
+        "row": 0,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          53,
+          120,
+          389,
+          354
+        ],
+        "sourceBox": [
+          534,
+          27,
+          1003,
+          454
+        ],
+        "scale": 0.83
+      },
+      "wingIdle": {
+        "col": 2,
+        "row": 0,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          41,
+          128,
+          415,
+          346
+        ],
+        "sourceBox": [
+          1027,
+          40,
+          1527,
+          457
+        ],
+        "scale": 0.83
+      },
+      "boxerAttack": {
+        "col": 0,
+        "row": 1,
+        "anchorX": 272,
+        "anchorY": 474,
+        "drawRect": [
+          6,
+          127,
+          427,
+          347
+        ],
+        "sourceBox": [
+          9,
+          563,
+          523,
+          981
+        ],
+        "scale": 0.83
+      },
+      "sumoAttack": {
+        "col": 1,
+        "row": 1,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          42,
+          155,
+          398,
+          319
+        ],
+        "sourceBox": [
+          530,
+          590,
+          1009,
+          974
+        ],
+        "scale": 0.83
+      },
+      "wingAttack": {
+        "col": 2,
+        "row": 1,
+        "anchorX": 240,
+        "anchorY": 474,
+        "drawRect": [
+          30,
+          94,
+          432,
+          380
+        ],
+        "sourceBox": [
+          1006,
+          510,
+          1527,
+          968
+        ],
+        "scale": 0.83
+      }
+    }
+  }
+}
