@@ -89,14 +89,17 @@ onkeyup=e=>{const k=down.get(e.code);down.delete(e.code);release(k)}
 onblur=()=>{if(playable&&!hexPaused&&!Training.paused()&&!deck?.book&&started&&mode==='play')activate('pause');clearInput()}
 document.onvisibilitychange=()=>{if(document.hidden)onblur()}
 function resize(){
-  const z=clamp(max(innerWidth,innerHeight)*devicePixelRatio/1280,1,2)
-  canvas.width=Math.round(1280*z);canvas.height=Math.round(720*z)
+  // CSS handles screen fitting/orientation; keep the backing store in the
+  // same 1280x720 logical resolution used by the arena stages. No high-DPI
+  // supersampling, and do not clear an unchanged canvas on browser resize.
+  if(canvas.width!==1280)canvas.width=1280
+  if(canvas.height!==720)canvas.height=720
 }
 let previous
 function loop(now){
-  const dt=min(.067,(now-(previous||now))/1000);previous=now
+  const dt=min(.067,max(0,(now-(previous??now))/1000));previous=now
   const count=Math.ceil(dt*120)
   for(let i=0;i<count;i++)step(dt/count)
-  frame()
+  if(shouldRenderFrame(now))frame()
   requestAnimationFrame(loop)
 }

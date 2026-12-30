@@ -2158,7 +2158,7 @@ function frame(now){
     for(let i=0;i<n;i++)update(dt/n)
     scene+=(Math.min(206,wave*48+me.x*.044)-scene)*dt*2
   }
-  render()
+  if(ended||shouldRenderFrame(now))render()
   if(!ended)requestAnimationFrame(frame)
 }
 rect(0,0,W,H,ink)
