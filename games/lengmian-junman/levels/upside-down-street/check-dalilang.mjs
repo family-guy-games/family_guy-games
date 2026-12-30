@@ -40,12 +40,12 @@ try{
     for(let i=0;i<120;i++)step(1/120)
     if(JSON.stringify([e.x,e.y,e.vy,e.flight,e.flightDelay])!==before)throw Error('flight advances during pause')
     activate('accept')
-    for(let i=0;i<70;i++)enemyTick(1/120)
+    for(let i=0;i<110;i++)enemyTick(1/120)
     if(e.flight?.phase!=='air'||e.y>=e.floor-60)throw Error('missing airborne wings')
     frame()
     return {height:e.floor-e.y,hpUnchanged:hero.hp===hp}
   })
-  assert(flight.height>60&&flight.height<110&&flight.hpUnchanged)
+  assert(flight.height>60&&flight.height<130&&flight.hpUnchanged)
   await page.screenshot({path:out+'/flight.png'})
   assert.equal(await game.evaluate(()=>{
     const e=enemies[0]
@@ -65,7 +65,7 @@ try{
   await setup()
   assert.equal(await game.evaluate(()=>{
     const e=enemies[0]
-    for(let i=0;i<50;i++)enemyTick(1/120)
+    for(let i=0;i<110;i++)enemyTick(1/120)
     hero.x=e.x-60;hero.y=e.y;hero.dir=1
     const hp=e.hp
     action('hit',8,.2,0,122,25);strike(hero.act)
@@ -90,6 +90,91 @@ try{
   }),true,'original .9s windup, calibrated 14 damage, one hit and orange shock')
   await page.screenshot({path:out+'/slam.png'})
 
+  // Actual navigation: both authored ledges, a vertical jump, walking off an
+  // edge and returning to road level. Traversal never grants a free slam.
+  for(const [x,top,start] of [[3025,390,3210],[3540,368,3210],[3540,368,3540]]){
+    await setup()
+    assert.equal(await game.evaluate(({x,top,start})=>{
+      const e=enemies[0];e.x=start;hero.x=x;hero.y=top;hero.inv=0
+      const hp=hero.hp;enemyTick(.01)
+      if(e.flight?.kind!=='move')return false
+      for(let i=0;i<500&&e.flight?.phase!=='land';i++)enemyTick(1/120)
+      return e.flight?.phase==='land'&&e.floor===top&&e.y===top&&abs(e.x-x)<8&&hero.hp===hp
+    },{x,top,start}),true,'land on target platform '+[x,top,start])
+  }
+  await game.evaluate(()=>{cam=2850;frame()})
+  await page.screenshot({path:out+'/platform.png'})
+  assert.equal(await game.evaluate(()=>{
+    const e=enemies[0];e.flight=null;e.flightDelay=0;e.delay=0
+    hero.x=3790;hero.y=555;const hp=hero.hp
+    enemyTick(.01)
+    if(e.flight?.kind!=='move')return false
+    for(let i=0;i<500&&e.flight?.phase!=='land';i++)enemyTick(1/120)
+    if(e.floor!==555||e.y!==555||hero.hp!==hp)return false
+    Object.assign(e,{x:3650,y:368,floor:368,vy:0,flight:null,flightDelay:99,delay:99})
+    hero.x=3800
+    for(let i=0;i<180;i++)enemyTick(1/120)
+    return e.x>3673&&e.floor===555&&e.y===555
+  }),true,'descend by leap or walk off a ledge without floating')
+
+  await setup()
+  assert.equal(await game.evaluate(()=>{
+    const e=enemies[0]
+    Object.assign(e,{x:3540,y:368,floor:368})
+    hero.x=3540;hero.y=555;hero.inv=0
+    const hp=hero.hp;enemyTick(.01)
+    if(e.flight?.kind!=='move')return false
+    for(let i=0;i<300&&e.flight?.phase!=='land';i++)enemyTick(1/120)
+    return e.y===555&&e.floor===555&&e.flight?.phase==='land'&&hero.hp===hp
+  }),true,'move directly down through the starting one-way platform')
+
+  await setup()
+  assert.equal(await game.evaluate(()=>{
+    const e=enemies[0],x=e.x;e.flightDelay=99
+    enemyTick(.25)
+    if(e.flight||abs(e.x-(x-22))>.01||e.y!==e.floor)return false
+    // The ordinary attack cooldown also prevents an offensive leap.
+    e.flightDelay=0;e.delay=2;enemyTick(.01)
+    return !e.flight&&e.x<x-22
+  }),true,'normal walking remains available during cooldowns')
+
+  for(const direction of [-1,1])for(const condition of ['hit','left','right','jump','above','below','invulnerable','interrupted']){
+    await setup()
+    const result=await game.evaluate(({condition,direction})=>{
+      const e=enemies[0];hero.inv=0;hero.hp=hero.maxHp=1000;hero.x=e.x+direction*300
+      enemyTick(.01)
+      const f=e.flight,target=[f.x,f.y,f.impactX],hp=hero.hp
+      for(let i=0;i<65;i++)enemyTick(1/120)
+      if(f.phase!=='takeoff'||hero.hp!==hp)throw Error('missing full warning')
+      if(condition==='left')hero.x=f.impactX-roachSlamRadius-10
+      if(condition==='right')hero.x=f.impactX+roachSlamRadius+10
+      if(condition==='jump')hero.y=f.y-90
+      if(condition==='above')hero.y=f.y-165
+      if(condition==='below')hero.y=f.y+165
+      if(condition==='invulnerable')hero.inv=1
+      for(let i=0;i<30;i++)enemyTick(1/120)
+      if(condition==='interrupted')e.stun=.1
+      if([f.x,f.y,f.impactX].join()!==target.join())throw Error('landing target tracked player')
+      for(let i=0;i<220&&f.phase!=='land';i++)enemyTick(1/120)
+      const lost=hp-hero.hp
+      // Clearing post-hit invulnerability must not make the same landing hit twice.
+      hero.inv=0
+      for(let i=0;i<45;i++)enemyTick(1/120)
+      return {lost,duplicate:hp-hero.hp!==lost,landed:f.phase==='land'}
+    },{condition,direction})
+    assert.deepEqual(result,{lost:condition==='hit'?21:0,duplicate:false,landed:true},'leap slam '+[condition,direction])
+  }
+
+  await setup()
+  assert.equal(await game.evaluate(()=>{
+    enemyTick(.01);const e=enemies[0],before=e.flight.t
+    field=2;freeze=0;step(.1)
+    if(abs(before-e.flight.t-.02)>.0001)return false
+    const locked=JSON.stringify(e.flight)
+    hexPaused=true;step(.5);hexPaused=false
+    return locked===JSON.stringify(e.flight)
+  }),true,'force field slows the telegraph and hex choice freezes it')
+
   for(const [distance,height] of [[200,0],[100,110]]){
     await setup()
     assert.equal(await game.evaluate(({distance,height})=>{
@@ -103,7 +188,7 @@ try{
   await setup()
   assert.equal(await game.evaluate(()=>{
     const e=enemies[0]
-    for(let i=0;i<50;i++)enemyTick(1/120)
+    for(let i=0;i<110;i++)enemyTick(1/120)
     hero.x=e.x-60;hero.y=e.y;hero.dir=1;e.hp=1
     const before=kills,heal=fruit.filter(f=>f.kind==='heal').length
     action('hit',8,.2,0,122,25);strike(hero.act);strike(hero.act)
@@ -126,7 +211,7 @@ try{
 
   await setup()
   assert.equal(await game.evaluate(()=>{
-    for(let i=0;i<50;i++)enemyTick(1/120)
+    for(let i=0;i<110;i++)enemyTick(1/120)
     const e=enemies[0],before=JSON.stringify([e.x,e.y,e.vy,e.flight])
     hexPaused=true;for(let i=0;i<60;i++)step(1/120)
     const same=JSON.stringify([e.x,e.y,e.vy,e.flight])===before
@@ -247,7 +332,7 @@ try{
   assert.equal(await loaded.evaluate(()=>mode),'pause')
   await web.screenshot({path:out+'/portrait-touch.png'})
   assert.deepEqual(errors,[])
-  console.log('大力螂 V3: 48 grounded poses with both feet, mirrored/squashed contact shadows, airborne corpse descent, stats/spawn, leap/pause/hit/landing, slam/dodge, kill/drop/retry, offline + Toy subdirectory and portrait touch passed')
+  console.log('大力螂: walking, both platforms/vertical ascent/descent, locked leap-slam warning/21 damage/dodge/invulnerability/interrupt/dedup, force field/pause, 48 grounded poses, death/drop/retry, offline + Toy subdirectory and portrait touch passed')
 }finally{
   await browser.close()
   if(server)await new Promise(r=>server.close(r))

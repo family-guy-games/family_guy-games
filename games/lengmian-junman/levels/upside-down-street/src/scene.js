@@ -337,6 +337,11 @@ function monsters(){
       c.restore()
     }
     if(e.dying&&e.dying<=berryWarn)targetRing(e.x,e.radius,1-e.dying/berryWarn,e.floor)
+    const flight=e.type===2&&e.flight
+    if(ready&&flight?.kind==='slam'&&!flight.cancelled&&flight.phase!=='land'){
+      targetRing(flight.impactX,roachSlamRadius,flight.phase==='takeoff'?1-flight.t/roachSlamWind:1,flight.y)
+      text('飞跃砸地',flight.impactX,flight.y-28,21,'#ffad48',5)
+    }
     if(!e.prep||!ready||e.type===1)continue
     const power=1-e.prep/e.wind
     c.save()
@@ -393,7 +398,9 @@ function monsters(){
     if(sp.t<.9)continue
     const bar=type===4?134:type===2?109:82
     // Leave headroom for the slightly taller normalized punching pose.
-    const top=y-h*(type===0?boxerDrawScale*1.04:1)-21
+    const flying=type===2&&e.flight?.phase==='air'?monsterFrames['roach-fly']:null
+    const visibleHeight=flying?h*flying.rect[3]/flying.body:h*(type===0?boxerDrawScale*1.04:1)
+    const top=y-visibleHeight-21
     rect(x-bar/2-2,top-3,bar+4,11,ink)
     rect(x-bar/2,top,bar*e.hp/e.max,5,type===3?yellow:red)
     text(e.name+(gunnerWeak(e)?' · 虚弱':'')+(e.buff?' ↑':''),x,top-19,17,e.buff||type===3?yellow:white,5)

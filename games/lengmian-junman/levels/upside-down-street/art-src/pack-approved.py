@@ -72,9 +72,11 @@ def plant_rear_foot(im, spec):
 entries, provenance = [], []
 for family, source, states, heights in SPECS:
     for i, (state, height) in enumerate(zip(states, heights), 1):
-        path = ROOT / 'approved' / source / f'pose-{i}.png'
-        im = Image.open(path).convert('RGBA')
         key = f'{family}-{state}'
+        path = ROOT / 'approved' / source / f'pose-{i}.png'
+        if key == 'roach-fly':
+            path = ROOT / 'approved/138-flight-v4.png'
+        im = Image.open(path).convert('RGBA')
         if key in REAR_FOOT:
             plant_rear_foot(im, REAR_FOOT[key])
         if key == 'gunner-attack':
@@ -91,7 +93,7 @@ for family, source, states, heights in SPECS:
         anchors = {
             'boxer-idle': 247, 'boxer-attack': 362, 'boxer-defeated': 275,
             'gunner-idle': 395, 'gunner-attack': 450, 'gunner-weak': 430, 'gunner-weak-attack': 468,
-            'roach-idle': 445, 'roach-attack': 453, 'roach-fly': 418,
+            'roach-idle': 445, 'roach-attack': 453, 'roach-fly': 500,
             'chick-idle': 442, 'chick-attack': 455,
             'hen-idle': 299, 'hen-attack': 431, 'hen-defeated': 255,
             'berry-idle': 248, 'berry-charge': 337, 'berry-throw': 495,

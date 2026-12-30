@@ -270,18 +270,65 @@ function tickStink(p,dt){
   p.eggPoison=p.eggPoisonLeft?max(0,(p.eggPoisonLeft-1)*stinkTick+p.eggPoisonTick):0
   if(!p.eggPoisonLeft)p.eggPoisonTick=0
 }
+// Only surfaces in this district participate; a platform supports the feet,
+// not the wings or hammer. Ascending through a platform is allowed.
+function roachSurface(x,y){
+  return floors.filter(([left,top,w,i])=>i===stage&&x>=left&&x<=left+w&&top>=y-1)
+    .sort((a,b)=>a[1]-b[1])[0]
+}
+function roachGravity(e,dt){
+  const f=e.flight
+  if(f?.phase==='air'){
+    if(e.stun)f.cancelled=true
+    if(!f.cancelled)e.x+=clamp(f.x-e.x,-abs(f.vx)*dt,abs(f.vx)*dt)
+  }
+  const prev=e.y
+  // A deliberate move to a lower surface can pass through the current one-way
+  // platform, including when the player is directly underneath. Hits cancel it.
+  const supportY=f?.phase==='air'&&f.kind==='move'&&!f.cancelled?max(prev,f.y):prev
+  e.floor=roachSurface(e.x,supportY)?.[1]??roads[stage][2]
+  e.y+=e.vy*dt+925*dt*dt;e.vy+=1850*dt
+  if(e.vy>=0&&prev<=e.floor&&e.y>=e.floor){e.y=e.floor;e.vy=0}
+}
+function startRoachFlight(e,p){
+  if(e.flightDelay||e.y!==e.floor||e.vy)return false
+  const surface=roachSurface(p.x,p.y),dist=abs(p.x-e.x)
+  if(!surface||dist>=520)return false
+  const [left,top,w]=surface,rise=e.floor-top
+  const move=abs(rise)>1
+  // Platform travel is also possible directly underneath the player. Offensive
+  // leaps require space and the normal attack cooldown; both lock their target.
+  if(rise>210||!move&&(dist<=e.reach||e.delay>0))return false
+  const x=clamp(p.x-(move?0:e.dir*70),left+44,left+w-44)
+  const jump=move?roachJumpSpeed:roachSlamJump
+  const duration=(jump+Math.sqrt(jump**2-3700*rise))/1850
+  e.flight={phase:'takeoff',kind:move?'move':'slam',t:move?roachTakeoff:roachSlamWind,
+    dir:e.dir,x,y:top,jump,impactX:x+e.dir*70,vx:(x-e.x)/duration,cancelled:false}
+  return true
+}
 function tickRoachFlight(e,dt){
   const flight=e.flight
   if(!flight)return false
-  // Hit reactions cancel takeoff or forward travel; gravity always brings it down.
+  // A hit cancels the offensive leap, even if the stun expires before landing.
   if(e.stun&&flight.phase==='takeoff'){e.flight=null;e.flightDelay=roachFlightRest;return false}
   if(flight.phase==='takeoff'){
     flight.t-=dt
-    if(flight.t<=0){flight.phase='air';e.vy=-roachJumpSpeed;e.y-=1}
+    if(flight.t<=0){flight.phase='air';e.vy=-flight.jump;e.y-=1}
   }else if(flight.phase==='air'){
-    if(!e.stun)e.x+=flight.dir*e.speed*2.5*dt
     if(e.y>=e.floor&&e.vy>=0){
-      flight.phase='land';flight.t=roachLanding;e.y=e.floor;e.vy=0
+      const slam=flight.kind==='slam'&&!flight.cancelled&&
+        abs(e.floor-flight.y)<1&&abs(e.x-flight.x)<20
+      flight.phase='land';flight.t=slam?roachSlamLanding:roachLanding;e.y=e.floor;e.vy=0
+      if(slam){
+        // This transition runs exactly once. Same-surface height checks prevent
+        // hitting a player on a platform above/below the marked landing area.
+        const x=e.x+flight.dir*70,p=hero
+        e.swing=roachSlamLanding;e.delay=e.rest
+        shake=10;sfx('heavy',.8);burst(x,e.floor-9,'#ff8b35',roachSlamRadius)
+        label(x,e.floor-140,'飞跃砸地！','#ffad48',30)
+        if(abs(p.x-x)<roachSlamRadius&&p.y>e.floor-64&&p.y<e.floor+32)
+          damage(Math.round(e.power*roachSlamPower*(e.buff?1.5:1)),flight.dir,false,e)
+      }
     }
   }else{
     flight.t-=dt
@@ -299,8 +346,11 @@ function enemyTick(dt){
     if(gunnerWeak(e))e.weak=true
     e.delay-=dt;e.swing=max(0,e.swing-dt)
     e.x+=e.push*dt;e.push*=Math.exp(-10*dt)
-    e.vy+=1850*dt;e.y=min(e.floor,e.y+e.vy*dt)
-    if(e.y===e.floor)e.vy=0
+    if(e.type===2)roachGravity(e,dt)
+    else{
+      e.vy+=1850*dt;e.y=min(e.floor,e.y+e.vy*dt)
+      if(e.y===e.floor)e.vy=0
+    }
     if(e.type===3)tickLoveChick(e,dt,road)
   }
   refreshLoveBuffs()
@@ -317,7 +367,7 @@ function enemyTick(dt){
         if(dist>36)e.x+=e.speed*berryRush*e.dir*dt
       }
     }else if(e.type===2&&tickRoachFlight(e,dt)){
-      // Flight repositions the hammer; its normal ground windup still deals damage.
+      // Navigation leaps are harmless; offensive leaps resolve once on landing.
     }else if(e.prep>0){
       e.prep=max(0,e.prep-dt)
       if(!e.prep){
@@ -336,13 +386,14 @@ function enemyTick(dt){
       }
     }else if(e.type!==3&&!e.stun&&!e.swing){
       e.dir=sign(dx)
-      if(e.type===2&&!e.flightDelay&&e.y===e.floor&&dist>e.reach&&dist<520){
-        e.flight={phase:'takeoff',t:roachTakeoff,dir:e.dir}
-      }else if(dist<e.reach-9&&e.delay<=0){
+      const level=e.type!==2||p.y>e.y-64&&p.y<e.y+106
+      if(e.type===2&&startRoachFlight(e,p)){
+        // Target and intent were locked by startRoachFlight.
+      }else if(level&&dist<e.reach-9&&e.delay<=0){
         e.prep=e.wind
         if(e.type===berryType)e.throwTile=Math.floor(Math.random()*mahjongTiles)
       }
-      else if(dist>e.reach*.66)e.x+=e.speed*e.dir*dt
+      else if(dist>(level?e.reach*.66:8))e.x+=e.speed*e.dir*dt
     }
     const pad=e.type===1?68:44
     e.x=clamp(e.x,road[0]+pad,road[1]-pad)

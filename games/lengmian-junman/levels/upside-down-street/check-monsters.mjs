@@ -64,14 +64,14 @@ try{
       if(type===2||type===4)check(fruit.some(f=>f.kind==='heal'&&f.x===e.x),'guaranteed heal '+type)
       freeze=0;advance(.8);check(!deaths.length&&kills===1,'death effect ends '+type)
     }
-    e=one(2,2);hero.x=e.x-300;e.flightDelay=0;enemyTick(.01)
+    e=one(2,2);hero.x=e.x-300;e.flightDelay=0;e.delay=0;enemyTick(.01)
     check(e.flight?.phase==='takeoff','roach takeoff')
-    advance(.2);check(e.flight?.phase==='air'&&e.y<e.floor,'roach airborne')
+    advance(.7);check(e.flight?.phase==='air'&&e.y<e.floor,'roach airborne')
     const pos=[e.x,e.y,e.flight.phase]
     activate('pause');advance(1);check(pos.join()===[e.x,e.y,e.flight.phase].join(),'flight pauses');activate('accept')
-    e.stun=.3;advance(.8)
+    e.stun=.3;advance(1.1)
     check(!e.flight&&e.y===e.floor&&!e.vy,'stunned roach lands')
-    e.flightDelay=0;hero.x=e.x-300;advance(.3)
+    e.flightDelay=0;hero.x=e.x-300;advance(.8)
     check(e.y<e.floor,'second flight')
     hero.x=e.x-30;hero.y=e.y;hero.dir=1;e.hp=1
     action('hit',8,.2,0,122,25);strike(hero.act);freeze=0
