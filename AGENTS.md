@@ -7,6 +7,7 @@
 | 了解冷面俊男的架构与运行流程 | [冷面俊男历险记 · 架构图](games/lengmian-junman/AGENTS.md) |
 | 维护四人技能、动作、延迟击杀与跨关规则 | [公共战斗设计](games/lengmian-junman/docs/战斗设计.md) · [共享执行器](games/lengmian-junman/core/skills.js) |
 | 核对关卡难度与怪物接入 | [统一难度工具](games/lengmian-junman/platform/difficulty.mjs) · [倒悬街区怪物与状态](games/lengmian-junman/levels/upside-down-street/README.md#六只怪物与状态) |
+| 清理素材与保留最终源图 | [倒悬街区素材来源与重建](games/lengmian-junman/levels/upside-down-street/art-src/README.md)；`tmp/imagegen/` 是忽略提交的临时目录 |
 | 记录首领潜逃结果、重开关卡 | [关卡接口](games/lengmian-junman/docs/关卡协作.md#模板接口) · [冒险结算](games/lengmian-junman/core/adventure.js) · [存档宿主](games/lengmian-junman/platform/host.js) |
 | 用 AI 开发一关 | [关卡作者规则](games/lengmian-junman/levels/AGENTS.md) · [协作指南和提示词](games/lengmian-junman/docs/关卡协作.md) |
 | 加或改失败后的小游戏插件、横版复活钩子 | [小游戏入口与角色贴图](games/lengmian-junman/mini-games/README.md) · [小游戏插件与复活钩子](games/lengmian-junman/docs/关卡协作.md#小游戏插件) · [游戏架构](games/lengmian-junman/AGENTS.md) |

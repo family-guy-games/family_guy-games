@@ -11,7 +11,6 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parent
 CELL, COLS = 384, 6
 SPECS = [
-    ('boxer', '136-v4', ['idle', 'attack', 'defeated'], [554, 537, 510]),
     ('gunner', '137-v4', ['idle', 'attack', 'weak', 'weak-attack', 'defeated'], [656, 502, 584, 472, 580]),
     ('roach', '138-v3', ['idle', 'attack', 'fly', 'defeated'], [661, 589, 530, 650]),
     ('chick', '139-v4', ['idle', 'attack', 'defeated'], [804, 816, 805]),
@@ -93,7 +92,6 @@ for family, source, states, heights in SPECS:
             ImageDraw.Draw(im).polygon([(0, 0), (168, 0), (168, 332), (125, 332), (125, 400), (0, 400)], fill=(0, 0, 0, 0))
         # Horizontal foot anchor follows the body, not a long sword, flag or tail.
         anchors = {
-            'boxer-idle': 247, 'boxer-attack': 362, 'boxer-defeated': 275,
             'gunner-idle': 395, 'gunner-attack': 450, 'gunner-weak': 430, 'gunner-weak-attack': 468,
             'roach-idle': 445, 'roach-attack': 453, 'roach-fly': 480,
             'chick-idle': 442, 'chick-attack': 455,

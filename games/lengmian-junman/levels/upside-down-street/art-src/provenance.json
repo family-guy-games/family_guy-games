@@ -39,21 +39,6 @@
   },
   "frames": [
     {
-      "frame": "boxer-idle",
-      "source": "approved/136-v4/pose-1.png",
-      "sha256": "8effa0ba445d556d4cf9181c5f0495ce8e2b606be50e7f2221f1312351e20b2c"
-    },
-    {
-      "frame": "boxer-attack",
-      "source": "approved/136-v4/pose-2.png",
-      "sha256": "9d485f7ebd699c5bf51173fbb263cd5a20bd432746a0c1bb572442237cdcc106"
-    },
-    {
-      "frame": "boxer-defeated",
-      "source": "approved/136-v4/pose-3.png",
-      "sha256": "6618380127ca2363b76a35744b235c09bcbb7ecb9353e43d852b0964c01723da"
-    },
-    {
       "frame": "gunner-idle",
       "source": "approved/137-v4/pose-1.png",
       "sha256": "7e041d60e6e1ec2e8598726431df3dbb9da2557ccc95a730ffa23abcb8525a7c"
