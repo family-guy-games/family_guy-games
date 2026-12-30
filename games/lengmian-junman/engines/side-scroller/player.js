@@ -382,7 +382,7 @@ function resetSkills(){
     }
   })
   bladeView=createBladeView({ctx,art,me,skills:blade,deck,
-    get floor(){return side.floor()},get camera(){return cam},get time(){return clock},
+    get floor(){return side.floor()},get grounded(){return p.ground},get camera(){return cam},get time(){return clock},
     get boss(){return boss},get started(){return started}
   })
   blade.clearLinks()
