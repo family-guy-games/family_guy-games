@@ -73,8 +73,14 @@ function pickupOrb(){
  if(skills.move||skills.charge||skills.fieldCharge||foeInReach())return null
  return orbs.find(orbNear)||null
 }
+const quickPickupReady=()=>!burrows.length&&!foes.length&&!shots.length&&!hazards.length&&(!boss||boss.hp<=0&&between>0)
+function quickPickupOrb(){return quickPickupReady()?pickupOrb():null}
 function pickupFeedback(){
- const hold=pickupOrb()?.hold||0
+ const orb=pickupOrb()
+ if(!orb)return null
+ if(Hex.pickupUi)return Hex.pickupUi(orb,quickPickupReady())
+ if(quickPickupReady())return {instant:true,progress:1}
+ const hold=orb.hold||0
  if(hold<orbShowTime)return null
  return {progress:Hex.holdUi?.(hold)??clamp((hold-orbShowTime)/(orbHoldTime-orbShowTime),0,1)}
 }
@@ -661,7 +667,7 @@ training?.onChange(e=>{
 function updateOrbPickup(dt){
  for(const o of orbs){
    const near=pickupOrb()===o
-   if(near&&held('jab'))o.hold=(o.hold||0)+dt
+   if(near&&!quickPickupReady()&&held('jab'))o.hold=(o.hold||0)+dt
    else o.hold=0
    if(near&&o.hold>=orbHoldTime-1e-9&&Hex.open()){o.used=true;hexPaused=true;resetInputs();break}
  }
@@ -790,6 +796,10 @@ function press(id,key){
     return
   }
   if(key==='exit'||bossLocked()||film)return
+  if(key==='jab'&&!held('jab')){
+    const orb=quickPickupOrb()
+    if(orb){if(Hex.open()){orb.used=true;hexPaused=true;resetInputs()}return}
+  }
   if(between){
     if(['left','right','jab'].includes(key))inputs.set(id,key)
     return
@@ -1938,9 +1948,8 @@ function touchButton([key,x,y,w,,name,color]){
     rect(-43,15,86,5,ink,2)
     rect(-43,15,86*prompt[2],5,gold,2)
   }else if(pick){
-    label('拾取',0,-8,22,ink)
-    rect(-43,10,86,9,'#1a1230',5)
-    rect(-43,10,86*pick.progress,9,gold,5)
+    label('拾取',0,pick.instant?0:-8,22,ink)
+    if(!pick.instant){rect(-43,10,86,9,'#1a1230',5);rect(-43,10,86*pick.progress,9,gold,5)}
   }else if(key==='field'&&!wait){
     label(name,knight?4:0,-10,knight?16:21,text)
     label(p.energy===100?'就绪':p.energy+'%',0,14,16,text)
@@ -1996,8 +2005,8 @@ function desktopButtons(){
     }
     const show=pick?'拾取':key==='field'&&skills.fieldCharge?'蓄拳':key==='field'&&run.hero==='lengmian-junman'&&skills.field&&!skills.fieldSpent?'爆拳':key==='field'&&(skills.field||sword.boost) ? Math.ceil(skills.field||sword.boost)+'s' :
       wait&&(key!=='step'||!skills.steps) ? wait.toFixed(1) : name
-    label(show,x,pick?y-14:y-10,show.length>=5?17:r>60?31:r<50?21:show.length===3?21:24,text)
-    if(pick){
+    label(show,x,pick&&!pick.instant?y-14:y-10,show.length>=5?17:r>60?31:r<50?21:show.length===3?21:24,text)
+    if(pick&&!pick.instant){
       rect(x-38,y+10,76,9,'#1a1230',5)
       rect(x-38,y+10,76*pick.progress,9,gold,5)
     }else{

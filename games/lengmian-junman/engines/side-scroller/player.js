@@ -70,6 +70,18 @@ function pickupOrb(){
   }
   return null
 }
+// Quick pickup only in a fully cleared district, never during a boss or
+// special interaction. A fresh press opens one nearby orb; a held attack
+// crossing the clear boundary cannot silently open the reward picker.
+function quickPickupReady(){
+  return !boss&&cleared&&!enemies.length&&(side.quickPickupAllowed?.()??true)
+}
+function quickPickupOrb(){return quickPickupReady()?pickupOrb():null}
+function pickupFeedback(){
+  const orb=pickupOrb()
+  if(!orb)return null
+  return Hex.pickupUi(orb,quickPickupReady())
+}
 // A dead foe may have been knocked beyond its small platform; land the
 // orb on a real surface in its current district so the gate is never a trap.
 function safeHexOrb(e,road,x=e.x){
@@ -112,6 +124,11 @@ function press(k){
   started=true
   if(side.feed?.(k))return
   if(k==='attack'){
+    const orb=quickPickupOrb()
+    if(orb){
+      if(Hex.open()){orb.used=true;hexPaused=true;clearInput()}
+      return
+    }
     if(pickupOrb())return
     clearHexHold()
   }

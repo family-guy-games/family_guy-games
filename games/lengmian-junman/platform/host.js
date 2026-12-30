@@ -740,7 +740,7 @@
     tip.className='hex-pickup-guide'
     tip.setAttribute('role','status')
     element('span','首次掉落海克斯',tip)
-    element('strong','靠近法球，长按普攻拾取海克斯',tip)
+    element('strong','靠近法球：清场后按普攻拾取，战斗中长按',tip)
     setTimeout(()=>wrap.remove(),6500)
   }
   function failure(title,followCanvas=true){

@@ -91,6 +91,9 @@ function pickupOrb(){
   for(const orb of hexOrbs)if(!orb.used&&Math.abs(orb.x-me.x)<52)return orb
   return null
 }
+const quickPickupReady=()=>between>0&&!foes.length&&!hazards.length&&(!boss||boss.hp<=0)
+function quickPickupOrb(){return quickPickupReady()?pickupOrb():null}
+function pickupFeedback(){return Hex.pickupUi(pickupOrb(),quickPickupReady())}
 const alive=()=>foes.filter(e=>e.hp>0)
 
 function createFoe(kind,x,i){
@@ -980,7 +983,7 @@ function updateHazards(dt){
   hazards=hazards.filter(h=>h.t>0)
 }
 function updateOrbPickup(dt){
-  const candidate=held('jab')?pickupOrb():null
+  const candidate=held('jab')&&!quickPickupReady()?pickupOrb():null
   for(const orb of hexOrbs){
     const near=candidate===orb
     if(near)orb.hold=(orb.hold||0)+dt
@@ -1142,6 +1145,10 @@ function press(id,key){
     return
   }
   if(key==='exit')return
+  if(key==='jab'&&!held('jab')){
+    const orb=quickPickupOrb()
+    if(orb){if(Hex.open()){orb.used=true;hexPaused=true;resetInputs()}return}
+  }
   if(between||film){
     if(['left','right','jab'].includes(key))inputs.set(id,key)
     return
@@ -1974,7 +1981,7 @@ function touchButton([key,x,y,w,,name,color]){
   if(key==='tooth'&&!Hex.canTooth(p,skills.tooth))return
   const prompt=key==='book'&&(started||!preview)?comboPrompt():null
   if(key==='book'&&(started||!preview)&&!prompt)return
-  const pick=key==='jab'?Hex.holdUi(pickupOrb()?.hold):0
+  const pick=key==='jab'?pickupFeedback():null
   const wait=key==='field'?skills.field||sword.boost:key==='step'&&skills.steps?0:p.cd[key]
   const second=key==='field'&&run.hero==='lengmian-junman'&&skills.field&&!skills.fieldSpent
   if(second)name='爆拳';if(key==='field'&&skills.fieldCharge)name='蓄拳'
@@ -1994,9 +2001,8 @@ function touchButton([key,x,y,w,,name,color]){
     rect(-43,15,86,5,ink,2)
     rect(-43,15,86*prompt[2],5,gold,2)
   }else if(pick){
-    label('拾取',0,-8,22,ink)
-    rect(-43,10,86,9,'#1a1230',5)
-    rect(-43,10,86*pick,9,gold,5)
+    label('拾取',0,pick.instant?0:-8,22,ink)
+    if(!pick.instant){rect(-43,10,86,9,'#1a1230',5);rect(-43,10,86*pick.progress,9,gold,5)}
   }else if(key==='field'&&!wait){
     label(name,knight?4:0,-10,knight?16:21,text)
     label(p.energy===100?'就绪':p.energy+'%',0,14,16,text)
@@ -2041,7 +2047,7 @@ function desktopButtons(){
       key==='step' ? !skills.steps : p.cd[key]>0
     const wait=p.cd[key]||0
     const fill=disabled?'#33364d':color
-    const pick=key==='jab'?Hex.holdUi(pickupOrb()?.hold):0
+    const pick=key==='jab'?pickupFeedback():null
     if(!on)oval(x,y+5,r+2,r+2,ink,ink,4)
     oval(x,y,r,r,fill,ink,4)
     oval(x,y,r-6,r-6,on?'#fff7de':disabled?'#191f3a':'#ffffff20',disabled?'#565875':'#fff7e1ab',2)
@@ -2054,10 +2060,10 @@ function desktopButtons(){
     }
     const show=pick?'拾取':key==='field'&&skills.fieldCharge?'蓄拳':key==='field'&&run.hero==='lengmian-junman'&&skills.field&&!skills.fieldSpent?'爆拳':key==='field'&&(skills.field||sword.boost) ? Math.ceil(skills.field||sword.boost)+'s' :
       wait&&(key!=='step'||!skills.steps) ? wait.toFixed(1) : name
-    label(show,x,pick?y-14:y-10,show.length>=5?17:r>60?31:r<50?21:show.length===3?21:24,text)
-    if(pick){
+    label(show,x,pick&&!pick.instant?y-14:y-10,show.length>=5?17:r>60?31:r<50?21:show.length===3?21:24,text)
+    if(pick&&!pick.instant){
       rect(x-38,y+10,76,9,'#1a1230',5)
-      rect(x-38,y+10,76*pick,9,gold,5)
+      rect(x-38,y+10,76*pick.progress,9,gold,5)
     }else{
       const keyWidth=letter.length>1?48:31
       rect(x-keyWidth/2,y+8,keyWidth,24,disabled?'#323953':ink,6)

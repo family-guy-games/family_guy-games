@@ -544,7 +544,7 @@ function step(dt){
       orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
       // Landed, standing, no foe in basic-attack range; never pick up during death.
       const near=pickupOrb()===orb
-      if(near&&held.has('attack'))orb.hold=(orb.hold||0)+dt
+      if(near&&!quickPickupReady()&&held.has('attack'))orb.hold=(orb.hold||0)+dt
       else orb.hold=0
       if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
         orb.used=true;hexPaused=true;clearInput();syncSound()

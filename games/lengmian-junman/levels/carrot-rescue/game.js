@@ -228,6 +228,7 @@ const side={
     const dir=sign(target.x-hero.x||1)
     showHexSignature(signature,target.x-dir*18,target.y-(target.h||110)*.56,a.damage>=22,bonds)
   },
+  quickPickupAllowed:()=>!feed||feed.done,
   feed(k){if(!feed||feed.done)return false;feedPress(k);return true}
 }
 /* side-scroller */
@@ -541,7 +542,7 @@ function step(dt){
     orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
     // 发球落地后，只有站立且普攻范围内没有敌人时，按住普攻才累计拾取进度。
     const near=pickupOrb()===orb
-    if(near&&held.has('attack'))orb.hold=(orb.hold||0)+dt
+    if(near&&!quickPickupReady()&&held.has('attack'))orb.hold=(orb.hold||0)+dt
     else orb.hold=0
     if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
       orb.used=true;hexPaused=true;clearInput();syncSound()
@@ -1990,7 +1991,7 @@ function skill(key,x,y,w,binding,name,col){
   const pressed=held.has(key),cd=hero.cd[key==='back'&&sword()?'lasso':key]
   const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:Hex.canTooth(hero,teeth))||key==='field'&&!(run.hero==='lengmian-junman'&&field&&!hero.fieldBurstUsed)&&(field||hero.energy<100||sword()&&blade.sword.boost)
   // 靠近发球并按住普攻 0.8 秒后，普攻键显示「拾取」和到 1.5 秒确认的进度条。
-  const pick=key==='attack'?Hex.holdUi(pickupOrb()?.hold):0
+  const pick=key==='attack'?pickupFeedback():null
   hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
   const t=key==='field'?(sword()?blade.sword.boost:field):cd
   if(key==='field')name=sword()?kit.ultimate.name:hero.fieldCharge?'蓄拳':run.hero==='lengmian-junman'&&field&&!hero.fieldBurstUsed?'爆拳':hero.energy===100?'力场就绪':'力场 '+hero.energy+'%'
@@ -2009,9 +2010,9 @@ function skill(key,x,y,w,binding,name,col){
       poly([13*d,-9,-8*d,-24,-8*d,7],labelColor)
       text(binding,0,20,17,labelColor)
     }else{
-      text(desc,0,pick?-11:-10,String(desc).length>=5?15:String(desc).length>=3?17:22,labelColor,0,69)
-      if(pick){
-        rect(-27,9,54,8,edge);rect(-27,9,54*pick,8,yellow)
+      text(desc,0,pick&&!pick.instant?-11:-10,String(desc).length>=5?15:String(desc).length>=3?17:22,labelColor,0,69)
+      if(pick&&!pick.instant){
+        rect(-27,9,54,8,edge);rect(-27,9,54*pick.progress,8,yellow)
       }else{
         const letter=binding
         const kw=letter.length>1?46:28
@@ -2033,10 +2034,10 @@ function skill(key,x,y,w,binding,name,col){
   move(x,y+(pressed?4:0),0,1,touch?1.32:1)
   ribbon(-w/2+3,-29,w-7,70,ink)
   ribbon(-w/2+3,-36,w-7,70,off?'#5b536c':col)
-  text(desc,0,touch?pick?-9:0:pick?-2:8,pick?22:touch?23:21,off&&!pick?white:ink,0,w-26)
-  if(pick){
-    rect(-w/2+20,touch?9:13,w-40,10,ink)
-    rect(-w/2+23,touch?11:15,(w-46)*pick,6,yellow)
+  text(desc,0,pick&&!pick.instant?-9:0,pick?22:23,off&&!pick?white:ink,0,w-26)
+  if(pick&&!pick.instant){
+    rect(-w/2+20,9,w-40,10,ink)
+    rect(-w/2+23,11,(w-46)*pick.progress,6,yellow)
   }
   if(key==='step')for(let i=0;i<2;i++)oval(28+i*13,-25,5,5,i<hero.steps?mint:'#5b536c',ink,2)
   end()
