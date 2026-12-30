@@ -267,7 +267,7 @@ try{
     hero.energy=40
     step(1/120)
     const energyGain=hero.energy===60&&fruit[1].used
-    reset();started=true
+    reset();started=true;enemies=[] // 只看长按计时：清掉小怪，避免它们靠近后按“战斗优先”出招。
     hexOrbs=[{x:hero.x,y:hero.y-66,vy:0,floor:hero.y-66,phase:0,hold:0}]
     step(Hex.HOLD_TIME*2)
     const stand={paused:hexPaused,orbs:hexOrbs.length}
@@ -297,12 +297,22 @@ try{
   assert(compact.width<=680&&compact.width<compact.viewport-100,'弹层应是居中的小卡片')
   assert.equal(compact.rootTouch,'manipulation')
   assert.equal(compact.layerTouch,'manipulation')
-  await page.waitForTimeout(600)
   const title=page.locator('#hex-title')
-  const titleBefore=await title.boundingBox()
+  // Compare actual settled geometry, not two frames of the entrance animation.
+  // Never wait for continuously animated rarity glints.
+  const settleTitle=()=>title.evaluate(async el=>{
+    const pending=[]
+    for(let node=el;node;node=node.parentElement)for(const animation of node.getAnimations())
+      if(Number.isFinite(animation.effect?.getComputedTiming().endTime)&&animation.playState!=='finished')
+        pending.push(animation.finished)
+    await Promise.all(pending)
+  })
+  await settleTitle()
+  const titleBefore=await title.boundingBox(),scaleBefore=await page.evaluate(()=>visualViewport.scale)
   await title.dblclick()
-  await page.waitForTimeout(80)
+  await settleTitle()
   assert.deepEqual(await title.boundingBox(),titleBefore,'双击标题不应放大弹层')
+  assert.equal(await page.evaluate(()=>visualViewport.scale),scaleBefore,'双击标题不应缩放页面')
   assert.equal(await page.locator('.hex-layer').count(),1)
   assert.equal(await page.evaluate(()=>{
     const event=new MouseEvent('dblclick',{bubbles:true,cancelable:true})
@@ -417,11 +427,19 @@ try{
   assert.equal(beforeBoss.active.length,4)
   assert.equal(beforeBoss.kept.length,0)
 
-  // 真实键盘长按 J：落地前不累计，离开/松手清零，弹层驻留时冻结且不会误选。
+  // 真实键盘长按 J：落地前不累计；靠近发球按住 J 不再出拳；0.8 秒普攻键显示「拾取」和进度条，
+  // 1.5 秒确认拾取；离开/松手清零，弹层驻留时冻结且不会误选。
   const orbState=()=>level.evaluate(()=>({paused:hexPaused,mode,active:Hex.activeCount(),
     orb:hexOrbs[0]?{x:hexOrbs[0].x,y:hexOrbs[0].y,floor:hexOrbs[0].floor,hold:hexOrbs[0].hold}:null,
     x:hero.x,y:hero.y,dir:hero.dir,clock,elapsed,hp:hero.hp,held:[...held],
+    act:hero.act?hero.act.type:null,combo:hero.combo,chain:hero.chain,
     enemies:enemies.map(e=>[e.x,e.y,e.hp]),shots:shots.map(s=>[s.x,s.y])}))
+  const buttonTexts=()=>level.evaluate(()=>{
+    const original=c.fillText,out=[]
+    c.fillText=function(text,...args){out.push(String(text));return original.call(this,text,...args)}
+    try{frame()}finally{c.fillText=original}
+    return out
+  })
   const setupOrb=air=>level.evaluate(air=>{
     boss=null;enemies=[];shots=[];fruit=[];hexOrbs=[];hexPaused=false;started=true
     hero.x=300;hero.y=roads[0][2];hero.dir=1;hero.vy=0;hero.ground=true;hero.inv=999
@@ -456,21 +474,62 @@ try{
     hero.x=hexOrbs[0].x-20;hero.dir=1;hero.act=null;hero.charge=0
   })
   await focusGame()
+  const beforeHold=await orbState()
   await page.keyboard.down('KeyJ')
   await level.waitForFunction(()=>hexOrbs[0]&&hexOrbs[0].hold>.05,null,{polling:20,timeout:3000})
-  assert.equal((await orbState()).paused,false)
+  await page.waitForTimeout(450)
+  const charging=await orbState()
+  assert.equal(charging.paused,false)
+  assert.equal(charging.held.includes('attack'),true)
+  assert.equal(charging.act,null,'靠近发球按住普攻时不再出拳')
+  assert.equal(charging.combo,beforeHold.combo,'长按拾取期间不能打出普攻连击')
+  assert.equal((await buttonTexts()).includes('拾取'),false,'按住不足 0.8 秒时普攻键不显示拾取')
+  assert.equal((await buttonTexts()).includes('普攻'),true,'0.8 秒前普攻键仍写普攻')
+  await level.waitForFunction(()=>hexOrbs[0]&&hexOrbs[0].hold>=Hex.SHOW_TIME+.06,null,{polling:20,timeout:3000})
+  const picking=await orbState()
+  const pickingTexts=await buttonTexts()
+  assert.equal(picking.paused,false,'0.8 秒只显示进度，还没到 1.5 秒确认拾取')
+  assert.equal(picking.act,null)
+  assert.equal(pickingTexts.includes('拾取'),true,'0.8 秒后普攻键改为「拾取」')
+  assert.equal(pickingTexts.includes('普攻'),false)
+  assert.equal(await level.evaluate(()=>Hex.SHOW_TIME),.8)
+  assert.equal(await level.evaluate(()=>Hex.HOLD_TIME),1.5)
+  assert.equal(await level.evaluate(()=>Hex.holdUi(.79)),0)
+  assert(Math.abs(await level.evaluate(()=>Hex.holdUi(1.15))-.5)<1e-9)
+  assert.equal(await level.evaluate(()=>Hex.holdUi(1.5)),1)
+  assert(picking.orb.hold>.8&&picking.orb.hold<1.5)
   await level.waitForFunction(()=>hexPaused,null,{polling:20,timeout:3000})
   await page.waitForSelector('.hex-layer')
   await page.keyboard.up('KeyJ')
   const frozen=await orbState()
   assert.equal(frozen.paused,true)
   assert.equal(frozen.active,4)
+  assert.equal(frozen.act,null,'确认拾取前没有因为长按打出普攻')
   await page.waitForTimeout(900)
   const frozenAgain=await orbState()
   assert.deepEqual(frozenAgain,frozen,'海克斯弹层驻留时游戏应冻结')
   assert.equal(await page.locator('.hex-layer').count(),1,'按住普攻触发弹层后不得误选')
   assert.equal(await level.evaluate(()=>Hex.activeCount()),4)
   await discardExtra()
+
+  // 敌人进入普攻范围时，按住普攻仍照常出拳，不会被脚边的发球禁止攻击；进度也不累计。
+  await focusGame()
+  await setupOrb(false)
+  await level.evaluate(()=>{
+    enter(0)
+    const e=enemies[0]
+    Object.assign(e,{x:hero.x+90,y:hero.y,floor:hero.y,spawn:0,hp:999,max:999,stun:0,prep:0,swing:0})
+    enemies=[e]
+  })
+  const beforeFight=await orbState()
+  await page.keyboard.down('KeyJ')
+  await level.waitForFunction(()=>hero.act||hero.combo!==0,null,{polling:20,timeout:3000})
+  const fight=await orbState()
+  assert.equal(fight.act!==null||fight.combo!==beforeFight.combo,true,
+    '普攻范围内有敌人时按住普攻仍照常出招')
+  assert.equal(fight.orb.hold,0,'有敌人贴近时不累计拾取进度')
+  assert.equal((await buttonTexts()).includes('拾取'),false,'战斗中普攻键不显示拾取')
+  await page.keyboard.up('KeyJ')
 
   // 按住 J 穿过拾取区：离开后进度清零，重新靠近继续长按才弹出。
   await focusGame()
@@ -480,12 +539,15 @@ try{
   await page.keyboard.down('KeyD')
   await level.waitForFunction(()=>hexOrbs[0]&&Math.abs(hero.x-hexOrbs[0].x)>120&&hexOrbs[0].hold===0,
     null,{polling:20,timeout:3000})
-  assert.equal((await orbState()).paused,false)
+  const walking=await orbState()
+  assert.equal(walking.paused,false)
+  assert(walking.act!==null||walking.chain>0,'走动中按住普攻照常出招，不会被发球禁止攻击')
   assert.equal(await page.locator('.hex-layer').count(),0)
   await page.keyboard.up('KeyD')
   await page.keyboard.down('KeyA')
-  await level.waitForFunction(()=>hexPaused,null,{polling:20,timeout:3000})
+  await level.waitForFunction(()=>hexOrbs[0]&&Math.abs(hero.x-hexOrbs[0].x)<30,null,{polling:20,timeout:3000})
   await page.keyboard.up('KeyA')
+  await level.waitForFunction(()=>hexPaused,null,{polling:20,timeout:5000})
   await page.waitForSelector('.hex-layer')
   await page.keyboard.up('KeyJ')
   await discardExtra()
@@ -738,6 +800,7 @@ try{
     'hitEnemy(e,a){return level.hit(a,e,false)},hurtMe(n){me.immune=0;return hurt(n,1,null)},'+
     'hexHit(ctx){return Hex.hit(p,ctx)},pickCard(event){applyHex(event)},'+
     'clearDrops(){hexOrbs=[];pickups=[]},dropOrb(x){hexOrbs.push({x,z:55,phase:0,hold:0})},'+
+    'pickupOrb(){return pickupOrb()},press(id,key){press(id,key)},release(id){release(id)},resetInputs(){resetInputs()},'+
     'holdJab(on){if(on)inputs.set(\'KeyJ\',\'jab\');else inputs.delete(\'KeyJ\')},'+
     'resetRush(){between=0;film=null;stop=0}});')
   mkdirSync(screenshotDir,{recursive:true})
@@ -864,7 +927,7 @@ try{
   assert.deepEqual(heatReview.bloom,{full:true,bud:30})
   await heatPage.close()
 
-  // 海克斯发球必须长按普攻才会被拾起并弹出三选一。
+  // 海克斯发球必须长按普攻才会被拾起并弹出三选一；长按期间不出拳，0.8 秒起显示拾取进度。
   const heatPickPage=await context.newPage()
   heatPickPage.on('pageerror',error=>errors.push(error.stack))
   await heatPickPage.addInitScript(()=>{window.requestAnimationFrame=()=>0})
@@ -877,22 +940,174 @@ try{
     const api=window.arenaQA()
     api.attach({active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
     api.begin();api.resetRush();api.clearDrops()
+    api.me.stun=0
     api.me.x=300
     api.dropOrb(300)
     api.update(1/120)
-    const stand={paused:api.hexPaused,orbs:api.hexOrbs.length}
+    const advance=frames=>{for(let i=0;i<frames;i++)api.update(1/120)}
+    const stand={paused:api.hexPaused,orbs:api.hexOrbs.length,meX:api.me.x}
+    // 敌人贴近时，按住普攻照常出招，不会因为脚边有发球被禁止攻击。
+    api.spawn(0)
+    api.foes[0].x=api.me.x+90
+    for(let i=1;i<api.foes.length;i++)api.foes[i].x=1600
     api.holdJab(true)
-    for(let i=0;i<Math.round((Hex.HOLD_TIME-.05)*120);i++)api.update(1/120)
+    advance(8)
+    const fighting={move:api.skills.move?.type||null,hold:api.hexOrbs[0]?.hold||0}
+    api.holdJab(false)
+    advance(40)
+    // 把敌人挪远但不清场（清场会进入波次间歇，停止推进模拟）。
+    for(const e of api.foes)e.x=1600
+    api.me.x=300
+    api.holdJab(true)
+    advance(Math.round(.3*120))
+    const holding={paused:api.hexPaused,move:api.skills.move?.type||null,meX:api.me.x,
+      ui:Hex.holdUi(api.hexOrbs[0]?.hold||0)}
+    advance(Math.round((Hex.SHOW_TIME+.1-.3)*120))
+    const shown={paused:api.hexPaused,move:api.skills.move?.type||null,meX:api.me.x,
+      ui:Hex.holdUi(api.hexOrbs[0]?.hold||0)}
+    advance(Math.round((Hex.HOLD_TIME-.05-(Hex.SHOW_TIME+.1))*120))
     const almost={paused:api.hexPaused,orbs:api.hexOrbs.length}
-    for(let i=0;i<12&&!api.hexPaused;i++)api.update(1/120)
+    advance(12)
     const picked={paused:api.hexPaused,orbs:api.hexOrbs.length}
     api.holdJab(false)
-    return {stand,almost,picked}
+    return {stand,fighting,holding,shown,almost,picked}
   })
-  assert.deepEqual(heatPick,{stand:{paused:false,orbs:1},almost:{paused:false,orbs:1},
-    picked:{paused:true,orbs:0}})
+  assert.deepEqual(heatPick.stand,{paused:false,orbs:1,meX:300})
+  assert.deepEqual(heatPick.fighting,{move:'jab',hold:0},
+    '热量城普攻范围内有敌人时按住普攻照常出招')
+  assert.deepEqual(heatPick.holding,{paused:false,move:null,meX:300,ui:0},
+    '热量城长按普攻拾取时不出拳，0.8 秒前没有进度条')
+  assert.equal(heatPick.shown.paused,false)
+  assert.equal(heatPick.shown.move,null)
+  assert.equal(heatPick.shown.meX,300)
+  assert(heatPick.shown.ui>0&&heatPick.shown.ui<1,'0.8 秒后普攻键进度条开始推进')
+  assert.deepEqual(heatPick.almost,{paused:false,orbs:1})
+  assert.deepEqual(heatPick.picked,{paused:true,orbs:0})
   await heatPickPage.waitForSelector('.hex-layer:not(.skill-layer)',{timeout:4000})
   await heatPickPage.close()
+
+  // 热量城：普攻范围与状态边界必须走真实技能参数，暂停/松手要在事件当帧清空进度。
+  const heatRulePage=await context.newPage()
+  heatRulePage.on('pageerror',error=>errors.push(error.stack))
+  await heatRulePage.addInitScript(()=>{window.requestAnimationFrame=()=>0})
+  await heatRulePage.goto(pathToFileURL(heatFile).href)
+  await heatRulePage.getByText('麦给',{exact:true}).click()
+  await heatRulePage.frameLocator('iframe').locator('canvas').waitFor()
+  const heatRuleLevel=heatRulePage.frames()[1]
+  await heatRuleLevel.waitForFunction(()=>window.arenaQA?.().ready,null,{polling:30})
+  const heatRules=await heatRuleLevel.evaluate(()=>{
+    const api=window.arenaQA()
+    const advance=frames=>{for(let i=0;i<frames;i++)api.update(1/120)}
+    const clear=()=>{
+      api.resetRush();api.resetInputs();api.clearDrops()
+      api.me.x=300;api.me.z=0;api.me.vz=0;api.me.dx=0;api.me.stun=0
+      api.me.jumps=0;api.me.immune=999;api.me.dir=1
+      api.skills.interrupt();api.skills.running=false
+      for(const e of api.foes){e.x=1600;e.z=0}
+    }
+    api.attach({active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    api.begin();api.resetRush();api.clearDrops();api.spawn(0)
+    const foe=api.foes[0]
+    clear()
+    api.dropOrb(300)
+    foe.x=300+165
+    const baseAdvance=api.pickupOrb()===null
+    foe.x=300+168
+    const baseMiss=api.pickupOrb()===api.hexOrbs[0]
+    foe.x=300+140
+    const baseHit=api.pickupOrb()===null
+    api.press('KeyJ','jab')
+    const baseAttack=api.skills.move?.type||null
+    api.release('KeyJ')
+    api.skills.interrupt()
+    foe.x=300+100;foe.z=200
+    const highMiss=api.pickupOrb()===api.hexOrbs[0]
+    foe.z=0
+    const highHit=api.pickupOrb()===null
+    clear()
+    const jabOnce=()=>{
+      api.press('KeyJ','jab');api.release('KeyJ')
+      for(let i=0;i<80&&api.skills.move;i++)api.update(1/120)
+    }
+    jabOnce();jabOnce()
+    api.me.x=300
+    api.attach({active:['maigei-jReach'],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    api.dropOrb(300)
+    foe.x=300+225;foe.z=0
+    const jInfo=api.skills.normalInfo()
+    const jHit=api.pickupOrb()===null
+    foe.x=300+240
+    const jMiss=api.pickupOrb()===api.hexOrbs[0]
+    clear()
+    api.attach({active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
+    api.dropOrb(300)
+    api.press('KeyJ','jab')
+    advance(36)
+    const holding=api.hexOrbs[0].hold
+    api.press('Space','jump')
+    const jumpBlocked=api.pickupOrb()===null
+    api.release('Space')
+    api.update(1/120)
+    const jumpHold=api.hexOrbs[0].hold
+    clear();api.dropOrb(300)
+    api.press('KeyJ','jab')
+    advance(24)
+    const beforeRelease=api.hexOrbs[0].hold
+    api.release('KeyJ')
+    const releaseNow=api.hexOrbs[0].hold
+    api.press('KeyJ','jab')
+    api.update(1/120)
+    const reheld=api.hexOrbs[0].hold
+    clear();api.dropOrb(300)
+    api.press('KeyJ','jab')
+    advance(168)
+    const beforePause=api.hexOrbs[0].hold
+    api.press('KeyP','pause')
+    const pauseNow=api.hexOrbs[0].hold
+    api.press('KeyP','pause')
+    api.press('KeyJ','jab')
+    api.update(1/120)
+    const resumed=api.hexOrbs[0].hold
+    clear();api.dropOrb(300)
+    api.me.stun=.3
+    const stunned=api.pickupOrb()===null
+    clear();api.dropOrb(300)
+    api.skills.press('step')
+    const dash={type:api.skills.move?.type||null,blocked:api.pickupOrb()===null}
+    api.skills.interrupt()
+    api.skills.press('kick')
+    const charging={charge:!!api.skills.charge,blocked:api.pickupOrb()===null}
+    api.skills.interrupt()
+    clear();api.dropOrb(300)
+    api.press('KeyJ','jab')
+    advance(12)
+    api.resetInputs()
+    const cleared=api.hexOrbs[0].hold
+    api.resetRush()
+    return {baseAdvance,baseMiss,baseHit,baseAttack,highMiss,highHit,jReach:jInfo.reach,jAdvance:jInfo.advance,
+      jLast:jInfo.last,jHit,jMiss,
+      holding,jumpBlocked,jumpHold,beforeRelease,releaseNow,reheld,beforePause,pauseNow,resumed,stunned,dash,charging,cleared}
+  })
+  assert.deepEqual({
+    baseAdvance:heatRules.baseAdvance,baseMiss:heatRules.baseMiss,baseHit:heatRules.baseHit,baseAttack:heatRules.baseAttack,
+    highMiss:heatRules.highMiss,highHit:heatRules.highHit,jReach:heatRules.jReach,jLast:heatRules.jLast,
+    jHit:heatRules.jHit,jMiss:heatRules.jMiss,jumpBlocked:heatRules.jumpBlocked,jumpHold:heatRules.jumpHold,
+    releaseNow:heatRules.releaseNow,pauseNow:heatRules.pauseNow,stunned:heatRules.stunned,
+    dash:heatRules.dash,charging:heatRules.charging,cleared:heatRules.cleared
+  },{
+    baseAdvance:true,baseMiss:true,baseHit:true,baseAttack:'jab',highMiss:true,highHit:true,
+    jReach:195,jLast:true,jHit:true,jMiss:true,
+    jumpBlocked:true,jumpHold:0,releaseNow:0,pauseNow:0,
+    stunned:true,dash:{type:'flash',blocked:true},charging:{charge:true,blocked:true},cleared:0
+  })
+  assert(Math.abs(heatRules.jAdvance-145*.35*.77)<1e-9,JSON.stringify(heatRules))
+  assert(heatRules.holding>.25&&heatRules.holding<.4,JSON.stringify(heatRules))
+  assert(heatRules.beforeRelease>.15&&heatRules.beforeRelease<.25,JSON.stringify(heatRules))
+  assert(Math.abs(heatRules.beforePause-1.4)<.03,JSON.stringify(heatRules))
+  assert(heatRules.reheld>0&&heatRules.reheld<.05,JSON.stringify(heatRules))
+  assert(heatRules.resumed>0&&heatRules.resumed<.05,JSON.stringify(heatRules))
+  await heatRulePage.close()
+  console.log('热量城实际普攻范围、上下层判定、跳跃/受击/冲刺/蓄力及松手暂停即时清零通过')
 
   const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
   const phone=await mobile.newPage()

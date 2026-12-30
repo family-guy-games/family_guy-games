@@ -4,6 +4,7 @@ const touch=navigator.maxTouchPoints>0
 const pointers=new Map(),down=new Map()
 let buttons=[]
 function clearInput(){
+  clearHexHold()
   if(sword())cancelCharge()
   pointers.clear();down.clear();held.clear()
 }
@@ -36,6 +37,7 @@ function activate(k){
 function release(k){
   if([...pointers.values(),...down.values()].includes(k))return
   held.delete(k)
+  if(k==='attack')clearHexHold()
   if(k==='kick'&&hero.charge&&mode==='play')finishCharge(false)
 }
 function point(e){

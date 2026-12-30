@@ -8,5 +8,59 @@
   ],
   "published": true,
   "order": 2,
-  "maxKills": 1000
+  "maxKills": 1000,
+  "difficulty": {
+    "version": 1,
+    "coefficient": 1.3,
+    "entryXp": 200,
+    "adjust": {
+      "normalHp": 1.1,
+      "eliteHp": 1.0,
+      "damage": 1.2
+    },
+    "encounter": {
+      "normal": [
+        [
+          68,
+          3
+        ],
+        [
+          82,
+          2
+        ],
+        [
+          74,
+          3
+        ]
+      ],
+      "elite": [
+        [
+          335,
+          1
+        ],
+        [
+          385,
+          1
+        ]
+      ],
+      "bossBars": [
+        820,
+        1420
+      ],
+      "maxHit": 15,
+      "peakMultiplier": 1,
+      "peakEnemies": 4,
+      "mechanics": [
+        "奶茶减速",
+        "汽水治疗",
+        "甜甜圈死亡炸弹",
+        "场地油滴",
+        "召唤与进食回血",
+        "二阶段碳水教母；召唤敌人可计XP"
+      ]
+    },
+    "exceptions": {
+      "boss": "保持原两阶段总血；治疗、召唤和力场使实际接战时长独立于裸血公式。"
+    }
+  }
 }
