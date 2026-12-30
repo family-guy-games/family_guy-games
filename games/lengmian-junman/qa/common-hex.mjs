@@ -163,16 +163,16 @@ const near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`)
 }
 {
   const f=setup('finisher')
-  f.a.hp=20;assert.equal(f.hit(f.a,100),100)
-  f.a.hp=19;assert.equal(f.hit(f.a,100),112)
-  assert.equal(f.hit(f.a,20),23)
+  f.a.hp=30;assert.equal(f.hit(f.a,100),100)
+  f.a.hp=29;assert.equal(f.hit(f.a,100),125)
+  assert.equal(f.hit(f.a,20),26)
 }
 {
   const f=setup('respite')
-  f.p.hp=30;f.hurt(6);f.tick(4.9);assert.equal(f.p.hp,24)
-  f.hurt(1);f.tick(4.9);assert.equal(f.p.hp,23)
-  f.tick(.2);assert.equal(f.p.hp,33)
-  f.p.hp=26;f.hurt(3);f.tick(5);assert.equal(f.p.hp,23,'one successful respite per player')
+  f.p.hp=30;f.hurt(6);f.tick(2.9);assert.equal(f.p.hp,24)
+  f.hurt(1);f.tick(2.9);assert.equal(f.p.hp,23)
+  f.tick(.2);assert.equal(f.p.hp,43);assert.equal(f.p.shield,8)
+  f.p.hp=26;f.p.shield=0;f.hurt(3);f.tick(5);assert.equal(f.p.hp,23,'one successful respite per player')
 }
 {
   const f=setup('kill-shield')

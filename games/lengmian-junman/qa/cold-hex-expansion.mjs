@@ -61,6 +61,7 @@ function fixture(card,rule,owned,integrated=false){
   if(w.fieldEnded)rt.tick(p,0,{inField:true},{})
   active=true
   if(H)attach(owned?['gongji',card.id]:['gongji'])
+  if(e.every)for(let i=1;i<e.every;i++)hit(type,{inField:true})
   const snapshot=()=>({hp:p.hp,energy:p.energy,shield:p.shield,cd:{...p.cd},marks:target.marks})
   const before=snapshot(),ev={}
   const ctx={type,target,last:!!w.last,full:!!w.full,inField:!!w.inField,kind:w.kind||'melee'}
@@ -95,7 +96,7 @@ for(const integrated of [false,true])for(const card of cards)for(const rule of c
     case 'toothWindow':eq(actual,2+d.window);eq(off.actual,2);break
     case 'fieldBonus':eq(actual,d.seconds);eq(off.actual,0);break
     case 'fieldStart':eq(actual,10+(d.energy||0));eq(off.actual,10);break
-    case 'damage':eq(actual,Math.round(100*(1+(d.amp||0))+(integrated&&card.id==='cold-fistfinish'?12:d.flat||0)+(d.hurtFlat?Math.min(d.hurtFlat[1],Math.round(30*d.hurtFlat[0])):0)));eq(off.actual,100);break
+    case 'damage':eq(actual,d.perMark?138:Math.round(100*(1+(d.amp||0))+(integrated&&card.id==='cold-fistfinish'?12:d.flat||0)+(d.hurtFlat?Math.min(d.hurtFlat[1],Math.round(30*d.hurtFlat[0])):0)));eq(off.actual,100);break
     case 'hurt':eq(actual,100*(1-d.resist));eq(off.actual,100);break
     case 'cast':eq(actual.chainBonus,d.chain||0);eq(actual.travelScale,1+(d.travel||0));eq(actual.immuneBonus,d.immune||0);break
   }
@@ -103,7 +104,7 @@ for(const integrated of [false,true])for(const card of cards)for(const rule of c
   if(d.energy&&(rule.on!=='fieldStart'||integrated))eq(after.energy-before.energy,d.energy)
   if(d.shield)eq(after.shield-before.shield,d.shield)
   if(d.marks)eq(after.marks-before.marks,d.marks)
-  if(d.consume)eq(before.marks-after.marks,d.consume)
+  if(d.consume)eq(before.marks-after.marks,d.consume-(integrated&&card.id==='cold-markrelay'?1:0))
   if(d.cd){
     const [slot,val]=d.cd
     for(const k of ['punch','kick','step'])eq(before.cd[k]-after.cd[k],
@@ -143,7 +144,7 @@ act('step');act('step');assert.equal(foe.marks,1)
 ctl.tick(ctrl,1.3,{},{});act('step');assert.equal(foe.marks,2)
 assert.equal(ctl.damage(ctrl,100,{type:'kick',target:foe}),100)
 assert.equal(foe.marks,2)
-foe.marks=3;assert.equal(ctl.damage(ctrl,100,{type:'kick',target:foe}),109)
+foe.marks=3;assert.equal(ctl.damage(ctrl,100,{type:'kick',target:foe}),115)
 assert.equal(foe.marks,0)
 assert.equal(ctl.damage(ctrl,100,{type:'blast',target:foe,full:false}),100)
 assert.equal(ctl.damage(ctrl,100,{type:'blast',target:foe,full:true}),135)
@@ -167,4 +168,31 @@ assert.equal(live.fieldBonus(),.5)
 live.attach({...live.begin(),kept:['cold-fieldtime']})
 assert.equal(live.fieldStart(liveP),0);assert.equal(liveP.energy,8)
 assert.equal(live.fieldBonus(),.5,'permanent card retained')
-console.log('正式共享 Hex：拳意门槛、能量单次结算、临时替换和永久持有确认通过')
+for(const id of ['lianguan','wushuang']){
+  live.attach({...live.begin(),active:[id]})
+  const fighter={hp:100,maxHp:100,cd:{}}
+  for(let i=0;i<21;i++)live.hit(fighter,{type:'hit'})
+  assert.equal(live.stack('fist'),10)
+  assert.equal(live.cap('fist'),50)
+  assert.equal(live.damage(fighter,100,{type:'hit',last:true}),id==='lianguan'?110:112)
+  assert.equal(live.keep(live.state(),id).stacks.fist,10)
+}
+assert.equal(live.pruneStacks({kept:['qishi'],stacks:{fist:50}}).fist,30)
+live.attach({...live.begin(),active:['shizhiren','juedui','huichun','cold-fieldkill']})
+for(let activation=0;activation<2;activation++){
+  live.fieldStart(liveP)
+  assert.equal(live.fieldBonus(),1)
+  assert.equal(live.tick(liveP,1,{inField:true}).heal,6)
+  assert.equal(live.hurt(liveP,100,{inField:true}).damage,75)
+  for(let i=1;i<=40;i++){
+    const hit=live.hit(liveP,{type:'hit',inField:true})
+    assert.equal(hit.fieldPlus||0,i%8===0&&i<=32?.5:0)
+    if(i<=6)assert.equal(live.kill(liveP,{inField:true}).fieldPlus,i<=5?.4:0)
+  }
+}
+for(const [dragon,bonus] of [[9,0],[10,.05],[19,.05],[20,.15],[50,.15]]){
+  live.attach({...live.begin(),active:['diejiaolong'],stacks:{dragon}})
+  assert(Math.abs(live.modifiers().directDamage-1-dragon*.006-bonus)<1e-9)
+  assert.equal(live.fieldBonus(),dragon>=20?1:0)
+}
+console.log('正式共享 Hex：拳意独立叠层、力场回血与延长上限、龙鳞档位、能量单次结算和永久保留通过')

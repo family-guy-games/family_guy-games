@@ -74,6 +74,7 @@ function hitBoss(a){
   label(b.x,b.y-230,String(amount),b.rage?yellow:white,32)
   const hx=!a.skill&&Hex.hit(p,{type:a.type,target:b,inField:field>0,heavy,amount,last:!!a.last,full:!!a.full,combo:a.combo,bossEcho:true})
   Combat.sync(p,kills)
+  if(hx?.signature)showHexSignature(hx.signature,b.x-sign(b.x-p.x)*65,b.y-97,heavy,hx.bondHexes)
   if(hx?.detonate)label(b.x,b.y-270,'万牙归宗 '+hx.detonate,yellow,32)
   if(b.hp>0){stunSurvivor(a,b);return}
   // Both empty bars start the burrow, which also ends any pending attack or stun. The first bar
