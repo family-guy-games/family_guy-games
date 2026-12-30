@@ -283,7 +283,7 @@ function monsterSprite(key,h,dir=-1,tile=0){
   if(!f)return
   const [x,y,w,l]=f.rect,[ax,ay]=f.anchor,s=h/f.body
   c.save();c.scale(-dir*s,s);c.translate(-ax,-ay)
-  c.drawImage(art.monsters,x,y,w,l,0,0,w,l)
+  c.drawImage(art[f.atlas],x,y,w,l,0,0,w,l)
   if(f.face)spriteTileFace(tile,f.face,dir)
   c.restore()
 }

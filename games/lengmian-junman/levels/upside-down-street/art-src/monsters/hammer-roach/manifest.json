@@ -1,0 +1,174 @@
+{
+  "id": "hammer-roach",
+  "name": "大力螂",
+  "issue": "XIONGJI-138",
+  "model": "gpt-image-2",
+  "quality": "high",
+  "approved": "2026-12-29",
+  "references": [
+    "../../../art/fringe.png",
+    "../../../art/fury.png"
+  ],
+  "transparency": "local chroma key",
+  "rebuild": "python3 art-src/rebuild.py (from level directory)",
+  "atlas": {
+    "path": "../../../art/monsters/hammer-roach/atlas.png",
+    "size": [
+      1536,
+      384
+    ],
+    "sha256": "4141845def640e18fbfbeadfdad7e9a8585b517437c8ec0d286fd9114c982524"
+  },
+  "poses": [
+    {
+      "action": "idle",
+      "frame": "roach-idle",
+      "version": "V3",
+      "source": "idle.png",
+      "sha256": "cd2a87d2ee5269d95fccfdccf7b26e4357f4ae41b84c4a7fdb3a4d9a83e9fcd1"
+    },
+    {
+      "action": "slam",
+      "frame": "roach-attack",
+      "version": "V3",
+      "source": "slam.png",
+      "sha256": "8ac8bc6701eda0b4fbe1a26e412247ac37ddbdd4f2b2b85693e4fd98e60dbd2b"
+    },
+    {
+      "action": "leap",
+      "frame": "roach-fly",
+      "version": "V6",
+      "source": "leap.png",
+      "sha256": "deaecc7baebc6470bf5eb3302c08bdac959c21ee7e00697dfe16914162af7902"
+    },
+    {
+      "action": "defeated",
+      "frame": "roach-defeated",
+      "version": "V3",
+      "source": "defeated.png",
+      "sha256": "ec0562792d3370daaaff1d21e5e4436a2a6abd58288910fca14a00947bb8b00d"
+    }
+  ],
+  "frames": {
+    "roach-idle": {
+      "atlas": "roach",
+      "rect": [
+        8,
+        8,
+        368,
+        344
+      ],
+      "body": 343.571,
+      "anchor": [
+        198.034,
+        342.011
+      ],
+      "feet": [
+        [
+          114.87,
+          342.011,
+          40.023
+        ],
+        [
+          295.232,
+          342.011,
+          41.062
+        ]
+      ]
+    },
+    "roach-attack": {
+      "atlas": "roach",
+      "rect": [
+        392,
+        8,
+        368,
+        301
+      ],
+      "body": 301.044,
+      "anchor": [
+        222.844,
+        261.689
+      ],
+      "feet": [
+        [
+          176.333,
+          261.689,
+          34.756
+        ],
+        [
+          333.756,
+          261.689,
+          31.178
+        ]
+      ]
+    },
+    "roach-fly": {
+      "atlas": "roach",
+      "rect": [
+        776,
+        8,
+        368,
+        335
+      ],
+      "body": 204.874,
+      "anchor": [
+        173.95,
+        335
+      ]
+    },
+    "roach-defeated": {
+      "atlas": "roach",
+      "rect": [
+        1160,
+        8,
+        368,
+        214
+      ],
+      "body": 322.807,
+      "anchor": [
+        184.0,
+        169.35
+      ]
+    }
+  },
+  "local_edits": {
+    "rear_foot": {
+      "roach-idle": {
+        "box": [
+          190,
+          610,
+          400,
+          800
+        ],
+        "ankle": 690,
+        "lower": 41
+      },
+      "roach-attack": {
+        "box": [
+          280,
+          612,
+          448,
+          670
+        ],
+        "ankle": 628,
+        "lower": 28,
+        "protect": [
+          280,
+          612,
+          310,
+          620
+        ]
+      }
+    }
+  },
+  "files": {
+    "defeated.png": "ec0562792d3370daaaff1d21e5e4436a2a6abd58288910fca14a00947bb8b00d",
+    "idle.png": "cd2a87d2ee5269d95fccfdccf7b26e4357f4ae41b84c4a7fdb3a4d9a83e9fcd1",
+    "leap/generated.png": "cd5c4566c9d339fb54f69787d5743a8b7ca0a12b1fde85f2f97c588a3a3f39be",
+    "leap/prepare.py": "0280a68e81ab9567cce993f543714607366a8249872321804bea34c17fc8f32b",
+    "leap/prompt.txt": "c4c4a1da2f2fbf590216c0c4a0c251112b98739bacce47cd6df9c69862efe562",
+    "leap.png": "deaecc7baebc6470bf5eb3302c08bdac959c21ee7e00697dfe16914162af7902",
+    "prompt.txt": "dc59a3cfa8cc1edfe3cc85a97fb9437265ce568f7922a7f01855e2aaf2eb5fd4",
+    "slam.png": "8ac8bc6701eda0b4fbe1a26e412247ac37ddbdd4f2b2b85693e4fd98e60dbd2b"
+  }
+}

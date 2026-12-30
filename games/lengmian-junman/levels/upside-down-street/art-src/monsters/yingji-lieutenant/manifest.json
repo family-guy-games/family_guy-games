@@ -1,0 +1,95 @@
+{
+  "id": "yingji-lieutenant",
+  "name": "赢叽副官",
+  "issue": "XIONGJI-140",
+  "model": "gpt-image-2",
+  "quality": "high",
+  "approved": "2026-12-29",
+  "references": [
+    "../../../art/fringe.png",
+    "../../../art/fury.png"
+  ],
+  "transparency": "local chroma key",
+  "rebuild": "python3 art-src/rebuild.py (from level directory)",
+  "atlas": {
+    "path": "../../../art/monsters/yingji-lieutenant/atlas.png",
+    "size": [
+      1152,
+      384
+    ],
+    "sha256": "5670c8fa1c917e3ec081f914dd458d89c332a25065356a77cc37cd1b976371e1"
+  },
+  "poses": [
+    {
+      "action": "idle",
+      "frame": "hen-idle",
+      "version": "V4",
+      "source": "idle.png",
+      "sha256": "202ce10f81e15da4b2e0250580ad90a3c2347e91dca3b1731b6d543e0c1b7794"
+    },
+    {
+      "action": "attack",
+      "frame": "hen-attack",
+      "version": "V4",
+      "source": "attack.png",
+      "sha256": "fca8db123441c43cf05879382ee9e37f675d6492d8f588bb8bacf1f41d2de288"
+    },
+    {
+      "action": "defeated",
+      "frame": "hen-defeated",
+      "version": "V4",
+      "source": "defeated.png",
+      "sha256": "bcf98055c5c6b0a6f43961769f39316d1cb34a53cfc1f18c5ee597ca84ae2a13"
+    }
+  ],
+  "frames": {
+    "hen-idle": {
+      "atlas": "hen",
+      "rect": [
+        8,
+        8,
+        368,
+        345
+      ],
+      "body": 331.028,
+      "anchor": [
+        236.449,
+        337.907
+      ]
+    },
+    "hen-attack": {
+      "atlas": "hen",
+      "rect": [
+        392,
+        8,
+        368,
+        202
+      ],
+      "body": 211.2,
+      "anchor": [
+        260.48,
+        202
+      ]
+    },
+    "hen-defeated": {
+      "atlas": "hen",
+      "rect": [
+        776,
+        8,
+        368,
+        315
+      ],
+      "body": 336.112,
+      "anchor": [
+        199.082,
+        280.956
+      ]
+    }
+  },
+  "files": {
+    "attack.png": "fca8db123441c43cf05879382ee9e37f675d6492d8f588bb8bacf1f41d2de288",
+    "defeated.png": "bcf98055c5c6b0a6f43961769f39316d1cb34a53cfc1f18c5ee597ca84ae2a13",
+    "idle.png": "202ce10f81e15da4b2e0250580ad90a3c2347e91dca3b1731b6d543e0c1b7794",
+    "prompt.txt": "ac7608ca23bf341ccc6e96384f776242a5a85793860fd30439d4911737ecb464"
+  }
+}

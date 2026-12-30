@@ -1,0 +1,158 @@
+{
+  "issue": "XIONGJI-139",
+  "name": "纯爱雏鸡",
+  "approvedVersion": "V4",
+  "approvalComment": "01a2c1e6-2b63-7e9c-a77b-a99a6d42ec51",
+  "sourceAttachment": "01a2c160-dc52-7b08-bb44-86786cd2b499",
+  "model": "gpt-image-2",
+  "quality": "high",
+  "references": [
+    "../../../art/fringe.png",
+    "../../../art/fury.png"
+  ],
+  "processing": "alpha bounding box crop, proportional resize, pack into three 512x512 cells; no repainting",
+  "frames": [
+    {
+      "pose": 0,
+      "source": "idle.png",
+      "sha256": "642908a78895ab539218ddd009c7401ba61f11f05d1593c16f208ab131c19b2e",
+      "crop": [
+        150,
+        89,
+        680,
+        893
+      ],
+      "size": [
+        316,
+        480
+      ],
+      "action": "idle",
+      "version": "V4"
+    },
+    {
+      "pose": 1,
+      "source": "wave.png",
+      "sha256": "70b72632c66440ab5044e51b2c9d239233406dca4f9f6e41f9ff25e5e381c05d",
+      "crop": [
+        72,
+        76,
+        700,
+        892
+      ],
+      "size": [
+        369,
+        480
+      ],
+      "action": "wave",
+      "version": "V4"
+    },
+    {
+      "pose": 2,
+      "source": "defeated.png",
+      "sha256": "1bf445d511f020dea5f154b63889864e9d058bf77bd5eef6fa5f7fb800ce9107",
+      "crop": [
+        24,
+        24,
+        835,
+        477
+      ],
+      "size": [
+        448,
+        250
+      ],
+      "action": "defeated",
+      "version": "V4"
+    }
+  ],
+  "rush": {
+    "approvedVersion": "V5",
+    "approvalComment": "01a2c56c-be7d-7cc1-bdb4-7eb987b6a0c0",
+    "model": "gpt-image-2",
+    "quality": "high",
+    "source": "../../../art/monsters/love-chick/rush.png",
+    "sha256": "700323a346b5091e2793ef5e991643a16df6ae2aea8f088edbf51c052524ac37",
+    "references": [
+      "idle.png",
+      "wave.png",
+      "../../../art/fringe.png",
+      "../../../art/fury.png"
+    ],
+    "prompts": [
+      "rush/prompt-initial.txt",
+      "rush/prompt.txt"
+    ],
+    "sourceVisibleBounds": [
+      119,
+      267,
+      1243,
+      834
+    ],
+    "padding": 24,
+    "size": [
+      1172,
+      615
+    ],
+    "drawRect": [
+      -175,
+      -107,
+      246,
+      129
+    ],
+    "sourceFacing": "left",
+    "processing": "approved chroma-key PNG, alpha bounding box crop with 24px padding; no repainting",
+    "groundContact": [
+      656,
+      512
+    ],
+    "alignment": "front toe anchored to floor; rear foot raised, flag hem hangs lower than feet; body centered on enemy x",
+    "rebuild": "rush/prepare.py"
+  },
+  "id": "love-chick",
+  "rebuild": "python3 art-src/rebuild.py (from level directory)",
+  "atlas": {
+    "path": "../../../art/monsters/love-chick/atlas.png",
+    "size": [
+      1536,
+      512
+    ],
+    "sha256": "466a6647d75996e22e9f063a1848ec68788fce3bafd1b3fc224df5eaef28bddc"
+  },
+  "poses": [
+    {
+      "action": "idle",
+      "source": "idle.png",
+      "version": "V4",
+      "cell": 0
+    },
+    {
+      "action": "wave",
+      "source": "wave.png",
+      "version": "V4",
+      "cell": 1
+    },
+    {
+      "action": "defeated",
+      "source": "defeated.png",
+      "version": "V4",
+      "cell": 2
+    },
+    {
+      "action": "rush",
+      "source": "rush/keyed.png",
+      "version": "V5",
+      "runtime": "../../../art/monsters/love-chick/rush.png"
+    }
+  ],
+  "files": {
+    "build-atlas.py": "5b25d00db18ae6c4f867052baa195bb5f188faadd74af7b1369f3f484afb1b7e",
+    "defeated.png": "1bf445d511f020dea5f154b63889864e9d058bf77bd5eef6fa5f7fb800ce9107",
+    "idle.png": "642908a78895ab539218ddd009c7401ba61f11f05d1593c16f208ab131c19b2e",
+    "prompt.txt": "02f88a2bfeb3243416583c7635308fd65d9030445ce49c2fc8032f1043f9202e",
+    "rush/generated.png": "62af8347ea057652ca1c137d2d086efd18587e5949d504854d94c7976b270b46",
+    "rush/keyed.png": "41f8f77deef3c6d98b03b5f33061f10a1406d70ea9f898afec7d9c11e9d8eebe",
+    "rush/prepare.py": "bf625301734c97dd90acf687d3bdf9d3356f1a4dddfa35f3c6951654a4c5c2aa",
+    "rush/prompt-initial.txt": "9d1244d7ea935588cae55bf72fa686edd8aed60e28440d246379b4f1a33e1fb8",
+    "rush/prompt.txt": "9e0c392159d578b83ed52b97357bfe0ab8540591c42a944fb3de0af4e16a97e0",
+    "wave.png": "70b72632c66440ab5044e51b2c9d239233406dca4f9f6e41f9ff25e5e381c05d"
+  }
+}

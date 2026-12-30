@@ -25,7 +25,7 @@ try{
     hero.x=e.x-400;hero.y=e.floor;hero.inv=999
     cam=e.x-660;clock=1;fx=[]
     return {name:e.name,hp:e.hp,power:e.power,wind:e.wind,speed:e.speed,reach:e.reach,x:e.x,floor:e.floor,
-      image:art.monsters.complete&&art.monsters.naturalWidth>0}
+      image:art.roach.complete&&art.roach.naturalWidth>0}
   })
   assert.deepEqual(await setup(),{name:'大力螂',hp:125,power:14,wind:.9,speed:88,reach:192,x:3210,floor:555,image:true})
   await game.evaluate(()=>frame())
@@ -233,7 +233,7 @@ try{
     }
     let contact
     ctx.drawImage=function(image,...args){
-      if(image===art.monsters){
+      if(image===art.roach){
         const key=Object.keys(points).find(k=>monsterFrames[k].rect[0]===args[0]&&monsterFrames[k].rect[1]===args[1])
         if(key){
           const {crop,points:feet}=points[key],ratio=args[2]/crop[2]
@@ -321,7 +321,7 @@ try{
   web.on('pageerror',e=>errors.push(e.message))
   await web.addInitScript(()=>{window.requestAnimationFrame=()=>0})
   const loaded=await enter(web,`http://127.0.0.1:${server.address().port}/toy/nested/index.html?practice=1`)
-  assert.equal(await loaded.evaluate(()=>art.monsters.complete&&art.monsters.naturalWidth===2304),true)
+  assert.equal(await loaded.evaluate(()=>art.roach.complete&&art.roach.naturalWidth===1536),true)
   await loaded.evaluate(()=>{reset();enter(2);started=true;cam=2700;enemies.forEach(e=>e.spawn=0);frame()})
   await web.screenshot({path:out+'/landscape-touch.png'})
   await web.setViewportSize({width:390,height:844})

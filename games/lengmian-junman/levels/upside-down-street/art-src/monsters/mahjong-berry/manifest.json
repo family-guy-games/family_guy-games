@@ -1,0 +1,422 @@
+{
+  "id": "mahjong-berry",
+  "name": "爆浆麻将莓",
+  "issue": "XIONGJI-141",
+  "model": "gpt-image-2",
+  "quality": "high",
+  "approved": "2026-12-29",
+  "references": [
+    "../../../art/fringe.png",
+    "../../../art/fury.png"
+  ],
+  "transparency": "local chroma key",
+  "rebuild": "python3 art-src/rebuild.py (from level directory)",
+  "atlas": {
+    "path": "../../../art/monsters/mahjong-berry/atlas.png",
+    "size": [
+      1536,
+      1536
+    ],
+    "sha256": "b2171b9c0ab6e15807b365909c767582416a50c29845803bd5b6bfbfc843f23d"
+  },
+  "poses": [
+    {
+      "action": "idle",
+      "frame": "berry-idle",
+      "version": "V4",
+      "source": "normal/idle.png",
+      "sha256": "00377ae61b9041309ddf2fbab297f4584438a71d95fb13baad106712c8b3f312"
+    },
+    {
+      "action": "charge",
+      "frame": "berry-charge",
+      "version": "V4",
+      "source": "normal/charge.png",
+      "sha256": "01a1071375687c6a96a45d80a02dcbffa81c1b9b4e93232af299198b1d3484ee"
+    },
+    {
+      "action": "throw",
+      "frame": "berry-throw",
+      "version": "V4",
+      "source": "normal/throw.png",
+      "sha256": "b0db82668ce95bcdaa3ce951530b25deedd062d61f3e153583106553d3ce1f19"
+    },
+    {
+      "action": "sweet",
+      "frame": "berry-sweet",
+      "version": "V4",
+      "source": "normal/sweet.png",
+      "sha256": "3c179985fd5568262d0bfc85a9c015bd4e900ce228179e3437b930dcd792960d"
+    },
+    {
+      "action": "raise",
+      "frame": "berry-raise",
+      "version": "V4",
+      "source": "normal/raise.png",
+      "sha256": "a89b537f32719e6cfc3a5d734e6cc07f1cc8e9ddc1a724370aabb135efb8f827"
+    },
+    {
+      "action": "smash",
+      "frame": "berry-smash",
+      "version": "V4",
+      "source": "normal/smash.png",
+      "sha256": "359f07120f31e5486c7a5b35e57a6e8f7bc84375c0f7a0fbefac47358ff751ec"
+    },
+    {
+      "action": "burst",
+      "frame": "berry-burst",
+      "version": "V3",
+      "source": "normal/burst.png",
+      "sha256": "2dce387476dfb80dc2ed0f3e41e64e3146f1e436aa87512062bf66c2a4638921"
+    },
+    {
+      "action": "idle",
+      "frame": "berry-sick-idle",
+      "version": "V4",
+      "source": "sick/idle.png",
+      "sha256": "1ce0ae87a7672eb7db14dfd28cfebeb7431fb75e730bc84e2abfe215898df10b"
+    },
+    {
+      "action": "charge",
+      "frame": "berry-sick-charge",
+      "version": "V4",
+      "source": "sick/charge.png",
+      "sha256": "45690f5aa42137b397a81c5c3e55e6e767bc6a110b6c25fcd4d48bb8357d05d4"
+    },
+    {
+      "action": "throw",
+      "frame": "berry-sick-throw",
+      "version": "V4",
+      "source": "sick/throw.png",
+      "sha256": "64f49667bb620210d2148b5735c639a2cd6c7ded88b9ae2e991e4f523b0eb5c0"
+    },
+    {
+      "action": "sweet",
+      "frame": "berry-sick-sweet",
+      "version": "V4",
+      "source": "sick/sweet.png",
+      "sha256": "705ac24ff97544262e7ce1ba9a66dc0859240fbf61c264413a20f609ab8a263b"
+    },
+    {
+      "action": "raise",
+      "frame": "berry-sick-raise",
+      "version": "V4",
+      "source": "sick/raise.png",
+      "sha256": "d3bbbc1f60b0030ad3662792f095e0e0cc89844ecafd700e978f9ac41cae6749"
+    },
+    {
+      "action": "smash",
+      "frame": "berry-sick-smash",
+      "version": "V4",
+      "source": "sick/smash.png",
+      "sha256": "ca95c437ccd3c23219b2d5f004fa655c5a36546ac96e803ec41b1e4b837a4cb4"
+    },
+    {
+      "action": "burst",
+      "frame": "berry-sick-burst",
+      "version": "V3",
+      "source": "sick/burst.png",
+      "sha256": "79c469adeea4d08f987f23001cc9a1f5222c7a53b2f5e996cde41babd856da29"
+    }
+  ],
+  "frames": {
+    "berry-idle": {
+      "atlas": "berry",
+      "rect": [
+        8,
+        8,
+        358,
+        368
+      ],
+      "body": 368.0,
+      "anchor": [
+        165.526,
+        368
+      ]
+    },
+    "berry-charge": {
+      "atlas": "berry",
+      "rect": [
+        392,
+        8,
+        368,
+        308
+      ],
+      "body": 306.224,
+      "anchor": [
+        207.913,
+        308
+      ],
+      "face": [
+        [
+          15.278,
+          84.361
+        ],
+        [
+          50.484,
+          75.726
+        ],
+        [
+          43.841,
+          167.394
+        ]
+      ]
+    },
+    "berry-throw": {
+      "atlas": "berry",
+      "rect": [
+        776,
+        8,
+        368,
+        313
+      ],
+      "body": 312.972,
+      "anchor": [
+        193.974,
+        313
+      ]
+    },
+    "berry-sweet": {
+      "atlas": "berry",
+      "rect": [
+        1160,
+        8,
+        359,
+        368
+      ],
+      "body": 368.0,
+      "anchor": [
+        179.721,
+        368
+      ]
+    },
+    "berry-raise": {
+      "atlas": "berry",
+      "rect": [
+        8,
+        392,
+        233,
+        368
+      ],
+      "body": 269.574,
+      "anchor": [
+        116.293,
+        368
+      ],
+      "face": [
+        [
+          97.799,
+          10.031
+        ],
+        [
+          176.164,
+          7.523
+        ],
+        [
+          67.08,
+          89.649
+        ]
+      ]
+    },
+    "berry-smash": {
+      "atlas": "berry",
+      "rect": [
+        392,
+        392,
+        308,
+        368
+      ],
+      "body": 323.438,
+      "anchor": [
+        154.172,
+        368
+      ],
+      "face": [
+        [
+          154.531,
+          10.781
+        ],
+        [
+          231.438,
+          18.688
+        ],
+        [
+          106.375,
+          87.688
+        ]
+      ]
+    },
+    "berry-burst": {
+      "atlas": "berry",
+      "rect": [
+        776,
+        392,
+        368,
+        312
+      ],
+      "body": 260.255,
+      "anchor": [
+        184.0,
+        312
+      ]
+    },
+    "berry-sick-idle": {
+      "atlas": "berry",
+      "rect": [
+        1160,
+        392,
+        298,
+        368
+      ],
+      "body": 313.993,
+      "anchor": [
+        133.761,
+        368
+      ]
+    },
+    "berry-sick-charge": {
+      "atlas": "berry",
+      "rect": [
+        8,
+        776,
+        368,
+        342
+      ],
+      "body": 291.78,
+      "anchor": [
+        200.078,
+        342
+      ],
+      "face": [
+        [
+          16.673,
+          139.34
+        ],
+        [
+          48.233,
+          136.362
+        ],
+        [
+          5.955,
+          213.773
+        ]
+      ]
+    },
+    "berry-sick-throw": {
+      "atlas": "berry",
+      "rect": [
+        392,
+        776,
+        354,
+        368
+      ],
+      "body": 316.907,
+      "anchor": [
+        175.916,
+        368
+      ]
+    },
+    "berry-sick-sweet": {
+      "atlas": "berry",
+      "rect": [
+        776,
+        776,
+        308,
+        368
+      ],
+      "body": 317.58,
+      "anchor": [
+        153.879,
+        368
+      ]
+    },
+    "berry-sick-raise": {
+      "atlas": "berry",
+      "rect": [
+        1160,
+        776,
+        240,
+        368
+      ],
+      "body": 271.717,
+      "anchor": [
+        120.205,
+        368
+      ],
+      "face": [
+        [
+          69.111,
+          11.223
+        ],
+        [
+          121.091,
+          11.223
+        ],
+        [
+          69.111,
+          94.51
+        ]
+      ]
+    },
+    "berry-sick-smash": {
+      "atlas": "berry",
+      "rect": [
+        8,
+        1160,
+        300,
+        368
+      ],
+      "body": 298.883,
+      "anchor": [
+        149.753,
+        368
+      ],
+      "face": [
+        [
+          133.875,
+          99.005
+        ],
+        [
+          184.311,
+          102.118
+        ],
+        [
+          104.609,
+          153.8
+        ]
+      ]
+    },
+    "berry-sick-burst": {
+      "atlas": "berry",
+      "rect": [
+        392,
+        1160,
+        368,
+        335
+      ],
+      "body": 276.692,
+      "anchor": [
+        184.0,
+        335
+      ]
+    }
+  },
+  "files": {
+    "normal/burst.png": "2dce387476dfb80dc2ed0f3e41e64e3146f1e436aa87512062bf66c2a4638921",
+    "normal/charge.png": "01a1071375687c6a96a45d80a02dcbffa81c1b9b4e93232af299198b1d3484ee",
+    "normal/idle.png": "00377ae61b9041309ddf2fbab297f4584438a71d95fb13baad106712c8b3f312",
+    "normal/prompt.txt": "bf058fb8b132f7f321e4b3ed2caf58805c190072329ce2f0b0f13c353d383d11",
+    "normal/raise.png": "a89b537f32719e6cfc3a5d734e6cc07f1cc8e9ddc1a724370aabb135efb8f827",
+    "normal/smash.png": "359f07120f31e5486c7a5b35e57a6e8f7bc84375c0f7a0fbefac47358ff751ec",
+    "normal/sweet.png": "3c179985fd5568262d0bfc85a9c015bd4e900ce228179e3437b930dcd792960d",
+    "normal/throw.png": "b0db82668ce95bcdaa3ce951530b25deedd062d61f3e153583106553d3ce1f19",
+    "sick/burst.png": "79c469adeea4d08f987f23001cc9a1f5222c7a53b2f5e996cde41babd856da29",
+    "sick/charge.png": "45690f5aa42137b397a81c5c3e55e6e767bc6a110b6c25fcd4d48bb8357d05d4",
+    "sick/idle.png": "1ce0ae87a7672eb7db14dfd28cfebeb7431fb75e730bc84e2abfe215898df10b",
+    "sick/prompt.txt": "45e797193271d15834eae88e0a9622317b8d80d76980979098c7fa88971f22f9",
+    "sick/raise.png": "d3bbbc1f60b0030ad3662792f095e0e0cc89844ecafd700e978f9ac41cae6749",
+    "sick/smash.png": "ca95c437ccd3c23219b2d5f004fa655c5a36546ac96e803ec41b1e4b837a4cb4",
+    "sick/sweet.png": "705ac24ff97544262e7ce1ba9a66dc0859240fbf61c264413a20f609ab8a263b",
+    "sick/throw.png": "64f49667bb620210d2148b5735c639a2cd6c7ded88b9ae2e991e4f523b0eb5c0"
+  }
+}

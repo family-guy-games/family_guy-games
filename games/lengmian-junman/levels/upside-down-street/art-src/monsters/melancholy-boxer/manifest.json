@@ -1,0 +1,79 @@
+{
+  "issue": "XIONGJI-136",
+  "version": "v7",
+  "model": "gpt-image-2",
+  "quality": "high",
+  "mode": "imagegen CLI edit",
+  "background": "local chroma key; not native alpha",
+  "reference_files": [
+    "../../../art/fringe.png",
+    "../../../art/fury.png"
+  ],
+  "poses": [
+    {
+      "action": "idle",
+      "source": "idle.png",
+      "version": "V4",
+      "frame": "boxer-idle"
+    },
+    {
+      "action": "attack",
+      "source": "attack.png",
+      "version": "V7",
+      "frame": "boxer-attack"
+    },
+    {
+      "action": "defeated",
+      "source": "defeated.png",
+      "version": "V6",
+      "frame": "boxer-defeated"
+    }
+  ],
+  "atlas": {
+    "path": "../../../art/monsters/melancholy-boxer/atlas.png",
+    "cell": [
+      1024,
+      704
+    ],
+    "foot": [
+      512,
+      656
+    ],
+    "bodyHeightReference": 540,
+    "faceSpan": 164,
+    "faceLandmarks": "nose tip to outer ear rim; source coordinates in build-atlas.py",
+    "runtimeDrawScale": 1.2,
+    "defeatAlphaFloor": 24,
+    "sha256": "e6b2c0407c4779d2d38207b752d0a8ba7dd487a2591fd81efad7b3d25ed3137b"
+  },
+  "localEdit": {
+    "target": "historical V5 refined generation (removed after V7 integration)",
+    "mask": "attack-mask.png",
+    "prompt": "attack-prompt.txt",
+    "bodyReference": "idle.png",
+    "featherPixels": 3,
+    "composeScript": "prepare-attack.py",
+    "runtimeScaleUnchanged": 1.2,
+    "compositeBase": "attack-base.png"
+  },
+  "id": "melancholy-boxer",
+  "name": "忧郁拳手",
+  "rebuild": "python3 art-src/rebuild.py (from level directory)",
+  "files": {
+    "attack-base.png": "30a76f00b99e68cfa58ac89c93df659d446c716d0a74b6f9d4a02f25fb2c0f53",
+    "attack-cutout.png": "740109d2ad6888517a2937b1afd4f6d91624852fe1b873422110e55f3b585dea",
+    "attack-generated.png": "01974d5a876904c90b85e7047e47b92112da256019e93712d5c7cbf7491ede67",
+    "attack-mask.png": "fca246a1ade26767a63977274fba9ad0ce297dbff91387ac340a03a13b07cf2f",
+    "attack-prompt.txt": "bff7ec19e287fa9ce98e6f9f9824e545eb71ac396023acc3529e0f1b5f68b383",
+    "attack.png": "5a5fa0577c738ff1f48f94baa4b19aa9017d7b1e53a56cad3d3ed5152a3a3ada",
+    "build-atlas.py": "e0e069ed2e505461909bccf1ed102d40e9660a2d18640bb68de5c3e657d81656",
+    "defeated-generated.png": "346df8d97cdb4c20e199e618cc9d331c707fe7f22e16be6dc79f7fcc57996f1f",
+    "defeated-mask.png": "80344f29896d8473bc4ba145ac3fcd5d002e4d91d6aa7bbf55e2f11f90781cae",
+    "defeated-prompt.txt": "ba8e84188f0caeddde135c6e98fa6a4497b328ccf04c4c781d8dbeb9df0c431e",
+    "defeated.png": "a23e9efa04c2b7e8c547f00c2194d46f08efc9af878ea49d9e8724e4188cfb00",
+    "idle-generated.png": "e3983fa5f5fd643a34cd858eacb9674cf3a40969b31f33deb5d0103b1ce6809f",
+    "idle-prompt.txt": "87ba475b4676334cb88c99b370aa1028f7cc15ab2c2fb887d23439d7bb677e4d",
+    "idle.png": "8effa0ba445d556d4cf9181c5f0495ce8e2b606be50e7f2221f1312351e20b2c",
+    "prepare-attack.py": "97d8a95188cdd070833b2f76358bd1f3c1fed698f6887649fb0b575e7e22bac4"
+  }
+}

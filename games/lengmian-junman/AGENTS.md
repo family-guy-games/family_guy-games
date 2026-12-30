@@ -13,7 +13,7 @@
 | 查角色原图或新增角色 | [共享角色库](characters/README.md)。新增档案不会自动成为可玩角色 |
 | 了解游戏规则 | [游戏设计](docs/游戏设计.md) · [战斗设计](docs/战斗设计.md) · [成长与强化](docs/成长与强化设计.md) |
 | 找已有实现 | [倒悬街区](levels/upside-down-street/README.md)是第一关，新关从 [公共模板](platform/template/) 开始 |
-| 维护正式素材与源图 | [第一关素材来源与重建](levels/upside-down-street/art-src/README.md)；临时出图、旧稿和评审导出放仓库根目录 `tmp/imagegen/`，不提交 |
+| 维护正式素材与源图 | [六怪正式图集](levels/upside-down-street/art/monsters/README.md)与[同名源图目录](levels/upside-down-street/art-src/README.md)按怪物归档，动作按名称查找；临时出图、旧稿和评审导出放仓库根目录 `tmp/imagegen/`，不提交 |
 | 了解小游戏如何接入主流程 | [小游戏插件说明](mini-games/README.md) |
 | 新增或修改失败后的小游戏 | [小游戏插件](docs/关卡协作.md#小游戏插件)，代码放在 `mini-games/<id>/` |
 

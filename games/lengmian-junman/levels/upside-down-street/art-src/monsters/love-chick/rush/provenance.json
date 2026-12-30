@@ -1,0 +1,72 @@
+{
+  "issue": "XIONGJI-139",
+  "version": "V5 dedicated charge pose",
+  "status": "approved and integrated",
+  "tool": "imagegen CLI image_gen.py edit",
+  "model": "gpt-image-2",
+  "quality": "high",
+  "size": "1536x1024",
+  "prompts": [
+    "prompt-initial.txt",
+    "prompt.txt"
+  ],
+  "selected_generation": "generated.png",
+  "source_attachment": "01a2c160-dc52-7b08-bb44-86786cd2b499",
+  "inputs": [
+    {
+      "file": "../idle.png",
+      "role": "approved character identity / edit target"
+    },
+    {
+      "file": "../wave.png",
+      "role": "approved waving pose / identity support"
+    },
+    {
+      "file": "../../../../art/fringe.png",
+      "role": "Boss style reference"
+    },
+    {
+      "file": "../../../../art/fury.png",
+      "role": "Boss style reference"
+    }
+  ],
+  "postprocess": {
+    "background": "#00ff00 chroma key; not native generated transparency",
+    "tool": "remove_chroma_key.py",
+    "soft_matte": true,
+    "transparent_threshold": 24,
+    "opaque_threshold": 180,
+    "despill": true,
+    "alpha_noise_floor": 16,
+    "painting": "none",
+    "right_pose": "runtime horizontal mirror; no duplicate PNG"
+  },
+  "validation": {
+    "size": [
+      1536,
+      1024
+    ],
+    "mode": "RGBA",
+    "visible_bbox": [
+      119,
+      267,
+      1243,
+      834
+    ],
+    "transparent_pixels": 1286064,
+    "opaque_pixels": 281559,
+    "partial_alpha_pixels": 5241,
+    "visible_bright_green_pixels": 0,
+    "clear_margins": true,
+    "right_pose_mirror_exact": true
+  },
+  "outputs": [
+    "../../../../art/monsters/love-chick/rush.png"
+  ],
+  "approvalComment": "01a2c56c-be7d-7cc1-bdb4-7eb987b6a0c0",
+  "historical_edit_target": {
+    "sha256": "97192ae9ea4d3dcaf610f2aca6e958a6fffa079009c03fff6220a3d61d284b56",
+    "note": "Initial draft removed after its flag attachment was corrected in the selected generation."
+  },
+  "runtime_sha256": "700323a346b5091e2793ef5e991643a16df6ae2aea8f088edbf51c052524ac37"
+}
