@@ -1735,11 +1735,11 @@ function skill(key,x,y,w,binding,name,col){
       }else{
         const letter=key==='back'&&!sword()&&run.hero!=='lengmian-junman'?'被动':binding
         const kw=letter.length>1?46:28
-        c.beginPath();c.roundRect(-kw/2,6,kw,20,5);c.fillStyle=off?'#323953':edge;c.fill()
+        c.beginPath();if(c.roundRect)c.roundRect(-kw/2,6,kw,20,5);else c.rect(-kw/2,6,kw,20);c.fillStyle=off?'#323953':edge;c.fill()
         text(letter,0,16,14,off?'#b9bed5':'#fff6df')
       }
       const maxCd=Combat.cooldown(hero)[key]
-      const progress=key==='field'&&!field&&!blade.sword?.boost&&hero.energy>0?hero.energy/100:cd>0&&maxCd?1-cd/maxCd:0
+      const progress=key==='field'&&!field&&!blade?.sword?.boost&&hero.energy>0?hero.energy/100:cd>0&&maxCd?1-cd/maxCd:0
       if(progress>0){
         c.beginPath();c.arc(0,0,r-4,-PI/2,-PI/2+PI*2*Math.min(1,progress))
         c.strokeStyle=key==='field'?'#ffdb58':'#fff6df';c.lineWidth=3;c.stroke()
