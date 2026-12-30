@@ -718,16 +718,24 @@ try{
   }
   const focusGame=()=>page.frameLocator('iframe').locator('canvas').click({position:{x:640,y:300}})
   await focusGame()
+  await level.evaluate(()=>{window.__qaOrbStep=step;step=()=>{}})
   await setupOrb(true)
-  await page.keyboard.down('KeyJ')
-  await page.waitForTimeout(260)
-  const air=await orbState()
+  let air
+  try{
+    await page.keyboard.down('KeyJ')
+    // Keep real keyboard input but sample at a fixed simulated time. A busy
+    // renderer can resume a 260ms wall-clock sleep after the orb has landed.
+    await level.evaluate(()=>{for(let i=0;i<31;i++)window.__qaOrbStep(1/120)})
+    air=await orbState()
+    await page.keyboard.up('KeyJ')
+  }finally{
+    await level.evaluate(()=>{step=window.__qaOrbStep;delete window.__qaOrbStep})
+  }
   assert(air.orb&&air.orb.y<air.orb.floor,'发球落地前仍在空中')
   assert.equal(air.orb.hold,0,'落地前不得累计长按')
   assert.equal(air.paused,false)
   assert(air.held.includes('attack'),'真实 J 键应进入 held: '+JSON.stringify(air))
   assert.equal(air.mode,'play','真实 J 键测试应处于战斗状态: '+JSON.stringify(air))
-  await page.keyboard.up('KeyJ')
   await level.waitForFunction(()=>hexOrbs[0]&&hexOrbs[0].y>=hexOrbs[0].floor,
     null,{polling:20,timeout:3000})
   assert.equal((await orbState()).orb.hold,0)

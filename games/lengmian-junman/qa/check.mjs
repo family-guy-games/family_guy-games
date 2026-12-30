@@ -503,11 +503,24 @@ try{
   await tap(416,55)
   await mobile.waitForFunction(()=>!muted&&soundCtx.state==='running')
   await phone.setViewportSize({width:844,height:390});mobile=await enterScene(phone,url+'?practice=1')
+  const tapMobile=async key=>{
+    const {x,y}=await mobile.evaluate(key=>{
+      const b=buttons.find(b=>b.key===key)
+      if(!b)throw Error('Missing touch button: '+key)
+      return {x:(b.x+b.w/2)/1280,y:(b.y+b.h/2)/720}
+    },key)
+    const r=await phone.frameLocator('iframe').locator('canvas').boundingBox()
+    const rotated=r.height>r.width
+    await phone.touchscreen.tap(r.x+r.width*(rotated?1-y:x),r.y+r.height*(rotated?x:y))
+  }
   await phone.screenshot({path:screenshotDir+'/mobile.png'})
-  await phone.touchscreen.tap(422+(530-640)*390/720,638*390/720)
-  assert(await mobile.evaluate(()=>!field&&!started&&hero.energy===0))
+  // Read the live canvas bounds after rotation; mobile viewport settling can
+  // temporarily differ from the fixed 844x390 coordinate assumption.
+  await tapMobile('field')
+  const emptyField=await mobile.evaluate(()=>({field,started,energy:hero.energy}))
+  assert.deepEqual(emptyField,{field:0,started:false,energy:0})
   await mobile.evaluate(()=>{hero.energy=100;frame()})
-  await phone.touchscreen.tap(422+(530-640)*390/720,638*390/720)
+  await tapMobile('field')
   assert(await mobile.evaluate(()=>field>0&&hero.energy===0))
   mobile=await enterScene(phone,url+'?practice=boss')
   assert.equal(await mobile.evaluate(()=>boss.phase),'intro')
