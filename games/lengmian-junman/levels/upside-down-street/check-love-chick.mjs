@@ -69,8 +69,31 @@ export async function checkLoveChick(frame){
     reset();check(enemies.every(e=>!e.buff&&!e.lovePhase),'重开清理技能和增益')
     check(species[3][0]==='纯爱雏鸡'&&species[3][1]===48,'正式名称与基础生命')
     check(art.loveChick.complete&&art.loveChick.naturalWidth===1536,'V4图集解码')
-    return 'wave/rush/recovery, aura, hit, dodge, stun, death, pause, field, restart, V4 OK'
+    check(art.loveChickRush.complete&&art.loveChickRush.naturalWidth===1172&&art.loveChickRush.naturalHeight===615,'V5独立宽幅图解码')
+    f=fixture()
+    const drawImage=c.drawImage,calls=[]
+    c.save();c.setTransform(1,0,0,1,0,0)
+    c.drawImage=function(image,...args){
+      if(image===art.loveChick||image===art.loveChickRush)calls.push({image,args,m:c.getTransform()})
+      return drawImage.call(this,image,...args)
+    }
+    try{
+      for(const dir of [-1,1]){
+        f.dir=dir;f.lovePhase='rush';calls.length=0;drawLoveChick(f)
+        check(calls.length===1&&calls[0].image===art.loveChickRush,'冲锋使用V5专用姿态 '+dir)
+        const {args,m}=calls[0],[x,y,w,h]=args
+        check(args.length===4&&abs(w/1172-h/615)<.002,'宽幅图完整等比绘制')
+        check(m.a*dir<0&&abs(m.b)<.001&&abs(m.c)<.001,'旗杆沿冲锋方向而非旋转直立图 '+dir)
+        check(y+h<=0&&x<0&&x+w>0,'旗布不沉入地面且躯干跨过角色中心')
+      }
+      for(const [phase,sourceX] of [['rest',0],['wave',512]]){
+        f.lovePhase=phase;calls.length=0;drawLoveChick(f)
+        check(calls.length===1&&calls[0].image===art.loveChick&&calls[0].args[0]===sourceX,'非冲锋状态保留V4 '+phase)
+      }
+    }finally{c.drawImage=drawImage;c.restore()}
+    reset()
+    return 'wave/rush/recovery, aura, hit, dodge, stun, death, pause, field, restart, V4/V5 OK'
   })
-  assert.match(result,/V4 OK$/)
+  assert.match(result,/V4\/V5 OK$/)
   console.log('Pure-love chick: '+result)
 }

@@ -57,5 +57,43 @@
         250
       ]
     }
-  ]
+  ],
+  "rush": {
+    "approvedVersion": "V5",
+    "approvalComment": "01a2c56c-be7d-7cc1-bdb4-7eb987b6a0c0",
+    "model": "gpt-image-2",
+    "quality": "high",
+    "source": "tmp/imagegen/XIONGJI-139/rush-v5/rush-left-trimmed.png",
+    "sha256": "700323a346b5091e2793ef5e991643a16df6ae2aea8f088edbf51c052524ac37",
+    "references": [
+      "reference-v4-pose-1.png",
+      "reference-v4-pose-2.png",
+      "fringe.png",
+      "fury.png"
+    ],
+    "prompts": [
+      "tmp/imagegen/XIONGJI-139/rush-v5/prompt.txt",
+      "tmp/imagegen/XIONGJI-139/rush-v5/prompt-refine.txt"
+    ],
+    "sourceVisibleBounds": [
+      119,
+      267,
+      1243,
+      834
+    ],
+    "padding": 24,
+    "size": [
+      1172,
+      615
+    ],
+    "drawRect": [
+      -175,
+      -130,
+      246,
+      129
+    ],
+    "sourceFacing": "left",
+    "processing": "approved chroma-key PNG, alpha bounding box crop with 24px padding; no repainting",
+    "alignment": "body centered on enemy x; cloth ends above floor, kicked-up feet remain airborne"
+  }
 }

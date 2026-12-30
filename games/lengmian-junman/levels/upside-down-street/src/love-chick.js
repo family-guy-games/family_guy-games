@@ -48,7 +48,7 @@ function hitLoveRush(e){
   }
 }
 
-// Approved V4 images, packed without repainting. Rush uses the held flag pose.
+// Approved V4 idle/wave/death and V5 horizontal-flag rush; no repainting.
 function drawLoveChick(e){
   const sp=spawnPose(e.spawn),wave=loveWaving(e),rush=e.lovePhase==='rush'
   const x=e.x-e.dir*90*(1-sp.drop),y=e.y-(1-sp.drop)*(e.y+e.h+30)
@@ -56,13 +56,16 @@ function drawLoveChick(e){
   spawnBurst(e.x,e.floor,sp,yellow)
   c.save()
   const bob=wave?abs(sin(clock*(field?2:10)))*3:0
-  move(x,y-bob,rush?e.dir*.2:wave?sin(clock*10)*.025:0,-e.dir*sp.sx,sp.sy)
+  move(x,y-bob,wave?sin(clock*10)*.025:0,-e.dir*sp.sx,sp.sy)
   if(e.flash)c.filter='brightness(3)'
   if(wave||e.buff){c.shadowColor=yellow;c.shadowBlur=wave?10:15}
-  c.drawImage(art.loveChick,wave?512:0,0,512,512,-100,-200,200,200)
+  // Anchor the body rather than the wide flag's bounds. The source faces left;
+  // -dir mirrors its pole into the charge direction without rotating it upward.
+  if(rush)c.drawImage(art.loveChickRush,-175,-130,246,129)
+  else c.drawImage(art.loveChick,wave?512:0,0,512,512,-100,-200,200,200)
   end();c.restore()
   if(sp.t<.9)return
-  const top=e.y-209
+  const top=e.y-(rush?149:209)
   rect(e.x-43,top-3,86,11,ink);rect(e.x-41,top,82*e.hp/e.max,5,yellow)
   text(e.name+(e.buff?' ↑':''),e.x,top-19,17,yellow,5)
   if(wave){
