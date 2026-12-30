@@ -1,0 +1,156 @@
+{
+  "issue": "XIONGJI-139",
+  "version": "V5 dedicated charge pose",
+  "status": "new pose awaiting user acceptance; not integrated",
+  "tool": "imagegen CLI image_gen.py edit",
+  "model": "gpt-image-2",
+  "quality": "high",
+  "size": "1536x1024",
+  "prompts": [
+    "prompt.txt (initial edit, verbatim)",
+    "prompt-refine.txt (flag attachment correction, verbatim)"
+  ],
+  "selected_generation": "generated-refined.png",
+  "discarded_generation": {
+    "file": "generated.png",
+    "reason": "flag cloth attachment to the horizontal pole was unclear"
+  },
+  "source_attachment": "01a2c160-dc52-7b08-bb44-86786cd2b499",
+  "inputs": [
+    {
+      "file": "reference-v4-pose-1.png",
+      "role": "approved character identity / edit target"
+    },
+    {
+      "file": "reference-v4-pose-2.png",
+      "role": "approved waving pose / identity support"
+    },
+    {
+      "file": "reference-fringe.png",
+      "role": "actual Boss style reference"
+    },
+    {
+      "file": "reference-fury.png",
+      "role": "actual Boss style reference"
+    }
+  ],
+  "refinement_inputs": [
+    "generated.png",
+    "reference-v4-pose-1.png",
+    "reference-fringe.png",
+    "reference-fury.png"
+  ],
+  "postprocess": {
+    "background": "#00ff00 chroma key; not native generated transparency",
+    "tool": "remove_chroma_key.py",
+    "soft_matte": true,
+    "transparent_threshold": 24,
+    "opaque_threshold": 180,
+    "despill": true,
+    "alpha_noise_floor": 16,
+    "painting": "none",
+    "right_pose": "horizontal mirror of the left pose"
+  },
+  "validation": {
+    "size": [
+      1536,
+      1024
+    ],
+    "mode": "RGBA",
+    "visible_bbox": [
+      119,
+      267,
+      1243,
+      834
+    ],
+    "transparent_pixels": 1286064,
+    "opaque_pixels": 281559,
+    "partial_alpha_pixels": 5241,
+    "visible_bright_green_pixels": 0,
+    "clear_margins": true,
+    "right_pose_mirror_exact": true,
+    "game_tests": "not run; no gameplay or runtime changes"
+  },
+  "outputs": [
+    "generated-refined.png",
+    "rush-left.png",
+    "rush-right.png",
+    "rush-left-trimmed.png",
+    "preview-dark.png",
+    "preview-light.png"
+  ],
+  "files": {
+    "README.md": {
+      "bytes": 2513,
+      "sha256": "304ee5a89274cd5f7809da2b4d6388c95e8797e3119d100aa8c04784fa578f4d"
+    },
+    "generated-refined.png": {
+      "bytes": 1076699,
+      "sha256": "62af8347ea057652ca1c137d2d086efd18587e5949d504854d94c7976b270b46"
+    },
+    "generated.png": {
+      "bytes": 1137065,
+      "sha256": "97192ae9ea4d3dcaf610f2aca6e958a6fffa079009c03fff6220a3d61d284b56"
+    },
+    "generation-refine.log": {
+      "bytes": 151,
+      "sha256": "27145939414a1240d35cbe5fe39f65e128758b286e98922efce2fbf04d468403"
+    },
+    "generation.log": {
+      "bytes": 143,
+      "sha256": "4a278d7c28d28508220aef1e5583fe66ec32c319ed80b474e5132a2410837d86"
+    },
+    "keyed.png": {
+      "bytes": 651692,
+      "sha256": "41f8f77deef3c6d98b03b5f33061f10a1406d70ea9f898afec7d9c11e9d8eebe"
+    },
+    "package-review.py": {
+      "bytes": 5146,
+      "sha256": "ad750a7fbae2a051fcbbda1c3fc8d5af630e359d24a4352656fcfd68609090db"
+    },
+    "preview-dark.png": {
+      "bytes": 879462,
+      "sha256": "b66ead00f10ee60c19c4638b29036a18490b982071cb2979f0bb0bbd2bc444ae"
+    },
+    "preview-light.png": {
+      "bytes": 905417,
+      "sha256": "66698fd8cdc58a24398bd04480b609fbe82a2bb0414421cb2311d389741115a8"
+    },
+    "prompt-refine.txt": {
+      "bytes": 2268,
+      "sha256": "9e0c392159d578b83ed52b97357bfe0ab8540591c42a944fb3de0af4e16a97e0"
+    },
+    "prompt.txt": {
+      "bytes": 3104,
+      "sha256": "9d1244d7ea935588cae55bf72fa686edd8aed60e28440d246379b4f1a33e1fb8"
+    },
+    "reference-fringe.png": {
+      "bytes": 1955972,
+      "sha256": "5863480ec0390dbec0e43c6ad34017654000c542169d0af4b68f16aba1a9f0a6"
+    },
+    "reference-fury.png": {
+      "bytes": 2114152,
+      "sha256": "f4d25b463d48e04e55f5680a8211efa1d269efe7859efcbf44806e73519bb9ec"
+    },
+    "reference-v4-pose-1.png": {
+      "bytes": 567688,
+      "sha256": "642908a78895ab539218ddd009c7401ba61f11f05d1593c16f208ab131c19b2e"
+    },
+    "reference-v4-pose-2.png": {
+      "bytes": 608244,
+      "sha256": "70b72632c66440ab5044e51b2c9d239233406dca4f9f6e41f9ff25e5e381c05d"
+    },
+    "rush-left-trimmed.png": {
+      "bytes": 634350,
+      "sha256": "700323a346b5091e2793ef5e991643a16df6ae2aea8f088edbf51c052524ac37"
+    },
+    "rush-left.png": {
+      "bytes": 651581,
+      "sha256": "620af6ed160ec7661d137c37e4551564493ca693c266cd5dc61781d70f304b71"
+    },
+    "rush-right.png": {
+      "bytes": 648352,
+      "sha256": "1ace29d250e20f700b1013e51a072614408d2b0b22e201f7683e5189c3ec6518"
+    }
+  }
+}
