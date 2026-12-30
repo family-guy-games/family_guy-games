@@ -22,12 +22,16 @@ const {H,A,common,cold,universal}=runInNewContext(source,{window:world,parent:wo
 const plain=x=>JSON.parse(JSON.stringify(x))
 const byTier=(cards)=>[0,1,2].map(tier=>cards.filter(c=>c.tier===tier).length)
 const commonCards=H.cards.filter(c=>c.owner==='common')
+const activeCommon=commonCards.filter(c=>!c.legacy)
 assert.equal(common.length,24)
 assert.equal(commonCards.length,150)
 assert.deepEqual(byTier(commonCards),[50,50,50])
+assert.equal(activeCommon.length,45)
+assert.deepEqual(byTier(activeCommon),[20,15,10])
 assert.equal(H.cards.length,389)
-assert.equal(new Set([...H.poolFor('lengmian-junman'),...H.poolFor('maigei')].map(c=>c.id)).size,360)
-assert.equal(H.cards.filter(c=>!['common','lengmian-junman','maigei'].includes(c.owner)).length,29) // 360 currently selectable + 29 retained future-role cards
+assert.equal(H.cards.filter(c=>c.legacy).length,225)
+assert.equal(new Set([...H.poolFor('lengmian-junman'),...H.poolFor('maigei')].map(c=>c.id)).size,135)
+assert.equal(H.cards.filter(c=>!['common','lengmian-junman','maigei'].includes(c.owner)).length,29) // 135 active formal cards + 29 future-role cards
 assert.equal(new Set(H.cards.map(c=>c.id)).size,H.cards.length)
 assert.equal(new Set(commonCards.map(c=>c.name)).size,150)
 for(const hero of heroes){
@@ -35,12 +39,13 @@ for(const hero of heroes){
     const ban=stages[i].id==='next-stop'?['sugar']:[]
     const pool=H.poolFor(hero,null,i+1,ban)
     assert(pool.every(c=>c.owner==='common'||c.owner===hero))
-    assert.equal(pool.filter(c=>c.owner==='common').length,150-ban.length)
+    assert.equal(pool.filter(c=>c.owner==='common').length,45)
     if(hero==='lengmian-junman'||hero==='maigei'){
-      assert.equal(pool.length,255-ban.length)
-      assert.deepEqual(byTier(pool),[85-ban.length,85,85])
+      assert.equal(pool.length,90)
+      assert.deepEqual(byTier(pool),[40,30,20])
     }
-    for(const c of common)assert(pool.some(x=>x.id===c.id),hero+' '+stages[i].id+' '+c.id)
+    for(const c of activeCommon)assert(pool.some(x=>x.id===c.id),hero+' '+stages[i].id+' '+c.id)
+    for(const c of commonCards.filter(c=>c.legacy))assert(!pool.some(x=>x.id===c.id),c.id)
   }
 }
 
@@ -63,7 +68,7 @@ function pickAndPersist(hero,id){
   assert(A.valid(pre,stages),'pending save invalid')
   // A full temporary hand must route through replacement instead of growing
   // past four or silently clearing another card.
-  run={...run,hex:{...run.hex,active:['gongji','tipo','fist','skin']}}
+  run={...run,hex:{...run.hex,active:['gongji','tipo','shoes','skin']}}
   const pending=A.pickHex(forceOffer(run,id),id)
   assert.equal(pending.hex.pending.pick,id)
   assert.equal(pending.hex.active.length,4)
@@ -137,43 +142,68 @@ assert.equal(cases.length,24)
 assert.deepEqual(cases.map(([id])=>'common-'+id).sort(),Array.from(common,c=>c.id).sort())
 for(const [name,exercise,expected] of cases){
   const id='common-'+name
+  const card=H.card(id)
   const baseline=round(exercise(fight(H.begin())))
   assert.notDeepEqual(baseline,expected,id+' test must distinguish effect from control')
-  for(const hero of heroes){
-    const {active,kept}=pickAndPersist(hero,id)
-    for(const [origin,hex] of Object.entries({active,kept})){
-      assert(H.valid(hex))
-      const actual=round(exercise(fight(hex)))
-      assert.deepEqual(actual,expected,id+' '+hero+' '+origin)
-    }
+  const origins=card.legacy
+    ?{active:{...H.begin(),active:[id]},kept:{...H.begin(),kept:[id]}}
+    :Object.fromEntries(heroes.flatMap(hero=>{
+      const {active,kept}=pickAndPersist(hero,id)
+      return [[hero+' active',active],[hero+' kept',kept]]
+    }))
+  for(const [origin,hex] of Object.entries(origins)){
+    assert(H.valid(hex))
+    const actual=round(exercise(fight(hex)))
+    assert.deepEqual(actual,expected,id+' '+origin)
   }
 }
 assert.equal(universal.length,100)
 assert.deepEqual(byTier(universal),[33,33,34])
+const activeUniversal=universal.filter(c=>!H.card(c.id).legacy)
+const legacyUniversal=universal.filter(c=>H.card(c.id).legacy)
+assert.equal(activeUniversal.length,13)
+assert.equal(legacyUniversal.length,87)
 for(const card of universal){
+  const legacy=H.card(card.id).legacy
   for(const hero of heroes){
-    for(let i=0;i<stages.length;i++)assert(H.poolFor(hero,null,i+1,stages[i].id==='next-stop'?['sugar']:[]).some(c=>c.id===card.id))
-    const {active,kept}=pickAndPersist(hero,card.id)
-    H.attach(active);assert(H.has(card.id))
-    H.attach(kept);assert(H.has(card.id))
+    for(let i=0;i<stages.length;i++)assert.equal(
+      H.poolFor(hero,null,i+1,stages[i].id==='next-stop'?['sugar']:[]).some(c=>c.id===card.id),
+      !legacy)
+  }
+  if(legacy){
+    assert(H.valid({...H.begin(),active:[card.id]}))
+  }else{
+    for(const hero of heroes){
+      const {active,kept}=pickAndPersist(hero,card.id)
+      H.attach(active);assert(H.has(card.id))
+      H.attach(kept);assert(H.has(card.id))
+    }
   }
 }
-console.log('100/100 additional universal cards: four identities, every stage eligibility, full hand replace, save and keep')
-// All 105+105 role-specific cards remain reachable from stage 1 and
-// are routed through the same formal pick/replace/refresh/keep lifecycle.
+console.log('100/100 universal definitions executable: 13 active across four identities and 87 retained for old saves')
+// Retired role cards stay loadable while the 45 active cards per role use the
+// same formal pick/replace/refresh/keep lifecycle from stage 1.
 for(const hero of ['lengmian-junman','maigei']){
   const own=H.cards.filter(c=>c.owner===hero)
+  const activeOwn=own.filter(c=>!c.legacy)
   assert.equal(own.length,105)
   assert.deepEqual(byTier(own),[35,35,35])
+  assert.equal(activeOwn.length,45)
+  assert.deepEqual(byTier(activeOwn),[20,15,10])
   for(const card of own){
     assert(!H.poolFor(hero==='maigei'?'lengmian-junman':'maigei').some(c=>c.id===card.id))
+    if(card.legacy){
+      assert(!H.poolFor(hero).some(c=>c.id===card.id))
+      assert(H.valid({...H.begin(),active:[card.id]}))
+      continue
+    }
     const {active,kept}=pickAndPersist(hero,card.id)
     H.attach(active);assert(H.has(card.id),card.id+' active')
     H.attach(kept);assert(H.has(card.id),card.id+' kept')
   }
 }
 assert.equal(cold.length,92)
-console.log('210/210 exclusive cards: formal offer/pick/replace/save/keep + isolated owner pools')
+console.log('210/210 exclusive definitions loadable; 90 active cards pass formal offer/pick/replace/save/keep')
  // Reroll with a populated pool never repeats the previous offer when enough
 // alternatives exist; quality/ownership/three-card guarantee stay in force.
 let reroll=A.addHexDice(A.begin('maigei',stages[0].id),1)
@@ -184,7 +214,7 @@ assert.equal(reroll.hex.dice,0)
 assert.equal(reroll.hex.pending.offer.length,3)
 assert(reroll.hex.pending.offer.every(id=>!old.has(id)))
 assert(reroll.hex.pending.offer.every(id=>['maigei','common'].includes(H.card(id).owner)))
-console.log('24/24 new common cards: actual Adventure offer/pick/replace/save/keep + actual Hex combat hooks, all four role identities and active/kept ownership')
+console.log('24/24 common expansion definitions executable; active cards pass offer/pick/replace/save/keep')
 // Adversarial cross-expansion stress (more kept cards than any normal four-
 // level save). Original multipliers remain, new caps must still be finite,
 // and no hit/field/refund loop can overflow combat resources.
@@ -213,7 +243,7 @@ for(const hero of ['lengmian-junman','maigei']){
   const mods=H.modifiers()
   assert(mods.cooldown>=.2&&mods.damageTaken>=.1&&Number.isFinite(mods.directDamage))
 }
-console.log('Common + exclusive extreme combination bounds: both selectable roles, all 255 cards, 220 mixed contacts')
+console.log('Common + exclusive extreme combination bounds: both selectable roles, all 90 active cards, 220 mixed contacts')
 // Feasible late-fourth-level slot limit (4 temporary + 3 retained): deliberately
 // combine old strong modifiers with new tradeoffs and on-hit/field refunds.
 // This is a bounded stress scenario, not an exhaustive balance simulation.
