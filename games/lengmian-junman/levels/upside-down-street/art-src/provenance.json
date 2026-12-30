@@ -90,8 +90,8 @@
     },
     {
       "frame": "roach-fly",
-      "source": "approved/138-flight-v4.png",
-      "sha256": "45b1548ef7e00f1cc3229222fc08e10bd6492c75f1128ee4ee146589bc36cc2a"
+      "source": "approved/138-flight-v5.png",
+      "sha256": "5b15c01ec742332f16251ece66a970079f10d855290d91fb5ebcb616176a716e"
     },
     {
       "frame": "roach-defeated",

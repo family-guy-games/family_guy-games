@@ -13,7 +13,7 @@ CELL, COLS = 384, 6
 SPECS = [
     ('boxer', '136-v4', ['idle', 'attack', 'defeated'], [554, 537, 510]),
     ('gunner', '137-v4', ['idle', 'attack', 'weak', 'weak-attack', 'defeated'], [656, 502, 584, 472, 580]),
-    ('roach', '138-v3', ['idle', 'attack', 'fly', 'defeated'], [661, 589, 550, 650]),
+    ('roach', '138-v3', ['idle', 'attack', 'fly', 'defeated'], [661, 589, 530, 650]),
     ('chick', '139-v4', ['idle', 'attack', 'defeated'], [804, 816, 805]),
     ('hen', '140-v4', ['idle', 'attack', 'defeated'], [385, 330, 390]),
     ('berry', '141-v4', ['idle', 'charge', 'throw', 'sweet', 'raise', 'smash', 'burst'], [498, 461, 455, 473, 430, 450, 500]),
@@ -75,7 +75,9 @@ for family, source, states, heights in SPECS:
         key = f'{family}-{state}'
         path = ROOT / 'approved' / source / f'pose-{i}.png'
         if key == 'roach-fly':
-            path = ROOT / 'approved/138-flight-v4.png'
+            # V5 bends the elbows and draws the hammer back for a ground slam.
+            # Normalize by the head-to-claw span, excluding the raised weapon.
+            path = ROOT / 'approved/138-flight-v5.png'
         im = Image.open(path).convert('RGBA')
         if key in REAR_FOOT:
             plant_rear_foot(im, REAR_FOOT[key])
@@ -93,7 +95,7 @@ for family, source, states, heights in SPECS:
         anchors = {
             'boxer-idle': 247, 'boxer-attack': 362, 'boxer-defeated': 275,
             'gunner-idle': 395, 'gunner-attack': 450, 'gunner-weak': 430, 'gunner-weak-attack': 468,
-            'roach-idle': 445, 'roach-attack': 453, 'roach-fly': 500,
+            'roach-idle': 445, 'roach-attack': 453, 'roach-fly': 480,
             'chick-idle': 442, 'chick-attack': 455,
             'hen-idle': 299, 'hen-attack': 431, 'hen-defeated': 255,
             'berry-idle': 248, 'berry-charge': 337, 'berry-throw': 495,
