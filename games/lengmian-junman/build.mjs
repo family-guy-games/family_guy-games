@@ -4,10 +4,10 @@ import {catalog,launcher,wrap,skillImages,miniCatalog} from './platform/levels.m
 import {execFileSync} from 'node:child_process'
 import {writeFileSync,readdirSync,mkdirSync,unlinkSync} from 'node:fs'
 import {buildEntry} from './levels/upside-down-street/build.mjs'
-const levels=catalog().filter(l=>l.published)
+const levels=catalog({release:true}).filter(l=>l.published)
 const minis=miniCatalog()
 for(const dir of [webDir,dirname(archive),dirname(offlineFile)])mkdirSync(dir,{recursive:true})
-const {meta,html,offline,images}=buildEntry()
+const {meta,html,offline,images}=buildEntry({release:true})
 levels.unshift(wrap(meta,html))
 for(const [name,data] of skillImages)images.set(name,data)
 const files=[...images.keys()]

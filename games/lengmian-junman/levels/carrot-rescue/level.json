@@ -1,7 +1,63 @@
 {
   "title": "胡萝卜营救",
-  "characters": ["lengmian-junman", "qiao-bu-re", "xiao-cheng-xu", "maigei"],
+  "characters": [
+    "lengmian-junman",
+    "qiao-bu-re",
+    "xiao-cheng-xu",
+    "maigei"
+  ],
   "published": true,
   "order": 1,
-  "maxKills": 7
+  "maxKills": 7,
+  "difficulty": {
+    "version": 1,
+    "coefficient": 1.15,
+    "entryXp": 130,
+    "adjust": {
+      "normalHp": 1.2,
+      "eliteHp": 1.2,
+      "damage": 1.18
+    },
+    "encounter": {
+      "normal": [
+        [
+          70,
+          2
+        ],
+        [
+          55,
+          1
+        ],
+        [
+          60,
+          1
+        ]
+      ],
+      "elite": [
+        [
+          178,
+          1
+        ],
+        [
+          274,
+          1
+        ]
+      ],
+      "bossBars": [
+        560,
+        560
+      ],
+      "maxHit": 18,
+      "peakMultiplier": 1.5,
+      "peakEnemies": 3,
+      "mechanics": [
+        "鼓舞旗手×1.5",
+        "抢胡萝卜",
+        "45秒投喂5次",
+        "兔Boss双阶段",
+        "召唤蟑螂（并发可变）"
+      ]
+    },
+    "exceptions": {}
+  }
 }
