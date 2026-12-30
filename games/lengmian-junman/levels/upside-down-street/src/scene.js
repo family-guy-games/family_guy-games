@@ -354,7 +354,8 @@ function monsters(){
     const sp=spawnPose(e.spawn)
     oval(x,e.floor,48*sp.sh,7*sp.sh,'#100d316b')
     spawnBurst(x,e.floor,sp,type===3?yellow:mint)
-    const bob=sin(clock*(field?1:6)+type)
+    // The hen's planted feet stay on its ground anchor; physical y still handles launch/knockback.
+    const bob=type===4?0:sin(clock*(field?1:6)+type)
     const xDraw=x-e.dir*90*(1-sp.drop),yDraw=y-(1-sp.drop)*(y+h+30)
     c.save()
     move(xDraw,yDraw-abs(bob)*3,e.dir*.16*sp.st,sp.sx,sp.sy)
