@@ -88,7 +88,7 @@ try{
       const matching=rendered.filter(({rect:[x,y,w,h]})=>x===cell*1024&&y===0&&w===1024&&h===704)
       assert(matching.length,pose+' must draw the matching V6 cell instead of the legacy atlas')
       for(const {scaleX,scaleY} of matching){
-        assert(Math.abs(scaleX-103/540*1.1)<1e-6,pose+' must keep the 10% visual enlargement')
+        assert(Math.abs(scaleX-103/540*1.2)<1e-6,pose+' must keep the 20% visual enlargement from the original size')
         assert(Math.abs(scaleX-scaleY)<1e-6,pose+' must preserve body proportions')
       }
       if(!online)await page.screenshot({path:screenshotDir+'/boxer-'+pose+'.png'})

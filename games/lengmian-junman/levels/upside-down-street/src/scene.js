@@ -268,7 +268,7 @@ function spriteTileFace(n,face,dir){
   c.scale(-dir,1);mahjong(n,64,88)
   c.restore()
 }
-const boxerDrawScale=1.1
+const boxerDrawScale=1.2
 function monsterSprite(key,h,dir=-1,tile=0){
   const boxerPose={'boxer-idle':0,'boxer-attack':1,'boxer-defeated':2}[key]
   if(boxerPose!==undefined){
