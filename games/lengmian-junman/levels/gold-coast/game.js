@@ -109,6 +109,10 @@ const side={floor:()=>roads[stage][2],width:roads[3][1],air:airborne,
       return basicHits(p,basic,boss,53,73)
     }
     return enemies.some(e=>basicHits(p,basic,e))
+  },
+  hexSignature(signature,target,a,bonds){
+    const dir=sign(target.x-hero.x||1)
+    showHexSignature(signature,target.x-dir*29,target.y-target.h*.53,a.damage>=22,bonds)
   }}
 let hero,boss,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
 let cooldown,checkpoint=0,hexOrbs,hexPaused,bossEscaped
@@ -122,6 +126,7 @@ function applyHex(event){
   hero.hp=min(hero.maxHp,hero.hp+(event.card?.heal||0))
   hexPaused=false
   clearInput()
+  if(event.card)showHexSignature(Hex.signatureProfile(event.card),hero.x,hero.y-105,true)
   label(hero.x,hero.y-176,event.card?.name||'海克斯生效',mint,32)
   frame()
 }
@@ -149,7 +154,7 @@ function enter(n){
     elite:type===2||n===2&&type===0, // 金条飞人和云端擂台的金币拳手
     delay:.55,prep:0,swing:0,stun:0,spawn:SPAWN_TIME+i*.09
   }))
-  deaths=[];shots=[];teeth=null
+  deaths=[];shots=[];resetTooth()
   if(n)label(a+220,y-206,districts[n],yellow)
 }
 function reset(duel=false){
@@ -161,7 +166,8 @@ function reset(duel=false){
   kills=checkpoint
   hero=Object.assign(level.player,Combat.player(),{
     x:210,y:roads[0][2],dir:1,vy:0,ground:true,jumps:0,move:false,act:null,knock:0,
-    inv:0,stun:0,combo:0,chain:0,steps:2,charge:0,haste:0,edge:0
+    inv:0,stun:0,combo:0,chain:0,steps:2,charge:0,haste:0,edge:0,
+    bondCounts:{},fistProgress:0,hexFieldPlus:0
   })
   if(duel){
     Object.assign(hero,Adventure.stats(run,kills))
@@ -188,6 +194,15 @@ function label(x,y,text,color,size=28){
 }
 function burst(x,y,color,r=42){
   fx.push({x,y,color,r,age:0,end:.24})
+}
+function showHexSignature(signature,x,y,power=false,bonds=[]){
+  if(!signature)return
+  fx.push({x,y,signature,power,age:0,end:.44+signature.tier*.05})
+  if(signature.lead)label(x,y-74,signature.name,signature.accent,26)
+  for(const bond of bonds){
+    fx.push({x,y,bond,power,age:0,end:.86})
+    label(x,y-110,bond.name+' · 羁绊',bond.accent||'#ffe36d',30)
+  }
 }
 
 // 横版执行器唯一的碰撞入口。原地反击、普通连招和回球都只在确实接触时结算。
@@ -235,6 +250,7 @@ function contact(a,e){
     e.hp=max(0,e.hp-amount)
     const hx=Hex.hit(hero,{...ctx,amount})
     Combat.sync(hero,kills)
+    showHexSignature(hx.signature,e.x-sign(e.x-hero.x)*29,e.y-e.h*.53,a.damage>=22,hx.bondHexes)
     if(hx.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
   }
   const hard=a.damage>=22,dir=sign(e.x-hero.x)
@@ -270,8 +286,10 @@ function contact(a,e){
   if(e.floor===side.floor()&&panel&&x>panel.x-42&&x<panel.end+42)
     x=x<(panel.x+panel.end)/2?panel.x-54:panel.end+54
   // contact 在死亡后拒绝后续命中。满四张时也能拾取第五个发球进行替换。
-  if(Hex.shouldDrop(e.elite))
+  if(Hex.shouldDrop(e.elite)){
     hexOrbs.push({x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013,hold:0})
+    Hex.notifyDrop()
+  }
   if(e.elite){
     fruit.push({x,y:e.floor-49,kind:'heal'})
     if(Hex.rollsDrop('dice'))fruit.push({x:x+22,y:e.floor-49,kind:'dice'})
@@ -510,7 +528,7 @@ function settle(escaped){
   shots=[];fruit=[];freeze=0;shake=escaped?0:11;field=0
   clearInput()
   if(sword())blade.interrupt()
-  hero.act=null;hero.move=false;teeth=null
+  hero.act=null;hero.move=false;resetTooth()
   boss.finishX=hero.x
   phase(escaped?'escape':'defeated')
   if(!escaped){burst(boss.x,boss.y-94,yellow,126);sfx('boom')}
@@ -1393,6 +1411,8 @@ function scene(){
       loot(f.loot,f.x,f.y,f.r*(.55+.72*v))
       c.restore();continue
     }
+    if(f.bond){Hex.drawBondHex(c,f.bond,v,f.x,f.y,f.power);continue}
+    if(f.signature){Hex.drawSignature(c,f.signature,v,f.x,f.y,f.power);continue}
     if(f.kind){bladeView.bladeEffect(f,1-v);continue}
     move(f.x,f.y-(f.text?67*v:0),-.11)
     c.globalAlpha=min(1,(1-v)*3)
@@ -1630,7 +1650,7 @@ function status(){
 function skill(key,x,y,w,binding,name,col){
   if(key==='back'&&canEquip()){key='book';binding='H';name='海克斯'}
   const pressed=held.has(key),cd=hero.cd[key==='back'&&sword()?'lasso':key]
-  const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:teeth)||key==='field'&&(field||hero.energy<100||sword()&&blade.sword.boost)
+  const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:Hex.canTooth(hero,teeth))||key==='field'&&(field||hero.energy<100||sword()&&blade.sword.boost)
   // 靠近发球并按住普攻 0.8 秒后，普攻键显示「拾取」和到 1.5 秒确认的进度条。
   const pick=key==='attack'?Hex.holdUi(pickupOrb()?.hold):0
   hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
@@ -1668,7 +1688,7 @@ function controls(){
     skill('kick',790,638,127,'',kit.kick.name,'#ffc06a')
     skill('punch',660,638,127,'',kit.punch.name,'#ffe191')
     skill('field',530,638,127,'','力场','#ff86b4')
-    if(sword()?canEquip()||blade.anger:teeth)skill('back',400,638,127,'',sword()?'捆绑':'回牙',mint)
+    if(sword()?canEquip()||blade.anger:Hex.canTooth(hero,teeth))skill('back',400,638,127,'',sword()?'捆绑':'回牙',mint)
   }else{
     const opts=[['left','A','←',white],['right','D','→',white],['jump','空格','跳跃',white],['attack','J','普攻',yellow],['punch','U',kit.punch.name,'#ffdd90'],['kick','I',kit.kick.name,'#ffbf69'],['step','O',kit.step.name,'#85edff']]
     if(kit.counter)opts.push(['back','F',sword()?'捆绑':'回牙',mint])

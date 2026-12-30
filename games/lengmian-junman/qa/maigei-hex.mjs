@@ -51,15 +51,15 @@ for(const [kind,rows] of groups){
   }
 }
 
-// Restore all classic cards with old IDs/effect values, including exact
+// Restore all classic cards with stable IDs and current values, including exact
 // combinations with the new universal cards. The heat scene still bans
 // speed-fruit (sugar) at draw time, but the ID is always loadable.
 const classic={
-  meat:['maxHp',20],fist:['directDamage',1.10],skin:['damageTaken',.90],
+  meat:['maxHp',20],fist:['directDamage',1],skin:['damageTaken',.90],
   shoes:['moveSpeed',1.15],battery:['energyOnHit',1],fruit:['fruitHeal',10],
   delivery:['pickup',2],sugar:['speedFruit',4],ranged:['rangedDamageTaken',.75],
   melee:['meleeDamageTaken',.85],buffet:['maxHp',35],saver:['cooldown',.82],
-  'heavy-fist':['directDamage',1.18],reckless:['directDamage',1.50]
+  'heavy-fist':['directDamage',1.18],reckless:['directDamage',1.35]
 }
 for(const [id,[key,value]] of Object.entries(classic)){
   H.attach({...H.begin(),active:[id]})
@@ -68,7 +68,9 @@ for(const [id,[key,value]] of Object.entries(classic)){
   assert(H.poolFor('lengmian-junman').some(c=>c.id===id))
 }
 H.attach({...H.begin(),active:['gongji','heavy-fist','reckless','fist']})
-assert(Math.abs(H.modifiers().directDamage-1.93)<1e-10)
+assert(Math.abs(H.modifiers().directDamage-1.63)<1e-10)
+assert.equal(H.damage({},100,{type:'jab'}),115)
+assert.equal(H.damage({},100,{type:'thrust'}),100)
 assert.equal(H.taken(100),120)
 H.attach({...H.begin(),active:['skin','ranged','melee','tiegu']})
 assert.equal(H.taken(100,'ranged'),68)

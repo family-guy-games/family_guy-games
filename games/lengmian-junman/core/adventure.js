@@ -17,7 +17,7 @@ function createAdventure(roster,hex=null,training=null){
   function begin(hero,stage){
     if(!Object.hasOwn(roster,hero))throw Error('未知角色')
     return {hero,stage,revivesLeft:MAX_REVIVES,xp:0,hp:100,boons:[],completed:[],pending:false,done:false,
-      ...(hex?{hex:hex.begin()}:{}),
+      ...(hex?{hex:hex.begin(),hexGuideSeen:false}:{}),
       ...(training?{skillLevels:training.begin(),skillPending:null,skillBase:1}:{})}
   }
   function clear(run,report,limit){
@@ -159,6 +159,10 @@ function createAdventure(roster,hex=null,training=null){
     return {id,name,level:(run.skillLevels?.[id]||0),max:training.MAX,
       effect:training.describe(id,name,kit?.style)}
   }
+  // Absence represents a pre-onboarding save: never reintroduce pickup hints to returning players.
+  function markHexGuide(run){
+    return run?.hexGuideSeen===false?{...run,hexGuideSeen:true}:null
+  }
   function valid(run,list){
     const pendingSkill=run?.skillPending
     return run&&Object.hasOwn(roster,run.hero)&&list.some(l=>l.id===run.stage)&&
@@ -166,6 +170,7 @@ function createAdventure(roster,hex=null,training=null){
       Number.isSafeInteger(run.xp)&&run.xp>=0&&Array.isArray(run.boons)&&run.boons.every(b=>Object.hasOwn(upgrades,b))&&
       Number.isInteger(run.hp)&&run.hp>0&&run.hp<=stats(run).maxHp&&
       typeof run.done==='boolean'&&typeof run.pending==='boolean'&&!(run.pending&&run.done)&&
+      (run.hexGuideSeen===undefined||typeof run.hexGuideSeen==='boolean')&&
       (run.completed===undefined||Array.isArray(run.completed)&&run.completed.every(id=>typeof id==='string')&&
         new Set(run.completed).size===run.completed.length&&run.completed.includes(run.stage)===run.done)&&
       (run.bossEscaped===undefined||run.bossEscaped!==null&&typeof run.bossEscaped==='object'&&
@@ -181,7 +186,7 @@ function createAdventure(roster,hex=null,training=null){
           pendingSkill.offer.every(id=>training.slots.includes(id)&&run.skillLevels[id]<training.MAX)))
   }
   return {roster,MAX_REVIVES,reviveText,upgrades,stats,begin,clear,choose,grant,offerHex,pickHex,replaceHex,discardHex,rerollHex,addHexDice,keepHex,retryHex,
-    skillOwed,autoSkill,skillInfo,valid,resume,hex,training}
+    skillOwed,autoSkill,skillInfo,markHexGuide,valid,resume,hex,training}
 }
 const Adventure=createAdventure(/* roster */,typeof createHex==='function'?createHex():null,
   typeof createSkillTraining==='function'?createSkillTraining():null)
