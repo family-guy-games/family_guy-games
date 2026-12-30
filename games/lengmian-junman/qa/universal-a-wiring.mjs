@@ -44,7 +44,7 @@ for(const [name,prep,params,bad] of cases){
   assert(!H.has(id))
   assert.deepEqual(effect(off,key,...params(off)),absent,id+' real unowned')
   for(const hero of ['lengmian-junman','maigei']){
-    assert(H.poolFor(hero).some(c=>c.id===id),id+' actual pool '+hero)
+    assert.equal(H.poolFor(hero).some(c=>c.id===id),!H.card(id).legacy,id+' actual pool '+hero)
   }
 }
-console.log('34/34 universal-a exact shared Hex active/kept/unowned/cooldown/unmet-condition assertions passed')
+console.log('34/34 universal-a definitions passed shared Hex assertions; pool eligibility follows legacy state')

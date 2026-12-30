@@ -10,6 +10,37 @@ function createHex(){
   const HOLD_TIME=1.5
   const DROP_RATES=Object.freeze({energy:.12,dice:.2})
   const OWNERS=Object.freeze(['common','lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei'])
+  const FORMAL_OWNERS=new Set(['common','lengmian-junman','maigei'])
+  const ACTIVE_CARD_IDS=new Set([
+    'gongji','tipo','zhuanzhu','jianru','skin','shoes','battery','ranged','melee',
+    'common-first-impression','common-padding','common-pocket','universal-a-anticipate',
+    'universal-b-impact-spring','universal-b-warm-thread','universal-b-blocked-breath',
+    'universal-c-cross-cd','universal-c-field-rest','universal-c-follow-basic','universal-c-silent-hit',
+    'yizhan','tiegu','xuneng','yuezhan','buffet','saver','heavy-fist',
+    'common-armorer','common-reflection','common-field-medic','common-breath',
+    'common-retort','universal-a-toolbox','universal-a-loaded',
+    'universal-c-cast-trio',
+    'buqu','xueshi','beishui','diejiaolong','reckless','common-field-shield',
+    'common-reserve','common-rotation','universal-b-strong-shield-repay',
+    'universal-c-exact-relay',
+    'qishi','lianhuan','cold-marknormal','liaoya','cold-toothenergy','cold-toothhurt','huti',
+    'cold-fieldtime','cold-fieldentry','cold-fieldstep','yayin','cold-marktooth','cold-markstep',
+    'cold-stepguard','cold-chargef','cold-reach','cold-toothrange','cold-markstrike','cold-chainstep','cold-fullkick',
+    'moya','huichun','shizhiren','lianguan','cold-jabflow',
+    'cold-stepe','cold-steppunch','cold-blastreach','cold-chargeguard','cold-punchkick',
+    'cold-toothshield','cold-toothpayback','cold-markheavy','cold-markpop','cold-chainvar',
+    'huimaqiang','wanyaguizong','juedui','wushuang','cold-fistfinish',
+    'cold-stepcharge','cold-fullblast','cold-toothcycle',
+    'cold-markpierce','cold-markshield',
+    'maigei-open','maigei-hop','maigei-edge','maigei-edgeJ','maigei-uCdr','maigei-uReach',
+    'maigei-uFoot','maigei-iQuick','maigei-iCdr','maigei-oCdr','maigei-oDmg','maigei-kJump',
+    'maigei-kTime','maigei-uiTime','maigei-uiReach','maigei-longJ','maigei-second','maigei-edgeFoot','maigei-iReach','maigei-oWind',
+    'maigei-finish','maigei-jStep',
+    'maigei-edgeBack','maigei-edgeCast','maigei-uEnd','maigei-uI','maigei-iWalk','maigei-iFull',
+    'maigei-oU','maigei-oLast','maigei-oArmor','maigei-kStep','maigei-kDrill','maigei-jReach',
+    'maigei-ioReach','maigei-backJ','maigei-edgeStart','maigei-uFan','maigei-uCount','maigei-iWide','maigei-oDouble','maigei-ikPower',
+    'maigei-kHeart','maigei-kCycle','maigei-ojEnd'
+  ])
   const STACK_KEYS=Object.freeze(['fist','will','dragon','bud','pressure','seed','hits'])
   const SIGNATURE_STYLES=Object.freeze({
     '连击':'flurry','连招':'flurry','普攻':'slash','剑心':'slash','拔刀斩':'slash',
@@ -266,7 +297,11 @@ function createHex(){
       group.map(([id,,name,effect],index)=>({
         id:'maigei-'+id,owner:'maigei',tier:Math.floor(index/5),unlock:1,kind,name,effect
       })))
-  ].map(card=>Object.freeze({...card,mods:Object.freeze({...card.mods})})))
+  ].map(card=>Object.freeze({
+    ...card,
+    legacy:card.legacy===true||FORMAL_OWNERS.has(card.owner)&&!ACTIVE_CARD_IDS.has(card.id),
+    mods:Object.freeze({...card.mods})
+  })))
   const byId=new Map(cards.map(card=>[card.id,card]))
   let currentHero=null,current=begin(),attached=false,locked=false,listening=false,echoes=[],dropNotified=false
   let signatureLead=null,signatureCursor=0

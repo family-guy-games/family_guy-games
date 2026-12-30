@@ -15,7 +15,10 @@ const actualSource=['characters/maigei/card-catalog.js','core/hex-common-expansi
   'core/hex-cold-expansion.js','core/hex-universal-a.js','core/hex-universal-b.js','core/hex-universal-c.js','core/hex.js'].map(read).join('\n')+'\n;createHex'
 const actualWindow={}
 const createHex=runInNewContext(actualSource,{window:actualWindow,parent:actualWindow,addEventListener(){}})
-assert.equal(createHex().poolFor('lengmian-junman').length,255)
+const actual=createHex()
+assert.equal(actual.poolFor('lengmian-junman').length,90)
+assert.equal(actual.cards.filter(c=>c.owner==='lengmian-junman'&&!c.legacy).length,45)
+assert.deepEqual([0,1,2].map(tier=>actual.cards.filter(c=>c.owner==='lengmian-junman'&&!c.legacy&&c.tier===tier).length),[20,15,10])
 const oldCounts={
   连击:[2,1,1],身法:[0,0,0],冲拳蓄踢:[0,0,0],回牙:[1,0,1],牙印:[1,1,1],时停:[1,2,1],连招:[0,0,0]
 }

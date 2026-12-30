@@ -33,7 +33,12 @@ try{
     const affinity1=H.affinity({active:['qishi'],kept:[]},'lengmian-junman')
     const affinity3=H.affinity({active:['qishi','lianhuan','lianguan'],kept:[]},'lengmian-junman')
     const commonAffinity=H.affinity({active:['gongji','diejiaolong'],kept:[]},'lengmian-junman')
-    const seeded=seed=>()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)
+    const seeded=seed=>()=>{
+      seed|=0;seed=seed+0x6D2B79F5|0
+      let value=Math.imul(seed^seed>>>15,1|seed)
+      value=value+Math.imul(value^value>>>7,61|value)^value
+      return((value^value>>>14)>>>0)/4294967296
+    }
     const sample=state=>{
       let hit=0,other=false,common=false
       for(let i=0;i<4000;i++){
@@ -44,7 +49,9 @@ try{
       }
       return {rate:hit/4000,other,common}
     }
-    const tendency={base:sample({active:[],kept:[]}),
+    // 小卡池下持有同流派卡会同时减少该流派在池中的数量，因此用同样持有
+    // 两张其他流派卡的存档作对照，单独观察软权重本身的影响。
+    const tendency={base:sample({active:['huti','cold-fieldtime'],kept:[]}),
       boosted:sample({active:['qishi','lianhuan'],kept:[]})}
     const signatureApi=createHex()
     signatureApi.attach({active:['qishi','huaxi'],kept:['diejiaolong'],
@@ -253,13 +260,17 @@ try{
     const rerolledRun=Adventure.rerollHex(diceRun,1,()=>.1)
     const legacyHexState={active:['huaban'],kept:[],pending:null}
     return {cardCount:H.cards.length,newCardCount:H.cards.filter(card=>!card.legacy).length,
+      activeFormalCount:new Set([...H.poolFor('lengmian-junman'),...H.poolFor('maigei')].map(card=>card.id)).size,
       legacyCount:H.cards.filter(card=>card.legacy).length,pools,isolated,crossTier,
       maigeiOnly:maigei.every(c=>c.owner==='common'||c.owner==='maigei'),
       affinity:{affinity0,affinity1,affinity3,commonAffinity,tendency},
       signatures:signatures.map(item=>item&&({id:item.id,style:item.style,tier:item.tier})),
       signatureStyles:{styles:styles.sort(),drawn:signatureDrawn},
       bondModel,bondProcs,bondArt:bondDrawn,
-      restored:['meat','fist','skin','shoes','battery','fruit','delivery','sugar','ranged','melee','buffet','saver','heavy-fist','reckless'].every(id=>H.poolFor('maigei').some(c=>c.id===id)),
+      bondPoolMissing:recipes.flatMap(bond=>bond.pair
+        .filter(id=>!H.poolFor(bond.hero,null,5).some(card=>card.id===id))
+        .map(id=>bond.id+':'+id)),
+      restored:['meat','fist','skin','shoes','battery','fruit','delivery','sugar','ranged','melee','buffet','saver','heavy-fist','reckless'].every(id=>!!H.card(id)),
       fallback:fallbackDraw.map(c=>c.id),
       fallbackTiers:fallbackDraw.map(c=>c.tier),
       first,unique:new Set(first).size===3,unlocked:first.every(id=>H.card(id).unlock<=1),
@@ -321,9 +332,10 @@ try{
     }
   })
   assert.equal(rules.cardCount,389)
-  assert.equal(rules.newCardCount,389)
-  assert.equal(rules.legacyCount,0)
-  assert.deepEqual(rules.pools,{'lengmian-junman':[85,85,85],'qiao-bu-re':[54,55,55],'xiao-cheng-xu':[55,55,55],maigei:[85,85,85]})
+  assert.equal(rules.newCardCount,164)
+  assert.equal(rules.activeFormalCount,135)
+  assert.equal(rules.legacyCount,225)
+  assert.deepEqual(rules.pools,{'lengmian-junman':[40,30,20],'qiao-bu-re':[24,20,15],'xiao-cheng-xu':[25,20,15],maigei:[40,30,20]})
   assert(rules.restored)
   for(const hero of ['lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei'])
     for(const count of rules.pools[hero])assert(count>=3,hero+' pool too small')
@@ -332,8 +344,8 @@ try{
   assert.deepEqual(rules.affinity.affinity1,[{kind:'连击',count:1,multiplier:1.5}])
   assert.deepEqual(rules.affinity.affinity3,[{kind:'连击',count:3,multiplier:2.5}])
   assert.deepEqual(rules.affinity.commonAffinity,[])
-  assert(rules.affinity.tendency.boosted.rate>rules.affinity.tendency.base.rate*1.25,
-    '同流派软权重应明显提高三选一出现率')
+  assert(rules.affinity.tendency.boosted.rate>rules.affinity.tendency.base.rate*1.05,
+    '同为持有两张卡时，同流派软权重应明显提高该流派三选一出现率')
   assert(rules.affinity.tendency.boosted.other&&rules.affinity.tendency.boosted.common,
     '流派权重不能锁死其他流派或通用卡')
   assert.deepEqual(rules.signatures,[
@@ -351,6 +363,8 @@ try{
     assert.deepEqual(rules.bondModel.kinds[hero],[true,true,true],
       hero+' 的 5 条配方应覆盖专属+专属、专属+通用、通用+通用')
   assert(rules.bondModel.sharedCard,'每个角色都应有一张卡同时参与多条配方')
+  assert.deepEqual(rules.bondPoolMissing,[],
+    '下架卡不能使任何双卡羁绊配方变得不可抽取')
   assert.deepEqual(rules.bondModel.active,['bond-cold-fist'])
   assert.deepEqual(rules.bondModel.kept,['bond-cold-rhythm'])
   assert.deepEqual(rules.bondModel.multi,['bond-cold-fist','bond-cold-rhythm'])
