@@ -25,9 +25,9 @@ try{
     hero.x=e.x-400;hero.y=e.floor;hero.inv=999
     cam=e.x-660;clock=1;fx=[]
     return {name:e.name,hp:e.hp,power:e.power,wind:e.wind,speed:e.speed,reach:e.reach,x:e.x,floor:e.floor,
-      image:art.dalilang.complete&&art.dalilang.naturalWidth>0}
+      image:art.monsters.complete&&art.monsters.naturalWidth>0}
   })
-  assert.deepEqual(await setup(),{name:'大力螂',hp:132,power:18,wind:.9,speed:88,reach:192,x:3210,floor:555,image:true})
+  assert.deepEqual(await setup(),{name:'大力螂',hp:125,power:14,wind:.9,speed:88,reach:192,x:3210,floor:555,image:true})
   await game.evaluate(()=>frame())
   await page.screenshot({path:out+'/idle.png'})
 
@@ -58,7 +58,7 @@ try{
   assert.equal(await game.evaluate(()=>{
     const e=enemies[0];enemyTick(.01)
     hero.x=e.x-60;hero.dir=1;hero.y=e.y
-    action('hit',8,.2,0,122,25);strike(hero.act)
+    action('hit',8,.2,0,122,25);strike(hero.act);enemyTick(0)
     return !e.flight&&e.y===e.floor
   }),true,'hit cancels takeoff')
 
@@ -70,7 +70,7 @@ try{
     const hp=e.hp
     action('hit',8,.2,0,122,25);strike(hero.act)
     const damaged=e.hp;strike(hero.act)
-    if(!(damaged<hp&&damaged===e.hp&&e.flight?.phase==='fall'))return false
+    if(!(damaged<hp&&damaged===e.hp&&e.flight?.phase==='air'&&e.stun>0))return false
     for(let i=0;i<180;i++)enemyTick(1/120)
     return !e.flight&&e.y===e.floor&&e.vy===0
   }),true,'air hit is deduplicated, cancels forward flight and lands')
@@ -83,11 +83,11 @@ try{
     enemyTick(.89)
     if(hero.hp!==hp)return false
     enemyTick(.02)
-    if(hero.hp!==hp-18||e.swing<=0)return false
+    if(hero.hp!==hp-14||e.swing<=0)return false
     const once=hero.hp
     enemyTick(.1);frame()
     return hero.hp===once&&fx.some(f=>f.color==='#ff8b35')
-  }),true,'original .9s windup, 18 damage, one hit and orange shock')
+  }),true,'original .9s windup, calibrated 14 damage, one hit and orange shock')
   await page.screenshot({path:out+'/slam.png'})
 
   for(const [distance,height] of [[200,0],[100,110]]){
@@ -121,7 +121,7 @@ try{
     if(kills!==before||deaths.length)return false
     reset();enter(2)
     const e=enemies.find(e=>e.type===2)
-    return !e.flight&&e.y===e.floor&&e.vy===0&&e.hp===132&&deaths.length===0
+    return !e.flight&&e.y===e.floor&&e.vy===0&&e.hp===125&&deaths.length===0
   }),true,'death expires once and retry starts grounded')
 
   await setup()
@@ -133,6 +133,56 @@ try{
     hexPaused=false;reset();enter(2)
     return same&&!enemies.find(e=>e.type===2).flight
   }),true,'hex pause and restart leave no stale flight')
+
+  // Measure actual draw transforms at the approved PNG's contact points, rather
+  // than assuming the bottom of the sprite is a foot (it can be sparks/a hammer).
+  await setup()
+  const contacts=await game.evaluate(()=>{
+    const e=enemies[0],draw=ctx.drawImage,results=[]
+    const points={
+      'roach-idle':{crop:[64,135,708],point:[610,790]},
+      'roach-attack':{crop:[17,177,720],point:[680,686]},
+      'roach-defeated':{crop:[24,24,741],point:[520,365]}
+    }
+    let contact
+    ctx.drawImage=function(image,...args){
+      if(image===art.monsters){
+        const key=Object.keys(points).find(k=>monsterFrames[k].rect[0]===args[0]&&monsterFrames[k].rect[1]===args[1])
+        if(key){
+          const {crop,point}=points[key],ratio=args[2]/crop[2]
+          const m=this.getTransform()
+          contact=m.b*(point[0]-crop[0])*ratio+m.d*(point[1]-crop[1])*ratio+m.f
+        }
+      }
+      return draw.call(this,image,...args)
+    }
+    try{
+      for(const dir of [-1,1])for(const time of [0,.2,.5,.8]){
+        clock=time;Object.assign(e,{dir,y:e.floor,spawn:0,flash:0,stun:0,prep:0,swing:0,flight:null})
+        for(const state of ['idle','windup','attack','takeoff','land','defeated']){
+          enemies=[e];deaths=[];e.prep=state==='windup'?.4:0;e.swing=state==='attack'?.2:0
+          e.flight=['takeoff','land'].includes(state)?{phase:state,t:.1}:null
+          if(state==='defeated'){
+            deaths=[{...e,dir,age:.06+time*.3,end:.62,hard:true}];enemies=[]
+          }
+          contact=undefined;frame()
+          if(contact===undefined||Math.abs(contact-e.floor)>.5)throw Error(`floating ${state} dir=${dir} clock=${time}: ${contact} vs ${e.floor}`)
+          results.push({state,dir,time,gap:contact-e.floor})
+        }
+      }
+      // Airborne corpses descend to the same contact plane without an extra hop.
+      enemies=[];deaths=[{...e,dir:1,y:e.floor-80,age:0,end:.62,hard:true}]
+      let previous=-Infinity
+      for(const age of [0,.04,.08,.16,.24,.33]){
+        deaths[0].age=age;frame()
+        if(contact<previous-.5||contact>e.floor+.5)throw Error('airborne corpse rises or sinks through floor')
+        previous=contact
+      }
+      if(Math.abs(contact-e.floor)>.5)throw Error('airborne corpse never grounds')
+    }finally{ctx.drawImage=draw}
+    return results.length
+  })
+  assert.equal(contacts,48,'both facings: idle, windup, attack, takeoff, landing and grounded defeat')
 
   // Exercise actual packaging from a Toy-style nested URL as well as the offline data URLs.
   const root=resolve('output/web')
@@ -150,7 +200,7 @@ try{
   web.on('pageerror',e=>errors.push(e.message))
   await web.addInitScript(()=>{window.requestAnimationFrame=()=>0})
   const loaded=await enter(web,`http://127.0.0.1:${server.address().port}/toy/nested/index.html?practice=1`)
-  assert.equal(await loaded.evaluate(()=>art.dalilang.complete&&art.dalilang.naturalWidth===1600),true)
+  assert.equal(await loaded.evaluate(()=>art.monsters.complete&&art.monsters.naturalWidth===2304),true)
   await loaded.evaluate(()=>{reset();enter(2);started=true;cam=2700;enemies.forEach(e=>e.spawn=0);frame()})
   await web.screenshot({path:out+'/landscape-touch.png'})
   await web.setViewportSize({width:390,height:844})
@@ -161,7 +211,7 @@ try{
   assert.equal(await loaded.evaluate(()=>mode),'pause')
   await web.screenshot({path:out+'/portrait-touch.png'})
   assert.deepEqual(errors,[])
-  console.log('大力螂 V3: stats/spawn, leap/pause/hit/landing, slam/dodge, kill/drop/retry, offline + Toy subdirectory and portrait touch passed')
+  console.log('大力螂 V3: 48 grounded contact checks, airborne corpse descent, stats/spawn, leap/pause/hit/landing, slam/dodge, kill/drop/retry, offline + Toy subdirectory and portrait touch passed')
 }finally{
   await browser.close()
   if(server)await new Promise(r=>server.close(r))
