@@ -4,7 +4,7 @@
 
 | 任务 | 怪物 | 使用稿 |
 | --- | --- | --- |
-| XIONGJI-136 | 忧郁拳手 | V5：保留 V4 待机，修正出拳肩臂连接与倒地尾根；见 `melancholy-boxer/README.md` |
+| XIONGJI-136 | 忧郁拳手 | V7：局部补回出拳肚腩，沿用已确认的大小、肩臂连接与倒地尾根；见 `melancholy-boxer/README.md` |
 | XIONGJI-137 | 呕蛋炮手 | V4：正常与虚弱各两态、唯一虚弱击败态 |
 | XIONGJI-138 | 大力螂 | V3：待机、砸地、飞跃、击败 |
 | XIONGJI-139 | 纯爱战士 | V4：捧花、挥旗、击败 |
@@ -13,7 +13,7 @@
 
 主体由 imagegen CLI 的 `gpt-image-2`（high）生成／编辑，参考本关 `art/fringe.png`、`art/fury.png`，并输入上一轮对应角色稿。未使用旧程序化怪物作为主体或风格来源。透明底通过本地色键抠图取得，非模型原生透明。原始生成大图、参考图和每轮资料包保存在上述任务附件。
 
-`approved/` 保存六怪统一接入时的透明姿态原件与可用的提示词／整理说明；`provenance.json` 记录每张源图 SHA-256。其中 `136-v4/` 为历史稿，运行时已由 `melancholy-boxer/` 的 V5 独立图集覆盖，其来源与校验值见该目录的 `manifest.json`。炮手沿用已生成的五张图，本轮无新增模型调用。两张 `141*/pose-7.png` 与已认可 V3 爆浆图逐字节一致。
+`approved/` 保存六怪统一接入时的透明姿态原件与可用的提示词／整理说明；`provenance.json` 记录每张源图 SHA-256。其中 `136-v4/` 为历史稿，运行时已由 `melancholy-boxer/` 的 V7 独立图集覆盖，其来源与校验值见该目录的 `manifest.json`。炮手沿用已生成的五张图，本轮无新增模型调用。两张 `141*/pose-7.png` 与已认可 V3 爆浆图逐字节一致。
 
 运行 `python3 art-src/pack-approved.py`（需要 Pillow）生成 `art/monsters.png` 和 `src/monster-atlas.js`。脚本缩放、排版、记录身体高度与脚底锚点，把攻击图中已经离手的投射物切开，并局部调整大力螂后脚落点；不生成或重画怪物。34 个图集项包括 32 个状态和两种鸡蛋投射物。源图保持原样。
 
