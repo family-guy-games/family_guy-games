@@ -90,6 +90,8 @@ export async function checkLoveChick(frame){
         f.lovePhase=phase;calls.length=0;drawLoveChick(f)
         check(calls.length===1&&calls[0].image===art.loveChick&&calls[0].args[0]===sourceX,'非冲锋状态保留V4 '+phase)
       }
+      deaths=[{...f,age:.2,end:.7,hard:false}];calls.length=0;drawDeaths()
+      check(calls.length===1&&calls[0].image===art.loveChick&&calls[0].args[0]===1024,'共用死亡绘制保留V4击败姿态')
     }finally{c.drawImage=drawImage;c.restore()}
     reset()
     return 'wave/rush/recovery, aura, hit, dodge, stun, death, pause, field, restart, V4/V5 OK'

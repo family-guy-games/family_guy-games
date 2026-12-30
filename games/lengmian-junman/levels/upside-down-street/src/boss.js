@@ -41,7 +41,7 @@ function burrowPose(f,dir){
   return [arenaY-240+400*g*g,beakTurn(PI/2,dir)]
 }
 function peck(){
-  const b=boss,p=hero,d=18
+  const b=boss,p=hero,d=Difficulty.hit(18)
   if(b.pecked)return
   const before=p.hp
   damage(d,b.k)
