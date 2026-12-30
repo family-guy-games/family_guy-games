@@ -13,33 +13,32 @@ const {meta,offline}=buildEntry()
 const scenes=[wrap(meta,offline),...catalog().filter(x=>x.published)]
 const sideProbe=`window.universalQA=()=>({
 ready:playable,
-hitSkill(){
+loadedHit(){
   reset();started=true;mode='play'
   const p=hero,e=enemies[0];enemies=[e]
   Object.assign(e,{hp:1000,max:1000,spawn:0,x:p.x+55,y:p.y,floor:p.y,delay:90})
-  p.dir=1;p.act=null;p.stun=0;p.cd.punch=0
-  press('punch')
+  p.dir=1;p.act=null;p.stun=0;p.energy=100
+  press('attack')
   for(let i=0;i<90&&e.hp===1000;i++)step(1/120)
   return 1000-e.hp
 },
-hurt(){
+springHurt(){
+  const p=hero;p.hp=60;p.shield=0;p.inv=0;field=0;p.cd.step=2
+  if(sword()){blade.sword.boost=0;blade.interrupt()}
+  damage(12,-1,false,null,'melee')
+  return 2-p.cd.step
+},
+plainHurt(){
   const p=hero;p.hp=60;p.shield=0;p.inv=0;field=0
   if(sword()){blade.sword.boost=0;blade.interrupt()}
-  damage(6,-1,false,null,'melee')
+  damage(10,-1,false,null,'melee')
   return 60-p.hp
-},
-fieldCheck(){
-  const p=hero;field=0;p.energy=100;p.stun=0;p.act=null;p.charge=0
-  if(sword()){blade.sword.boost=0;blade.interrupt()}
-  p.cd.punch=2
-  press('field')
-  return p.cd.punch
 },
 finish(){return send('win',0,100)}
 });`
 for(const scene of scenes){
   if(scene.id==='next-stop'||scene.id==='mushroom-street'){
-    const hook=`window.universalQA=()=>({ready,fieldCheck(){p.energy=100;p.cd.punch=2;me.stun=0;skills.field=0;skills.sword.boost=0;skills.interrupt();skills.press('field');return p.cd.punch},finish(){send('win',0,100)}});`
+    const hook=`window.universalQA=()=>({ready,finish(){send('win',0,100)}});`
     scene.bundle=scene.bundle.replace(scene.id==='next-stop'?'// 热量城 · 夜市码头':'// 菌街：复用公共实时战斗，独立善良值与两阶段菌菇审判者。',()=>JSON.stringify(hook).slice(1,-1))
   }else{
     assert(scene.bundle.includes('function strike(a){'))
@@ -57,7 +56,7 @@ if(process.argv.includes('--fixture-only')){
   process.exit(0)
 }
 const browser=await chromium.launch({channel:'chrome'})
-const B='universal-b-unshielded-lining',C='universal-c-field-primer',A='universal-a-healthy'
+const B='universal-b-impact-spring',C='skin',A='universal-a-loaded',D='universal-b-warm-thread'
 try{
 for(const name of ['冷面俊男','麦给']){
   const errors=[]
@@ -78,7 +77,7 @@ for(const name of ['冷面俊男','麦给']){
     const r=JSON.parse(localStorage.getItem('junman.v1:'+location.pathname))
     const stage=['upside-down-street','carrot-rescue','next-stop','gold-coast','mushroom-street'].indexOf(r.stage)+1
     const rng=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
-    for(let seed=1;seed<500000;seed++)if(Adventure.hex.draw(r.hex,r.hero,stage,rng(seed),r.stage==='next-stop'?['sugar']:[]).some(c=>c.id===id)){Math.random=rng(seed);return}
+    for(let seed=1;seed<500000;seed++)if(Adventure.hex.draw(r.hex,r.hero,stage,rng(seed),[],r.stage==='next-stop'?['sugar']:[]).some(c=>c.id===id)){Math.random=rng(seed);return}
     throw Error('seed not found '+id)
   },id)
   const pick=async(frame,id,first=false)=>{
@@ -112,40 +111,40 @@ for(const name of ['冷面俊男','麦给']){
   const settle=async(frame,keep)=>{
     await frame.evaluate(()=>universalQA().finish())
     await page.getByText(/通关成功/).waitFor()
-    if(keep)await page.locator('.hex-reward button',{hasText:'冲锋发令'}).click()
+    if(keep)await page.locator('.hex-reward button',{hasText:'脸皮加厚'}).click()
     else await page.locator('.hex-reward .hex-skip').click()
   }
-  const fieldCheck=async(frame,expected)=>assert(Math.abs((await frame.evaluate(()=>universalQA().fieldCheck()))-expected)<1e-7)
   await page.goto(pathToFileURL(file).href)
   await page.getByText(name,{exact:true}).click()
   let frame=await ready(scenes[0].id)
-  const base=await frame.evaluate(()=>universalQA().hitSkill());assert(base>0)
-  assert.equal(await frame.evaluate(()=>universalQA().hurt()),6)
+  const base=await frame.evaluate(()=>universalQA().loadedHit());assert(base>0)
+  assert.equal(await frame.evaluate(()=>universalQA().springHurt()),0)
   await pick(frame,B,true);await after(frame,B)
-  assert.equal(await frame.evaluate(()=>universalQA().hurt()),4)
+  assert.equal(await frame.evaluate(()=>universalQA().springHurt()),.25)
   await pick(frame,A);await after(frame,A)
-  assert.equal(await frame.evaluate(()=>universalQA().hitSkill()),base+3,name+' actual skill bonus')
+  assert.equal(await frame.evaluate(()=>universalQA().loadedHit()),base+8,name+' actual basic-hit bonus')
+  assert.equal(await frame.evaluate(()=>universalQA().plainHurt()),10)
   await pick(frame,C);await after(frame,C)
-  await fieldCheck(frame,1.65)
-  await pick(frame,'universal-a-focus');await after(frame,'universal-a-focus')
-  await pick(frame,'universal-b-wind-lining')
+  assert.equal(await frame.evaluate(()=>universalQA().plainHurt()),9,name+' actual damage reduction')
+  await pick(frame,'universal-a-anticipate');await after(frame,'universal-a-anticipate')
+  await pick(frame,D)
   await page.locator('.hex-swap').waitFor()
   await page.locator('.hex-swap .hex-choice[data-hex-id="'+B+'"]').click()
-  await after(frame,'universal-b-wind-lining')
-  assert.equal(await frame.evaluate(()=>universalQA().hurt()),6)
+  await after(frame,D)
+  assert.equal(await frame.evaluate(()=>universalQA().springHurt()),0)
   await page.reload()
   if(!await page.locator('iframe').count())await page.getByRole('button',{name:/继续/}).first().click()
   frame=await ready(scenes[0].id)
-  await fieldCheck(frame,1.65)
+  assert(await frame.evaluate(id=>Hex.has(id),C))
   await settle(frame,true)
   for(const scene of scenes.slice(1)){
     frame=await ready(scene.id)
     assert.deepEqual((await save()).hex.kept,[C])
-    await fieldCheck(frame,1.65)
+    assert(await frame.evaluate(id=>Hex.has(id),C))
     if(scene!==scenes.at(-1))await settle(frame,false)
   }
   assert.deepEqual(errors,[])
   await page.close()
-  console.log(name+'：新防护6→4→6、技能伤害+3、大招缩短U冷却0.35；正式J拾取/替换/刷新/跨五关保留')
+  console.log(name+'：顺身冷却2→1.75→2、满能量普攻+8、受伤10→9；正式J拾取/替换/刷新/跨五关保留')
 }
 }finally{await browser.close()}

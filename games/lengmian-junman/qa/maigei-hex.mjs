@@ -24,20 +24,23 @@ const ids=groups.flatMap(([,rows])=>rows.map(r=>r[0]))
 assert.equal(ids.length,105)
 assert.equal(new Set(ids).size,105)
 assert.equal(H.cards.length,389)
-assert.equal(H.poolFor('maigei').length,255)
-assert.equal(H.poolFor('lengmian-junman').length,255)
+assert.equal(H.poolFor('maigei').length,90)
+assert.equal(H.poolFor('lengmian-junman').length,90)
+assert.equal(H.cards.filter(c=>c.owner==='maigei'&&!c.legacy).length,45)
+assert.deepEqual([0,1,2].map(tier=>H.cards.filter(c=>c.owner==='maigei'&&!c.legacy&&c.tier===tier).length),[20,15,10])
 for(const [kind,rows] of groups){
   assert.equal(rows.length,15)
   for(const [index,[id,,name,effect]] of rows.entries()){
     const card=H.card('maigei-'+id)
     assert.deepEqual(plain([card.owner,card.tier,card.unlock,card.kind,card.name,card.effect]),
       ['maigei',Math.floor(index/5),1,kind,name,effect])
-    assert(H.poolFor('maigei',null,1).some(c=>c.id===card.id))
+    assert.equal(H.poolFor('maigei',null,1).some(c=>c.id===card.id),!card.legacy)
     assert(!H.poolFor('lengmian-junman').some(c=>c.id===card.id))
     assert(!H.poolFor('qiao-bu-re').some(c=>c.id===card.id))
     assert(!H.poolFor('xiao-cheng-xu').some(c=>c.id===card.id))
+    if(card.legacy)continue
     // Force only this card's tier plus two peers to verify actual draw/pick
-    // and continue-save validation for all 105 distinct official ids.
+    // and continue-save validation for all 45 active official ids.
     const peers=H.poolFor('maigei').filter(c=>c.tier===card.tier&&c.id!==card.id).slice(0,2)
     const allowed=[card.id,...peers.map(c=>c.id)]
     const ban=H.poolFor('maigei').filter(c=>!allowed.includes(c.id)).map(c=>c.id)
@@ -64,8 +67,8 @@ const classic={
 for(const [id,[key,value]] of Object.entries(classic)){
   H.attach({...H.begin(),active:[id]})
   assert(Math.abs(H.modifiers()[key]-value)<1e-10,id)
-  assert(H.poolFor('maigei').some(c=>c.id===id))
-  assert(H.poolFor('lengmian-junman').some(c=>c.id===id))
+  assert.equal(H.poolFor('maigei').some(c=>c.id===id),!H.card(id).legacy)
+  assert.equal(H.poolFor('lengmian-junman').some(c=>c.id===id),!H.card(id).legacy)
 }
 H.attach({...H.begin(),active:['gongji','heavy-fist','reckless','fist']})
 assert(Math.abs(H.modifiers().directDamage-1.63)<1e-10)
@@ -207,4 +210,4 @@ trial.selectedCards.add('longJ')
 assert(trial.has('longJ'))
 both.press('jab')
 assert.equal(both.s.move.reach,169)
-console.log('105/105 正式麦给卡实际执行器独立效果差异覆盖；目录/抽卡/选择/保留及存档验证通过')
+console.log('105/105 麦给卡定义执行覆盖、45 张正式池抽卡/选择/保留及旧卡兼容通过')

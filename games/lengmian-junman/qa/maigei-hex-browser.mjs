@@ -32,6 +32,8 @@ page.setDefaultTimeout(12000)
 page.on('pageerror',err=>{errors.push(err.message);console.error(err.message)})
 await page.addInitScript(()=>{window.requestAnimationFrame=()=>0})
 const save=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)))
+const FIRST='maigei-hop'
+const FILL=[FIRST,'maigei-jStep','maigei-ojEnd','maigei-uReach']
 async function ready(stage){
   await page.waitForSelector('iframe')
   await page.waitForFunction(stage=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)).stage===stage,stage,{polling:30})
@@ -59,7 +61,7 @@ async function seedCard(id){
     const stage=['upside-down-street','carrot-rescue','next-stop','gold-coast','mushroom-street'].indexOf(run.stage)+1
     const rng=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
     for(let seed=1;seed<200000;seed++){
-      const draw=Adventure.hex.draw(run.hex,'maigei',stage,rng(seed),run.stage==='next-stop'?['sugar']:[])
+      const draw=Adventure.hex.draw(run.hex,'maigei',stage,rng(seed),[],run.stage==='next-stop'?['sugar']:[])
       if(draw.some(c=>c.id===id)){Math.random=rng(seed);return seed}
     }
     throw Error('seed not found '+id)
@@ -142,26 +144,28 @@ try{
   let frame=await ready(levels[0].id)
   await check(frame,4)
   await verifyHit(frame)
-  await pick(frame,'maigei-uCount',true)
-  await afterPick(frame,'maigei-uCount')
-  await check(frame,5)
+  await pick(frame,FIRST,true)
+  await afterPick(frame,FIRST)
   await page.reload()
   if(!await page.locator('iframe').count())await page.getByRole('button',{name:/继续/}).first().click()
   frame=await ready(levels[0].id)
+  await check(frame,4)
+  await pick(frame,'maigei-uCount')
+  await afterPick(frame,'maigei-uCount')
   await check(frame,5)
   // The fifth selection displaces uCount while it is temporary: its
   // effect disappears immediately, and the discarded card can be drawn again.
-  for(const id of ['maigei-longJ','maigei-uClose','maigei-uFar']){
+  for(const id of FILL.slice(1,3)){
     await pick(frame,id);await afterPick(frame,id)
   }
-  await pick(frame,'maigei-uMark')
+  await pick(frame,'maigei-uEnd')
   await page.locator('.hex-swap').waitFor()
   await page.locator('.hex-swap .hex-choice[data-hex-id="maigei-uCount"]').click()
-  await afterPick(frame,'maigei-uMark')
+  await afterPick(frame,'maigei-uEnd')
   await check(frame,4)
   await pick(frame,'maigei-uCount')
   await page.locator('.hex-swap').waitFor()
-  await page.locator('.hex-swap .hex-choice[data-hex-id="maigei-longJ"]').click()
+  await page.locator('.hex-swap .hex-choice[data-hex-id="'+FILL[1]+'"]').click()
   await afterPick(frame,'maigei-uCount')
   await check(frame,5)
   await settle(frame,true)
@@ -172,14 +176,14 @@ try{
     await check(frame,5)
     if(scene.id==='carrot-rescue'){
       await verifyHit(frame)
-      for(const id of ['maigei-longJ','maigei-uClose','maigei-uFar','maigei-uMark']){
+      for(const id of FILL){
         await pick(frame,id);await afterPick(frame,id)
       }
       await pick(frame,'maigei-uEnd')
       await page.locator('.hex-swap').waitFor()
-      await page.locator('.hex-swap .hex-choice[data-hex-id="maigei-longJ"]').click()
+      await page.locator('.hex-swap .hex-choice[data-hex-id="'+FILL[0]+'"]').click()
       await afterPick(frame,'maigei-uEnd')
-      assert(!await frame.evaluate(()=>Hex.has('maigei-longJ')))
+      assert(!await frame.evaluate(id=>Hex.has(id),FILL[0]))
       await check(frame,5)
     }
     if(scene!==levels.at(-1))await settle(frame,false)

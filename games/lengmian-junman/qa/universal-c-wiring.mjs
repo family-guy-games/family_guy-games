@@ -16,7 +16,7 @@ function harness(id,role,ownership){
   const H=createHex(),state=H.begin()
   const card='universal-c-'+id
   assert.equal(H.card(card)?.owner,'common')
-  assert(H.poolFor(role).some(c=>c.id===card))
+  assert.equal(H.poolFor(role).some(c=>c.id===card),!H.card(card).legacy)
   if(ownership==='active')state.active=[card]
   if(ownership==='kept')state.kept=[card]
   H.attach(state)
@@ -67,4 +67,4 @@ assert.deepEqual(x.snapshot(),[10,4,3.78,4,0],'cannot erase trigger cooldown by 
 const y=harness('field-fund','maigei','kept')
 y.field();y.field()
 assert.deepEqual(y.snapshot(),[20,3.5,4,4,10],'actual fieldStart gain applied only once')
-console.log('33/33 resource cards: actual Hex positive/negative + unowned, '+exercised+' role/active/kept combinations; replacement and fieldStart total verified')
+console.log('33/33 resource definitions: actual Hex positive/negative + unowned, '+exercised+' role/active/kept combinations; replacement and fieldStart total verified')

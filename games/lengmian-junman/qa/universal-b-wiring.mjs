@@ -33,7 +33,7 @@ function forceOffer(run,id){
 function pickAndPersist(hero,id){
   let run=A.begin(hero,stages[0].id)
   const pre=forceOffer(run,id);assert(A.valid(pre,stages))
-  run={...run,hex:{...run.hex,active:['gongji','tipo','fist','skin']}}
+  run={...run,hex:{...run.hex,active:['gongji','tipo','shoes','skin']}}
   const pending=A.pickHex(forceOffer(run,id),id)
   assert.equal(pending.hex.pending.pick,id);assert.equal(pending.hex.active.length,4)
   const replaced=A.replaceHex(pending,'gongji')
@@ -110,16 +110,22 @@ assert.deepEqual(cases.map(([id])=>'universal-b-'+id).sort(),Array.from(catalog,
 let checked=0
 for(const [name,act,expected,off] of cases){
  const id='universal-b-'+name
+ const legacy=H.card(id).legacy
  // Keep a neutral direct-stat card to ensure real shield absorption executes
  // for the control, while the B card itself is absent.
  assert.deepEqual(act(fixture({...H.begin(),kept:['gongji']})),off,id+' control')
  for(const hero of heroes){
-   for(let i=0;i<stages.length;i++)assert(H.poolFor(hero,null,i+1,stages[i].id==='next-stop'?['sugar']:[]).some(c=>c.id===id),hero+' '+id)
-   const {active,kept}=pickAndPersist(hero,id)
-   for(const [slot,hex] of Object.entries({active,kept})){
+   for(let i=0;i<stages.length;i++)assert.equal(
+     H.poolFor(hero,null,i+1,stages[i].id==='next-stop'?['sugar']:[]).some(c=>c.id===id),
+     !legacy,hero+' '+id)
+   const pair=legacy
+     ?{active:{...H.begin(),active:[id]},kept:{...H.begin(),kept:[id]}}
+     :(()=>{const {active,kept}=pickAndPersist(hero,id);return {active,kept}})()
+   for(const [slot,hex] of Object.entries(pair)){
+      assert(H.valid(hex))
       assert.deepEqual(act(fixture(hex)),expected,id+' '+hero+' '+slot)
       checked++
    }
  }
 }
-console.log('33/33 new B cards actual official Adventure offer/pick/replace/save/keep + actual Hex hooks, four identities and active/kept ('+checked+' checks)')
+console.log('33/33 B definitions passed actual Hex hooks; active cards also passed offer/pick/replace/save/keep ('+checked+' checks)')
