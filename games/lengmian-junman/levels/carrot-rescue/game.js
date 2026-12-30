@@ -12,7 +12,8 @@ const art={}
 const sources=Object.entries({
   portrait:fighter.image,hero:level.assets['hero.png'],...skillArt,
   faces:level.assets['faces.png'],farm:level.assets['farm.png'],cart:level.assets['cart.png'],
-  raiders:level.assets['raiders.png'],bunnies:level.assets['bunnies.png']
+  raiders:level.assets['raider-remaster.webp'],bunnies:level.assets['bunnies.png'],
+  rabbitP1:level.assets['rabbit-p1.webp'],rabbitP2:level.assets['rabbit-p2.webp'],roaches:level.assets['rabbit-roaches.webp']
 })
 let stepsDone=0
 function reportLoading(label){
@@ -100,13 +101,37 @@ const species=[
 ]
 
 // A chapter spans every district before its boss. Always scale from the base stats.
+const raiderVariants={
+  10:{name:'盗萝卜地鼠',slot:5,reach:122,wind:.72,speed:128,rest:1.35},
+  11:{name:'滚筐羊',slot:5,reach:168,wind:.76,speed:115,rest:1.5},
+  12:{name:'长臂葱怪',slot:8,reach:188,wind:.95,speed:84,rest:1.5},
+  13:{name:'独轮车农夫',slot:9,reach:236,wind:.96,speed:120,rest:1.35}
+}
+function raiderSlot(e){return e.slotType??e.type}
+function raiderElite(e){return [2,4,8,9].includes(raiderSlot(e))}
+function raiderFormation(){
+  // No persistent run seed exists; hash the permanent first-stage card, which is stable across second-stage saves/retries.
+  const kept=run.hex?.kept?.[0]
+  if(typeof kept==='string'&&kept){
+    let seed=2166136261
+    for(const ch of kept)seed=Math.imul(seed^ch.codePointAt(0),16777619)
+    return (seed&1)?'field':'market'
+  }
+  const boon=run.boons?.[0]
+  return boon==='focus'||(!boon&&run.hero==='lengmian-junman')?'field':'market'
+}
+function chooseRaider(type,stage,index){
+  if(raiderFormation()!=='field')return type
+  return stage===0?(index===0?10:index===1?11:type):stage===1?(index===0?12:index===2?13:type):type
+}
 const healthPercent=[100,120,145,175,210,250]
 function enemyStats(type,chapter){
-  const [name,base,h,reach,attack,wind,speed,rest]=species[type]
-  const elite=[2,4,8,9].includes(type)
+  const variant=raiderVariants[type],slotType=variant?.slot??type
+  const [name,base,h,reach,attack,wind,speed,rest]=species[slotType]
+  const elite=[2,4,8,9].includes(slotType)
   const hp=Difficulty.health(Math.round(base*healthPercent[chapter-1]/100),elite)
   const power=Difficulty.hit(attack?attack+chapter-1:0)
-  return {name,hp,max:hp,h,reach,power,wind,speed,rest}
+  return {name,hp,max:hp,h,reach,power,wind,speed,rest,...variant,slotType}
 }
 
 const {abs,min,max,cos,sin,PI}=Math
@@ -190,6 +215,7 @@ let droppedHex=false,hexOrbs=[],hexPaused=!!Hex.pending()
 const held=new Set()
 const side={
   floor:()=>path[stage][2],width:6200,air:rabbitAir,adds:()=>bugs,
+  revive(){if(!quest||!boss)return false;Combat.revive(hero,bossTally);startRabbit(true);return true},
   // 站在这个范围内长按普攻才是拾取海克斯，而不是出拳。
   nearOrb:(orb,p)=>abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92,
   foeInReach(p,basic){
@@ -222,9 +248,10 @@ function enter(n){
   feed=null
   if(n===2){cratesUp=true;crateBits=[];rebuildFloors()}
   const [a,b,y,,team]=path[n]
-  enemies=team.map(([type,x,level=y],i)=>{
+  enemies=team.map(([baseType,x,level=y],i)=>{
+    const type=quest?chooseRaider(baseType,n,i):baseType
     return {type,x,y:level,floor:level,...enemyStats(type,chapter),
-      dir:-1,vy:0,push:0,flash:0,delay:.45+type*.18,prep:0,swing:0,stun:0,buff:false,home:x,
+      dir:-1,vy:0,push:0,flash:0,delay:.45+baseType*.18,prep:0,swing:0,stun:0,buff:false,home:x,
       spawn:SPAWN_TIME+i*.09}
   })
   deaths=[]
@@ -279,11 +306,11 @@ function strike(a){
     if(a.hit.size===1)sfx(hard?'heavy':'hit',1+p.combo*.045)
     const dir=sign(e.x-p.x)
     e.push=dir*(hard?250:69)
-    if(a.lift)e.vy=-a.lift*(e.type===4||e.type===9?.4:1)
-    if(e.type===9){
-      if(a.charged){e.prep=0;e.stun=max(e.stun,.32)}
-    }else if(!e.prep||e.type<2||e.type===5||e.type===6||hard&&e.type!==4){
-      e.prep=0;e.stun=max(e.stun,hard?.27:.105)
+    if(a.lift)e.vy=-a.lift*(raiderSlot(e)===4||raiderSlot(e)===9?.4:1)
+    if(raiderSlot(e)===9){
+      if(a.charged){e.prep=0;e.attackMove=0;e.stun=max(e.stun,.32)}
+    }else if(!e.prep||e.type<2||raiderSlot(e)===5||e.type===6||hard&&e.type!==4){
+      e.prep=0;e.attackMove=0;e.stun=max(e.stun,hard?.27:.105)
     }
     stunSurvivor(a,e)
     shake=hard?7:3;freeze=hard?.055:.022
@@ -301,8 +328,8 @@ function strike(a){
       maybeDropLoot(e)
       maybeDropHex(e)
       if(e.type===3||e.type===7)label(e.x,e.y-157,'鼓舞解除！','#81ffd9')
-      if(quest&&(e.type===5||e.type===6||e.type===8)){
-        const n=e.type===8?2:2
+      if(quest&&[5,6,8].includes(raiderSlot(e))){
+        const n=2
         for(let i=0;i<n;i++)drops.push({x:e.x+i*28-14,y:e.floor-36,vy:-220,floor:e.floor-28})
       }
     }
@@ -317,41 +344,67 @@ function strike(a){
     }
   }
 }
+function raiderHit(e,p,range,vertical=110,steal=false){
+  if(e.hitDone)return false
+  if((p.x-e.x)*e.dir< -32||abs(p.x-e.x)>=range||p.y<=e.y-vertical||p.y>=e.y+106)return false
+  e.hitDone=true
+  const d=Math.round(e.power*(e.buff?1.5:1))
+  const hit=damage(d,e.dir,false,e)
+  if(hit&&steal&&carrots>0){
+    carrots--;gathered=carrots;e.stolenAt=clock;e.stolenFrom={x:p.x,y:p.y-70}
+    label(p.x,p.y-150,'胡萝卜被抢走了！',yellow)
+  }
+  return hit
+}
 function enemyTick(dt){
   const p=hero,road=path[stage]
   const flag=enemies.find(e=>e.type===3||e.type===7)
   for(const e of enemies){
     e.buff=!!flag&&e!==flag&&Math.hypot(e.x-flag.x,e.y-flag.y)<480
+    e.visualWalk=false
     if(e.spawn>0)continue
     e.flash=max(0,e.flash-dt);e.stun=max(0,e.stun-dt)
     e.delay-=dt;e.swing=max(0,e.swing-dt)
     e.x+=e.push*dt;e.push*=Math.exp(-10*dt)
     e.vy+=1850*dt;e.y=min(e.floor,e.y+e.vy*dt)
     if(e.y===e.floor)e.vy=0
-    const dx=p.x-e.x,dist=abs(dx)
-    if(e.prep>0){
-      e.prep=max(0,e.prep-dt)
+    const dx=p.x-e.x,dist=abs(dx),rolling=e.type===11||e.type===13
+    if(e.stun){e.attackMove=0;e.prep=0}
+    if(e.attackMove>0&&!e.stun){
+      // A roll/charge commits to the signaled line; never homes or teleports.
+      const t=min(dt,e.attackMove),speed=e.type===11?410:530
+      e.attackMove-=t;e.x=clamp(e.x+e.dir*speed*t,road[0]+44,road[1]-44)
+      raiderHit(e,p,e.type===11?78:106,75,e.type===11)
+      if(e.attackMove<=0)e.swing=max(e.swing,.24)
+    }else if(e.prep>0){
+      const old=e.prep;e.prep=max(0,e.prep-dt)
+      // Existing melee lunges travel over the last part of their windup instead of instant repositioning.
+      if([4,5,9].includes(e.type)&&old<=.2){const dx=e.dir*min(740*dt,max(0,(p.x-e.x)*e.dir-78));e.x+=dx}
+      if(e.type===10&&old<=.30){e.x+=e.dir*min(250*dt,max(0,(p.x-e.x)*e.dir-78))}
       if(!e.prep){
-        e.swing=.3;e.delay=e.rest
+        e.swing=.3;e.delay=e.rest;e.hitDone=false;e.releaseAt=clock
         const d=Math.round(e.power*(e.buff?1.5:1))
         if(e.type===1||e.type===6){
-          const angle=Math.atan2(p.y-61-(e.y-50),dx)
+          const angle=Math.atan2(p.y-61-(e.y-50),p.x-e.x)
           shots.push({source:e,x:e.x,y:e.y-50,vx:cos(angle)*375,vy:sin(angle)*375,d,carrot:e.type===6})
+          sfx('swing',1.24,.5)
+        }else if(rolling){
+          e.attackMove=e.type===11?.35:.42;e.swing=e.attackMove+.24
+          raiderHit(e,p,e.type===11?78:106,75,e.type===11)
         }else{
-          if(e.type===4||e.type===5||e.type===9)e.x=clamp(e.x+e.dir*min(dist,148),road[0]+50,road[1]-50)
           const range=e.type===4||e.type===9?115:e.reach
-          if((p.x-e.x)*e.dir>=-32&&abs(p.x-e.x)<range&&p.y>e.y-(e.type===2||e.type===8?64:110)&&p.y<e.y+106){
-            const hurt=damage(d,e.dir,false,e)
-            if(hurt&&e.type===5&&carrots>0){carrots--;gathered=carrots;label(p.x,p.y-150,'胡萝卜被抢走了！',yellow)}
-          }
-          if(e.type===2||e.type===8){shake=6;burst(e.x+e.dir*100,e.y-9,'#ff8b35',72)}
+          raiderHit(e,p,range,[2,8,12].includes(e.type)?64:110,raiderSlot(e)===5)
+          if([2,8,12].includes(e.type)){shake=6;burst(e.x+e.dir*100,e.y-9,'#ff8b35',72)}
+          if(e.type===10)burst(e.x,e.y-8,'#d7a56a',65)
         }
       }
     }else if(e.type!==3&&e.type!==7&&!e.stun&&!e.swing){
       e.dir=sign(dx)
-      if(dist<e.reach-9&&e.delay<=0)e.prep=e.wind
-      else if(dist>e.reach*.66)e.x+=e.speed*e.dir*dt
-    }
+      if(dist<e.reach-9&&e.delay<=0){
+        e.prep=e.wind;e.hitDone=false
+        if(rolling)sfx('charge',1.3,.35)
+      }else if(dist>e.reach*.66){const travel=e.speed*e.dir*dt;e.x+=travel;e.visualWalk=!!travel;e.visualGait=(e.visualGait||0)+abs(travel)*.13}
+    }else if(e.type===7&&!e.stun){e.dir=sign(dx)}
     const pad=e.type===1||e.type===6?68:44
     e.x=clamp(e.x,road[0]+pad,road[1]-pad)
     if(e.type===1)e.x=clamp(e.x,road[3].at(-1)[0]+42,road[3].at(-1)[0]+road[3].at(-1)[2]-42)
@@ -375,18 +428,26 @@ function step(dt){
   if(freeze>0){freeze-=dt;return}
   elapsed+=dt
   const p=hero
-  field=max(0,field-dt);shake=max(0,shake-42*dt)
+  if(!rabbitCinematic(boss))field=max(0,field-dt)
+  shake=max(0,shake-42*dt)
   for(const f of fx)f.age+=dt
   fx=fx.filter(f=>f.age<f.end)
   for(const d of deaths)d.age+=dt
   deaths=deaths.filter(d=>d.age<d.end)
   ghosts=ghosts.filter(g=>clock-g.t<.17)
+  // The two authored cutscenes are safe, pausable combat interludes, not a freeze of the animation clock.
+  if(rabbitCinematic(boss)){
+    lockRabbitPlayer(boss)
+    tickRabbit(dt)
+    return
+  }
   const prevY=p.y
   if(feed&&!feed.done){
     const dir=walk()
     p.move=feed.phase==='play'&&!!dir
     if(p.move){p.dir=dir;p.x+=dir*220*dt}
   }else stepSkills(dt)
+  if(rabbitCinematic(boss)){lockRabbitPlayer(boss);return}
   const [a,b,y]=path[stage]
   const goal=quest?path[path.length-1][1]:5550
   p.x=clamp(p.x,boss?(quest?rabbitYard()[0]+45:arenaLeft+45):a+32,boss&&quest?rabbitYard()[1]-44:cleared&&(!feed||feed.done)?goal:b-44)
@@ -452,7 +513,7 @@ function step(dt){
   hexOrbs=hexOrbs.filter(orb=>!orb.used)
   if(hexPaused)return
   if(boss){
-    const slow=field&&boss.phase!=='reveal'&&boss.phase!=='defeated'?.2:1
+    const slow=field&&!isRabbitInterlude(boss)&&boss.phase!=='defeated'?.2:1
     if(quest)tickRabbit(dt*slow)
     else tickBoss(dt*slow)
     return
@@ -481,16 +542,17 @@ function rabbitStatus(){
   const b=boss
   move(470,19)
   ribbon(0,0,674,79,ink,white)
+  const between=b.phase==='break'||b.phase==='swarm'
   ribbon(13,6,115,32,b.rage?red:yellow,null)
-  text(b.rage?'BOSS 2/2':'BOSS 1/2',70,22,18,ink)
+  text(between?'过渡战':b.rage?'BOSS 2/2':'BOSS 1/2',70,22,18,ink)
   text('兔老大',221,22,25)
-  text(b.hp+' / '+b.max,586,23,20)
-  text(b.rage?'二阶段 · 坏笑':'一阶段 · 发怒',430,22,20,b.rage?'#ff7996':yellow)
+  text(between?(b.released?bugs.length+' / 3':'准备破罐'):b.hp+' / '+b.max,586,23,20)
+  text(between?'破罐子破摔':b.rage?'二阶段 · 炸毛疯兔':'一阶段 · 邪恶罐兔',430,22,20,b.rage?'#ff7996':yellow)
   rect(24,46,621,18,'#52334a')
-  rect(24,46,621*b.hp/b.max,18,b.rage?'#ff3454':'#ff943d')
+  rect(24,46,621*(between?bugs.reduce((n,e)=>n+Math.max(0,e.hp),0)/Math.max(1,rabbitRoachRows.reduce((n,row)=>n+Difficulty.health(row[2]),0)):b.hp/b.max),18,b.rage?'#ff3454':'#ff943d')
   end()
-  const hint={intro:'兔子正在变大，落地前打不到',stalk:'躲开蟑螂和胡萝卜',jar:'它要扔蟑螂罐！',carrot:'胡萝卜飞过来了',leap:'跳砸  ·  离开落点',recover:'力竭  ·  反击',reveal:'坏笑露出来了  ·  第二条血',defeated:'兔老大倒下了'}
-  text(hint[b.phase]||'兔老大',806,123,23,yellow,6)
+  const hint={intro:'兔子露出坏笑，落地前打不到',stalk:'观察前摇 · 躲开攻击',break:'破罐子破摔！',swarm:'击败三只蟑螂，再战兔老大',reveal:'二阶段变身中',recover:'收招 · 反击',defeated:'兔老大倒下了'}
+  if(!rabbitCinematic(b))text(hint[b.phase]||rabbitSkills[b.phase]?.name||'兔老大',806,123,23,yellow,6)
 }
 function startCarrot(){
   boss=null
@@ -510,7 +572,7 @@ function maybeDropHex(e){
   if(e.hexRolled)return
   e.hexRolled=true
   const guaranteed=!droppedHex&&stage===0&&enemies.every(enemy=>enemy.hp<=0)
-  if(!guaranteed&&!Hex.shouldDrop([2,4,8,9].includes(e.type)))return
+  if(!guaranteed&&!Hex.shouldDrop(raiderElite(e)))return
   droppedHex=true
   hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013,hold:0})
   Hex.notifyDrop()
@@ -518,7 +580,7 @@ function maybeDropHex(e){
 function maybeDropLoot(e){
   if(e.type===3||e.type===7)fruit.push({x:e.x,y:e.floor-49,kind:'speed'})
   else if((e.type===1||e.type===6)&&Hex.rollsDrop('energy'))fruit.push({x:e.x,y:e.floor-49,kind:'energy'})
-  else if([2,4,8,9].includes(e.type)&&Hex.rollsDrop('dice'))fruit.push({x:e.x+22,y:e.floor-49,kind:'dice'})
+  else if(raiderElite(e)&&Hex.rollsDrop('dice'))fruit.push({x:e.x+22,y:e.floor-49,kind:'dice'})
 }
 function applyHex(event){
   if(event.cancelled){hexPaused=false;frame();return}
@@ -607,7 +669,7 @@ function tickFeed(dt){
     if(hitRabbit||hitBowl){
       s.used=true
       if(f.phase==='play'){
-        f.full++
+        f.full++;f.ateAt=clock
         label(ally.x,ally.y-120,'好吃！','#ffb15a')
         if(f.full>=f.need){
           f.phase='burp';f.burp=0
@@ -681,19 +743,20 @@ function startRabbit(again=false){
   Object.assign(hero,{x:keepX,y:floor,dir:1,vy:0,move:false,ground:true,jumps:0,act:null,charge:0,stun:0,inv:0,chain:0,steps:Hex.stepCharges(2),edge:0,cd:{punch:0,kick:0,step:0}})
   if(again){hero.hp=hero.maxHp;hero.energy=0}
   resetSkills()
-  boss={x:bossX,y:floor,dir:-1,hp:rabbitBars[0],max:rabbitBars[0],phase:'intro',t:0,rage:false,flash:0,speed:1,rate:1,defense:.15,kind:'rabbit'}
+  boss={x:bossX,y:floor,dir:-1,hp:rabbitBars[0],max:rabbitBars[0],phase:'intro',t:0,rage:false,flash:0,speed:1,rate:1,defense:.15,kind:'rabbit',cycle:rabbitCycleStart(1)}
   ally=null
 }
 function rabbitAir(){
-  return boss&&['intro','leap','slam'].includes(boss.phase)
+  return boss&&(['intro','break','swarm','reveal','defeated'].includes(boss.phase)||boss.phase==='leap'&&boss.t>=.62&&boss.t<1.06||boss.phase==='disco'&&boss.y<rabbitYard()[2]-12)
 }
 function hitBugs(a){
-  if(!bugs.length)return
+  if(!bugs.length||rabbitCinematic(boss))return
   const p=hero
   for(const bug of bugs){
     if(bug.spawn>0)continue
     const d=(bug.x-p.x)*p.dir
     if(a.hit.has(bug)||d>a.range+20||d<-(a.area?a.range:a.rear||28)||abs(bug.y-p.y)>90)continue
+    if(bug.kind==='sumo'&&bug.phase==='guard'&&(p.x-bug.x)*bug.dir>0&&!a.charged&&a.damage<22&&a.type!=='dragon'){a.hit.add(bug);bug.flash=.08;label(bug.x,bug.y-152,'格挡！',yellow,25);continue}
     if(!connect(a,bug))continue
     if(!a.skill){
       const ctx={type:a.type,target:bug,inField:field>0,heavy:a.damage>=22,last:!!a.last,full:!!a.full,combo:a.combo}
@@ -707,10 +770,11 @@ function hitBugs(a){
     bug.flash=.1
     if(bug.hp<=0){
       burst(bug.x,bug.y-16,'#c47a32',28)
-      deaths.push({kind:'bug',x:bug.x,y:bug.y,floor:bug.y,dir:bug.dir,age:0,end:.42,hard:false})
+      deaths.push({kind:'bug',roach:bug.kind,x:bug.x,y:bug.y,floor:bug.floor??bug.y,dir:bug.dir,age:0,end:.48,hard:false})
     }
   }
   bugs=bugs.filter(b=>b.hp>0)
+  if(boss?.phase==='swarm'&&boss.released&&!bugs.length)rabbitReveal(boss)
 }
 function hitRabbit(a){
   const b=boss,p=hero
@@ -736,89 +800,295 @@ function hitRabbit(a){
   if(b.hp>0){stunSurvivor(a,b);return}
   if(!b.rage){
     b.hp=b.max=rabbitBars[1];b.stun=0;b.rage=true;b.rate=1.35;b.speed=1.3;b.defense=0
-    b.phase='reveal';b.t=0;shake=9
-    sfx('crow')
-    burst(b.x,b.y-80,red,88)
-    fruit.push({x:clamp(b.x,rabbitYard()[0]+120,rabbitYard()[1]-120),y:b.y-49,kind:'big'})
+    b.phase='break';b.t=0;b.cycle=rabbitCycleStart(2);b.atk=null;b.released=false;b.bigFruit=false;shake=8
+    shots=[];jars=[];bugs=[];beginRabbitCinema(b,true);sfx('crow',.72)
   }else{
     b.phase='defeated';b.t=0;defeated()
     for(const bug of bugs){
       burst(bug.x,bug.y-10,'#c47a32',24)
-      deaths.push({kind:'bug',x:bug.x,y:bug.y,floor:bug.y,dir:bug.dir,age:0,end:.42,hard:false})
+      deaths.push({kind:'bug',roach:bug.kind,x:bug.x,y:bug.y,floor:bug.floor??bug.y,dir:bug.dir,age:0,end:.48,hard:false})
     }
     bugs=[];jars=[]
     sfx('boom',.8)
     burst(b.x,b.y-100,yellow,140)
   }
 }
+const rabbitSkills={
+  fist:{name:'兔兔拳',duration:1.08,wind:.50},carrot:{name:'胡萝卜机关枪',duration:1.02,wind:.40},
+  bowl:{name:'你还想喂我？',duration:1.14,wind:.78},jar:{name:'罐子摇一摇',duration:1.05,wind:.64},
+  leap:{name:'兔急跳墙',duration:1.20,wind:.62},spin:{name:'兔耳螺旋桨',duration:1.05,wind:.50},
+  disco:{name:'疯狂蹦迪',duration:2.91,wind:.49},rain:{name:'萝卜全宴',duration:3.02,wind:.60},
+  roll:{name:'兔子急眼',duration:2.32,wind:.68},cute:{name:'我真的很可爱！',duration:1.36,wind:1.02},
+  ears:{name:'兔耳扫堂腿',duration:1.35,wind:.58}
+}
+const rabbitPhase1=['fist','bowl','leap','jar','carrot'],rabbitPhase2=['spin','disco','cute','rain','roll','ears']
+function rabbitCycleStart(bar){
+  // Permanent card identity survives a retry/reload. Rotate the authored cycle to expose more attacks across adventures.
+  const id=run.hex?.kept?.[0]
+  if(!id)return 0
+  let h=2166136261
+  for(const ch of [id,run.hero,bar].join(':'))h=Math.imul(h^ch.codePointAt(0),16777619)>>>0
+  return h%(bar===1?rabbitPhase1.length:rabbitPhase2.length)
+}
+const isRabbitInterlude=b=>!!b&&['break','swarm','reveal'].includes(b.phase)
+const rabbitCinematic=b=>quest&&!!b&&['break','reveal'].includes(b.phase)
+const rabbitRetreatEnd=.42,rabbitBreakSmash=1.58,rabbitBreakEnd=2.55,rabbitTransform=1.58,rabbitRevealEnd=2.85
+// Each warrior is now ~36–38% tougher. Guard, timing and evasion remain unchanged.
+// Moderate pressure: shorter downtime only, not damage, reach, HP or danger telegraphs.
+const rabbitStalkWait=.65,rabbitRecoverP1=.58,rabbitRecoverP2=.46
+const rabbitRoachRecovery=.48,rabbitRoachWindGap=.46
+const rabbitRoachRows=[['boxer','拳王蟑螂',98,122,.62],['sumo','相扑蟑螂',132,148,1.00],['wing','飞翅蟑螂',98,135,1.45]]
+const rabbitClampX=x=>clamp(x,rabbitYard()[0]+160,rabbitYard()[1]-120)
+function beginRabbitCinema(b,retreat=false){
+  const p=hero,[left,right]=rabbitYard()
+  b.cinemaPlayer={x:p.x,y:p.y,ground:p.ground,jumps:p.jumps,dir:p.dir}
+  if(retreat){
+    // Never cross the player. Backstep to the safe corner on the boss's current side.
+    const side=Math.sign(b.x-p.x)||((p.x-left)<(right-p.x)?1:-1)
+    b.retreat={from:b.x,to:side>0?right-120:left+160,side,dust:-1}
+    b.dir=-side
+  }else b.dir=sign(p.x-b.x)
+  clearInput();resetTooth();ghosts=[];shots=[];jars=[]
+}
+function lockRabbitPlayer(b){
+  const p=hero,pos=b.cinemaPlayer
+  if(!pos)return
+  Object.assign(p,{x:pos.x,y:pos.y,ground:pos.ground,jumps:pos.jumps,dir:pos.dir,vy:0,knock:0,stun:0,move:false,act:null,charge:0})
+  if(sword()&&blade){
+    blade.move=blade.charge=blade.tooth=blade.anger=null
+    blade.chain=0;blade.running=false
+    for(const key of ['ui','ou','ji','oj','ik','double'])blade.sword[key]=0
+  }
+}
+function newRabbitAction(b,key){
+  const p=hero
+  b.dir=sign(p.x-b.x)
+  const a={key,dir:b.dir,x:b.x,target:rabbitClampX(p.x),targetY:p.y-60,
+    aimX:p.x,aimY:p.y-60,done:new Set(),beat:-1,land:b.y,origin:b.x}
+  if(key==='rain'){
+    const left=rabbitYard()[0],end=rabbitYard()[1]
+    a.lanes=Array.from({length:6},(_,i)=>left+110+i*(end-left-220)/5)
+    const lane=clamp(Math.floor((p.x-left)/(end-left)*6),0,5)
+    a.safe=lane<5?lane+1:lane-1
+  }
+  return a
+}
+function rabbitOnce(a,id,fn){if(a.done.has(id))return;a.done.add(id);fn()}
+function rabbitMark(b,x,r,col=yellow){
+  b.impact={x,y:rabbitYard()[2],r,at:clock,col}
+  burst(x,rabbitYard()[2]-12,col,r*.55);shake=max(shake,r>135?10:6)
+}
+function rabbitDamageAt(b,x,r,base,vertical=85,kind='melee'){
+  const p=hero,y=rabbitYard()[2]
+  if(abs(p.x-x)<r&&p.y>y-vertical&&p.y<y+75)return damage(Difficulty.hit(base),sign(p.x-x||b.dir),false,b,kind)
+  return false
+}
+function rabbitFront(b,a,range,base,vertical=110,high=false){
+  const p=hero,d=(p.x-b.x)*a.dir,y=rabbitYard()[2]
+  if(d>=-28&&d<=range&&(high?p.y>y-240&&p.y<y-35:p.y>y-vertical&&p.y<y+75))
+    return damage(Difficulty.hit(base),a.dir,false,b)
+  return false
+}
+function rabbitShoot(b,a,base=10,kind='carrot',speed=340){
+  const x=b.x,y=rabbitYard()[2]-90,dx=a.aimX-x,dy=a.aimY-y,len=Math.hypot(dx,dy)||1
+  shots.push({source:b,x,y,vx:dx/len*speed,vy:dy/len*speed,d:Difficulty.hit(base),carrot:kind==='carrot',kind})
+  b.releaseAt=clock;sfx('swing',kind==='shell'?.85:1.45,.7)
+}
+function rabbitNext(b,phase,t=0){b.phase=phase;b.t=t;b.atk=null;b.y=rabbitYard()[2]}
+function releaseRoaches(b){
+  if(b.released)return
+  b.released=true;b.roachesAlive=3
+  const [left,right,y]=rabbitYard(),far=b.dir,rows=rabbitRoachRows
+  // Three stable, separated landing positions. Their launch animation starts at the actual shattered jar.
+  const positions=[left+170,left+350,left+530,left+710,left+890,right-120]
+    .filter(x=>abs(x-b.x)>170).sort((a,c)=>abs(a-b.x)-abs(c-b.x)).slice(0,3).sort((a,c)=>a-c)
+  bugs=rows.map(([kind,name,hp,h,delay],i)=>{
+    const x=positions[far<0?i:2-i]
+    return {kind,name,x,y,fromX:b.x,floor:y,h,hp:Difficulty.health(hp),max:Difficulty.health(hp),flash:0,dir:far,
+      spawn:SPAWN_TIME+i*.12,delay,phase:'walk',t:0,stun:0,elite:kind==='sumo'}
+  })
+  b.impact={x:b.x,y,r:190,at:clock,col:'#c6eeff'}
+  b.jarBurst={x:b.x,y:y-18,at:clock}
+  shake=13;burst(b.x,y-36,'#c6eeff',95);burst(b.x,y-10,'#d6b176',120);sfx('boom',.85)
+}
+function rabbitReveal(b){
+  if(b.phase==='reveal')return
+  rabbitNext(b,'reveal');b.hp=b.max=rabbitBars[1];b.rage=true;b.defense=0;b.speed=1.3;b.rate=1.35;b.stun=0
+  b.transformed=false;beginRabbitCinema(b);sfx('crow',.65)
+}
+function rabbitFinishReveal(b){
+  if(!b.bigFruit){b.bigFruit=true;fruit.push({x:clamp(b.x,rabbitYard()[0]+120,rabbitYard()[1]-120),y:b.y-49,kind:'big'})}
+}
+function tickRoaches(dt,b){
+  const p=hero,y=rabbitYard()[2]
+  b.roachWindWait=max(0,(b.roachWindWait||0)-dt)
+  for(const e of bugs){
+    if(e.spawn>0||e.hp<=0)continue
+    e.flash=max(0,e.flash-dt)
+    if(e.stun>0){e.stun=max(0,e.stun-dt);if(e.kind){e.phase='recover';e.t=.05;e.y=y}continue}
+    if(!e.kind){ // historical small bugs may exist in previously authored encounter fixtures.
+      e.dir=sign(p.x-e.x);e.x+=e.dir*70*dt*b.speed
+      if(abs(e.x-p.x)<28&&abs(e.y-p.y)<40)damage(Difficulty.hit(7),e.dir,false,e)
+      continue
+    }
+    e.t+=dt;e.delay=max(0,e.delay-dt)
+    const dx=p.x-e.x,dist=abs(dx),reach=e.kind==='boxer'?140:e.kind==='sumo'?170:280
+    if(e.phase==='walk'){
+      e.dir=sign(dx)
+      if(dist>reach*.7)e.x+=e.dir*min((e.kind==='wing'?135:95)*dt,max(0,dist-115))
+      if(e.delay<=0&&dist<reach&&b.roachWindWait<=0){
+        // Stagger pressure: a new guard/wind can start only after the previous warning had time to read.
+        b.roachWindWait=rabbitRoachWindGap
+        e.phase=e.kind==='sumo'?'guard':'wind';e.t=0;e.origin=e.x;e.target=rabbitClampX(p.x);e.didHit=false
+        sfx('charge',1.1,.25)
+      }
+    }else if(e.phase==='guard'){
+      if(e.t>=.56){e.phase='wind';e.t=0;e.origin=e.x;e.target=rabbitClampX(p.x)}
+    }else if(e.phase==='wind'){
+      if(e.t>=(e.kind==='boxer'?.54:.74)){e.phase='attack';e.t=0;e.origin=e.x;e.didHit=false}
+    }else if(e.phase==='attack'){
+      if(e.kind==='boxer'){
+        if(!e.didHit){e.didHit=true;if((p.x-e.x)*e.dir>=-28&&abs(p.x-e.x)<150&&p.y>y-110)damage(Difficulty.hit(11),e.dir,false,e);burst(e.x+e.dir*80,y-75,'#ffd980',45)}
+        if(e.t>=.30){e.phase='recover';e.t=0}
+      }else if(e.kind==='sumo'){
+        e.x=rabbitClampX(e.x+e.dir*380*dt)
+        if(!e.didHit&&abs(p.x-e.x)<95&&p.y>y-78){e.didHit=true;damage(Difficulty.hit(15),e.dir,false,e)}
+        if(e.t>=.40){e.phase='recover';e.t=0;burst(e.x,y-10,'#d4a76e',58)}
+      }else{
+        const u=clamp(e.t/.48,0,1);e.x=e.origin+(e.target-e.origin)*u;e.y=y-sin(u*PI)*150
+        if(u>=1){e.y=y;if(!e.didHit){e.didHit=true;if(abs(p.x-e.x)<94&&p.y>y-82)damage(Difficulty.hit(14),e.dir,false,e);burst(e.x,y-12,'#ffa64f',62)}e.phase='recover';e.t=0}
+      }
+    }else if(e.phase==='recover'&&e.t>=rabbitRoachRecovery){e.phase='walk';e.t=0;e.delay=e.kind==='boxer'?.97:e.kind==='sumo'?1.31:1.48}
+    e.x=rabbitClampX(e.x)
+  }
+  for(const e of bugs)if(e.hp<=0&&!e.deadShown){e.deadShown=true;deaths.push({kind:'bug',roach:e.kind,x:e.x,y:e.y,floor:e.floor??e.y,dir:e.dir,age:0,end:.48,hard:false});burst(e.x,e.y-45,'#c47a32',44)}
+  bugs=bugs.filter(e=>e.hp>0)
+}
 function tickRabbit(dt){
   const b=boss,p=hero
   if(!b)return
-  if(b.stun>0){b.stun=max(0,b.stun-dt);return}
-  b.t+=dt
+  const y=rabbitYard()[2]
   b.flash=max(0,b.flash-dt)
   if(b.phase==='defeated'){
-    if(b.t>.9){mode='won';syncSound();if(!practice)send('win',kills,hero.hp)}
+    b.t+=dt
+    if(b.t>.9&&!b.reported){b.reported=true;mode='won';syncSound();if(!practice)send('win',kills,hero.hp)}
     return
   }
-  if(b.phase==='intro'&&b.t>1){b.phase='stalk';b.t=0}
-  if(b.phase==='reveal'&&b.t>.9){b.phase='stalk';b.t=0}
-  if(b.phase==='stalk'){
+  if(b.stun>0&&!isRabbitInterlude(b)){b.stun=max(0,b.stun-dt);return}
+  const cinema=rabbitCinematic(b)
+  b.t+=dt
+  if(b.phase==='intro'&&b.t>1)rabbitNext(b,'stalk')
+  if(b.phase==='break'){
+    b.hp=b.max // Reserve the second bar; indirect effects cannot hurt it before the reveal.
+    const r=b.retreat
+    if(r){
+      const u=clamp(b.t/rabbitRetreatEnd,0,1)
+      b.x=r.from+(r.to-r.from)*easeOutCubic(u)
+      if(u<1&&b.t-r.dust>.075&&abs(r.to-r.from)>30){r.dust=b.t;burst(b.x,b.y-8,'#d9ab72',25)}
+    }
+    if(b.t>=rabbitBreakSmash)releaseRoaches(b)
+    if(b.t>=rabbitBreakEnd){rabbitNext(b,'swarm');b.cinemaPlayer=null;clearInput()}
+  }else if(b.phase==='swarm'){
+    b.hp=b.max
+    if(b.released&&!bugs.some(e=>e.hp>0))rabbitReveal(b)
+  }else if(b.phase==='reveal'){
+    b.hp=b.max
+    if(b.t>=rabbitTransform&&!b.transformed){
+      b.transformed=true;b.impact={x:b.x,y:b.y,r:205,at:clock,col:'#fff1d9'};shake=14
+      burst(b.x,b.y-90,'#fff1d9',100);burst(b.x,b.y-12,'#e9b976',125);sfx('boom',.88)
+    }
+    if(b.t>=rabbitRevealEnd){rabbitFinishReveal(b);rabbitNext(b,'stalk');b.cinemaPlayer=null;clearInput()}
+  }else if(b.phase==='stalk'){
     b.dir=sign(p.x-b.x)
-    b.x+=b.dir*90*dt*b.speed
-    if(b.t>1.15/b.rate){
-      const close=abs(p.x-b.x)<190
-      b.cycle=(b.cycle||0)+1
-      b.phase=close?'leap':(b.cycle%2?'jar':'carrot')
-      b.t=0
+    const dist=abs(p.x-b.x)
+    if(dist>150)b.x+=b.dir*min(90*dt*b.speed,dist-150)
+    if(b.t>rabbitStalkWait/b.rate){
+      const list=b.rage?rabbitPhase2:rabbitPhase1,idx=b.cycle||0
+      rabbitNext(b,list[idx%list.length]);b.cycle=idx+1;b.atk=newRabbitAction(b,b.phase)
+      sfx('charge',b.rage?1.4:1.1,.28)
     }
-  }
-  if(b.phase==='jar'&&b.t>.45){
-    jars.push({x:b.x,y:b.y-120,vx:sign(p.x-b.x)*260,vy:-280,land:false})
-    b.phase='recover';b.t=0
-  }
-  if(b.phase==='carrot'&&b.t>.4){
-    const tx=p.x,ty=p.y-60,dx=tx-b.x,dy=ty-(b.y-90),len=Math.hypot(dx,dy)||1
-    shots.push({source:b,x:b.x,y:b.y-90,vx:dx/len*340,vy:dy/len*340,d:Difficulty.hit(10),carrot:true})
-    b.phase='recover';b.t=0
-  }
-  if(b.phase==='leap'){
-    if(b.t<.35)b.y=rabbitYard()[2]-sin(b.t/.35*PI)*150
-    else{
-      b.y=rabbitYard()[2]
-      if(b.t<.5){
-        shake=8
-        b.phase='recover'
-        if(abs(p.x-b.x)<120&&p.y>b.y-80)damage(Difficulty.hit(14),sign(p.x-b.x),false,b)
+  }else if(b.phase==='recover'){
+    if(b.t>(b.rest??.62))rabbitNext(b,'stalk')
+  }else if(rabbitSkills[b.phase]){
+    const key=b.phase,a=b.atk?.key===key?b.atk:(b.atk=newRabbitAction(b,key)),t=b.t,attack=rabbitSkills[key]
+    const event=(id,when,fn)=>{if(t>=when)rabbitOnce(a,id,fn)}
+    const finish=(rest=.62)=>{b.rest=rest;rabbitNext(b,'recover')}
+    b.dir=a.dir
+    switch(key){
+      case 'fist':
+        if(t>.33&&t<.51)b.x+=a.dir*min(250*dt,max(0,(p.x-b.x)*a.dir-100))
+        event(0,.52,()=>{b.releaseAt=clock;rabbitFront(b,a,155,8);burst(b.x+a.dir*86,y-84,'#ffcf7a',43)})
+        event(1,.69,()=>{b.releaseAt=clock;rabbitFront(b,a,160,8)})
+        event(2,.88,()=>{b.releaseAt=clock;rabbitFront(b,a,200,13);rabbitMark(b,b.x+a.dir*105,110,'#ffc778')})
+        break
+      case 'carrot':
+        for(let i=0;i<3;i++)event(i,.40+i*.10,()=>rabbitShoot(b,a,10,'carrot',340))
+        break
+      case 'bowl':
+        event(0,.78,()=>{rabbitMark(b,a.target,105,'#ffb460');rabbitDamageAt(b,a.target,105,14,84);sfx('heavy',.8)})
+        break
+      case 'jar':
+        event(0,.64,()=>rabbitShoot(b,a,12,'shell',365))
+        break
+      case 'leap':{
+        const u=clamp((t-.62)/.44,0,1)
+        if(t>=.62){b.x=a.origin+(a.target-a.origin)*u;b.y=y-sin(u*PI)*160}
+        event(0,1.06,()=>{b.y=y;rabbitMark(b,a.target,135,'#ffbf62');rabbitDamageAt(b,a.target,135,14,80)})
+        break
       }
+      case 'spin':
+        event(0,.5,()=>{b.releaseAt=clock;rabbitFront(b,a,230,12,72);rabbitMark(b,b.x+a.dir*100,130,'#b6eeff')})
+        event(1,.73,()=>{b.releaseAt=clock;rabbitFront(b,a,230,11,72)})
+        break
+      case 'disco':{
+        const beat=Math.min(2,Math.floor(t/.94)),local=t-beat*.94
+        if(a.beat!==beat){a.beat=beat;a.origin=b.x;a.target=rabbitClampX(p.x);a.dir=sign(a.target-b.x);b.dir=a.dir}
+        const u=clamp((local-.49)/.39,0,1)
+        if(local>=.49){b.x=a.origin+(a.target-a.origin)*u;b.y=y-sin(u*PI)*(beat===2?205:155)}
+        if(local>=.88)rabbitOnce(a,'jump'+beat,()=>{b.y=y;const r=beat===2?148:98;rabbitMark(b,a.target,r,beat===2?'#ff8c72':'#ffd56a');rabbitDamageAt(b,a.target,r,beat===2?17:11,80)})
+        break
+      }
+      case 'rain':
+        for(let wave=0;wave<3;wave++)event('rain'+wave,.60+wave*.72,()=>{
+          for(let i=0;i<a.lanes.length;i++)if(i!==a.safe){
+            shots.push({source:b,x:a.lanes[i],y:94,vx:0,vy:570,d:Difficulty.hit(10),carrot:true,kind:'rain'})
+          }
+          sfx('swing',1.35,.6)
+        })
+        break
+      case 'roll':
+        if(t>=.68&&!a.done.has('wall')){
+          b.x=rabbitClampX(b.x+a.dir*620*dt)
+          if(!a.done.has('rollHit')&&abs(p.x-b.x)<105&&p.y>y-78){
+            a.done.add('rollHit');damage(Difficulty.hit(15),a.dir,false,b)
+          }
+          if(t>=2.28||b.x<=rabbitYard()[0]+160||b.x>=rabbitYard()[1]-120){
+            a.done.add('wall');rabbitMark(b,b.x,120,'#ffd37c');sfx('heavy',.76);finish(1.05);return
+          }
+        }
+        break
+      case 'cute':
+        if(t>.83&&t<1.02)b.x+=a.dir*min(420*dt,max(0,(p.x-b.x)*a.dir-98))
+        event(0,1.02,()=>{b.releaseAt=clock;rabbitFront(b,a,215,16);rabbitMark(b,b.x+a.dir*100,125,'#f6aaf8')})
+        break
+      case 'ears':
+        event(0,.58,()=>{b.releaseAt=clock;rabbitFront(b,a,230,12,68);rabbitMark(b,b.x+a.dir*110,115,'#bce9ff')})
+        event(1,1.04,()=>{b.releaseAt=clock;rabbitFront(b,a,215,14,110,true);burst(b.x+a.dir*115,y-150,'#f9b0ec',65)})
+        break
     }
+    if(t>=attack.duration)finish(b.rage?rabbitRecoverP2:rabbitRecoverP1)
   }
-  if(b.phase==='recover'&&b.t>.7){b.phase='stalk';b.t=0}
-  b.x=clamp(b.x,cam+160,cam+1160)
-  for(const jar of jars){
-    if(jar.land)continue
-    jar.vy+=1400*dt;jar.x+=jar.vx*dt;jar.y+=jar.vy*dt
-    if(jar.y>=rabbitYard()[2]-10){
-      jar.land=true
-      for(let i=0;i<3;i++)bugs.push({x:jar.x+i*18-18,y:rabbitYard()[2],hp:Difficulty.health(16),flash:0,dir:-1,spawn:SPAWN_TIME+i*.06})
-      burst(jar.x,jar.y-10,'#c47a32',40)
-    }
-  }
-  jars=jars.filter(j=>!j.land)
-  for(const bug of bugs){
-    if(bug.spawn>0)continue
-    if(bug.stun>0){bug.stun=max(0,bug.stun-dt);continue}
-    bug.flash=max(0,bug.flash-dt)
-    bug.dir=sign(p.x-bug.x)
-    bug.x+=bug.dir*70*dt*b.speed
-    if(abs(bug.x-p.x)<28&&abs(bug.y-p.y)<40)damage(Difficulty.hit(7),bug.dir,false,bug)
-  }
+  b.x=rabbitClampX(b.x)
+  if(cinema||rabbitCinematic(b))return
+  tickRoaches(dt,b)
+  // Every shell/rain/carrot projectile is a real hit object. No jar can summon extra roaches.
   for(const s of shots){
-    s.x+=s.vx*dt;s.y+=s.vy*dt
-    if(abs(s.x-p.x)<34&&abs(s.y-p.y+60)<54){damage(s.d,sign(s.vx),false,s.source,'ranged');s.used=true}
+    s.x+=s.vx*dt;s.y+=s.vy*dt;s.age=(s.age||0)+dt
+    if(abs(s.x-p.x)<34&&abs(s.y-p.y+60)<54){damage(s.d,sign(s.vx||s.x-p.x),false,s.source,'ranged');s.used=true}
+    if(s.kind==='rain'&&s.y>=y+8){s.used=true;burst(s.x,y-4,'#ffbd6c',24)}
   }
   const left=rabbitYard()[0]-80,right=rabbitYard()[1]+80
-  shots=shots.filter(s=>!s.used&&s.y<760&&s.x>left&&s.x<right)
+  shots=shots.filter(s=>!s.used&&s.age<3.9&&s.y<760&&s.x>left&&s.x<right)
 }
 
 const c=ctx,ink='#18132b',white='#fff9e8',cream='#fff6df',yellow='#ffe047',mint='#63ffcb',red='#ff4265'
@@ -900,6 +1170,45 @@ function stamp(img,sx,sy,sw,sh,x,y,scale,dir=1,rot=0,wide=1,tall=1,alpha=1){
   c.drawImage(img,sx,sy,sw,sh,-sw/2,-sh+6,sw,sh)
   end()
   c.restore()
+}
+const RAIDER_W=480,RAIDER_H=360
+function raiderStamp(type,row,x,y,scale,dir,rot=0,wide=1,tall=1,alpha=1){
+  stamp(art.raiders,(type-5)*RAIDER_W,row*RAIDER_H,RAIDER_W,RAIDER_H,x,y,scale,dir,rot,wide,tall,alpha)
+}
+function carrotArt(x,y,angle=0,size=1,trail=0,color='#ff8a29'){
+  move(x,y,angle,size)
+  if(trail){c.globalAlpha=.65;poly([-trail,-3,1,-9,1,9],color);c.globalAlpha=1}
+  poly([-14,-10,5,-9,22,0,5,9,-14,10,-19,0],color,ink,3)
+  line([-7,-8,-2,-3,5,-8],'#ffe0a1',2);line([6,1,10,6],'#ad5125',2)
+  poly([-15,-4,-28,-12,-26,-2,-34,0,-25,4,-28,12,-15,5],'#55b96a',ink,2)
+  end()
+}
+function ringFx(x,y,r,u,col,thickness=3){
+  if(u<0||u>=1)return
+  c.save();c.globalAlpha=(1-u)*(1-u)
+  oval(x,y,Math.max(1,r*u),Math.max(1,r*u*.16),null,col,thickness+5*(1-u))
+  oval(x,y,Math.max(1,r*u*.72),Math.max(1,r*u*.115),null,cream,2)
+  c.restore()
+}
+function impactShards(x,y,u,r,col,count=12){
+  if(u<0||u>=1)return
+  c.save();c.globalAlpha=1-u
+  for(let i=0;i<count;i++){
+    const a=i*PI*2/count,dist=r*(.23+.8*u)*(1+i%3*.14)
+    move(x+cos(a)*dist,y+sin(a)*dist*.53-u*20,a)
+    poly([0,-3-i%3*2,8+12*u,0,0,4],i%3?col:cream,ink,1.6)
+    end()
+  }
+  c.restore()
+}
+function slashRibbon(x,y,dir,r,u,col){
+  if(u<0||u>=1)return
+  c.save();c.globalAlpha=(1-u)*.8
+  move(x,y,0,dir,1)
+  const a=-1.2+.35*u,b=.8+u*.7
+  c.beginPath();c.ellipse(0,0,r,r*.78,-.2,a,b)
+  c.ellipse(0,0,r*.68,r*.51,-.2,b,a,true);c.closePath()
+  paint(col,cream,2);end();c.restore()
 }
 function drawHero(x,y,n,dir=1){
   if(run.hero==='maigei'){
@@ -1050,7 +1359,7 @@ function landscape(){
       stamp(art.bunnies,open?320:0,640,320,320,cageX,cageY,.42,1)
       if(stage===0)stamp(art.cart,0,20,1280,400,cageX-40,cageY,.28,1)
     }
-    if(ally&&stage!==2)stamp(art.bunnies,0,0,320,320,ally.x,ally.y,.48,1)
+    if(ally&&stage!==2)rabbitStamp(1,0,ally.x,ally.y,.34,-1)
     if(stage===2){
       if(cratesUp)for(const [x,y,w] of path[2][3])drawCrate(x,y,w)
       for(const bit of crateBits){
@@ -1064,7 +1373,8 @@ function landscape(){
     }
     if(feed){
       const mood=feed.phase==='evil'||feed.phase==='done'||ally.mood==='evil'?2:0
-      stamp(art.bunnies,mood*320,0,320,320,ally.x,ally.y,.5,1)
+      const chew=clamp(1-(clock-(feed.ateAt??-10))/.5,0,1),bounce=chew*sin(clock*24)
+      rabbitStamp(1,mood?1:0,ally.x,ally.y,.34+(mood?.06:0),-1,0,1+.08*bounce,1-.08*bounce)
       stamp(art.bunnies,640,640,320,320,ally.x-78,ally.y,.28,1)
       for(const s of feed.shots){
         move(s.x,s.y,Math.atan2(s.vy,s.vx))
@@ -1156,43 +1466,80 @@ function raiders(){
   for(const e of enemies){
     const sp=spawnPose(e.spawn)
     if(e.type===7&&sp.t>=1){
-      c.save()
-      oval(e.x,e.y-8,420,28,'#ffde391c','#ffe57d99',2)
-      c.restore()
+      c.save();oval(e.x,e.y-8,420,28,'#ffde391c','#ffe57d99',2)
+      for(const m of enemies.filter(v=>v.buff)){
+        c.setLineDash([9,9]);c.lineDashOffset=-clock*56
+        line([e.x,e.y-e.h*.8,m.x,m.y-m.h*.65],'#ffe779',3);c.setLineDash([])
+      }
+      ringFx(e.x,e.y-4,160,(clock*.9)%1,'#e8ff86',3);c.restore()
     }
     if(!e.prep||sp.t<1)continue
-    const power=1-e.prep/e.wind
+    const power=clamp(1-e.prep/e.wind,0,1)
     c.save()
     if(e.type===6){
-      c.setLineDash([8,8])
-      line([e.x,e.y-55,hero.x,hero.y-60],'#ff254f',2+power*3);c.setLineDash([])
+      c.setLineDash([8,8]);line([e.x,e.y-55,hero.x,hero.y-60],'#ff254f',2+power*3);c.setLineDash([])
+      oval(e.x+e.dir*e.h*.43,e.y-e.h*.48,6+power*7,6+power*7,'#ffc477',cream,2)
     }else if(e.type!==7){
       move(e.x,e.y,0,e.dir,1)
-      const l=e.reach
+      const l=e.type===11?220:e.type===13?330:e.reach
       poly([-15,0,l,0,l-7,-19,-9,-19],'#ff0a414d',red,2)
       rect(0,-13,l*power,9,'#ff2245');end()
     }
     c.restore()
   }
   for(const e of enemies){
-    const col=e.type-5,row=e.swing>0||e.prep>0?1:0
-    const s=e.h/210
-    const sp=spawnPose(e.spawn)
+    const col=e.type-5,sp=spawnPose(e.spawn)
+    const winding=!!e.prep,striking=!!e.swing,flag=e.type===7
+    const rolling=e.type===11||e.type===13
+    const row=(winding&&e.type!==10&&(!rolling||e.prep<e.wind*.45))||striking||flag&&sin(clock*4.5)>.15?1:0
+    const power=winding?clamp(1-e.prep/e.wind,0,1):0
+    const active=striking?clamp((clock-(e.releaseAt??clock))/.46,0,1):0
+    const gait=e.visualGait||0,pace=e.visualWalk?sin(gait):0
+    const bob=e.visualWalk?abs(pace)*5:sin(clock*4+col)*1.6
+    const recoil=e.stun?Math.min(1,e.stun*4):0
+    const rot=e.dir*(e.attackMove>0?.10*(e.type===11?sin(clock*20):1):e.visualWalk?pace*.028:winding?-.08*power:striking?.12*(1-active):-.05*recoil)
+    const sx=sp.sx*(1+.07*power+.06*(striking?1-active:0))
+    const sy=sp.sy*(1-.06*power-.035*abs(pace))
+    const s=e.h/270
     oval(e.x,e.floor,46*sp.sh,7*sp.sh,'#100d316b')
-    spawnBurst(e.x,e.floor,sp,e.type===7?yellow:mint)
-    if(e.flash)c.filter='brightness(3)'
-    stamp(art.raiders,col*300,row*300,300,300,e.x-e.dir*80*(1-sp.drop),e.y-(1-sp.drop)*(e.y+e.h+30),s,-e.dir,e.dir*.16*sp.st,sp.sx,sp.sy)
-    c.filter='none'
+    spawnBurst(e.x,e.floor,sp,flag?yellow:mint)
+    if(e.visualWalk&&sp.t>=1&&abs(pace)>.83){c.save();c.globalAlpha=.48;oval(e.x-e.dir*22,e.floor-3,13,5,'#e8be79');c.restore()}
+    c.save()
+    if(e.flash)c.filter='brightness(2.4)'
+    if(e.buff){c.shadowColor=yellow;c.shadowBlur=13}
+    if(e.type===10&&winding&&power<.70){
+      // Dust mound indicates the exact current location while the mole is below ground.
+      oval(e.x,e.y-4,36+12*power,11+4*sin(power*PI),'#b47642',ink,3)
+      for(let i=0;i<5;i++)oval(e.x+(i-2)*15,e.y-9-5*sin(clock*12+i),5+i%2*2,4,'#e8bb7d',ink,1)
+    }else raiderStamp(e.type,row,e.x-e.dir*80*(1-sp.drop),e.y-bob-(1-sp.drop)*(e.y+e.h+30),s,-e.dir,e.dir*.16*sp.st+rot,sx,sy)
+    if(rolling&&e.attackMove>0){
+      for(let i=0;i<3;i++)oval(e.x-e.dir*(30+i*22),e.floor-3-i*3,12+i*5,5+i*2,'#e6b47a')
+    }
+    if(e.type===8&&winding){c.save();c.globalAlpha=.75;oval(e.x+e.dir*32,e.y-e.h*.48,26,40,null,'#ffe1a0',4);c.restore()}
+    c.restore()
+    if(striking&&sp.t>=1){
+      if(e.type===5){slashRibbon(e.x+e.dir*24,e.y-e.h*.48,e.dir,77,active,'#ff992e');impactShards(e.x+e.dir*88,e.y-e.h*.42,active,62,'#ffd273',7)}
+      if(e.type===6){impactShards(e.x+e.dir*35,e.y-58,active,38,'#ffda91',6)}
+      if(e.type===8){slashRibbon(e.x,e.y-e.h*.52,e.dir,145,active,'#ffb449');ringFx(e.x+e.dir*76,e.floor,140,active,'#ffcf79',5)}
+      if(e.type===12)slashRibbon(e.x+e.dir*12,e.y-e.h*.48,e.dir,164,active,'#92d670')
+      if(e.type===10)impactShards(e.x,e.y-20,active,72,'#d2a06b',9)
+      if(e.type===11||e.type===13)ringFx(e.x,e.floor,90,active,'#ffe2a4',4)
+      if(e.type===9){slashRibbon(e.x+e.dir*14,e.y-e.h*.52,e.dir,124,active,'#e6dbac');impactShards(e.x+e.dir*100,e.y-e.h*.3,active,68,'#ffca77',8)}
+    }
+    if(e.stolenAt!=null){
+      const u=(clock-e.stolenAt)/.48
+      if(u<1){const q=e.stolenFrom;carrotArt(q.x+(e.x-q.x)*u,q.y+(e.y-e.h*.6-q.y)*u-75*sin(u*PI),PI*4*u,.85,18)}
+    }
     if(sp.t<.9)continue
-    const bar=e.type>=8?120:84,top=e.y-e.h-18
+    const bar=raiderElite(e)?120:84,top=e.y-e.h-25
     rect(e.x-bar/2-2,top-3,bar+4,11,ink)
-    rect(e.x-bar/2,top,bar*e.hp/e.max,5,e.type===7?yellow:red)
-    if(e.type>=7||e.buff)text(e.name+(e.buff?' ↑':''),e.x,top-18,17,e.buff||e.type===7?yellow:white,5)
+    rect(e.x-bar/2,top,bar*e.hp/e.max,5,flag?yellow:red)
+    if(e.type>=7||e.buff)text(e.name+(e.buff?' ↑':''),e.x,top-18,17,e.buff||flag?yellow:white,5)
     if(e.prep)text('!',e.x,top-40,36,yellow,6)
   }
   for(const s of shots){
-    move(s.x,s.y,Math.atan2(s.vy,s.vx))
-    oval(0,0,14,8,s.carrot?'#ff8a2a':'#16d1ef',ink,3);end()
+    if(s.carrot)carrotArt(s.x,s.y,Math.atan2(s.vy,s.vx),.78,28)
+    else{move(s.x,s.y,Math.atan2(s.vy,s.vx));oval(0,0,14,8,'#16d1ef',ink,3);end()}
   }
 }
 function deathPose(d){
@@ -1234,35 +1581,176 @@ function drawDeaths(){
     }
     deathCloud(x0,d.y-bh*.5-10*p.poof,bug?16:d.h*.34+10,p.poof)
     if(p.t>=.82)continue
-    const s=bug?.34:d.h/210,hh=(bug?320:300)*s
+    const s=bug?.34:d.h/270,hh=(bug?320:RAIDER_H)*s
     c.save()
     oval(x0,d.floor,(bug?26:46)*(1-p.hop*.5-p.bounce*.3),(bug?6:7)*(1-p.hop*.4),'#100d316b')
     c.translate(x0,y-hh*.48);c.rotate(rot);c.scale(-d.dir*s*sx,s*sy)
     if(d.age<.075)c.filter='brightness(3.2)'
-    if(bug)c.drawImage(art.bunnies,320,320,320,320,-160,-160,320,320)
-    else c.drawImage(art.raiders,(d.type-5)*300,(d.row||0)*300,300,300,-150,-150,300,300)
+    if(bug&&d.roach&&art.roaches)c.drawImage(art.roaches,roachCol(d.roach)*RABBIT_CELL,0,RABBIT_CELL,RABBIT_CELL,-RABBIT_CELL/2,-RABBIT_CELL/2,RABBIT_CELL,RABBIT_CELL)
+    else if(bug)c.drawImage(art.bunnies,320,320,320,320,-160,-160,320,320)
+    else c.drawImage(art.raiders,(d.type-5)*RAIDER_W,(d.row||0)*RAIDER_H,RAIDER_W,RAIDER_H,-RAIDER_W/2,-RAIDER_H/2,RAIDER_W,RAIDER_H)
     end()
   }
+}
+const RABBIT_CELL=480
+function rabbitStamp(phase,pose,x,y,scale,dir,rot=0,wide=1,tall=1){
+  const im=phase===2?art.rabbitP2:art.rabbitP1
+  if(im){const ax=phase===1&&pose===2?243:phase===2&&pose===6?259:phase===2&&pose===7?343:240;move(x,y,rot,-dir*scale*wide,scale*tall);c.drawImage(im,(pose%4)*RABBIT_CELL,Math.floor(pose/4)*RABBIT_CELL,RABBIT_CELL,RABBIT_CELL,-ax,-474,RABBIT_CELL,RABBIT_CELL);end();return}
+  stamp(art.bunnies,(phase===2?2:pose===0?0:1)*320,0,320,320,x,y,scale*1.45,-dir,rot,wide,tall)
+}
+const roachCol=k=>k==='boxer'?0:k==='sumo'?1:2
+function roachStamp(e,pose,x,y,scale,rot=0,wide=1,tall=1){
+  if(art.roaches&&e.kind){const ax=e.kind==='boxer'&&pose===1?272:240;move(x,y,rot,-e.dir*scale*wide,scale*tall);c.drawImage(art.roaches,roachCol(e.kind)*RABBIT_CELL,pose*RABBIT_CELL,RABBIT_CELL,RABBIT_CELL,-ax,-474,RABBIT_CELL,RABBIT_CELL);end();return}
+  stamp(art.bunnies,320,320,320,320,x,y,scale*1.25,-e.dir,rot,wide,tall)
+}
+function groundWarning(x,r,u,tint='#ff385b'){
+  const y=rabbitYard()[2],v=clamp(u,0,1)
+  c.save();c.globalAlpha=.70+.15*sin(clock*21)
+  oval(x,y-4,r,17,'#ff224b34',tint,3)
+  oval(x,y-4,Math.max(2,r*v),Math.max(2,15*v),'#ff5b4340','#ffb75e',2)
+  for(const d of [-1,1])line([x+d*r,y-16,x+d*r,y-4],cream,3)
+  c.restore()
+}
+function forwardWarning(b,a,reach,u,high=false){
+  const y=rabbitYard()[2],v=clamp(u,0,1)
+  c.save();move(b.x,y,0,a.dir,1)
+  const base=high?-120:0
+  poly([-14,base,reach,base,reach-12,base-21,-8,base-21],'#ff244b49','#ff4c65',3)
+  rect(0,base-16,Math.max(2,reach*v),10,'#ff7753');end();c.restore()
+}
+function rabbitTelegraph(b){
+  const a=b.atk,t=b.t,k=b.phase
+  if(!a||!rabbitSkills[k])return
+  const y=rabbitYard()[2]
+  if(k==='fist'&&t<.88)forwardWarning(b,a,t<.69?155:200,t/.88)
+  if(k==='carrot'&&t<.60||k==='jar'&&t<.64){
+    c.save();c.setLineDash([10,8]);line([b.x,y-90,a.aimX,a.aimY],'#ff4c62',3);c.setLineDash([]);oval(b.x+a.dir*32,y-115,8+t*12,8+t*12,'#ffba53',cream,2);c.restore()
+  }
+  if(k==='bowl'&&t<.78)groundWarning(a.target,105,t/.78)
+  if(k==='leap'&&t<1.06)groundWarning(a.target,135,t/1.06)
+  if(k==='spin'&&t<.73)forwardWarning(b,a,230,t/.73)
+  if(k==='disco'){
+    const beat=Math.min(2,Math.floor(t/.94)),u=t-beat*.94
+    if(u<.88)groundWarning(a.target,beat===2?148:98,u/.88)
+  }
+  if(k==='rain'){
+    for(let wave=0;wave<3;wave++){
+      const local=t-wave*.72
+      if(local>=0&&local<1.39)for(let i=0;i<a.lanes.length;i++)if(i!==a.safe)groundWarning(a.lanes[i],42,clamp(local/.60,0,1))
+    }
+  }
+  if(k==='roll'&&t<.68){
+    const end=a.dir<0?rabbitYard()[0]+160:rabbitYard()[1]-120
+    forwardWarning(b,a,abs(end-b.x),t/.68)
+  }
+  if(k==='cute'&&t>.51&&t<1.02)forwardWarning(b,a,215,(t-.51)/.51)
+  if(k==='ears'){if(t<.58)forwardWarning(b,a,230,t/.58);else if(t<1.04)forwardWarning(b,a,215,(t-.58)/.46,true)}
 }
 function drawRabbit(){
   const b=boss
   if(!b)return
-  const cell=b.rage?2:1
-  const s=b.phase==='intro'?0.7:1.05
+  const p2=b.rage&&!['break','swarm'].includes(b.phase)&&(b.phase!=='reveal'||b.transformed),k=b.phase,t=b.t,y=rabbitYard()[2],dir=b.dir
+  const airborne=max(0,y-b.y)
+  oval(b.x,y,Math.max(36,(p2?112:64)-airborne*.23),10,'#100d316b')
+  rabbitTelegraph(b)
+  if(k==='reveal'&&b.transformed){
+    const u=clamp((t-rabbitTransform)/.75,0,1)
+    if(u<1){
+      // White tufts explode outward behind the newly expanded silhouette, not over the face.
+      c.save();c.globalAlpha=(1-u)*.78
+      oval(b.x,b.y-155,85+160*u,55+122*u,null,'#fff0cb',5)
+      for(let i=0;i<12;i++){
+        const a=i*PI/6,r=95+145*u
+        move(b.x+cos(a)*r,b.y-155+sin(a)*r*.72,a)
+        poly([-10,-4,20,0,-9,6,0,0],'#fff8e5','#bd7b62',1.6);end()
+      }
+      c.restore()
+    }
+  }
+  let pose=p2?0:1,scale=p2?1.02:.67,rot=0,sx=1,sy=1
+  if(k==='intro'){const u=clamp(t,0,1);pose=u<.35?0:1;scale*=.68+.32*easeOutCubic(u)}
+  else if(k==='reveal'){
+    if(!p2){pose=7;const u=clamp(t/rabbitTransform,0,1);rot=dir*.055*sin(t*26);sx=1+.055*sin(t*27)+.12*u;sy=1-.19*u}
+    else {const u=clamp((t-rabbitTransform)/.72,0,1);pose=0;scale*=.68+.32*easeOutBack(u);sx=1+.25*sin(u*PI*2)*(1-u);sy=2-sx}
+  }
+  else if(k==='break'){
+    pose=t<rabbitBreakSmash?5:7;const wind=clamp((t-1.10)/.48,0,1),recover=clamp((t-rabbitBreakSmash)/.45,0,1);
+    // Abrupt backward recoil, stop and shout, then jar slam. The feet use the real retreat coordinates.
+    rot=t<rabbitRetreatEnd?-dir*.18*sin(clamp(t/rabbitRetreatEnd,0,1)*PI):t<1.1?-dir*.075*sin(t*13):dir*(-.20+.36*wind)*(1-recover);
+    sx=1+.1*sin(t*18)*(1-recover);sy=1+.1*wind-.18*max(0,1-abs(t-rabbitBreakSmash)/.24)
+    if(t<rabbitRetreatEnd){sx+=.13*sin(t/rabbitRetreatEnd*PI);sy-=.10*sin(t/rabbitRetreatEnd*PI)}
+  }
+  else if(k==='swarm'){pose=7;scale*=.82;sy=.9}
+  else if(k==='fist'){pose=2;rot=dir*.09*sin(t*14);sx=1+.10*sin(t*20)}
+  else if(k==='carrot'){pose=3;sx=1+.09*sin(t*22);sy=1-.05*sin(t*22)}
+  else if(k==='bowl'){pose=4;rot=dir*(t<.78?-.09:.13)}
+  else if(k==='jar'){pose=5;rot=dir*.17*sin(t*22)}
+  else if(k==='leap'){pose=6;sy=t<.62?1-.18*clamp(t/.62,0,1):1+.11*sin(t*8);sx=2-sy}
+  else if(k==='spin'){pose=1;rot=dir*.12*sin(t*22);sx=1+.10*sin(t*22)}
+  else if(k==='disco'){pose=2;rot=dir*.10*sin(t*9);sx=1+.12*sin(t*20);sy=2-sx}
+  else if(k==='rain'){pose=3;rot=dir*.045*sin(t*18)}
+  else if(k==='roll'){pose=4;sy=t<.68?.86:1;sx=2-sy}
+  else if(k==='cute'){pose=t<.83?5:6;rot=dir*(t<.83?-.045*sin(t*12):.12);sx=t>.83?1.13:1}
+  else if(k==='ears'){pose=7;rot=dir*.16*sin(t*13);sx=1+.10*sin(t*17)}
+  else if(k==='stalk'){rot=dir*.032*sin(t*10);sy=1+.025*sin(t*11)}
+  else if(k==='recover'){sy=1-.045*sin(t*9);sx=2-sy}
+  else if(k==='defeated'){rot=dir*.28*clamp(t/.65,0,1);sy=1-.28*clamp(t/.65,0,1)}
+  // Keep the substantially larger grounded P2 safely below the HUD during the highest jump.
+  if(p2&&k==='disco'&&airborne>0)scale*=1-.25*clamp(airborne/205,0,1)
+  c.save()
   if(b.flash)c.filter='brightness(2.4)'
-  stamp(art.bunnies,cell*320,0,320,320,b.x,b.y+(b.phase==='leap'?0:0),s,-b.dir)
-  c.filter='none'
-  for(const jar of jars)stamp(art.bunnies,640,320,320,320,jar.x,jar.y,.38,1)
+  if(k==='defeated')c.globalAlpha=1-.65*clamp((t-.55)/.35,0,1)
+  if(k==='roll'&&t>=.68&&art.rabbitP2){
+    // Rolling pivot is the body center rather than the grounded foot.
+    move(b.x,y-108,dir*(t-.68)*8,scale*.78)
+    c.drawImage(art.rabbitP2,0,RABBIT_CELL,RABBIT_CELL,RABBIT_CELL,-RABBIT_CELL/2,-300,RABBIT_CELL,RABBIT_CELL);end()
+  }else rabbitStamp(p2?2:1,pose,b.x,b.y,scale,dir,rot,sx,sy)
+  c.restore()
+  if(k==='roll'&&t>=.68)for(let i=0;i<5;i++)oval(b.x-dir*(25+i*25),y-6-i*2,13+i*3,5+i*2,'#e8ce9c')
+  if((k==='fist'||k==='spin'||k==='cute'||k==='ears')&&b.releaseAt!=null){
+    const u=(clock-b.releaseAt)/.32
+    slashRibbon(b.x+dir*45,y-92,dir,p2?165:115,u,p2?'#f9b6ef':'#ffb757')
+    impactShards(b.x+dir*105,y-82,u,94,'#fff0ac',9)
+  }
+  if(b.impact){
+    const u=(clock-b.impact.at)/.60,i=b.impact
+    ringFx(i.x,i.y-3,i.r,u,i.col,6);impactShards(i.x,i.y-10,u,i.r,i.col,13)
+  }
+  if(b.jarBurst){
+    const u=(clock-b.jarBurst.at)/.86,j=b.jarBurst
+    if(u<1){
+      c.save();c.globalAlpha=1-u
+      for(let i=0;i<17;i++){
+        const a=i*PI*2/17,r=(20+155*u)*(1+i%3*.18)
+        move(j.x+cos(a)*r,j.y+sin(a)*r*.5-85*sin(u*PI),a+u*5)
+        poly([-7,-8,9,-5,2,12],'#c8efff',ink,2);line([-5,-4,3,-2],white,1.5);end()
+      }
+      c.restore()
+    }
+  }
   for(const bug of bugs){
-    const sp=spawnPose(bug.spawn||0),hop=sin(clamp(sp.t/.7,0,1)*PI),wob=sin(sp.t*PI*2)
-    oval(bug.x,bug.y,28*(.7+.3*sp.sh),6*(.7+.3*sp.sh),'#100d316b')
-    if(bug.flash)c.filter='brightness(3)'
-    stamp(art.bunnies,320,320,320,320,bug.x,bug.y-hop*22,.34*(.72+.28*easeOutCubic(clamp(sp.t/.45,0,1))),-bug.dir,0,1-.06*wob,1+.07*wob)
-    c.filter='none'
+    const sp=spawnPose(bug.spawn||0),hop=sin(clamp(sp.t/.7,0,1)*PI),wob=sin(sp.t*PI*2),floor=bug.floor??y
+    if(bug.kind&&bug.phase==='guard')oval(bug.x,floor-70,59,72,'#8ce4ff17','#bdefff',4)
+    if(bug.kind&&bug.phase==='wind'){
+      if(bug.kind==='wing')groundWarning(bug.target,94,bug.t/.74)
+      else forwardWarning(bug,{dir:bug.dir},bug.kind==='boxer'?150:220,bug.t/(bug.kind==='boxer'?.54:.74))
+    }
+    const drawX=bug.fromX==null?bug.x:bug.fromX+(bug.x-bug.fromX)*easeOutCubic(sp.t)
+    oval(drawX,floor,34*(.7+.3*sp.sh),6*(.7+.3*sp.sh),'#100d316b')
+    c.save();if(bug.flash)c.filter='brightness(3)'
+    const attacking=bug.phase==='attack',winding=bug.phase==='wind'||bug.phase==='guard'
+    const scale=(bug.h?bug.h/360:.34)*(.72+.28*easeOutCubic(clamp(sp.t/.45,0,1)))
+    roachStamp(bug,attacking||winding?1:0,drawX,bug.y-hop*(bug.fromX==null?22:72),scale,attacking?bug.dir*.1:0,1-.06*wob,1+.07*wob)
+    c.restore()
+    if(bug.kind&&bug.spawn<=0){
+      const top=bug.y-bug.h-23,bar=bug.kind==='sumo'?100:84
+      rect(bug.x-bar/2-2,top-3,bar+4,11,ink);rect(bug.x-bar/2,top,bar*max(0,bug.hp)/bug.max,5,red)
+      text(bug.name,bug.x,top-17,18,bug.phase==='guard'?mint:cream,5)
+    }
   }
   for(const s of shots){
-    move(s.x,s.y)
-    oval(0,0,12,7,'#ff8a2a',ink,3);end()
+    if(s.kind==='shell'){move(s.x,s.y,Math.atan2(s.vy,s.vx)+clock*8);oval(0,0,18,11,'#703d25',ink,3);line([-8,-6,8,-6],'#ffe0b0',2);end()}
+    else carrotArt(s.x,s.y,Math.atan2(s.vy,s.vx),s.kind==='rain'?.9:.8,s.kind==='rain'?45:27)
   }
 }
 function drawFighter(){
@@ -1306,6 +1794,26 @@ function drawFighter(){
     }
     end()
   }
+}
+function rabbitCinemaCaption(){
+  const b=boss
+  if(!rabbitCinematic(b))return
+  const t=b.t,broken=b.phase==='break',line=broken?'破罐子破摔！':'废物！还得本兔亲自来！'
+  const dialogue=broken?t>=.48&&t<rabbitBreakSmash:t>=.13&&t<rabbitTransform
+  if(!dialogue&&(!broken&&b.transformed)){
+    const u=clamp((t-rabbitTransform)/.18,0,1)
+    c.save();c.globalAlpha=u;move(640,161,0,.95+.05*u)
+    ribbon(-240,-23,480,46,'#9f2558',white)
+    text('兔老大 · 二阶段 炸毛疯兔',0,0,29,white,5,455)
+    end();c.restore();return
+  }
+  if(!dialogue)return
+  const start=broken?.48:.13,endAt=broken?rabbitBreakSmash:rabbitTransform
+  const u=clamp((t-start)/.16,0,1),out=clamp((endAt-t)/.13,0,1),w=broken?460:650
+  c.save();c.globalAlpha=out;move(640,179,-.025,.84+.16*easeOutBack(u))
+  poly([-w/2,-31,-w/2+27,-48,-w/2+72,-40,0,-53,w/2-80,-39,w/2-23,-50,w/2,-33,w/2-15,35,w/2-50,45,0,38,-w/2+50,47,-w/2+10,32],broken?'#fff1d9':'#ffdfb2',ink,5)
+  text(line,0,0,broken?40:39,broken?'#ad2139':'#8c173e',3,w-48,'center',white)
+  end();c.restore()
 }
 function scene(){
   city()
@@ -1530,7 +2038,7 @@ function frame(){
   c.lineJoin=c.lineCap='round'
   buttons=[]
   if(deck?.book)return bladeView.drawBook()
-  scene();status()
+  scene();status();rabbitCinemaCaption()
   if(mode==='play')controls()
   else {buttons=[];modal()}
 }
@@ -1542,6 +2050,7 @@ function clearInput(){
 }
 function activate(k){
   if(hexPaused||Training.paused())return
+  if(rabbitCinematic(boss)&&mode==='play'&&!['pause','mute','book'].includes(k))return
   if(k==='book'){deck.toggleBook();frame();return}
   if(!k)return
   if(k==='mini'&&mode==='lost'&&canRevive()){

@@ -42,6 +42,39 @@ function createBladeView(world){
     ctx.drawImage(art[sheet],sx,sy,sw,sh,-width*anchor,-height,width,height)
     ctx.restore()
   }
+  // Display-only sampling; never move the real actor or change hit timing.
+  const smooth=u=>{u=clamp(u,0,1);return u*u*(3-2*u)}
+  const pulse=u=>Math.sin(clamp(u,0,1)*Math.PI)
+  const ground=()=>world.grounded??me.z<=.5
+  let motion=null
+  function sampleMotion(){
+    const t=world.time,g=ground()
+    if(!motion||t<motion.t||Math.abs(me.x-motion.x)>180||t-motion.t>.5){
+      motion={t,x:me.x,g,dist:0,run:0,land:-1,turn:-1,dir:me.dir}
+      return motion
+    }
+    const dt=Math.max(0,t-motion.t),dx=Math.abs(me.x-motion.x)
+    if(g&&!motion.g)motion.land=t
+    if(me.dir!==motion.dir){motion.turn=t;motion.dir=me.dir}
+    // Actual travelled distance, not a global clock. No sprint in place.
+    const moving=skills.running&&g&&dx>.05
+    if(moving)motion.dist=(motion.dist+dx)%180
+    if(dt)motion.run+=(Number(moving)-motion.run)*(1-Math.exp(-dt*19))
+    Object.assign(motion,{t,x:me.x,g})
+    return motion
+  }
+  // Foot-pivoted shear keeps the source sprite and floor contact intact.
+  function bodyTransform(x,y,d,m,draw){
+    ctx.save()
+    ctx.translate(x+d*(m.ahead||0),y-(m.lift||0))
+    ctx.transform(m.sx??1,0,-d*(m.lean||0),m.sy??1,0,0)
+    draw()
+    ctx.restore()
+  }
+  function knightFrame(pose,x,y,d,m={}){
+    bodyTransform(x,y,d,m,()=>sprite('maigei',
+      [pose%4*256,Math.floor(pose/4)*256,256,256],0,185*5/256,185,-d))
+  }
   function fighterFrame(pose,x,y,dir,bob){
     if(knight){
       sprite('maigei',[pose%4*256,Math.floor(pose/4)*256,256,256],x,y,185+bob,-dir)
@@ -56,9 +89,13 @@ function createBladeView(world){
     [10,203,593,366,132,.55],[746,25,508,506,200,.25],
     [3,637,537,557,198,.56],[584,798,654,440,147,.56]
   ]
-  function weapon(sheet,frame,x,y,d){
+  // Effective alpha bottoms measured from the approved original atlas.
+  const weaponBottom={'maigei-skills':[402,412,482,607],'maigei-slash':[360,502,552,432]}
+  function weapon(sheet,frame,x,y,d,m={}){
     const [sx,sy,w,h,height,anchor]=frame
-    sprite(sheet,[sx,sy,w,h],x,y,height,-d,anchor)
+    const index=(sheet==='maigei-skills'?swordFrames:moonFrames).indexOf(frame)
+    const gap=h-(weaponBottom[sheet]?.[index]??h)
+    bodyTransform(x,y,d,m,()=>sprite(sheet,[sx,sy,w,h],0,height*gap/h,height,-d,anchor))
   }
   function dragonArt(a,x,y){
     const camera=world.camera||0
@@ -94,9 +131,18 @@ function createBladeView(world){
         ctx.restore()
       }
     }
-    if(t<slash.rise)weapon('maigei-skills',swordFrames[0],x,y,d)
-    else if(t<.357)weapon('maigei-skills',swordFrames[3],x,y,d)
-    else weapon('maigei-slash',moonFrames[t<.491?1:a.landed?3:2],x,y,d)
+    if(t<slash.rise){
+      const wind=smooth(t/slash.rise)
+      weapon('maigei-skills',swordFrames[0],x,y,d,{lean:-.06*wind,sy:1-.075*wind,sx:1+.045*wind})
+    }else if(t<.357){
+      const rise=smooth((t-slash.rise)/(.357-slash.rise))
+      weapon('maigei-skills',swordFrames[3],x,y,d,{lean:-.06*(1-rise),sy:1+.035*rise})
+    }else if(!a.landed){
+      weapon('maigei-slash',moonFrames[t<.491?1:2],x,y,d,{lean:.055*down,sy:1+.035*down})
+    }else{
+      const recover=smooth((t-slash.impact)/(a.life-slash.impact))
+      weapon('maigei-slash',moonFrames[3],x,y,d,{lean:.045*(1-recover),sx:1+.055*(1-recover),sy:1-.09*(1-recover)})
+    }
     if(t>=slash.rise&&t<.462){
       // Light streams from the rim into the raised sword, then the blade changes.
       const f=clamp((t-slash.rise)/.245,0,1)
@@ -206,34 +252,56 @@ function createBladeView(world){
     ctx.restore()
   }
   function swordArt(){
-    const {move,charge}=skills
-    const x=me.x,y=world.floor-me.z,a=move
+    const {move:a,charge}=skills
+    const x=me.x,y=world.floor-me.z,d=a?.dir??me.dir
     if(a?.type==='lasso')return drawLasso(a,x,y)
     if(a?.type==='dragon'){dragonArt(a,x,y);return}
-    const pose=charge?0:a.type==='draw'?(a.cut?2:0):a.type==='flash'?(a.released?1:0):
-      (a.index&&a.t-kit.punch.start-(a.index-1)*a.spacing<.094?1:0)
-    if(a?.type==='flash'&&a.released){
-      for(let i=0;i<5;i++){
-        const h=y-64-i*9
-        path([a.from,h,x+me.dir*(73+i*5),h-8],'',i===2?cream:'#6eeaffb9',i===2?6:2)
-      }
-      ctx.save()
-      ctx.globalAlpha=.24
-      weapon('maigei-skills',swordFrames[0],a.from,y,me.dir)
-      ctx.restore()
-    }
+    let pose=0,m={}
     if(charge){
-      const u=Math.min(1,charge.time/charge.duration)
+      const u=clamp(charge.time/charge.duration,0,1)
       const radius=drawRadius(u,charge.follow),color=u===1?gold:mint
+      m={lean:-.045*u,sy:1-.075*u,sx:1+.045*u,ahead:-5*u}
       oval(x,y-82,radius,radius,color+'15',color,3)
       oval(x,y-4,radius,14,color+'33',color,2)
       rect(x-56,y-172,112,13,ink,6)
       rect(x-53,y-169,106*u,7,u===1?gold:mint,4)
       ctx.shadowColor=gold
       ctx.shadowBlur=22*u
+    }else if(a.type==='thrust'){
+      // An extend/retract envelope per real thrust; bonus count and spacing
+      // are read from the existing executor, not reimplemented here.
+      const since=a.index?a.t-kit.punch.start-(a.index-1)*a.spacing:0
+      const interval=a.index===a.count?.105:a.spacing
+      const drive=a.index?1-smooth(since/interval):0
+      pose=a.index&&since<interval*.63?1:0
+      const wind=a.index?0:smooth(a.t/kit.punch.start)
+      m={lean:.075*drive-.035*wind,ahead:8*drive-4*wind,sx:1+.035*drive,sy:1-.025*wind}
+    }else if(a.type==='draw'){
+      const cut=a.cut?smooth((a.t-.08)/(a.life-.08)):0
+      const wind=a.cut?0:smooth(a.t/.08)
+      const snap=a.cut?1-cut:0
+      pose=a.cut&&cut<.83?2:0
+      m={ahead:7*snap-4*wind,lean:.065*snap-.045*wind,sx:1+.04*snap,sy:1-.035*wind-.025*snap}
+    }else if(a.type==='flash'){
+      const u=a.released?clamp((a.t-a.wind)/a.travel,0,1):0
+      const rest=a.released?smooth((a.t-a.wind-a.travel)/.108):0
+      const wind=a.released?0:smooth(a.t/a.wind)
+      pose=a.released?(a.crossed?2:1):0
+      m={lean:a.released?.085*(1-rest):-.045*wind,sy:1-.045*wind-.025*(1-rest)*Number(a.released),ahead:5*Number(a.released)*(1-rest)}
+      if(a.released&&rest<1){
+        ctx.save()
+        ctx.globalAlpha*=1-rest
+        for(let i=0;i<5;i++){
+          const h=y-64-i*9
+          path([a.from,h,x+d*(73+i*5),h-8],'',i===2?cream:'#6eeaffb9',i===2?6:2)
+        }
+        ctx.globalAlpha*=.24*(1-u*.45)
+        weapon('maigei-skills',swordFrames[0],a.from,y,d)
+        ctx.restore()
+      }
     }
-    weapon('maigei-skills',swordFrames[pose],x,y,me.dir)
-    if(!pose)label('✦',x-14*me.dir,y-63,charge?24+14*Math.sin(world.time*16):26,gold)
+    weapon('maigei-skills',swordFrames[pose],x,y,d,m)
+    if(!pose)label('✦',x-14*d,y-63,charge?24+14*Math.sin(world.time*16):26,gold)
   }
   function bladeEffect(f,ratio){
     if(f.kind==='stab'){
@@ -259,9 +327,79 @@ function createBladeView(world){
     }
   }
 
+  function drawKnightBase(state){
+    const {move:a,anger,running}=skills
+    const {x,z,dir,stun}=me,y=world.floor-z,t=world.time
+    const g=state.g,d=a?.dir??dir
+    let pose=1,m={}
+    const land=state.land>=0?1-smooth((t-state.land)/.15):0
+    const turn=state.turn>=0?1-smooth((t-state.turn)/.11):0
+    if(stun){
+      pose=14
+      m={lean:-.065,sx:1.025,sy:.945}
+    }else if(a){
+      // Existing three poses and active window; the last quarter is recovery.
+      const u=clamp(a.t/a.life,0,1)
+      const drive=pulse(clamp(u/.77,0,1))*.8+(u<.24?.2:0)
+      pose=u>.83?8:a.pose
+      m={lean:.065*drive,ahead:7*drive,sx:1+.025*drive,sy:1-.035*drive}
+    }else if(!g){
+      const vz=me.vz||0
+      pose=Math.abs(vz)<230?3:2
+      m={lean:running?.04:0,sy:1+.025*clamp(vz/850,-1,1)}
+    }else if(state.run>.13){
+      // The four authored run cells share a stretched stride. Interleave
+      // the real knee-up and folded-leg passing poses, at distance-based speed.
+      const phase=state.dist/180,i=Math.floor(phase*8)%8
+      const cycle=[4,5,2,3,6,7,2,3]
+      pose=anger?4+i%4:cycle[i]
+      const step=phase*2%1,lift=pose===3?5*pulse(step):0
+      m={lean:.025*state.run,ahead:2*state.run,lift,sx:1+.025*pulse(step),sy:1-.035*pulse(step)}
+      if(pose!==3&&state.run>.55){
+        ctx.save();ctx.globalAlpha*=.18*state.run
+        for(let k=0;k<2;k++)
+          path([x-d*(31+k*17),y-4-k*3,x-d*(65+k*21),y-2-k*3],'',cream,1.5)
+        ctx.restore()
+      }
+    }else{
+      const breath=Math.sin(t*4.6)
+      pose=1
+      m={lean:-.012*turn,sy:1+breath*.012,sx:1-breath*.006}
+    }
+    if(g&&land&&!a&&!stun){
+      m.sy=(m.sy??1)*(1-.07*land);m.sx=(m.sx??1)*(1+.04*land)
+    }
+    ctx.save()
+    ctx.globalAlpha*=me.immune>0&&Math.sin(t*36)>0?.62:1
+    ctx.shadowBlur=sword.boost?23:5
+    ctx.shadowColor=sword.boost?mint:'#ffdbae'
+    if(anger)bodyTransform(x,y,d,m,()=>angryPose(0,0,d,pose))
+    else knightFrame(pose,x,y,d,m)
+    ctx.restore()
+    if(a){
+      const progress=clamp(a.t/a.life,0,1)
+      ctx.save()
+      ctx.translate(x,y-85);ctx.scale(d,1)
+      ctx.globalAlpha*=(1-progress)*Math.min(1,.4+progress*10)
+      for(let n=0;n<2;n++){
+        ctx.beginPath()
+        const start=-1+progress*1.1+n*.25
+        ctx.arc(34,0,a.reach*.65-n*12,start,start+1.16)
+        paint('',n?cream:'#9beaff',n?3:7)
+      }
+      ctx.restore()
+    }
+    if(!world.started){
+      const ty=y-204+Math.sin(t*4)*4
+      label('1P',x,ty-13,20,mint,'center',6)
+      path([x-10,ty,x+10,ty,x,ty+10],mint,ink,2)
+    }
+  }
+
   function drawHero(){
     const {move,charge,anger,tooth,running,field}=skills
     const {x,z,dir}=me,y=world.floor-z
+    const state=knight?sampleMotion():null
     if(anger){
       const d=sign(anger.x-x)
       for(let i=-2;i<=2;i++){
@@ -269,7 +407,7 @@ function createBladeView(world){
         const sx=x+i*22,sy=y-14-150*u
         path([sx-5,sy,sx+4,sy,sx-d*12,sy-32*(1-u)],i%2?red:gold)
       }
-      if(!charge&&!move&&!running&&!z){
+      if(!charge&&!move&&!running&&(knight?state.g:!z)){
         angryPose(x+Math.sin(world.time*59)*1.6,y,d,14)
         return
       }
@@ -280,6 +418,7 @@ function createBladeView(world){
       ctx.restore()
       return
     }
+    if(knight){drawKnightBase(state);return}
     const pose=me.stun?14:move?move.pose:z>0?(knight?5:3):running?4+Math.floor(world.time*12)%4:1
     const power=charge?Math.min(charge.time/1.05,1):0
     if(tooth){

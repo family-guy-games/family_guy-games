@@ -186,7 +186,7 @@ try{
           test.draw()
           return [...result,b.bar??(b.rage?2:1),b.hp,b.stun??0]
         })
-        const expected={'upside-down-street':[116,440],'carrot-rescue':[123,560],'next-stop':[145,1420]}
+        const expected={'upside-down-street':[116,440],'carrot-rescue':[123,610],'next-stop':[145,1420]}
         const [hit,hp]=expected[level.id]
         assert.deepEqual(result,[hit,1.5,2,hp,0])
       }
