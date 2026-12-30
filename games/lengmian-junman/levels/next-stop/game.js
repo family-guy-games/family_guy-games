@@ -85,9 +85,9 @@ function foeInReach(){
   })
 }
 function pickupOrb(){
-  if(paused||ended||hexPaused||Training.paused()||(between&&boss)||film)return null
+  if(paused||ended||hexPaused||Training.paused()||(between&&boss&&boss.hp>0)||film)return null
   if(axis()||me.z>0||me.vz>0||me.stun>0||Math.abs(me.dx)>=1)return null
-  if(skills.move||skills.charge||foeInReach())return null
+  if(skills.move||skills.charge||skills.fieldCharge||foeInReach())return null
   for(const orb of hexOrbs)if(!orb.used&&Math.abs(orb.x-me.x)<52)return orb
   return null
 }
@@ -119,6 +119,8 @@ const {drawBook,drawHero,bladeEffect}=createBladeView({
 })
 
 function spawn(index){
+  Hex.clearExitGuide()
+  skills.cancelFieldCharge()
   clearOrbHold()
   sticky=0
   wave=index
@@ -196,10 +198,21 @@ function lift(a,dt){
   if(a.z>0||a.vz>0){
     a.vz-=1840*dt
     a.z=Math.max(0,a.z+a.vz*dt)
-    if(!a.z){a.vz=0;a.jumps=0}
+    if(!a.z){a.vz=0;a.jumps=0;JunmanImpact.landed(a,(kind,amount)=>{const slam=kind==='slam';burst(a.x,floor-6,'#fff1c7',slam?24:12);ripple(a.x,floor-6,'#fff1c7',slam?118:54);if(slam){quake(9);pop(a.x,floor-46,'地裂！',gold);JunmanImpact.queueSlam(effects,a.x,floor-6,true,true);slamSplash(a,amount)}})}
   }
+  if(a===me&&!a.z)JunmanImpact.heroLanded(a,()=>{JunmanImpact.queueSlam(effects,a.x,floor-6,false,true);quake(7)})
   a.x=clamp(a.x+a.dx*dt,53,W-53)
   a.dx*=Math.exp(-8*dt)
+}
+function slamSplash(origin,amount){
+  if(ended||paused||film||between||p.hp<=0||Training.paused()||hexPaused)return
+  JunmanImpact.splash(origin,amount,foes,true,t=>!film&&!ended&&foes.includes(t)&&!['discard','leap'].includes(t.state),(t,n)=>{
+    const before=t.hp,oldBar=t.bar
+    if(!level.secondaryHit(t,n,hexFieldActive()))return
+    pop(t.x,floor-t.z-t.h-20,String(oldBar!==t.bar?before:before-t.hp),gold)
+    if(t===boss){onBossHit(oldBar,0);return}
+    if(!t.hp)knockOut(t);else t.blink=.12
+  })
 }
 function hexFieldActive(){return skills.field>0||!!(knight&&(skills.sword.boost>0||skills.move?.type==='dragon'))}
 function hurt(damage,dir,source,pullTo,kind='melee'){
@@ -342,6 +355,7 @@ Training.onChange(event=>{
   render()
 })
 function hit(e,a){
+  if(a.junmanImpact==='slam'&&a.junmanTarget!==e||a.junmanFieldBurst&&!JunmanImpact.fieldFront(a,e))return
   const before=e.hp, oldBar=e.bar, oldLevel=p.level, hp=p.hp
   if(!skills.connect(a,e))return
   if(p.hexFieldPlus){
@@ -369,6 +383,16 @@ function hit(e,a){
     e.dx=0
     return
   }
+  if(!e.elite&&!e.caught&&!e.eaten&&!['roll','leap'].includes(e.state)&&JunmanImpact.launchField(e,a,clamp(a.fieldEdge,61,W-61),true)){
+    stagger(e,.42);quake(11);burst(x,y,'#a8faff',28);ripple(x,y,'#8ef4ff',140);return
+  }
+  if(!e.elite&&!e.caught&&!e.eaten&&!['roll','leap'].includes(e.state)&&JunmanImpact.active(a)){
+    stagger(e,.82)
+    if(JunmanImpact.launch(e,a,a.dir,true,before-e.hp)){
+      quake(8);burst(x,y,'#ffe88c',20);ripple(x,y,'#fff1c7',108);pop(x,y-62,a.junmanImpact==='upper'?'挑飞！':a.junmanImpact==='slam'?'下劈！':'击飞！',gold)
+    }
+    return
+  }
   if(!e.elite&&e.state!=='roll'){
     if(e.state==='heal'||a.heavy)stagger(e,a.heavy ? .39 : .25)
     if(a.launch)e.vz=529
@@ -384,6 +408,8 @@ const oilHealPerSecond=30
 let boss=null, film=null, pool=null
 const bossName=()=>boss.bar===1?'88斤神秘女人':'碳水教母'
 function startBoss(){
+  Hex.clearExitGuide()
+  skills.cancelFieldCharge()
   clearOrbHold()
   sticky=0
   wave=waves.length
@@ -771,8 +797,10 @@ function melee(e,reach,height,damage,pull=false){
     hurt(Difficulty.hit(damage),e.dir,e,pull?e.x+e.dir*78:undefined)
 }
 function updateFoe(e,dt){
+  if(!e.hp)return
   if(e===boss)return updateBoss(dt)
-  if(e.caught||e.eaten)return
+  if(e.caught||e.eaten||e.junmanPull)return
+  if(JunmanImpact.tickField(e,dt,stun=>{stagger(e,stun);quake(8);ripple(e.x,floor-8,'#a8faff',86);pop(e.x,floor-e.h-30,'眩晕 '+stun.toFixed(1)+'s',gold)}))return
   e.blink=Math.max(0,e.blink-dt)
   e.left-=dt
   e.healCD-=dt
@@ -972,14 +1000,14 @@ function update(dt){
   if(film){updateFilm(dt);return}
   if(stop>0){stop-=dt;return}
   if(between>0){
-    if(!boss){
+    if(!boss||Hex.exitGate(hexOrbs,false)){
       me.stun=Math.max(0,me.stun-dt)
       const dir=axis()
       skills.running=!!dir&&!me.stun
       if(skills.running){me.dir=dir;me.x+=dir*Hex.speed(368)*dt}
       lift(me,dt)
       updateOrbPickup(dt)
-      if(hexPaused||hexOrbs.some(orb=>orb.hold>0&&orb.hold<Hex.HOLD_TIME))return
+      if(hexPaused||Hex.exitGate(hexOrbs))return
     }
     between=Math.max(0,between-dt)
     if(!between){
@@ -1013,11 +1041,11 @@ function update(dt){
   }
   pickups=pickups.filter(item=>!item.used)
   skills.field=skills.field>dt+1e-9?skills.field-dt:0
-  const slow=skills.field ? .2 : 1
+  const slow=skills.field&&run.hero!=='lengmian-junman' ? .2 : 1
   // Only walking is sticky. Keep skill timing, field speed and knockback intact.
   // Weight only the last partial frame, without splitting the skill simulation.
   walkPenalty=sticky>0&&dt>0?tea.slow*Math.min(1,sticky/dt):0
-  skills.tick(dt*(skills.field?2:1))
+  skills.tick(dt*(skills.field&&run.hero!=='lengmian-junman'?2:1))
   // 本帧升级会立刻锁定训练弹层；剩余模拟等玩家选完技能再做，避免同帧把致命伤和 lose 发出去。
   if(Training.paused())return
   hexTick(dt)
@@ -1025,7 +1053,7 @@ function update(dt){
   sticky=sticky>dt+1e-9?sticky-dt:0
   if(film)return
   if(foes.some(e=>!e.hp))foes=alive()
-  for(const e of foes)updateFoe(e,dt*(e===boss&&e.state==='discard'?1:slow))
+  for(const e of foes){updateFoe(e,dt*(e===boss&&e.state==='discard'?1:slow));if(Training.paused()||film||ended)break}
   if(Training.paused())return
   if(foes.some(e=>e.eaten))foes=foes.filter(e=>!e.eaten)
   if(skills.anger&&!foes.includes(skills.anger))skills.anger=null
@@ -1048,6 +1076,7 @@ function update(dt){
     ended=true
     resetInputs()
     level.lose(()=>{
+      if(run.hero==='lengmian-junman'){JunmanImpact.cancelPending(foes);if(skills.move?.junmanImpact||skills.move?.junmanFieldBurst)skills.move=null;skills.charge=null;skills.field=0}
       Object.assign(me,{dx:0,vz:0,stun:0,immune:2})
       ended=false
       last=performance.now()
@@ -1091,6 +1120,9 @@ function resetInputs(){
   clearOrbHold()
   inputs.clear()
   skills.charge=null
+  me.junmanUpperReady=false
+  if(skills.move)delete skills.move.slamQueued
+  skills.cancelFieldCharge()
   skills.running=false
 }
 function pause(on){
@@ -1113,7 +1145,7 @@ function press(id,key){
     if(['left','right','jab'].includes(key))inputs.set(id,key)
     return
   }
-  if((key==='lasso'&&!skills.anger)||(key==='tooth'&&!Hex.canTooth(p,skills.tooth))||(key==='field'&&p.energy<100))return
+  if((key==='lasso'&&!skills.anger)||(key==='tooth'&&!Hex.canTooth(p,skills.tooth))||(key==='field'&&p.energy<100&&!(run.hero==='lengmian-junman'&&skills.field&&!skills.fieldSpent)))return
   if(held(key)){inputs.set(id,key);return}
   inputs.set(id,key)
   started=true
@@ -1127,6 +1159,8 @@ function release(id,cancel=false){
   const key=inputs.get(id)
   inputs.delete(id)
   if(key==='jab')clearOrbHold()
+  if(key==='field'&&!held('field')&&skills.fieldCharge){if(cancel)skills.cancelFieldCharge();else skills.releaseField()}
+  if(key==='kick'&&cancel&&!held('kick')&&skills.move)delete skills.move.slamQueued
   if(key==='kick'&&!held('kick')&&skills.charge){
     if(cancel)skills.charge=null
     else skills.release()
@@ -1253,7 +1287,7 @@ function back(){
   const height=art.city.height*1486/art.city.width
   ctx.drawImage(art.city,-scene,0,1486,height)
   rect(-12,-12,W+24,546,gradient(0,510,[[0,'#070f38bc'],[.26,'#12123318'],[.61,'#16114216'],[.84,'#10133193'],[1,'#071731ba']]))
-  if(skills.field)rect(-12,-12,W+24,547,'#2d146f77')
+  if(skills.field&&run.hero!=='lengmian-junman')rect(-12,-12,W+24,547,'#2d146f77')
   if(skills.move?.type==='dragon')rect(-12,-12,W+24,547,'#031b37ab')
   // Slow wisps of embers along the river.
   for(let i=0;i<30;i++){
@@ -1613,7 +1647,7 @@ function drawFoe(e){
   const by=floor-e.z
   const ht=e.caught ? h*clamp(boss.left/boss.duration+.25,.25,1) : h+(s==='walk'?Math.sin(time*4+e.phase)*2.6:0)
   const y=by-ht
-  ctx.save()
+  ctx.save();JunmanImpact.tumble(ctx,e,x,by,true)
   if(e.blink>0||s==='heal'){
     ctx.shadowBlur=19
     ctx.shadowColor=s==='heal'?mint:cream
@@ -1767,6 +1801,7 @@ function drawFx(){
   for(const f of effects){
     const ratio=f.t/f.life
     ctx.globalAlpha=Math.min(1,ratio*2.6)
+    if(f.kind==='junman-crack'||f.kind==='junman-foot')JunmanImpact.drawCrack(ctx,f.x,f.y,1-ratio,f.kind==='junman-crack')
     if(f.kind==='signature'){
       Hex.drawSignature(ctx,f.signature,1-ratio,f.x,f.y,f.power)
       ctx.globalAlpha=1
@@ -1917,7 +1952,7 @@ function hud(){
     label('捆绑冷却 '+p.cd.lasso.toFixed(1)+'s',294,y+16,18,cream)
   }
   if(skills.field||skills.chargedSword||Hex.canTooth(p,skills.tooth)||skills.anger){
-    const effect=skills.anger?'发怒！  F 捆绑':skills.field?'动漫力场  '+skills.field.toFixed(1)+' s':skills.chargedSword?'剑心  +'+(has('edge')?8:6):'回牙  '+(skills.tooth?.life??p.toothAgain).toFixed(1)+' s'
+    const effect=skills.anger?'发怒！  F 捆绑':skills.field?(skills.fieldCharge?'蓄拳 '+skills.fieldCharge.time.toFixed(1)+' / 1.1s':(run.hero==='lengmian-junman'&&!skills.fieldSpent?'按住K聚力 ':'动漫力场 ')+skills.field.toFixed(1)+' s'):skills.chargedSword?'剑心  +'+(has('edge')?8:6):'回牙  '+(skills.tooth?.life??p.toothAgain).toFixed(1)+' s'
     const top=sword.boost?159:111
     rect(34,top,173,33,'#161836f0',10)
     label(effect,121,top+16,18,skills.anger?'#ff856e':skills.field?'#daaaff':gold)
@@ -1939,7 +1974,9 @@ function touchButton([key,x,y,w,,name,color]){
   if(key==='book'&&(started||!preview)&&!prompt)return
   const pick=key==='jab'?Hex.holdUi(pickupOrb()?.hold):0
   const wait=key==='field'?skills.field||sword.boost:key==='step'&&skills.steps?0:p.cd[key]
-  const off=wait>0||key==='field'&&(p.energy<100||skills.move?.type==='dragon')
+  const second=key==='field'&&run.hero==='lengmian-junman'&&skills.field&&!skills.fieldSpent
+  if(second)name='爆拳';if(key==='field'&&skills.fieldCharge)name='蓄拳'
+  const off=!second&&(wait>0||key==='field'&&(p.energy<100||skills.move?.type==='dragon'))
   const text=off?cream:ink
   ctx.save()
   ctx.translate(x,y+(on?4:0))
@@ -1961,7 +1998,7 @@ function touchButton([key,x,y,w,,name,color]){
   }else if(key==='field'&&!wait){
     label(name,knight?4:0,-10,knight?16:21,text)
     label(p.energy===100?'就绪':p.energy+'%',0,14,16,text)
-  }else label(wait?wait.toFixed(1):name,0,0,23,text)
+  }else label(second||key==='field'&&skills.fieldCharge?name:wait?wait.toFixed(1):name,0,0,23,text)
   if(key==='step')for(let i=0;i<2;i++)oval(28+i*13,-25,5,5,i<skills.steps?mint:'#393557',ink,2)
   ctx.restore()
 }
@@ -1998,7 +2035,7 @@ function desktopButtons(){
     }
     const on=held(key), y=cy+(on?5:0)
     const disabled=key==='tooth' ? !Hex.canTooth(p,skills.tooth) :
-      key==='field' ? p.energy<100||!!skills.field||!!sword.boost||skills.move?.type==='dragon' :
+      key==='field' ? !(run.hero==='lengmian-junman'&&skills.field&&!skills.fieldSpent)&&(p.energy<100||!!skills.field||!!sword.boost||skills.move?.type==='dragon') :
       key==='step' ? !skills.steps : p.cd[key]>0
     const wait=p.cd[key]||0
     const fill=disabled?'#33364d':color
@@ -2013,7 +2050,7 @@ function desktopButtons(){
       label(letter,x,y+23,18,text)
       continue
     }
-    const show=pick?'拾取':key==='field'&&(skills.field||sword.boost) ? Math.ceil(skills.field||sword.boost)+'s' :
+    const show=pick?'拾取':key==='field'&&skills.fieldCharge?'蓄拳':key==='field'&&run.hero==='lengmian-junman'&&skills.field&&!skills.fieldSpent?'爆拳':key==='field'&&(skills.field||sword.boost) ? Math.ceil(skills.field||sword.boost)+'s' :
       wait&&(key!=='step'||!skills.steps) ? wait.toFixed(1) : name
     label(show,x,pick?y-14:y-10,show.length>=5?17:r>60?31:r<50?21:show.length===3?21:24,text)
     if(pick){
@@ -2047,9 +2084,9 @@ function overlay(){
     ]:[
       ['A / D','左右移动，空格或 W 二段跳'],
       ['J / O','按住连续攻击，顺身可穿过敌人'],
-      ['U / I','冲拳命中后在空中按 I 接飞踢'],
-      ['I → U','按住 I 蓄力，松手出招，蓄力时按 U 震开敌群'],
-      ['K','能量满时开启 '+Combat.ultimateDuration(p,fieldDuration)+' 秒力场，减速敌人'],
+      ['U / I',run.hero==='lengmian-junman'?'上勾拳后按 I 直接下砸，不用蓄力':'冲拳命中后在空中按 I 接飞踢'],
+      ['I → U',run.hero==='lengmian-junman'?'独立长按 I 满蓄击飞；蓄力按 U 冲击波':'按住 I 蓄力，松手出招，蓄力时按 U 震开敌群'],
+      ['K',run.hero==='lengmian-junman'?'满能K攻移速+50%；再长按K吸怪，松手/满蓄爆拳':'能量满时开启 '+Combat.ultimateDuration(p,fieldDuration)+' 秒力场，减速敌人'],
       [character.trait,character.desc]
     ]
     list.forEach(([key,desc],i)=>{
@@ -2061,7 +2098,7 @@ function overlay(){
     label('L  返回菜单',490,514,23)
     label('P  继续战斗',790,514,23,ink)
     label('M  音效开关',640,571,16,'#bfb8d9')
-  }else if(between){
+  }else if(between&&!Hex.exitGuideActive(hexOrbs)){
     rect(395,194,490,128,'#0c1025ea',25,gold,3)
     const last=!!boss, entering=wave===waves.length-1
     label(last?'热量城  ·  清场！':entering?'首领来袭  ·  碳水酵母':'第 '+(wave+1)+' 波清场',640,238,36,gold)
@@ -2078,7 +2115,7 @@ function render(){
   for(const e of foes)shadow(e.x,e.z,e.h*.43)
   shadow(me.x,me.z,64)
   for(const e of foes)tell(e)
-  for(const e of foes)drawFoe(e)
+  for(const e of foes){JunmanImpact.drawPullMark(ctx,e,e.x,floor-e.z,time);drawFoe(e)}
   drawHexOrbs()
   drawPickups()
   if(skills.anger){
@@ -2107,6 +2144,7 @@ function render(){
   }else{
     hud()
     controls()
+    if(!paused&&!ended)Hex.drawExitGuide(ctx,hexOrbs,me.x,0,o=>floor-o.z,time)
   }
   overlay()
 }
@@ -2133,7 +2171,7 @@ function frame(now){
 }
 rect(0,0,W,H,ink)
 label('热量城  ·  夜市开张中',640,360,30,gold)
-const loadList=['city','mobs','bowls','bean','globe','gulp','hotpot',face,...(knight?['maigei-skills','maigei-slash','azure-dragon']:[])]
+const loadList=['city','mobs','bowls','bean','globe','gulp','hotpot',face,...(knight?['maigei-skills','maigei-slash','azure-dragon']:skillArt['junman-poses']?['junman-poses']:[])]
 loadTotal=loadList.length
 if(parent!==window)parent.postMessage({type:'progress',value:0,label:'加载美术资源'},'*')
 Promise.all(loadList.map(loadArt)).then(()=>{

@@ -12,7 +12,7 @@ for(const id of ['lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei']){
  roster[id]={...JSON.parse(read('characters/'+id+'/character.json')),skills}
 }
 const shared=['core/training.js','characters/maigei/card-catalog.js','core/hex-common-expansion.js','core/hex-cold-expansion.js','core/hex-universal-a.js','core/hex-universal-b.js','core/hex-universal-c.js','core/hex.js'].map(read).join('\n')
-const runtime=read('core/session.js').replace('/* session */','{run:Adventure.begin(heroID,"mushroom-street"),practice:false,preview:false,debug:null,canPlayMini:true}')+'\n'+['core/combat.js','core/skills.js','core/turns.js','characters/maigei/cards.js','characters/maigei/view.js'].map(read).join('\n')+'\nconst skillArt={};'
+const runtime=read('core/session.js').replace('/* session */','{run:Adventure.begin(heroID,"mushroom-street"),practice:false,preview:false,debug:null,canPlayMini:true}')+'\n'+['core/combat.js','core/skills.js','core/junman-impact.js','core/turns.js','characters/maigei/cards.js','characters/maigei/view.js'].map(read).join('\n')+'\nconst skillArt={};'
 const frame=read('platform/frame.html').split('<script>')[1].split('</script>')[0].replace('/* runtime */',runtime).replace('/* assets */','{}')
 const game=difficultySource(JSON.parse(read('levels/mushroom-street/level.json')).difficulty,'mushroom-street')+read('levels/mushroom-street/game.js').split("rect(0,0,W,H,'#15352a');label('菌街")[0]
 function fixture(heroID){

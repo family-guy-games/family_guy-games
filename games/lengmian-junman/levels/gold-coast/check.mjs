@@ -18,6 +18,12 @@ mkdirSync(dir,{recursive:true})
 // Install a deterministic clock only in test copies of the level.
 const probe=`
 window.test={
+  prepareJunmanSlam(){
+    const victim=enemies.find(e=>[0,1].includes(e.type))
+    Object.assign(victim,{spawn:0,x:hero.x+120,y:hero.y,floor:hero.y,hp:1000,max:1000,delay:99,prep:0,swing:0})
+  },
+  slamReady(){return enemies.some(e=>e.junmanAir==='upper')},
+  slamPressed(){return hero.act?.type==='air'&&hero.act.junmanImpact==='slam'&&hero.act.junmanTarget?.junmanAir==='upper'&&hero.cd.kick>0},
   inputAt(x,y){
     const r=canvas.getBoundingClientRect()
     return {logical:point({clientX:x,clientY:y}),key:target({clientX:x,clientY:y}),
@@ -479,13 +485,32 @@ window.test={
     }
     const ram=senior?boss:enemies[0]
     this.power()
-    const hp=hero.hp
-    // 故意保持重叠，持续时间超过两次受伤保护，冲刺仍然只能命中一次。
-    for(let i=0;i<360;i++){
-      hero.x=ram.x;hero.y=ram.y
-      step(1/120)
+    // 冷面K不再减速世界，固定3秒会混入后续独立招式。只覆盖这一次真实
+    // 冲刺的整个判定窗；首次命中后显式移除受击保护，严格验证 ramHit 去重。
+    const single=()=>{
+      const hp=hero.hp,attackChain=ram.chain
+      let hit=false,rechecks=0,endedRam=false
+      for(let i=0;i<360;i++){
+        if(hit&&(senior?ram.phase!=='sprint'||ram.chain!==attackChain:ram.swing<=0)){endedRam=true;break}
+        hero.x=ram.x;hero.y=ram.y
+        if(hit){hero.inv=0;rechecks++}
+        step(1/120)
+        hit=hit||!!ram.ramHit
+      }
+      if(!hit||!endedRam||rechecks<5)throw Error('冲刺完整单次判定窗未覆盖 '+JSON.stringify({senior,hit,endedRam,rechecks,phase:ram.phase,chain:ram.chain,attackChain,t:ram.t,swing:ram.swing,ramHit:ram.ramHit}))
+      return hp-hero.hp
     }
-    return hp-hero.hp
+    const first=single()
+    // 一个新招式必须可以正常重置自己的命中标志并且再次造成同样的单次伤害。
+    hero.inv=0;hero.stun=0
+    if(senior){
+      if(boss.phase!=='sprint'){hero.x=boss.x-250;boss.index=2;nextPlay()}
+      if(boss.ramHit||boss.phase!=='sprint')throw Error('下一次冲刺未重置攻击标志')
+      boss.t=.72
+    }
+    else{ram.prep=.001;ram.swing=0}
+    if(single()!==first)throw Error('第二次独立冲刺未正常结算')
+    return first
   },
   reviveFixture(){
     this.move('bubble')
@@ -578,7 +603,7 @@ window.test={
       const run=!e||Math.abs(dx)>98||faceEnemy
       hold('right',run&&dx>0);hold('left',run&&dx<0)
       const land=boss?.phase==='smash'?1.28:boss?.phase==='sprint'?.73:0
-      const until=land?(land-boss.t)/(field?.2:1):Infinity
+      const until=land?(land-boss.t)/(field&&run.hero!=='lengmian-junman'?.2:1):Infinity
       if(jumping||hero.ground&&until<.24&&until>0)press('jump')
       hold('attack',!!e&&Math.abs(dx)<120&&!higher&&!faceEnemy&&(!boss||!airborne()))
       // 潜水形态攒能量，等「先潜为敬」再开大打完最后两格。
@@ -1061,9 +1086,14 @@ try{
   console.log('键盘、横竖屏触控、暂停、重试、回球、命中去重和最后一击边界通过')
   await start(base+'debug.html')
   await tick(.85)
+  await run(()=>test.prepareJunmanSlam())
   await page.keyboard.press('u')
   assert.equal((await tick(.045)).act,'punch')
-  await page.keyboard.press('i')
+  await tick(.12)
+  assert(await run(()=>test.slamReady()))
+  await page.keyboard.down('i')
+  assert(await run(()=>test.slamPressed()))
+  await page.keyboard.up('i')
   assert.equal((await tick(.03)).act,'air')
   await start(base+'debug.html')
   await tick(.85)
@@ -1104,7 +1134,7 @@ try{
   await run(()=>test.power())
   const boost=await tick(1.25)
   assert.deepEqual(await run(()=>test.returnBall()),[boost.enemies[0][3]-36,0])
-  console.log('冲拳接飞踢、蓄力冲击拳、顺身、回牙、麦给试装、连刺、穿身斩和大招通过')
+  console.log('上勾拳接下砸、蓄力冲击拳、顺身、回牙、麦给试装、连刺、穿身斩和大招通过')
   const saves=await page.evaluate(()=>{
     const r=Adventure.begin('qiao-bu-re','gold-coast'),list=[{id:r.stage},{id:'after-coast'}]
     const report={hp:100,kills:14,bossEscaped:true}

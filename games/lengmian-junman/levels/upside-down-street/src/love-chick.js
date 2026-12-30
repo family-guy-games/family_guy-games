@@ -55,8 +55,8 @@ function drawLoveChick(e){
   oval(e.x,e.floor,42*sp.sh,7*sp.sh,'#100d316b')
   spawnBurst(e.x,e.floor,sp,yellow)
   c.save()
-  const bob=wave?abs(sin(clock*(field?2:10)))*3:0
-  move(x,y-bob,wave?sin(clock*10)*.025:0,-e.dir*sp.sx,sp.sy)
+  const bob=wave?abs(sin(clock*(field&&run.hero!=='lengmian-junman'?2:10)))*3:0
+  move(x,y-bob,(wave?sin(clock*10)*.025:0)+JunmanImpact.tilt(e),-e.dir*sp.sx,sp.sy)
   if(e.flash)c.filter='brightness(3)'
   if(wave||e.buff){c.shadowColor=yellow;c.shadowBlur=wave?10:15}
   // The front toe ends at source y=512; anchor it to the floor, not the lower

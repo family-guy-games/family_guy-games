@@ -71,7 +71,7 @@ function maybeDropHex(e){
   const guaranteed=!droppedHex&&stage===1&&enemies.every(enemy=>enemy.hp<=0)
   if(!guaranteed&&!Hex.shouldDrop(e.type===2||e.type===4))return
   droppedHex=true
-  hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013,hold:0})
+  hexOrbs.push(safeHexOrb(e,roads[stage]))
   Hex.notifyDrop()
 }
 function maybeDropLoot(e){
@@ -81,6 +81,8 @@ function maybeDropLoot(e){
   else if((e.type===2||e.type===4)&&Hex.rollsDrop('dice'))fruit.push({x:e.x+22,y:e.floor-49,kind:'dice'})
 }
 function enter(n){
+  cancelFieldCharge()
+  Hex.clearExitGuide()
   clearHexHold()
   if(n&&sword())blade?.startWave()
   stage=n
@@ -99,6 +101,8 @@ function enter(n){
   if(n)label(a+190,y-200,'第 '+(n+1)+' 区',yellow)
 }
 function reset(duel=false){
+  Hex.clearExitGuide()
+  cancelFieldCharge()
   boss=null
   mode='play';clock=elapsed=cam=freeze=shake=field=kills=0;started=false
   held.clear();fx=[];ghosts=[];deaths=[];hexOrbs=[];droppedHex=false;hexPaused=!!Hex.pending()
@@ -140,17 +144,27 @@ function showHexSignature(signature,x,y,power=false,bonds=[]){
     label(x,y-110,bond.name+' · 羁绊',bond.accent||'#ffe36d',30)
   }
 }
+function fieldPullEligible(e,p){return ([0,1,berryType].includes(e.type)||e.type===3&&e.lovePhase!=='rush')&&!e.flight&&abs(e.floor-p.y)<=28&&abs(e.y-e.floor)<=28}
+function fieldEdge(e,a){
+  const road=roads[stage]
+  let left=road[0]+68,right=road[1]-68
+  if(abs(e.floor-road[2])>2){const ledge=road[3].find(l=>abs(l[1]-e.floor)<2);if(ledge){left=ledge[0]+47;right=ledge[0]+ledge[2]-47}}
+  let edge=clamp(a.fieldEdge,left,right)
+  return edge
+}
 function strike(a){
+  if(boss&&a.junmanImpact==='slam')return
   if(boss)return hitBoss(a)
   const p=hero
-  for(const e of enemies){
+  for(const e of (a.junmanFieldBurst?enemies.slice().sort((x,y)=>(y.x-x.x)*a.dir):enemies)){
+    if(a.junmanImpact==='slam'&&a.junmanTarget!==e||a.junmanFieldBurst&&!JunmanImpact.fieldFront(a,e))continue
     if(e.spawn>0)continue
     const d=(e.x-p.x)*p.dir
     if(a.hit.has(e)||e.dying||d>a.range||d<-(a.area?a.range:a.rear||32)||e.y<p.y-161||e.y-e.h>p.y+8)continue
     if(!connect(a,e))continue
     let amount=a.amount??Combat.damage(a.damage,p.attack,0,Combat.skillScale(p,a.slot))
     if(!a.skill){
-      amount=Hex.damage(p,amount,{type:a.type,target:e,inField:field>0,heavy:a.damage>=22,last:!!a.last,full:!!a.full,combo:a.combo})
+      amount=Hex.damage(p,amount,{type:a.type,target:e,inField:field>0,heavy:a.damage>=22,last:!!a.last,full:!!a.full,fieldFull:a.junmanFieldBurst===true&&a.fieldFull===true,combo:a.combo})
       e.hp-=amount
     }
     e.flash=.12
@@ -167,13 +181,24 @@ function strike(a){
     }
     stunSurvivor(a,e)
     shake=hard?7:3;freeze=hard?.055:.022
+    if(([0,1,berryType].includes(e.type)||e.type===3&&e.lovePhase!=='rush')&&!e.dying&&!e.flight&&JunmanImpact.launchField(e,a,fieldEdge(e,a))){shake=max(shake,11);burst(e.x,e.y-e.h*.5,'#9afaff',125);label(e.x,e.y-e.h-60,'冲飞！',mint,34)}
+    if([0,1,berryType].includes(e.type)&&!e.dying&&!e.flight&&JunmanImpact.launch(e,a,p.dir,false,amount)){
+      shake=max(shake,10);burst(e.x,e.y-e.h*.5,'#fff0a4',94)
+      label(e.x,e.y-e.h-60,a.junmanImpact==='upper'?'挑飞！':a.junmanImpact==='slam'?'下劈！':'击飞！',yellow,32)
+    }
     burst(e.x-dir*18,e.y-e.h*.56,hard?yellow:'#fff',hard?65:38)
     label(e.x+Math.random()*36-18,e.y-e.h-26,String(amount),hard?yellow:'#fff',hard?38:27)
-    const hx=!a.skill&&Hex.hit(p,{type:a.type,target:e,inField:field>0,heavy:hard,amount,last:!!a.last,full:!!a.full,combo:a.combo})
+    const hx=!a.skill&&Hex.hit(p,{type:a.type,target:e,inField:field>0,heavy:hard,amount,last:!!a.last,full:!!a.full,fieldFull:a.junmanFieldBurst===true&&a.fieldFull===true,combo:a.combo})
     Combat.sync(p,kills)
     if(hx?.signature)showHexSignature(hx.signature,e.x-dir*18,e.y-e.h*.56,hard,hx.bondHexes)
     if(hx?.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
     if(a.type==='hit'&&a.damage===25)label(e.x+dir*60,e.y-87,'砰！','#ffac38',51)
+    settleJunmanEnemy(e,dir,hard)
+  }
+  for(const e of enemies)if(e.type===3&&e.stun>0)restLoveChick(e)
+  sweep()
+}
+function settleJunmanEnemy(e,dir,hard){
     if(e.hp<=0&&e.type===berryType){
       // The kill only counts when the berry bursts at the end of enemyTick's countdown.
       Object.assign(e,{hp:0,dying:berryDying,prep:0,swing:0,stun:0,push:0,vy:max(0,e.vy)})
@@ -185,9 +210,6 @@ function strike(a){
       maybeDropHex(e)
       if(e.type===3)label(e.x,e.y-157,'纯爱雏鸡倒下！','#81ffd9')
     }
-  }
-  for(const e of enemies)if(e.type===3&&e.stun>0)restLoveChick(e)
-  sweep()
 }
 function sweep(){
   enemies=enemies.filter(e=>e.hp>0||e.dying>0)
@@ -349,22 +371,41 @@ function enemyTick(dt){
   const p=hero,road=roads[stage]
   let popped=false
   for(const e of enemies){
-    if(e.spawn>0)continue
+    if(e.junmanPull)continue
+    if(e.spawn>0||e.hp<=0&&!e.dying)continue
     e.flash=max(0,e.flash-dt);e.stun=max(0,e.stun-dt)
     e.flightDelay=max(0,(e.flightDelay||0)-dt)
     if(gunnerWeak(e))e.weak=true
     e.delay-=dt;e.swing=max(0,e.swing-dt)
+    if(JunmanImpact.tickField(e,dt,stun=>{shake=max(shake,8);burst(e.x,e.y-13,'#c8ffff',75);label(e.x,e.y-e.h-30,'眩晕 '+stun.toFixed(1)+'s',yellow,29)}))continue
     e.x+=e.push*dt;e.push*=Math.exp(-10*dt)
     if(e.type===2)roachGravity(e,dt)
     else{
       e.vy+=1850*dt;e.y=min(e.floor,e.y+e.vy*dt)
-      if(e.y===e.floor)e.vy=0
+      if(e.y===e.floor){
+        e.vy=0
+        JunmanImpact.landed(e,(kind,amount)=>{
+          const slam=kind==='slam';burst(e.x,e.y-7,'#fff1c7',slam?100:42);sfx(slam?'heavy':'pop',.85)
+          fx.push({x:e.x,y:e.y-5,junmanRing:slam?1:.55,age:0,end:.36})
+          if(slam){
+            shake=max(shake,10);label(e.x,e.y-46,'地裂！',yellow,36)
+            JunmanImpact.queueSlam(fx,e.x,e.y-5,true)
+            if(!boss&&mode==='play')JunmanImpact.splash(e,amount,enemies,false,t=>!t.flight&&!t.leap,t=>{
+              t.hp=max(0,t.hp-amount);t.flash=.12
+              label(t.x,t.y-t.h-25,String(amount),yellow,30)
+              if(!t.hp){settleJunmanEnemy(t,sign(t.x-e.x),true);popped=true}
+            })
+          }
+        })
+      }
     }
     if(e.type===3)tickLoveChick(e,dt,road)
   }
+  if(Training.paused()||mode!=='play'){if(popped)sweep();return}
   refreshLoveBuffs()
   for(const e of enemies){
-    if(e.spawn>0)continue
+    if(e.spawn>0||e.hp<=0&&!e.dying)continue
+    if(e.junmanFieldFlight||e.junmanPull)continue
     if(e.type===3){hitLoveRush(e);continue}
     const dx=p.x-e.x,dist=abs(dx)
     if(e.dying){
@@ -453,6 +494,7 @@ function step(dt){
   if(p.poison)p.x=px+(p.x-px)*berrySlow
   const [a,b,y]=roads[stage]
   p.x=clamp(p.x,boss?arenaLeft+45:a+32,cleared?5550:b-44)
+  if(cleared&&!boss)blockHexExit(p,stage===3?5332:b-38,hexOrbs)
   if(p.act?.type!=='dragon'){p.vy+=1860*dt;p.y+=p.vy*dt}
   p.ground=false
   for(const [x,top,w] of floors){
@@ -461,6 +503,7 @@ function step(dt){
       p.y=top;p.vy=0;p.ground=true;p.jumps=0
     }
   }
+  if(p.ground)junmanHeroLand(p)
   if(p.y<106){p.y=106;p.vy=max(0,p.vy)}
   if(p.y>800){
     damage(12,1,true);teeth=null
@@ -511,9 +554,9 @@ function step(dt){
   }
   if(hexPaused)return
   if(boss){
-    tickBoss(dt*(field&&boss.phase!=='escape'?.2:1),dt)
+    tickBoss(dt*(field&&run.hero!=='lengmian-junman'&&boss.phase!=='escape'?.2:1),dt)
     return
   }
-  enemyTick(dt*(field?.2:1))
+  enemyTick(dt*(field&&run.hero!=='lengmian-junman'?.2:1))
   cam+=(clamp(p.x-450,0,4270)-cam)*(1-Math.exp(-dt*8))
 }

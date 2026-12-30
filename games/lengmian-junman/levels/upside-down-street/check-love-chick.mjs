@@ -38,8 +38,8 @@ export async function checkLoveChick(frame){
     f=fixture();enemyTick(.02);f.loveTime=.3
     mode='pause';const before=[f.x,f.loveTime,hero.hp];step(.5)
     check(JSON.stringify(before)===JSON.stringify([f.x,f.loveTime,hero.hp]),'暂停冻结技能')
-    mode='play';field=6;step(.5)
-    check(abs(f.loveTime-.2)<.001,'力场按现有倍率减速蓄力')
+    mode='play';field=6;step(.1)
+    check(abs(f.loveTime-.2)<.001&&f.lovePhase==='wave','冷面K不减速摇旗蓄力，仍为真实时钟')
     f=fixture();enemyTick(.02);hero.x=f.x-40;hero.dir=1
     action('hit',8,.2,0,122,25);strike(hero.act)
     check(f.hp>0&&f.stun>0&&f.lovePhase==='rest'&&enemies.every(e=>!e.buff),'受击打断立即撤销鼓舞')

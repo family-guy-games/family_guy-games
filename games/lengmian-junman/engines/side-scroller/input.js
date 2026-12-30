@@ -5,7 +5,7 @@ const pointers=new Map(),down=new Map()
 let buttons=[]
 function clearInput(){
   clearHexHold()
-  if(sword())cancelCharge()
+  if(sword()||run.hero==='lengmian-junman')cancelCharge()
   pointers.clear();down.clear();held.clear()
 }
 function activate(k){
@@ -38,7 +38,8 @@ function release(k){
   if([...pointers.values(),...down.values()].includes(k))return
   held.delete(k)
   if(k==='attack')clearHexHold()
-  if(k==='kick'&&hero.charge&&mode==='play')finishCharge(false)
+  if(k==='kick'&&mode==='play'&&hero.charge)finishCharge(false)
+  if(k==='field'&&hero.fieldCharge)releaseFieldCharge()
 }
 function point(e){
   const r=canvas.getBoundingClientRect()
@@ -69,7 +70,7 @@ canvas.onpointermove=e=>{
 }
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
   const k=pointers.get(e.pointerId)
-  if(sword()&&k==='kick'&&e.type!=='pointerup')cancelCharge()
+  if((sword()||run.hero==='lengmian-junman')&&(k==='kick'||k==='field')&&e.type!=='pointerup')cancelCharge()
   if(k){pointers.delete(e.pointerId);release(k)}
 }
 onkeydown=e=>{

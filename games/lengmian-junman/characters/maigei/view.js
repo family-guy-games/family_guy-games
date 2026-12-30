@@ -419,7 +419,7 @@ function createBladeView(world){
       return
     }
     if(knight){drawKnightBase(state);return}
-    const pose=me.stun?14:move?move.pose:z>0?(knight?5:3):running?4+Math.floor(world.time*12)%4:1
+    const pose=me.stun?14:move?move.pose:z>0?(knight?5:3):running?4+Math.floor(world.time*(field&&typeof run!=='undefined'&&run.hero==='lengmian-junman'?18:12))%4:1
     const power=charge?Math.min(charge.time/1.05,1):0
     if(tooth){
       const tx=tooth.x, ty=world.floor-tooth.z-125+Math.sin(world.time*7)*5
@@ -427,6 +427,7 @@ function createBladeView(world){
       rect(tx-18,ty-9,36,20,cream,[4,4,12,12],ink,3)
       path([tx,ty-8,tx,ty+8],'',ink,2)
     }
+    if(field&&typeof run!=='undefined'&&run.hero==='lengmian-junman')JunmanImpact.drawFieldAura(ctx,x,y,world.time,!skills.fieldSpent)
     ctx.save()
     if(move?.type==='step'||field&&running){
       for(let i=3;i>0;i--){
@@ -437,14 +438,19 @@ function createBladeView(world){
     ctx.globalAlpha=me.immune>0&&Math.sin(world.time*36)>0 ? .62 : 1
     ctx.shadowBlur=power===1||field||sword.boost?23:5
     ctx.shadowColor=power===1?gold:field||sword.boost?mint:'#ffdbae'
-    if(anger)angryPose(x,y,dir,pose)
-    else fighterFrame(pose,x,y,dir,pose===1?Math.sin(world.time*4)*2:0)
+    const enhanced=typeof run!=='undefined'&&run.hero==='lengmian-junman'&&
+      JunmanImpact.render(ctx,x,y,dir,power,move,move?move.t/move.life:0,world.time,
+        (pose,x,y,dir)=>fighterFrame(pose,x,y,dir,0),art['junman-poses'],skills.fieldCharge)
+    if(!enhanced){
+      if(anger)angryPose(x,y,dir,pose)
+      else fighterFrame(pose,x,y,dir,pose===1?Math.sin(world.time*4)*2:0)
+    }
     ctx.restore()
     if(power){
       rect(x-48,y-193,96,12,ink,5)
       rect(x-45,y-190,90*power,6,gold,3)
     }
-    if(move&&move.type!=='step'){
+    if(move&&move.type!=='step'&&!enhanced){
       const progress=move.t/move.life
       ctx.save()
       ctx.translate(x,y-85)
