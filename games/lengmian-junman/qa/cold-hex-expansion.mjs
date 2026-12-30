@@ -199,3 +199,38 @@ for(const [dragon,bonus] of [[9,0],[10,.05],[19,.05],[20,.15],[50,.15]]){
   assert.equal(live.fieldBonus(),dragon>=20?1:0)
 }
 console.log('正式共享 Hex：拳意独立叠层、力场回血与延长上限、龙鳞档位、能量单次结算和永久保留通过')
+
+// Second K is a distinct ultimate attack: only the historical generic
+// full-charge effects opt into a genuine full fieldblast, never old I→U rules.
+function k2Rule(id,fieldFull,inField=true,origin='active'){
+  live.attach({...live.begin(),[origin]:[id]},'lengmian-junman')
+  const p={hp:40,maxHp:100,energy:0,shield:0,cd:{punch:2,kick:2,step:2}}
+  const target={hp:1000,max:1000,marks:4}
+  const ctx={type:'fieldblast',fieldFull,full:false,inField,target,heavy:true}
+  const amount=live.damage(p,100,ctx)
+  live.hit(p,{...ctx,amount})
+  return {p,target,amount,hurt:()=>live.hurt(p,100,{kind:'melee'}).damage,step:()=>live.hit(p,{type:'step',target})}
+}
+assert.equal(k2Rule('cold-chargeguard',true).p.shield,7)
+assert.equal(k2Rule('cold-chargeguard',false).p.shield,0)
+assert.equal(k2Rule('cold-chargeguard',true,false).p.shield,7)
+assert.equal(k2Rule('cold-pulseheal',true,true,'kept').p.hp,44)
+assert.equal(k2Rule('cold-pulseheal',false,true,'kept').p.hp,40)
+assert.equal(k2Rule('cold-chargefast',true,true,'kept').p.cd.step,1.6)
+assert.equal(live.fieldChargeSpeed(),1.25)
+assert.equal(k2Rule('cold-chargefast',false,true,'kept').p.cd.step,2)
+assert.equal(k2Rule('cold-chargef',true).p.cd.step,2)
+assert.equal(live.fieldChargeSpeed(),1)
+assert.equal(k2Rule('cold-groundguard',true,true,'kept').hurt(),65)
+assert.equal(k2Rule('cold-groundguard',false,true,'kept').hurt(),100)
+const fullChain=k2Rule('cold-chainfull',true,true,'kept');fullChain.step();assert.equal(fullChain.p.cd.kick,1.4)
+const partialChain=k2Rule('cold-chainfull',false,true,'kept');partialChain.step();assert.equal(partialChain.p.cd.kick,2)
+assert.equal(k2Rule('cold-fieldburst',true,true,'kept').amount,120)
+assert.equal(k2Rule('cold-fieldburst',false,true,'kept').amount,100)
+assert.equal(k2Rule('cold-fieldburst',true,false,'kept').amount,100)
+assert.equal(k2Rule('cold-fullkick',true,false).p.energy,0)
+assert.equal(k2Rule('cold-fullblast',true).amount,100)
+assert.equal(k2Rule('cold-blastcycle',true,true,'kept').p.cd.kick,2)
+const noConsume=k2Rule('cold-markshatter',true,true,'kept');assert.equal(noConsume.amount,100);assert.equal(noConsume.target.marks,4)
+assert.equal(k2Rule('xuneng',true,false).p.energy,5)
+console.log('K2 separate true-full context: broad active/legacy effects; ordinary I/I→U filters, late field and energy preserved')

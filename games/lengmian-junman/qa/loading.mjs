@@ -409,7 +409,7 @@ try{
         loaded:window.__qaLoad.images.resolved,total:window.__qaLoad.images.started,go:window.__qaLoad.go,
         hp:level.player.hp,xp:run.xp,revives:run.revivesLeft,kept:run.hex.kept,dice:run.hex.dice,skillLevels:run.skillLevels
       }))
-      assert.equal(loaded.loaded,heroId==='maigei'?11:8)
+      assert.equal(loaded.loaded,heroId==='maigei'?11:9) // Cold Junman now decodes one dedicated action atlas.
       assert.equal(loaded.loaded,loaded.total)
       assert.equal(loaded.go,1)
       for(const key of ['hp','xp','revives','kept','dice','skillLevels']){

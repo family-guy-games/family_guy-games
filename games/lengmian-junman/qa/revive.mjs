@@ -4,14 +4,15 @@ import {runInNewContext} from 'node:vm'
 
 // Execute the shared player source, including its real revive entry point.
 // Level hooks may replace the hero object and rewind the encounter's kills.
-const source=readFileSync(new URL('../engines/side-scroller/player.js',import.meta.url),'utf8')
-for(const outcome of ['absent','declined','restarted']){
+const source=['../core/junman-impact.js','../engines/side-scroller/player.js'].map(file=>readFileSync(new URL(file,import.meta.url),'utf8')).join('\n')
+for(const role of ['lengmian-junman','maigei'])for(const outcome of ['absent','declined','restarted']){
   const original={hp:0,maxHp:105,x:870,stun:.3,knock:420,vy:-230,inv:0}
   const replacement={hp:100,maxHp:100,x:200,stun:.5,knock:99,vy:50,inv:0}
   const calls=[]
+  const enemy={hp:10,junmanAir:'slam',junmanSlamDamage:14}
   const held=new Set(['attack','right'])
   const state={
-    hero:original,kills:5,mode:'lost',cooldown:null,side:{},
+    hero:original,kills:5,mode:'lost',cooldown:null,side:{},run:{hero:role},field:6,boss:null,enemies:[enemy],
     clearInput(){held.clear();calls.push('input')},
     Combat:{
       revive(hero,kills){
@@ -43,6 +44,8 @@ for(const outcome of ['absent','declined','restarted']){
   assert.deepEqual([state.hero.stun,state.hero.knock,state.hero.vy,state.hero.inv],[0,0,0,2])
   assert.deepEqual(state.cooldown,{punch:2.8})
   assert.equal(held.size,0)
+  assert.equal(!!enemy.junmanSlamDamage,role!=='lengmian-junman','only Cold clears pending slam when reviving')
+  assert.equal(state.field,role==='lengmian-junman'?0:6,'only Cold cancels paid K window on revive')
   assert.deepEqual(calls,[
     'input',...(outcome==='absent'?[]:['hook']),...(restarted?[]:['fallback']),'sound','frame',
   ],'one revive path, followed by shared input/render recovery')

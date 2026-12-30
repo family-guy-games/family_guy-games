@@ -105,7 +105,7 @@ function boy(x,y,n,dir=1){
 function city(){
   c.drawImage(art.sky,-cam*880/4270,0,2160,720)
   if(boss)rect(0,0,1280,720,boss.rage?"#840c3752":"#3a12632e")
-  if(field){
+  if(field&&run.hero!=='lengmian-junman'){
     const g=c.createRadialGradient(hero.x-cam,hero.y-83,25,hero.x-cam,hero.y-83,894)
     g.addColorStop(0,'#8935e751');g.addColorStop(1,'#111142ec')
     rect(0,0,1280,720,g)
@@ -299,8 +299,8 @@ function berry(e){
   const {x,y,h,dir}=e,sp=spawnPose(e.spawn),cute=e.dying>berryWarn,poop=berryPoop(e)
   oval(x,e.floor,46*sp.sh,7*sp.sh,'#100d316b')
   spawnBurst(x,e.floor,sp,mint)
-  const bob=e.dying&&e.dying<=berryWarn?0:abs(sin(clock*(field?2:7)+x*.01))*2
-  move(x-dir*90*(1-sp.drop),y-(1-sp.drop)*(y+h+30)-bob,0,sp.sx,sp.sy)
+  const bob=e.dying&&e.dying<=berryWarn?0:abs(sin(clock*(field&&run.hero!=='lengmian-junman'?2:7)+x*.01))*2
+  move(x-dir*90*(1-sp.drop),y-(1-sp.drop)*(y+h+30)-bob,JunmanImpact.tilt(e),sp.sx,sp.sy)
   if(e.flash)c.filter='brightness(2)'
   if(e.buff){c.shadowColor=yellow;c.shadowBlur=15}
   monsterSprite(monsterPose(e),h,dir,e.dying?e.tile:e.throwTile)
@@ -360,6 +360,7 @@ function monsters(){
   }
   for(const e of enemies){
     const {x,y,h,type}=e
+    JunmanImpact.drawPullMark(c,e,x,y,clock)
     if(type===berryType){berry(e);continue}
     if(type===3){drawLoveChick(e);continue}
     const attacking=e.swing>0||type===3&&sin(clock*5)>0
@@ -369,10 +370,10 @@ function monsters(){
     oval(x,e.floor,(type===2?66:48)*sp.sh,7*sp.sh,'#100d316b')
     spawnBurst(x,e.floor,sp,type===3?yellow:mint)
     // Planted roach/hen feet stay grounded; physical y handles flight/knockback.
-    const bob=type===2||type===4?0:sin(clock*(field?1:6)+type)
+    const bob=type===2||type===4?0:sin(clock*(field&&run.hero!=='lengmian-junman'?1:6)+type)
     const xDraw=x-e.dir*90*(1-sp.drop),yDraw=y-(1-sp.drop)*(y+h+30)
     c.save()
-    move(xDraw,yDraw-abs(bob)*3,e.dir*.16*sp.st,sp.sx,sp.sy)
+    move(xDraw,yDraw-abs(bob)*3,e.dir*.16*sp.st+JunmanImpact.tilt(e),sp.sx,sp.sy)
     const key=monsterPose(e)
     if(key){
       const squash=e.flight?.phase==='takeoff'?.88:e.flight?.phase==='land'?.92:1
@@ -497,14 +498,17 @@ function drawFighter(){
     paint(white,ink,4)
     text(touch?'回牙':'F',0,-50,20,white,5);end()
   }
-  const pose=p.stun?14:a?a.pose:!p.ground?3:p.move?4+Math.floor(clock*(field?28:14))%4:!started?0:1
+  const pose=p.stun?14:a?a.pose:!p.ground?3:p.move?4+Math.floor(clock*(field?(run.hero==='lengmian-junman'?21:28):14))%4:!started?0:1
   if(p.ground)oval(p.x,p.y,57,8,'#190d2685')
   if(sword())return bladeView.drawHero()
+  if(field&&run.hero==='lengmian-junman')JunmanImpact.drawFieldAura(c,p.x,p.y,clock,!p.fieldBurstUsed)
   c.save()
   if(p.charge===1||field){c.shadowColor=field?mint:yellow;c.shadowBlur=22}
-  if(p.charge===1)c.filter='sepia(1) saturate(4) brightness(1.4)'
+  if(p.charge===1&&run.hero!=='lengmian-junman')c.filter='sepia(1) saturate(4) brightness(1.4)'
   if(p.inv&&sin(clock*37)>0)c.globalAlpha=.57
-  boy(p.x,p.y,pose,p.dir)
+  const enhanced=run.hero==='lengmian-junman'&&JunmanImpact.render(c,p.x,p.y,p.dir,p.charge,a,
+    a?1-a.left/a.time:0,clock,(pose,x,y,dir)=>boy(x,y,pose,dir),art['junman-poses'],p.fieldCharge)
+  if(!enhanced)boy(p.x,p.y,pose,p.dir)
   c.restore()
   const fieldEnd=Combat.ultimateDuration(hero,kit.ultimate.duration)
   if(field>fieldEnd-.28){
@@ -514,7 +518,7 @@ function drawFighter(){
   if(p.charge){
     rect(p.x-47,p.y-183,94,13,ink);rect(p.x-44,p.y-180,p.charge*88,7,yellow)
   }
-  if(a){
+  if(a&&!enhanced){
     move(p.x,p.y-70,0,p.dir,1)
     const r=1-a.left/a.time
     if(a.type==='blast')oval(0,0,15+a.range*r,110*r,'#ffe16155',yellow,7)
@@ -550,6 +554,8 @@ function scene(){
   drawFighter()
   for(const f of fx){
     const v=f.age/f.end
+    if(f.junmanCrack||f.junmanFoot){JunmanImpact.drawCrack(c,f.x,f.y,v,!!f.junmanCrack);continue}
+    if(f.junmanRing){JunmanImpact.drawGroundRing(c,f.x,f.y,v,f.junmanRing);continue}
     if(f.bond){Hex.drawBondHex(c,f.bond,v,f.x,f.y,f.power);continue}
     if(f.signature){Hex.drawSignature(c,f.signature,v,f.x,f.y,f.power);continue}
     if(f.kind){bladeView.bladeEffect(f,1-v);continue}

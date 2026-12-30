@@ -36,6 +36,19 @@ const level=(()=>{
     Combat.sync(player,kills)
     return true
   }
+  // Same phase/kill settlement for direct attacks and non-recursive secondary damage.
+  function settleHealth(target,ultimate){
+      if(target.hp===0){
+        // Keep the target in this attack's hit set across bar transitions.
+        const bars=healthBars.get(target)
+        if(bars&&target.bar<bars.length){
+          target.hp=target.max=bars[target.bar]
+          target.bar++
+          return true
+        }
+        defeat(target,ultimate)
+      }
+  }
   return Object.freeze({
     root:document.getElementById('game'),assets:Object.freeze(/* assets */),
     player,character:fighter,get run(){return run},skills:Skills,
@@ -52,22 +65,19 @@ const level=(()=>{
       const type=action.type||''
       const heavy=action.heavy??action.damage>=22
       let amount=Combat.damage(action.damage,player.attack,0,Combat.skillScale(player,action.skill))
-      amount=Hex.damage(player,amount,{type,target,inField:ultimate,heavy,last:!!action.last,full:!!action.full,combo:action.combo})
+      amount=Hex.damage(player,amount,{type,target,inField:ultimate,heavy,last:!!action.last,full:!!action.full,fieldFull:type==='fieldblast'&&action.fieldFull===true,combo:action.combo})
       action.amount=amount
       target.hp=Math.max(0,target.hp-amount)
-      const hexEvent=Hex.hit(player,{type,target,inField:ultimate,heavy,amount,last:!!action.last,full:!!action.full,combo:action.combo,bossEcho:!!target.bar})
+      const hexEvent=Hex.hit(player,{type,target,inField:ultimate,heavy,amount,last:!!action.last,full:!!action.full,fieldFull:type==='fieldblast'&&action.fieldFull===true,combo:action.combo,bossEcho:!!target.bar})
       for(const notify of hexHitWatchers)notify(hexEvent,target,action)
       Combat.sync(player,kills)
-      if(target.hp===0){
-        // Keep the target in this attack's hit set across bar transitions.
-        const bars=healthBars.get(target)
-        if(bars&&target.bar<bars.length){
-          target.hp=target.max=bars[target.bar]
-          target.bar++
-          return true
-        }
-        defeat(target,ultimate)
-      }
+      settleHealth(target,ultimate)
+      return true
+    },
+    secondaryHit(target,amount,ultimate=false){
+      if(ended||!target||defeated.has(target)||!(target.hp>0)||!(amount>0))return false
+      target.hp=Math.max(0,target.hp-amount)
+      settleHealth(target,ultimate)
       return true
     },
     defeat,

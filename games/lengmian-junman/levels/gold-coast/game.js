@@ -141,6 +141,8 @@ Training.onChange(event=>{
 })
 
 function enter(n){
+  cancelFieldCharge()
+  Hex.clearExitGuide()
   clearHexHold()
   if(n&&sword())blade?.startWave()
   stage=n;cleared=false
@@ -158,6 +160,8 @@ function enter(n){
   if(n)label(a+220,y-206,districts[n],yellow)
 }
 function reset(duel=false){
+  Hex.clearExitGuide()
+  cancelFieldCharge()
   boss=null;bossEscaped=undefined;mode='play';started=false
   clock=elapsed=cam=freeze=shake=field=0
   held.clear();fx=[];ghosts=[];deaths=[];hexOrbs=[];hexPaused=!!Hex.pending()
@@ -165,7 +169,7 @@ function reset(duel=false){
   for(const panel of panels)panel.gone=false
   kills=checkpoint
   hero=Object.assign(level.player,Combat.player(),{
-    x:210,y:roads[0][2],dir:1,vy:0,ground:true,jumps:0,move:false,act:null,knock:0,
+    x:210,y:roads[0][2],dir:1,vy:0,ground:true,jumps:0,move:false,act:null,junmanLanding:false,knock:0,
     inv:0,stun:0,combo:0,chain:0,steps:2,charge:0,haste:0,edge:0,
     bondCounts:{},fistProgress:0,hexFieldPlus:0
   })
@@ -223,11 +227,21 @@ function returnShot(a,p,s){
   sfx('return');burst(s.x,s.y,mint,38)
   label(s.x,s.y-34,bubble?'返现！':'回击！',mint)
 }
+function fieldPullEligible(e,p){return [0,1].includes(e.type)&&!e.leap&&abs(e.floor-p.y)<=28&&abs(e.y-e.floor)<=28}
+function fieldEdge(e,a){
+  const road=roads[stage]
+  let left=road[0]+68,right=road[1]-68
+  if(abs(e.floor-road[2])>2){const ledge=road[3].find(l=>abs(l[1]-e.floor)<2);if(ledge){left=ledge[0]+47;right=ledge[0]+ledge[2]-47}}
+  let edge=clamp(a.fieldEdge,left,right)
+  const panel=panels[stage]
+  if(panel?.gone&&e.floor===road[2]){if(e.x<panel.x&&edge>=panel.x)edge=panel.x-57;if(e.x>panel.end&&edge<=panel.end)edge=panel.end+57}
+  return edge
+}
 function strike(a){
   const p=hero
   if(a.type==='hit'||a.type==='jab')for(const s of shots)returnShot(a,p,s)
   const targets=boss?[boss]:enemies
-  for(const e of targets){
+  for(const e of (a.junmanFieldBurst?targets.slice().sort((x,y)=>(y.x-x.x)*a.dir):targets)){
     if(e.spawn>0||e===boss&&airborne())continue
     const d=(e.x-p.x)*p.dir,reach=a.range+(e===boss?53:0)
     const rear=a.area?reach:a.rear||(e===boss?73:32)
@@ -237,7 +251,7 @@ function strike(a){
   clearWave()
 }
 function contact(a,e){
-  if(e.hp<=0||a.hit.has(e))return
+  if(e.hp<=0||a.hit.has(e)||a.junmanImpact==='slam'&&a.junmanTarget!==e||a.junmanFieldBurst&&!JunmanImpact.fieldFront(a,e))return
   // 回球是独立弹丸，不经过剑技执行器。麦给大招的起手和强化期同样禁止回能。
   const before=e.hp
   const boostedReturn=!a.skill&&sword()&&(blade.sword.boost>0||blade.move?.type==='dragon')
@@ -245,7 +259,7 @@ function contact(a,e){
   // 麦给的连刺、拔刀和大招已由公共 connect 逐段扣血。
   let amount=a.amount??Combat.damage(a.damage,hero.attack,0,Combat.skillScale(hero,a.slot))
   if(!a.skill){
-    const ctx={type:a.type,target:e,inField:field>0||boostedReturn,heavy:a.damage>=22,last:!!a.last,full:!!a.full,combo:a.combo,bossEcho:e===boss}
+    const ctx={type:a.type,target:e,inField:field>0||boostedReturn,heavy:a.damage>=22,last:!!a.last,full:!!a.full,fieldFull:a.junmanFieldBurst===true&&a.fieldFull===true,combo:a.combo,bossEcho:e===boss}
     amount=Hex.damage(hero,amount,ctx)
     e.hp=max(0,e.hp-amount)
     const hx=Hex.hit(hero,{...ctx,amount})
@@ -276,8 +290,16 @@ function contact(a,e){
       e.stun=max(e.stun,hard?.27:.105)
     }
     stunSurvivor(a,e)
+    if([0,1].includes(e.type)&&!e.leap&&JunmanImpact.launchField(e,a,fieldEdge(e,a))){shake=max(shake,11);burst(e.x,e.y-e.h*.5,'#9afaff',125);label(e.x,e.y-e.h-60,'冲飞！',mint,34)}
+    if([0,1].includes(e.type)&&!e.leap&&JunmanImpact.launch(e,a,hero.dir,false,amount)){
+      shake=max(shake,10);burst(e.x,e.y-e.h*.5,'#fff0a4',94)
+      label(e.x,e.y-e.h-60,a.junmanImpact==='upper'?'挑飞！':a.junmanImpact==='slam'?'下劈！':'击飞！',yellow,32)
+    }
     return
   }
+  settleJunmanEnemy(e,dir,hard)
+}
+function settleJunmanEnemy(e,dir,hard){
   defeated()
   deaths.push({type:e.type,idx:e.type+(e.swing>0?3:0),x:e.x,y:e.y,floor:e.floor,h:e.h,dir,hard,age:0,end:DEATH_TIME})
   // 暗板尚未打开时也把奖励放到实地，避免走近拾取才连人带球一起掉下。
@@ -287,7 +309,12 @@ function contact(a,e){
     x=x<(panel.x+panel.end)/2?panel.x-54:panel.end+54
   // contact 在死亡后拒绝后续命中。满四张时也能拾取第五个发球进行替换。
   if(Hex.shouldDrop(e.elite)){
-    hexOrbs.push({x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013,hold:0})
+    let orb=safeHexOrb(e,roads[stage],x)
+    // A foe pushed off an elevated ledge can fall back to the main floor.
+    // Apply the existing dark-panel safety to the final orb landing as well.
+    if(panel&&orb.floor===side.floor()-43&&orb.x>panel.x-42&&orb.x<panel.end+42)
+      orb=safeHexOrb(e,roads[stage],orb.x<(panel.x+panel.end)/2?panel.x-54:panel.end+54)
+    hexOrbs.push(orb)
     Hex.notifyDrop()
   }
   if(e.elite){
@@ -434,7 +461,8 @@ function enemyTick(dt){
   const [left,right,floor,platforms]=roads[stage]
   const panel=panels[stage]
   for(const e of enemies){
-    if(e.spawn>0)continue
+    if(e.junmanPull)continue
+    if(e.spawn>0||e.hp<=0&&!e.dying)continue
     e.flash=max(0,e.flash-dt);e.stun=max(0,e.stun-dt);e.delay-=dt
     if(e.leap){
       const jump=e.leap,u=clamp(jump.t+=dt/.48)
@@ -443,9 +471,26 @@ function enemyTick(dt){
       if(u===1)e.leap=null
       continue
     }
+    if(JunmanImpact.tickField(e,dt,stun=>{shake=max(shake,8);burst(e.x,e.y-13,'#c8ffff',75);label(e.x,e.y-e.h-30,'眩晕 '+stun.toFixed(1)+'s',yellow,29)}))continue
     e.x+=e.push*dt;e.push*=Math.exp(-10*dt)
     e.vy+=1850*dt;e.y=min(e.floor,e.y+e.vy*dt)
-    if(e.y===e.floor)e.vy=0
+    if(e.y===e.floor){
+      e.vy=0
+      JunmanImpact.landed(e,(kind,amount)=>{
+          const slam=kind==='slam';burst(e.x,e.y-7,'#fff1c7',slam?100:42);sfx(slam?'heavy':'pop',.85)
+          fx.push({x:e.x,y:e.y-5,junmanRing:slam?1:.55,age:0,end:.36})
+          if(slam){
+            shake=max(shake,10);label(e.x,e.y-46,'地裂！',yellow,36)
+            JunmanImpact.queueSlam(fx,e.x,e.y-5,true)
+            if(!boss&&mode==='play')JunmanImpact.splash(e,amount,enemies,false,t=>!t.flight&&!t.leap,t=>{
+              t.hp=max(0,t.hp-amount);t.flash=.12
+              label(t.x,t.y-t.h-25,String(amount),yellow,30)
+              if(!t.hp)settleJunmanEnemy(t,sign(t.x-e.x),true)
+            })
+          }
+        })
+    }
+    if(Training.paused()||mode!=='play'){clearWave();return}
     const runner=e.type===2,server=e.type===1
     const dx=hero.x-e.x,dist=abs(dx)
     if(e.swing>0){
@@ -480,6 +525,7 @@ function enemyTick(dt){
       }
     }
   }
+  if(enemies.some(e=>e.hp<=0))clearWave()
 }
 
 // 泳池的金色扶梯位于场地右侧。换装、倒地和入水时沿用同一个首领对象。
@@ -492,6 +538,8 @@ function airborne(){
   return ['intro','smash','reveal','defeated','escape'].includes(boss.phase)
 }
 function startBoss(){
+  Hex.clearExitGuide()
+  cancelFieldCharge()
   checkpoint=kills
   stage=3;cam=arenaLeft;cleared=false;bossEscaped=undefined
   enemies=[];fruit=[];fx=[];deaths=[];shots=[];ghosts=[];teeth=null;hexOrbs=[]
@@ -747,6 +795,7 @@ function step(dt){
   const [a,b,y]=roads[stage]
   if(boss)arenaBounds(p,dt)
   else p.x=clamp(p.x,a+32,cleared?side.width:b-46)
+  if(cleared&&!boss)blockHexExit(p,stage===3?b-184:b-38,hexOrbs)
   const panel=panels[stage]
   if(panel&&max(prevX,p.x)>=panel.x&&min(prevX,p.x)<panel.end){
     if(!overPanel(panel,prevX))panel.fromRight=prevX>=panel.end
@@ -767,6 +816,7 @@ function step(dt){
       p.y=top;p.vy=0;p.ground=true;p.jumps=0
     }
   }
+  if(p.ground)junmanHeroLand(p)
   if(p.y<106){p.y=106;p.vy=max(0,p.vy)}
   if(p.y>800){
     damage(12,1,true);teeth=null
@@ -814,7 +864,7 @@ function step(dt){
   }
   hexOrbs=hexOrbs.filter(orb=>!orb.used)
   if(hexPaused||Training.paused())return
-  const pace=field?.2:1
+  const pace=field&&run.hero!=='lengmian-junman'?.2:1
   if(boss)tickBoss(dt*(unscaledPhase()?1:pace))
   else{
     trapTick(dt*pace)
@@ -936,7 +986,7 @@ function prop(n,x,y,w,r=0){
 function city(){
   c.drawImage(art.gilded,-cam*880/arenaLeft,0,2160,720)
   if(boss)rect(0,0,1280,720,boss.bar===2?'#3415664a':'#25105e29')
-  if(field){
+  if(field&&run.hero!=='lengmian-junman'){
     const g=c.createRadialGradient(hero.x-cam,hero.y-83,25,hero.x-cam,hero.y-83,894)
     g.addColorStop(0,'#8935e751');g.addColorStop(1,'#111142ec')
     rect(0,0,1280,720,g)
@@ -1061,13 +1111,14 @@ function warnRun(x,y,dir,distance,progress){
 }
 function monsters(){
   for(const e of enemies){
+    JunmanImpact.drawPullMark(c,e,e.x,e.y,clock)
     if(e.prep&&e.type!==1)warnRun(e.x,e.y,e.dir,e.reach,1-e.prep/e.wind)
     const sp=spawnPose(e.spawn),dropped=sp.t>=.9
     oval(e.x,e.floor,48*sp.sh,7*sp.sh,'#100d316b')
     spawnBurst(e.x,e.floor,sp,e.elite?yellow:mint)
-    const bob=sin(clock*(field?1:6)+e.type)
+    const bob=sin(clock*(field&&run.hero!=='lengmian-junman'?1:6)+e.type)
     move(e.x-e.dir*90*(1-sp.drop),e.y-(1-sp.drop)*(e.y+e.h+30)-abs(bob)*3,
-      e.dir*(.16*sp.st+(e.prep?-.08:0)),sp.sx,sp.sy)
+      e.dir*(.16*sp.st+(e.prep?-.08:0))+JunmanImpact.tilt(e),sp.sx,sp.sy)
     if(e.flash)c.filter='brightness(2.4)'
     crewPose(e.type+(e.swing>0?3:0),e.dir,e.h)
     end()
@@ -1351,15 +1402,18 @@ function drawFighter(){
     paint(white,ink,4)
     text(touch?'回牙':'F',0,-50,20,white,5);end()
   }
-  const pose=p.stun?14:a?a.pose:!p.ground?3:p.move?4+Math.floor(clock*(field?28:14))%4:!started?0:1
+  const pose=p.stun?14:a?a.pose:!p.ground?3:p.move?4+Math.floor(clock*(field?(run.hero==='lengmian-junman'?21:28):14))%4:!started?0:1
   if(p.ground)oval(p.x,p.y,57,8,'#190d2685')
   if(bossEscaped===false&&boss.t>.42&&p.ground&&(sword()||appearance==='hero'))return boy(p.x,p.y,15)
   if(sword())return bladeView.drawHero()
+  if(field&&run.hero==='lengmian-junman')JunmanImpact.drawFieldAura(c,p.x,p.y,clock,!p.fieldBurstUsed)
   c.save()
   if(p.charge===1||field){c.shadowColor=field?mint:yellow;c.shadowBlur=22}
-  if(p.charge===1)c.filter='sepia(1) saturate(4) brightness(1.4)'
+  if(p.charge===1&&run.hero!=='lengmian-junman')c.filter='sepia(1) saturate(4) brightness(1.4)'
   if(p.inv&&sin(clock*37)>0)c.globalAlpha=.57
-  boy(p.x,p.y,pose,p.dir)
+  const enhanced=run.hero==='lengmian-junman'&&JunmanImpact.render(c,p.x,p.y,p.dir,p.charge,a,
+    a?1-a.left/a.time:0,clock,(pose,x,y,dir)=>boy(x,y,pose,dir),art['junman-poses'],p.fieldCharge)
+  if(!enhanced)boy(p.x,p.y,pose,p.dir)
   c.restore()
   if(field>5.72){
     move(p.x+26*p.dir,p.y-105)
@@ -1368,7 +1422,7 @@ function drawFighter(){
   if(p.charge){
     rect(p.x-47,p.y-183,94,13,ink);rect(p.x-44,p.y-180,p.charge*88,7,yellow)
   }
-  if(a){
+  if(a&&!enhanced){
     move(p.x,p.y-70,0,p.dir,1)
     const r=1-a.left/a.time
     if(a.type==='blast')oval(0,0,15+a.range*r,110*r,'#ffe16155',yellow,7)
@@ -1406,6 +1460,8 @@ function scene(){
   drawFighter()
   for(const f of fx){
     const v=f.age/f.end
+    if(f.junmanCrack||f.junmanFoot){JunmanImpact.drawCrack(c,f.x,f.y,v,!!f.junmanCrack);continue}
+    if(f.junmanRing){JunmanImpact.drawGroundRing(c,f.x,f.y,v,f.junmanRing);continue}
     if(f.loot!==undefined){
       c.save();c.globalAlpha=1-v*v
       loot(f.loot,f.x,f.y,f.r*(.55+.72*v))
@@ -1532,7 +1588,8 @@ function release(k){
   if([...pointers.values(),...down.values()].includes(k))return
   held.delete(k)
   if(k==='attack')clearHexHold()
-  if(k==='kick'&&hero.charge&&mode==='play')finishCharge(false)
+  if(k==='kick'&&mode==='play'&&hero.charge)finishCharge(false)
+  if(k==='field'&&hero.fieldCharge)releaseFieldCharge()
 }
 function point(e){
   const r=canvas.getBoundingClientRect()
@@ -1563,7 +1620,7 @@ canvas.onpointermove=e=>{
 }
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
   const k=pointers.get(e.pointerId)
-  if(k==='kick'&&e.type!=='pointerup')cancelCharge()
+  if((k==='kick'||k==='field')&&e.type!=='pointerup')cancelCharge()
   if(k){pointers.delete(e.pointerId);release(k)}
 }
 onkeydown=e=>{
@@ -1616,7 +1673,7 @@ function status(){
   oval(56,47,50,50,'#ff9a33',ink,5);c.clip()
   const [x,y,w]=fighter.crop
   c.drawImage(art.portrait,x,y,w,w,5,-3,102,102);end()
-  if(field||p.haste)text(field?'力场  '+field.toFixed(1)+'s':'加速  '+hero.haste.toFixed(1)+'s',234,127,22,field?mint:yellow,6)
+  if(field||p.haste)text(field?(run.hero==='lengmian-junman'&&hero.fieldCharge?'蓄拳 '+hero.fieldCharge.time.toFixed(1)+' / 1.1s':(run.hero==='lengmian-junman'&&!hero.fieldBurstUsed?'按住K聚力 ':'力场 ')+field.toFixed(1)+'s'):'加速  '+hero.haste.toFixed(1)+'s',234,127,22,field?mint:yellow,6)
   if(boss)bossStatus()
   else{
     move(928,24)
@@ -1650,7 +1707,7 @@ function status(){
 function skill(key,x,y,w,binding,name,col){
   if(key==='back'&&canEquip()){key='book';binding='H';name='海克斯'}
   const pressed=held.has(key),cd=hero.cd[key==='back'&&sword()?'lasso':key]
-  const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:Hex.canTooth(hero,teeth))||key==='field'&&(field||hero.energy<100||sword()&&blade.sword.boost)
+  const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:Hex.canTooth(hero,teeth))||key==='field'&&!(run.hero==='lengmian-junman'&&field&&!hero.fieldBurstUsed)&&(field||hero.energy<100||sword()&&blade.sword.boost)
   // 靠近发球并按住普攻 0.8 秒后，普攻键显示「拾取」和到 1.5 秒确认的进度条。
   const pick=key==='attack'?Hex.holdUi(pickupOrb()?.hold):0
   hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
@@ -1658,8 +1715,8 @@ function skill(key,x,y,w,binding,name,col){
   ribbon(-w/2+3,-29,w-7,70,ink)
   ribbon(-w/2+3,-36,w-7,70,off?'#5b536c':col)
   const t=key==='field'?(sword()?blade.sword.boost:field):cd
-  if(key==='field')name=sword()?kit.ultimate.name:hero.energy===100?'力场就绪':'力场 '+hero.energy+'%'
-  const desc=pick?'拾取':off&&t?t.toFixed(1):name
+  if(key==='field')name=sword()?kit.ultimate.name:hero.fieldCharge?'蓄拳':run.hero==='lengmian-junman'&&field&&!hero.fieldBurstUsed?'爆拳':hero.energy===100?'力场就绪':'力场 '+hero.energy+'%'
+  const desc=pick?'拾取':key==='field'&&hero.fieldCharge?'蓄拳':off&&t?t.toFixed(1):name
   text(desc,0,touch?pick?-9:0:pick?-2:8,pick?22:touch?23:21,off&&!pick?white:ink,0,w-26)
   if(pick){
     rect(-w/2+20,touch?9:13,w-40,10,ink)
@@ -1720,10 +1777,10 @@ function modal(){
   if(pause){
     const lines=[
       touch?'左侧移动，点两次跳跃可二段跳，按住普攻连击':'A / D 移动　空格二段跳　按住 J 连击　F 回牙',
-      touch?'被击退时点回牙，瞬移回原地打出上勾拳':'U 冲拳　I 蓄踢　O 顺身两段　K 动漫力场',
-      '冲拳起跳 → 接蓄踢，打出凌空飞踢',
-      '按住蓄踢加速 → 按冲拳，打出范围冲击波',
-      '命中攒能，轻击 +5，重击 +10，满 100 可开力场',
+      touch?'被击退时点回牙，瞬移回原地打出上勾拳':(run.hero==='lengmian-junman'?'U 上勾拳　I 蓄踢　O 顺身两段　K 加速 / 爆拳':'U 冲拳　I 蓄踢　O 顺身两段　K 动漫力场'),
+      (run.hero==='lengmian-junman'?'U 上勾拳后按 I 直接下砸，不用蓄力':'冲拳起跳 → 接蓄踢，打出凌空飞踢'),
+      (run.hero==='lengmian-junman'?'独立长按 I 满蓄击飞，蓄力按 U 冲击波':'按住蓄踢加速 → 按冲拳，打出范围冲击波'),
+      run.hero==='lengmian-junman'?'K 满能攻移速+50%，再长按 K 吸怪，松手/满蓄爆拳':'命中攒能，轻击 +5，重击 +10，满 100 可开力场',
       boss?'金币雨进绿区，普攻戳气泡，最后两格全力打':'迎着橙色乒乓球普攻，就能把球打回去'
     ]
     if(sword()){
@@ -1763,7 +1820,7 @@ function frame(){
   buttons=[]
   if(deck?.book)return bladeView.drawBook()
   scene();status()
-  if(mode==='play')controls()
+  if(mode==='play'){controls();Hex.drawExitGuide(c,hexOrbs,hero.x,cam,o=>o.y,clock)}
   else {buttons=[];modal()}
 }
 reset(practice==='boss')

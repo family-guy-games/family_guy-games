@@ -3,7 +3,7 @@ const fighter=Adventure.roster[run.hero]
 const kit=fighter.skills
 const Combat=(()=>{
   const actionSlots={jab:'jab',hit:'jab',punch:'punch',blast:'punch',thrust:'punch',
-    kick:'kick',air:'kick',draw:'kick',step:'step',flash:'step',dragon:'ultimate',ultimate:'ultimate'}
+    kick:'kick',air:'kick',draw:'kick',fieldblast:'ultimate',step:'step',flash:'step',dragon:'ultimate',ultimate:'ultimate'}
   function skillSlot(type){
     return actionSlots[type]||null
   }
@@ -25,7 +25,7 @@ const Combat=(()=>{
     action.hit.add(target)
     const hard=action.damage>=22
     const bonus=typeof Hex!=='undefined'?Hex.modifiers().energyOnHit:0
-    if(!ultimate)p.energy=Math.min(100,p.energy+(hard?kit.heavyEnergy:5)+bonus)
+    if(!ultimate&&!action.noEnergy)p.energy=Math.min(100,p.energy+(hard?kit.heavyEnergy:5)+bonus)
     return true
   }
   function revive(p,kills){
