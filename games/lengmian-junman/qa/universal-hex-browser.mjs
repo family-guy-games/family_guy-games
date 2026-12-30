@@ -38,16 +38,16 @@ fieldCheck(){
 finish(){return send('win',0,100)}
 });`
 for(const scene of scenes){
-  if(scene.id==='next-stop'){
+  if(scene.id==='next-stop'||scene.id==='mushroom-street'){
     const hook=`window.universalQA=()=>({ready,fieldCheck(){p.energy=100;p.cd.punch=2;me.stun=0;skills.field=0;skills.sword.boost=0;skills.interrupt();skills.press('field');return p.cd.punch},finish(){send('win',0,100)}});`
-    scene.bundle=scene.bundle.replace('// 热量城 · 夜市码头',()=>JSON.stringify(hook).slice(1,-1))
+    scene.bundle=scene.bundle.replace(scene.id==='next-stop'?'// 热量城 · 夜市码头':'// 菌街：复用公共实时战斗，独立善良值与两阶段菌菇审判者。',()=>JSON.stringify(hook).slice(1,-1))
   }else{
     assert(scene.bundle.includes('function strike(a){'))
     scene.bundle=scene.bundle.replace('function strike(a){',()=>JSON.stringify(sideProbe).slice(1,-1)+'function strike(a){')
   }
   new Script(scene.bundle,{filename:'universal browser fixture '+scene.id})
 }
-assert.equal(scenes.length,4)
+assert.equal(scenes.length,5)
 mkdirSync(screenshotDir,{recursive:true})
 const file=screenshotDir+'/universal-hex-formal.html'
 const html=launcher(scenes,true,false,false)
@@ -76,7 +76,7 @@ for(const name of ['冷面俊男','麦给']){
   }
   const seed=async id=>page.evaluate(id=>{
     const r=JSON.parse(localStorage.getItem('junman.v1:'+location.pathname))
-    const stage=['upside-down-street','carrot-rescue','next-stop','gold-coast'].indexOf(r.stage)+1
+    const stage=['upside-down-street','carrot-rescue','next-stop','gold-coast','mushroom-street'].indexOf(r.stage)+1
     const rng=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
     for(let seed=1;seed<500000;seed++)if(Adventure.hex.draw(r.hex,r.hero,stage,rng(seed),r.stage==='next-stop'?['sugar']:[]).some(c=>c.id===id)){Math.random=rng(seed);return}
     throw Error('seed not found '+id)
@@ -146,6 +146,6 @@ for(const name of ['冷面俊男','麦给']){
   }
   assert.deepEqual(errors,[])
   await page.close()
-  console.log(name+'：新防护6→4→6、技能伤害+3、大招缩短U冷却0.35；正式J拾取/替换/刷新/跨四关保留')
+  console.log(name+'：新防护6→4→6、技能伤害+3、大招缩短U冷却0.35；正式J拾取/替换/刷新/跨五关保留')
 }
 }finally{await browser.close()}

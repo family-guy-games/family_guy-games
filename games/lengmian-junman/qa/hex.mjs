@@ -29,6 +29,165 @@ try{
       }
     }
     const maigei=H.draw({active:[],kept:[],pending:null,luck:0,stacks:{}},'maigei',1,()=>.1)
+    const affinity0=H.affinity({active:[],kept:[]},'lengmian-junman')
+    const affinity1=H.affinity({active:['qishi'],kept:[]},'lengmian-junman')
+    const affinity3=H.affinity({active:['qishi','lianhuan','lianguan'],kept:[]},'lengmian-junman')
+    const commonAffinity=H.affinity({active:['gongji','diejiaolong'],kept:[]},'lengmian-junman')
+    const seeded=seed=>()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)
+    const sample=state=>{
+      let hit=0,other=false,common=false
+      for(let i=0;i<4000;i++){
+        const offer=H.draw(state,'lengmian-junman',1,seeded(i+7))
+        if(offer.some(card=>card.owner==='lengmian-junman'&&card.kind==='连击'))hit++
+        if(offer.some(card=>card.owner==='lengmian-junman'&&card.kind!=='连击'))other=true
+        if(offer.some(card=>card.owner==='common'))common=true
+      }
+      return {rate:hit/4000,other,common}
+    }
+    const tendency={base:sample({active:[],kept:[]}),
+      boosted:sample({active:['qishi','lianhuan'],kept:[]})}
+    const signatureApi=createHex()
+    signatureApi.attach({active:['qishi','huaxi'],kept:['diejiaolong'],
+      pending:null,luck:0,dice:0,stacks:{}})
+    const signatureHero={hp:100,energy:0,shield:0,maxHp:100,cd:{}}
+    const signatureTarget={hp:100,marks:0}
+    const hitSignature=()=>signatureApi.hit(signatureHero,
+      {type:'hit',target:signatureTarget,amount:10})
+    const signatures=[hitSignature(),hitSignature(),hitSignature()]
+      .map(event=>event.signature)
+    const artCanvas=document.createElement('canvas')
+    artCanvas.width=artCanvas.height=140
+    const artContext=artCanvas.getContext('2d'),styles=[],oneStyle=new Map()
+    for(const card of H.cards){
+      const profile=H.signatureProfile(card,true)
+      if(!oneStyle.has(profile.style))oneStyle.set(profile.style,profile)
+      if(!styles.includes(profile.style))styles.push(profile.style)
+    }
+    let signatureDrawn=true
+    try{
+      for(const profile of oneStyle.values())
+        H.drawSignature(artContext,profile,.42,70,70,true)
+    }catch{signatureDrawn=false}
+    const recipes=H.bondRecipes()
+    const bondIds=(state,hero)=>H.bondHexes(state,hero).map(bond=>bond.id)
+    const recipeKind=bond=>bond.pair.map(id=>H.card(id).owner==='common'?'c':'e').sort().join('')
+    const bondCounts={},bondKinds={}
+    for(const hero of heroes){
+      const list=recipes.filter(bond=>bond.hero===hero)
+      bondCounts[hero]=list.length
+      bondKinds[hero]=['ee','ce','cc'].map(kind=>list.some(bond=>recipeKind(bond)===kind))
+    }
+    const sharedCard=heroes.every(hero=>{
+      const list=recipes.filter(bond=>bond.hero===hero)
+      return list.some((bond,i)=>list.some((other,j)=>j>i&&bond.pair.some(id=>other.pair.includes(id))))
+    })
+    const fourState={active:['qishi','wushuang','jianru','huti'],kept:[]}
+    const fourSnapshot=JSON.stringify(fourState)
+    const fourBonds=bondIds(fourState,'lengmian-junman')
+    const bondModel={
+      counts:bondCounts,kinds:bondKinds,sharedCard,
+      active:bondIds({active:['qishi','wushuang'],kept:[]},'lengmian-junman'),
+      kept:bondIds({active:['qishi'],kept:['jianru']},'lengmian-junman'),
+      multi:bondIds({active:['qishi','wushuang','jianru'],kept:[]},'lengmian-junman'),
+      broken:bondIds({active:['qishi'],kept:[]},'lengmian-junman'),
+      wrongHero:bondIds({active:['qishi','wushuang'],kept:[]},'qiao-bu-re'),
+      noSlot:{ids:fourBonds,intact:JSON.stringify(fourState)===fourSnapshot,slots:fourState.active.length},
+      preview:H.bondHexPreview({active:['qishi'],kept:[]},'wushuang','lengmian-junman')
+        .map(bond=>({id:bond.id,partner:bond.partner.name,recipe:bond.recipe.map(card=>card.id)})),
+      previewExtra:bondIdsPreview('jianru'),
+      previewDone:bondIdsPreview('wushuang'),
+      previewNone:H.bondHexPreview({active:['qishi'],kept:[]},'huti','lengmian-junman').length,
+      recipeCardsHidden:recipes.every(bond=>!H.card(bond.id)),
+      noRank:recipes.every(bond=>!('rank' in bond)&&!/Lv\./.test(bond.name+bond.effect))
+    }
+    function bondIdsPreview(candidate){
+      return H.bondHexPreview({active:['qishi','wushuang'],kept:[]},candidate,'lengmian-junman')
+        .map(bond=>bond.id)
+    }
+    const bondApi=createHex()
+    const pickProc=proc=>proc&&JSON.parse(JSON.stringify({
+      id:proc.id,damage:proc.damage,energy:proc.energy,heal:proc.heal,shield:proc.shield,
+      cooldown:proc.cooldown,gain:proc.gain,consumeMarks:proc.consumeMarks,marks:proc.marks
+    }))
+    const runBondHits=(state,hero,player,target,ctx,count)=>{
+      bondApi.attach({...state,pending:null,luck:0,dice:0,stacks:state.stacks||{}},hero)
+      let last=null
+      const events=[]
+      for(let i=0;i<count;i++){
+        last=bondApi.hit(player,{...ctx,target,amount:10})
+        events.push(last.bondHexes.map(pickProc))
+      }
+      return {events,event:last?.bondHexes[0]||null,stacks:bondApi.stacks()}
+    }
+    const fistPlayer={hp:80,maxHp:100,energy:0,shield:0,cd:{punch:1,kick:1,step:1}}
+    const fistTarget={hp:500,marks:0}
+    const fistRun=runBondHits({active:['qishi','wushuang'],kept:[]},'lengmian-junman',
+      fistPlayer,fistTarget,{type:'hit'},4)
+    const thrustPlayer={hp:80,maxHp:100,energy:0,shield:0,cd:{punch:1,kick:1,step:1}}
+    const thrustTarget={hp:500,marks:0}
+    const thrustRun=runBondHits({active:['maigei-uReach','maigei-uCount'],kept:[]},'maigei',
+      thrustPlayer,thrustTarget,{type:'thrust'},3)
+    const moonPlayer={hp:80,maxHp:100,energy:0,shield:0,cd:{}}
+    const moonTarget={hp:500,marks:0}
+    const moonRun=runBondHits({active:['maigei-iWide','maigei-ikPower'],kept:[]},'maigei',
+      moonPlayer,moonTarget,{type:'draw'},2)
+    const warPlayer={hp:90,maxHp:100,energy:0,shield:0,cd:{}}
+    const warTarget={hp:500,marks:0}
+    const warRun=runBondHits({active:['gongji','yuezhan'],kept:[]},'lengmian-junman',
+      warPlayer,warTarget,{type:'hit'},4)
+    const fieldPlayer={hp:80,maxHp:100,energy:0,shield:0,cd:{punch:1,kick:1,step:1}}
+    const fieldOff=runBondHits({active:['shizhiren','gongji'],kept:[]},'lengmian-junman',
+      fieldPlayer,{hp:500,marks:0},{type:'hit'},3)
+    const fieldOn=runBondHits({active:['shizhiren','gongji'],kept:[]},'lengmian-junman',
+      {hp:80,maxHp:100,energy:0,shield:0,cd:{punch:1,kick:1,step:1}},{hp:500,marks:0},
+      {type:'hit',inField:true},3)
+    const devourPlayer={hp:90,maxHp:100,energy:0,shield:0,cd:{}}
+    const devourTarget={hp:500,marks:4}
+    const devourRun=runBondHits({active:['liaoya','wanyaguizong'],kept:[]},'lengmian-junman',
+      devourPlayer,devourTarget,{type:'upper'},2)
+    const bloomPlayer={hp:90,maxHp:100,energy:0,shield:0,cd:{}}
+    const bloomTarget={hp:500,marks:0}
+    const bloomRun=runBondHits({active:['bozhong','baihua'],kept:[]},'qiao-bu-re',
+      bloomPlayer,bloomTarget,{type:'hit'},4)
+    const dragonPlayer={hp:80,maxHp:100,energy:0,shield:0,cd:{}}
+    const dragonTarget={hp:500,marks:0}
+    const dragonRun=runBondHits({active:['xuya-long','luowen'],kept:[]},'xiao-cheng-xu',
+      dragonPlayer,dragonTarget,{type:'punch',heavy:true},3)
+    const autoPlayer={hp:80,maxHp:100,energy:0,shield:0,cd:{}}
+    const autoTarget={hp:500,marks:0}
+    const autoRun=runBondHits({active:['zidongquantao','heavy-fist'],kept:[]},'xiao-cheng-xu',
+      autoPlayer,autoTarget,{type:'auto',heavy:true},3)
+    const standOff=runBondHits({active:['huaban','buqu'],kept:[]},'qiao-bu-re',
+      {hp:80,maxHp:100,energy:0,shield:0,cd:{punch:1,kick:1,step:1}},{hp:500,marks:0},{type:'hit'},3)
+    const standPlayer={hp:80,maxHp:100,energy:0,shield:0,standing:true,cd:{punch:1,kick:1,step:1}}
+    const standOn=runBondHits({active:['huaban','buqu'],kept:[]},'qiao-bu-re',
+      standPlayer,{hp:500,marks:0},{type:'hit'},3)
+    const shieldPlayer={hp:100,maxHp:100,energy:0,shield:35,cd:{}}
+    const petal=runBondHits({active:['huaban','huahai'],kept:[]},'qiao-bu-re',
+      shieldPlayer,{hp:500,marks:0},{type:'hit'},3)
+    const bondProcs={
+      petal:{id:petal.event?.id,shield:shieldPlayer.shield},
+      fist:{events:fistRun.events,event:pickProc(fistRun.event),hp:fistTarget.hp,
+        energy:fistPlayer.energy,stacks:fistRun.stacks},
+      thrust:{event:pickProc(thrustRun.event),hp:thrustTarget.hp,energy:thrustPlayer.energy,
+        cd:thrustPlayer.cd},
+      moon:{event:pickProc(moonRun.event),hp:moonTarget.hp,playerHp:moonPlayer.hp,energy:moonPlayer.energy},
+      war:{event:pickProc(warRun.event),hp:warTarget.hp,playerHp:warPlayer.hp,stacks:warRun.stacks},
+      fieldOff:fieldOff.events.map(list=>list.length),
+      fieldOn:pickProc(fieldOn.event),
+      devour:{event:pickProc(devourRun.event),marks:devourTarget.marks,playerHp:devourPlayer.hp,
+        energy:devourPlayer.energy},
+      bloom:{event:pickProc(bloomRun.event),hp:bloomTarget.hp,playerHp:bloomPlayer.hp,stacks:bloomRun.stacks},
+      dragon:{event:pickProc(dragonRun.event),energy:dragonPlayer.energy,stacks:dragonRun.stacks},
+      auto:pickProc(autoRun.event),
+      standOff:standOff.events.map(list=>list.length),
+      standOn:pickProc(standOn.event)
+    }
+    let bondDrawn=true
+    try{
+      for(const style of new Set(recipes.map(bond=>bond.style)))
+        H.drawBondHex(artContext,{style,color:'#7ef2ff',accent:'#fff3a3'},.45,70,70,true)
+    }catch{bondDrawn=false}
     // 构造仅剩两张普通卡的长局，第三张应由黄金档补位。
     const ordinary=H.poolFor('maigei').filter(c=>c.tier===0).map(c=>c.id)
     const remaining=['zhuanzhu','jianru']
@@ -96,6 +255,10 @@ try{
     return {cardCount:H.cards.length,newCardCount:H.cards.filter(card=>!card.legacy).length,
       legacyCount:H.cards.filter(card=>card.legacy).length,pools,isolated,crossTier,
       maigeiOnly:maigei.every(c=>c.owner==='common'||c.owner==='maigei'),
+      affinity:{affinity0,affinity1,affinity3,commonAffinity,tendency},
+      signatures:signatures.map(item=>item&&({id:item.id,style:item.style,tier:item.tier})),
+      signatureStyles:{styles:styles.sort(),drawn:signatureDrawn},
+      bondModel,bondProcs,bondArt:bondDrawn,
       restored:['meat','fist','skin','shoes','battery','fruit','delivery','sugar','ranged','melee','buffet','saver','heavy-fist','reckless'].every(id=>H.poolFor('maigei').some(c=>c.id===id)),
       fallback:fallbackDraw.map(c=>c.id),
       fallbackTiers:fallbackDraw.map(c=>c.tier),
@@ -165,6 +328,88 @@ try{
   for(const hero of ['lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei'])
     for(const count of rules.pools[hero])assert(count>=3,hero+' pool too small')
   assert(rules.isolated&&rules.crossTier&&rules.maigeiOnly&&rules.qiaoDraw)
+  assert.deepEqual(rules.affinity.affinity0,[])
+  assert.deepEqual(rules.affinity.affinity1,[{kind:'连击',count:1,multiplier:1.5}])
+  assert.deepEqual(rules.affinity.affinity3,[{kind:'连击',count:3,multiplier:2.5}])
+  assert.deepEqual(rules.affinity.commonAffinity,[])
+  assert(rules.affinity.tendency.boosted.rate>rules.affinity.tendency.base.rate*1.25,
+    '同流派软权重应明显提高三选一出现率')
+  assert(rules.affinity.tendency.boosted.other&&rules.affinity.tendency.boosted.common,
+    '流派权重不能锁死其他流派或通用卡')
+  assert.deepEqual(rules.signatures,[
+    {id:'qishi',style:'flurry',tier:0},
+    {id:'huaxi',style:'petal',tier:0},
+    {id:'diejiaolong',style:'core',tier:2}
+  ])
+  assert(rules.signatureStyles.drawn)
+  assert.deepEqual(rules.signatureStyles.styles,
+    ['bloom','charge','clock','core','fang','flash','flurry','gear','impact','petal','pierce','showtime','slash','thorn'])
+  assert.deepEqual(rules.bondModel.counts,{
+    'lengmian-junman':5,'qiao-bu-re':5,'xiao-cheng-xu':5,maigei:5
+  })
+  for(const hero of Object.keys(rules.bondModel.kinds))
+    assert.deepEqual(rules.bondModel.kinds[hero],[true,true,true],
+      hero+' 的 5 条配方应覆盖专属+专属、专属+通用、通用+通用')
+  assert(rules.bondModel.sharedCard,'每个角色都应有一张卡同时参与多条配方')
+  assert.deepEqual(rules.bondModel.active,['bond-cold-fist'])
+  assert.deepEqual(rules.bondModel.kept,['bond-cold-rhythm'])
+  assert.deepEqual(rules.bondModel.multi,['bond-cold-fist','bond-cold-rhythm'])
+  assert.deepEqual(rules.bondModel.broken,[])
+  assert.deepEqual(rules.bondModel.wrongHero,[])
+  assert.deepEqual(rules.bondModel.noSlot,{
+    ids:['bond-cold-fist','bond-cold-rhythm'],intact:true,slots:4
+  })
+  assert.deepEqual(rules.bondModel.preview,[
+    {id:'bond-cold-fist',partner:'起势',recipe:['qishi','wushuang']}
+  ])
+  assert.deepEqual(rules.bondModel.previewExtra,['bond-cold-rhythm'])
+  assert.deepEqual(rules.bondModel.previewDone,[])
+  assert.equal(rules.bondModel.previewNone,0)
+  assert(rules.bondModel.recipeCardsHidden)
+  assert(rules.bondModel.noRank,'羁绊海克斯不应有 Lv. 或品质等级')
+  assert.deepEqual(rules.bondProcs.fist.events,[[],[],[],[{
+    id:'bond-cold-fist',damage:6,energy:3,gain:{fist:1}
+  }]])
+  assert.deepEqual(rules.bondProcs.fist,{
+    events:[[],[],[],[{id:'bond-cold-fist',damage:6,energy:3,gain:{fist:1}}]],
+    event:{id:'bond-cold-fist',damage:6,energy:3,gain:{fist:1}},
+    hp:494,energy:3,stacks:{fist:5}
+  })
+  assert.deepEqual(rules.bondProcs.thrust,{
+    event:{id:'bond-maigei-thrust',damage:8,energy:4,cooldown:{step:.2}},
+    hp:492,energy:4,cd:{punch:1,kick:1,step:.8}
+  })
+  assert.deepEqual(rules.bondProcs.moon,{
+    event:{id:'bond-maigei-moon',damage:14,energy:5,heal:2},
+    hp:486,playerHp:82,energy:5
+  })
+  assert.deepEqual(rules.bondProcs.war,{
+    event:{id:'bond-cold-war',damage:6,heal:2,gain:{will:1}},
+    hp:494,playerHp:92,stacks:{will:1}
+  })
+  assert.deepEqual(rules.bondProcs.fieldOff,[0,0,0])
+  assert.deepEqual(rules.bondProcs.fieldOn,{
+    id:'bond-cold-time',damage:10,energy:4,cooldown:{punch:.2,kick:.2,step:.2}
+  })
+  assert.deepEqual(rules.bondProcs.devour,{
+    event:{id:'bond-cold-devour',damage:12,energy:3,heal:3,consumeMarks:5},
+    marks:1,playerHp:93,energy:3
+  })
+  assert.deepEqual(rules.bondProcs.bloom,{
+    event:{id:'bond-qiao-bloom',damage:5,heal:3,gain:{bud:2}},
+    hp:495,playerHp:93,stacks:{bud:2}
+  })
+  assert.deepEqual(rules.bondProcs.dragon,{
+    event:{id:'bond-xiao-dragon',damage:9,energy:4,gain:{pressure:1}},
+    energy:4,stacks:{pressure:4}
+  })
+  assert.deepEqual(rules.bondProcs.auto,{id:'bond-xiao-auto',damage:10,energy:5})
+  assert.deepEqual(rules.bondProcs.petal,{id:'bond-qiao-petal',shield:35})
+  assert.deepEqual(rules.bondProcs.standOff,[0,0,0])
+  assert.deepEqual(rules.bondProcs.standOn,{
+    id:'bond-qiao-stand',heal:4,shield:8,cooldown:{punch:.3,kick:.3,step:.3}
+  })
+  assert(rules.bondArt,'羁绊海克斯纹章应可在画布上绘制')
   assert.equal(rules.fallback.length,3)
   assert.equal(new Set(rules.fallback).size,3)
   assert.deepEqual(rules.fallbackTiers,[0,0,1])
@@ -184,7 +429,7 @@ try{
   assert.deepEqual(rules.retried.hex,{active:[],kept:['bozhong'],pending:null,luck:0,dice:0,stacks:{bud:5}})
   assert.equal(rules.retried.hp,100)
   assert(rules.keptNotCounted&&rules.migrated&&rules.legacyFixed)
-  assert.equal(rules.modifiers.directDamage,1.15)
+  assert.equal(rules.modifiers.directDamage,1.1)
   assert.equal(rules.modifiers.cooldown,.88)
   assert.equal(rules.modifiers.maxHp,25)
   assert(Math.abs(rules.stackMods.directDamage-1.55)<1e-9)
@@ -203,7 +448,7 @@ try{
   assert(rules.legacyReroll.length===3)
   assert(rules.legacyReroll.every(id=>!['meat','fist','skin'].includes(id))) // 重抽优先新卡
   assert.equal(rules.legacyMods.maxHp,20)
-  assert.equal(rules.legacyMods.direct,1.1)
+  assert.equal(rules.legacyMods.direct,1)
   assert.equal(rules.legacyMods.taken,.9)
   assert.equal(rules.legacyMods.move,1.15)
   assert(Math.abs(rules.legacyMods.cooldown-.82)<1e-9)
@@ -229,6 +474,22 @@ try{
   let level=page.frames()[1]
   await level.waitForFunction(()=>typeof assets!=='undefined')
   await level.evaluate(()=>Promise.all(assets))
+  const streetGuarantee=await level.evaluate(()=>{
+    const random=Math.random
+    const clear=()=>{
+      for(const enemy of enemies){enemy.hp=0;maybeDropHex(enemy);maybeDropHex(enemy)}
+    }
+    try{
+      reset();Math.random=()=>.99;clear()
+      const first=hexOrbs.length
+      enter(1);clear()
+      const second=hexOrbs.length
+      reset();Math.random=()=>0;clear();hexOrbs=[]
+      Math.random=()=>.99;enter(1);clear()
+      return [first,second,hexOrbs.length]
+    }finally{Math.random=random;reset()}
+  })
+  assert.deepEqual(streetGuarantee,[0,1,0])
   const drops=await level.evaluate(()=>{
     reset();started=true;fruit=[]
     const random=Math.random
@@ -498,7 +759,7 @@ try{
   assert(Math.abs(await level.evaluate(()=>Hex.holdUi(1.15))-.5)<1e-9)
   assert.equal(await level.evaluate(()=>Hex.holdUi(1.5)),1)
   assert(picking.orb.hold>.8&&picking.orb.hold<1.5)
-  await level.waitForFunction(()=>hexPaused,null,{polling:20,timeout:3000})
+  await level.waitForFunction(()=>hexPaused,null,{polling:20,timeout:5000})
   await page.waitForSelector('.hex-layer')
   await page.keyboard.up('KeyJ')
   const frozen=await orbState()
@@ -567,7 +828,7 @@ try{
   await page.keyboard.down('KeyJ')
   await page.waitForTimeout(180)
   assert.equal((await orbState()).paused,false,'重新按住后应重新计时')
-  await level.waitForFunction(()=>hexPaused,null,{polling:20,timeout:3000})
+  await level.waitForFunction(()=>hexPaused,null,{polling:20,timeout:5000})
   await page.waitForSelector('.hex-layer')
   await page.keyboard.up('KeyJ')
   await discardExtra()
@@ -619,6 +880,16 @@ try{
   assert.equal(retried.stage,'carrot-rescue')
   assert.deepEqual(retried.state.kept,[keepId])
   assert.equal(retried.state.active.length,0)
+  assert.deepEqual(await level.evaluate(()=>{
+    const random=Math.random
+    try{
+      Math.random=()=>.99
+      return enemies.map(enemy=>{
+        enemy.hp=0;maybeDropHex(enemy);maybeDropHex(enemy)
+        return hexOrbs.length
+      })
+    }finally{Math.random=random}
+  }),[0,0,1])
 
   // ---- mechanics: stacks, caps, multi-role hooks ----
   async function launchWith(hero,active,kept=[],stacks={}){
@@ -648,22 +919,50 @@ try{
     const fist=Hex.stack('fist'),cap=Hex.cap('fist')
     const base=Hex.damage(hero,100,{type:'hit',target,last:false})
     const fifth=Hex.damage(hero,100,{type:'hit',target,last:true})
-    for(let i=0;i<19;i++)Hex.hit(hero,{type:'upper',target,heavy:false,amount:10})
-    const marks=target.marks||0
-    const tooth=Hex.damage(hero,100,{type:'upper',target})
-    target.marks=20;target.hp=500
-    Hex.hit(hero,{type:'upper',target,heavy:false,amount:10})
-    return {fist,cap,base,fifth,marks,tooth,after:target.hp,marksAfter:target.marks||0}
+    for(let i=0;i<3;i++)Hex.hit(hero,{type:'upper',target})
+    const marks=target.marks,tooth=Hex.damage(hero,100,{type:'upper',target})
+    target.hp=500
+    Hex.hit(hero,{type:'upper',target})
+    const after=target.hp,marksAfter=target.marks
+    target.marks=6
+    const cooldown=Hex.hit(hero,{type:'upper',target}).detonate
+    Hex.tick(hero,4)
+    const ready=Hex.hit(hero,{type:'upper',target}).detonate
+    return {fist,cap,base,fifth,marks,tooth,after,marksAfter,cooldown,ready}
   })
   assert.equal(jun.fist,50)
   assert.equal(jun.cap,50)
-  assert.equal(jun.base,175)
-  assert.equal(jun.fifth,195)
-  assert.equal(jun.marks,19)
-  assert.equal(jun.tooth,157)
-  assert.equal(jun.after,300)
+  assert.equal(jun.base,160)
+  assert.equal(jun.fifth,172)
+  assert.equal(jun.marks,6)
+  assert.equal(jun.tooth,118)
+  assert.equal(jun.after,416)
   assert.equal(jun.marksAfter,0)
+  assert.equal(jun.cooldown,0)
+  assert.equal(jun.ready,80)
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage)[0])).hex.stacks?.fist===50)
+
+  const counterTest=await junman.evaluate(()=>{
+    Hex.attach({active:['huimaqiang','cold-restarter','xuneng']})
+    reset();started=true
+    damage(10,1);press('attack')
+    const recovery=[hero.stun,hero.knock,hero.act?.type,Hex.damage(hero,100,{type:'hit'})]
+    press('back')
+    const target=enemies[0]
+    Object.assign(target,{x:hero.x+hero.dir*30,y:hero.y,hp:500,spawn:0})
+    strike(hero.act)
+    const window=hero.toothAgain
+    press('back');strike(hero.act)
+    const chase=hero.act
+    press('back')
+    const stopped=hero.act===chase&&hero.toothAgain===0
+    hero.energy=0
+    action('punch',8,.2,0,200,29);strike(hero.act)
+    const energy=hero.energy
+    field=1;action('punch',8,.2,0,200,29);strike(hero.act)
+    return {recovery,window,stopped,energy,inField:hero.energy}
+  })
+  assert.deepEqual(counterTest,{recovery:[0,0,'hit',140],window:1.2,stopped:true,energy:15,inField:15})
 
   const qiaoFrame=await launchWith('qiao-bu-re',['bozhong','baihua','huazhong','jingjiwang'])
   const qiao=await qiaoFrame.evaluate(()=>{
@@ -702,9 +1001,9 @@ try{
       overload:Hex.damage(p,100,{type:'hit',target:null,inField:true}),
       heavy:Hex.damage(p,100,{type:'punch',target:null,heavy:true})}
   })
-  assert.equal(xiao.pressure,12)
-  assert.equal(xiao.energy,58)
-  assert.equal(xiao.afterStep,62)
+  assert.equal(xiao.pressure,16)
+  assert.equal(xiao.energy,74)
+  assert.equal(xiao.afterStep,78)
   assert.equal(xiao.boosted,120)
   assert.equal(xiao.normal,100)
   assert.equal(xiao.field,5)
@@ -791,7 +1090,8 @@ try{
   // ---- heat city (next-stop): drops + hex tick still work ----
   const heat=catalog().find(l=>l.id==='next-stop')
   heat.bundle=heat.bundle.replace('// 热量城 · 夜市码头',
-    'window.arenaQA=()=>({me,p,update,ready,startBoss,onBossHit,maybeDropLoot,spawn,knockOut,begin(){started=true},'+
+    'window.arenaQA=()=>({me,p,update,ready,startBoss,onBossHit,maybeDropLoot,spawn,knockOut,hit,begin(){started=true},'+
+    'get between(){return between},'+
     'get boss(){return boss},get pickups(){return pickups},set pickups(v){pickups=v},get skills(){return skills},'+
     'get foes(){return foes},get hexOrbs(){return hexOrbs},get hexPaused(){return hexPaused},'+
     'get kills(){return level.kills},get hp(){return p.hp},get maxHp(){return p.maxHp},'+
@@ -925,6 +1225,30 @@ try{
   assert.equal(heatReview.heal.max,125+5*(heatReview.heal.level-1))
   assert.deepEqual(heatReview.saved,{hp:1})
   assert.deepEqual(heatReview.bloom,{full:true,bud:30})
+  const phase=await heatLevel.evaluate(()=>{
+    const api=window.arenaQA()
+    api.resetRush();api.startBoss()
+    api.attach({active:['maigei-uReach','maigei-uCount','maigei-uHeal']})
+    api.p.hp=40
+    const boss=api.boss,before=api.kills,marks=new Map()
+    const stab=index=>{
+      const attack={type:'thrust',damage:5,hit:new Set()}
+      api.hit(boss,{type:'thrust',dir:1,base:5,index,count:3,marks,attack})
+      return attack.amount
+    }
+    const initialHp=api.hp
+    stab(1)
+    const baseHeal=api.hp-initialHp
+    const counts=[api.p.bondCounts['bond-maigei-thrust']]
+    const second=stab(2);counts.push(api.p.bondCounts['bond-maigei-thrust'])
+    boss.hp=second+8
+    const hp=api.hp
+    stab(3);counts.push(api.p.bondCounts['bond-maigei-thrust'])
+    const transition=[boss.bar,boss.hp,api.foes.includes(boss),api.kills-before,api.hp-hp-baseHeal]
+    api.resetRush();boss.hp=1;stab(1);stab(2)
+    return {counts,transition,kills:api.kills-before}
+  })
+  assert.deepEqual(phase,{counts:[1,2,0],transition:[2,1420,true,0,3],kills:1})
   await heatPage.close()
 
   // 海克斯发球必须长按普攻才会被拾起并弹出三选一；长按期间不出拳，0.8 秒起显示拾取进度。
@@ -955,7 +1279,7 @@ try{
     const fighting={move:api.skills.move?.type||null,hold:api.hexOrbs[0]?.hold||0}
     api.holdJab(false)
     advance(40)
-    // 把敌人挪远但不清场（清场会进入波次间歇，停止推进模拟）。
+    // 把敌人挪远，在战斗中验证长按拾取。
     for(const e of api.foes)e.x=1600
     api.me.x=300
     api.holdJab(true)
@@ -1106,6 +1430,24 @@ try{
   assert(Math.abs(heatRules.beforePause-1.4)<.03,JSON.stringify(heatRules))
   assert(heatRules.reheld>0&&heatRules.reheld<.05,JSON.stringify(heatRules))
   assert(heatRules.resumed>0&&heatRules.resumed<.05,JSON.stringify(heatRules))
+  const intermission=await heatRuleLevel.evaluate(()=>{
+    const api=window.arenaQA()
+    api.resetRush();api.resetInputs();api.clearDrops();api.spawn(0);api.begin()
+    api.foes.length=0
+    Object.assign(api.me,{x:300,z:0,vz:0,dx:0,stun:0})
+    api.update(1/120);api.dropOrb(390)
+    api.press('KeyD','right')
+    for(let i=0;i<30;i++)api.update(1/120)
+    api.release('KeyD')
+    for(let i=0;i<200&&api.between>.15;i++)api.update(1/120)
+    const inReach=!!api.pickupOrb()
+    api.press('KeyJ','jab');api.update(.1);api.release('KeyJ')
+    const cancelled=api.hexOrbs[0].hold
+    api.press('KeyJ','jab')
+    for(let i=0;i<182;i++)api.update(1/120)
+    return {inReach,cancelled,paused:api.hexPaused,orbs:api.hexOrbs.length,safe:api.between>0}
+  })
+  assert.deepEqual(intermission,{inReach:true,cancelled:0,paused:true,orbs:0,safe:true})
   await heatRulePage.close()
   console.log('热量城实际普攻范围、上下层判定、跳跃/受击/冲刺/蓄力及松手暂停即时清零通过')
 

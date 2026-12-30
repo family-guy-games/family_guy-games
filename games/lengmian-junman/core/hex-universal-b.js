@@ -30,8 +30,8 @@ function createUniversalBCards(){
     [2,'shield-medic','恢复','破壳急救','已有生命损失时，护盾被击碎仍有实际扣血且存活，立即回复7生命（间隔8秒）。'],
     [2,'low-station','防护','孤注防线','实际扣血后6秒内连续站立2.5秒且生命低于30%，获得12盾（上限24，间隔10秒）。'],
     [2,'field-carry','恢复','时境余护','大招期间受到实际扣血，大招结束后4秒内下一次击杀回复6生命并获得6盾（上限24，间隔9秒）。'],
-    [2,'shield-sacrifice','资源','盾换动能','发动大招且仍有至少12盾时消耗12盾，额外返还9能量（间隔10秒）。'],
-    [2,'counter-three','防护','三锋补壁','一次吸收至少5点伤害后3秒内命中三次且至少涉及两个不同敌人，获得10盾（上限24，间隔8秒）。'],
+    [2,'shield-sacrifice','资源','盾换动能','发动大招时每有2盾额外返还1能量，最多12能量，保留护盾（间隔10秒）。'],
+    [2,'counter-three','防护','三锋补壁','一次吸收至少5点伤害后3秒内命中三次（可命中同一目标），获得10盾（上限24，间隔8秒）。'],
     [2,'critical-coupon','资源','临界免息','本次挑战首次受伤跌破20%生命且存活，若3秒内有效命中则获得10能量并缩短顺身冷却0.65秒（仅一次）。'],
     [2,'retreat-restore','恢复','以退为进','实际扣血后4秒未命中敌人；6秒内的下一次命中若生命低于50%，回复8生命（间隔9秒）。'],
     [2,'alternating-wall','防护','两面壁垒','4秒内依次受到近战、远程、近战或相反的三次实际扣血，获得12盾（上限24，间隔10秒）。']
@@ -82,7 +82,7 @@ function createUniversalB({has,healPlayer}){
     each(s,'blocked-breath',c=>{if(ready(c,s,4,d===0&&abs>=3&&!ctx.inField))energy(p,2,ev)})
     each(s,'blocked-reel',c=>{const keys=longest(p);if(ready(c,s,5,abs>=6&&keys.length>0))reduce(p,keys,.5)})
     each(s,'strong-shield-repay',c=>{if(abs>=10)arm(c,s,1.5)})
-    each(s,'counter-three',c=>{if(abs>=5){arm(c,s,3);c.targets=new Set();c.count=0}})
+    each(s,'counter-three',c=>{if(abs>=5){arm(c,s,3);c.count=0}})
     if(!(d>0)||post<=0)return
     each(s,'impact-spring',c=>{if(ready(c,s,4,ctx.kind==='melee'&&d>=12))reduce(p,['step'],.25)})
     each(s,'warm-thread',c=>arm(c,s,1.2))
@@ -119,7 +119,11 @@ function createUniversalB({has,healPlayer}){
     each(s,'mutual-prey',c=>{if(ready(c,s,5,ratio(p)<.4&&ctx.target?.max>0&&ctx.target.hp<ctx.target.max*.25))heal(p,5,ev)})
     each(s,'brace-combo',c=>{if(c.phase===1&&valid(c,s)){c.phase=2;arm(c,s,2)}})
     each(s,'injury-rotation',c=>{if(valid(c,s)&&++c.count>=2){if(ready(c,s,7,ratio(p)<.45&&cool(p).length>=2))reduce(p,skills,.6);clear(c)}})
-    each(s,'counter-three',c=>{if(valid(c,s)&&ctx.target&&typeof ctx.target==='object'){c.targets.add(ctx.target);c.count=(c.count||0)+1;if(c.count>=3&&c.targets.size>=2){if(ready(c,s,8))shield(p,10,24);clear(c);c.targets.clear()}}})
+    each(s,'counter-three',c=>{
+      if(!valid(c,s)||!ctx.target||++c.count<3)return
+      if(ready(c,s,8))shield(p,10,24)
+      clear(c)
+    })
     each(s,'critical-coupon',c=>{if(valid(c,s)){energy(p,10,ev);reduce(p,['step'],.65);clear(c)}})
     each(s,'retreat-restore',c=>{if(valid(c,s)){if(ready(c,s,9,!c.interrupted&&s.now-c.hurtAt>=4&&ratio(p)<.5)){heal(p,8,ev);clear(c)}else c.interrupted=true}})
   }
@@ -139,14 +143,13 @@ function createUniversalB({has,healPlayer}){
       each(s,'field-carry',c=>{if(c.wounded){arm(c,s,4);c.wounded=false}})
     }
     s.inField=!!ctx.inField
-    each(s,'counter-three',c=>{if(!valid(c,s))c.targets?.clear()})
   }
   function fieldStart(p,baseGain=0){
     if(!p)return baseGain
     const s=state(p);s.inField=true
     each(s,'field-carry',c=>{c.wounded=false;clear(c)})
     each(s,'shield-trade',c=>{if(ready(c,s,9,p.shield>=5&&ratio(p)<.65)){p.shield-=5;heal(p,6)}})
-    each(s,'shield-sacrifice',c=>{if(ready(c,s,10,p.shield>=12)){p.shield-=12;baseGain+=9}})
+    each(s,'shield-sacrifice',c=>{if(ready(c,s,10,p.shield>=2))baseGain+=Math.min(12,Math.floor(p.shield/2))})
     return baseGain
   }
   return {damage,hit,kill,hurt,afterHurt,tick,fieldStart,syncOwnership,cast:()=>({chainBonus:0,travelScale:1,immuneBonus:0})}

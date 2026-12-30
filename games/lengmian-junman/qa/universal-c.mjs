@@ -37,7 +37,7 @@ export const cases=[
   ['cast-sweep',null,(h,n)=>{h.cast('O');h.tick(n?1.7:1);h.cast('I')},[12,3.45,4,4,0]],
   ['counter-return',null,(h,n)=>{h.hit('U');h.tick(n?2.1:1);h.hit('F')},[10,4,4,3.35,0]],
   ['field-exit-reserve',null,(h,n)=>{if(n)h.p.energy=20;h.field();h.tick(.3)},[19,4,4,4,0],[20,4,4,4,0]],
-  ['field-dual',null,(h,n)=>{if(n)h.p.cd.punch=3;h.field()},[10,3.45,3.45,4,0],[10,3,4,4,0]],
+  ['field-dual',h=>{h.p.cd.punch=1.2},(h,n)=>{if(n)h.p.cd.punch=1.19;h.field()},[10,.65,3.45,4,0],[10,1.19,4,4,0]],
   ['field-twin',null,(h,n)=>{h.field();h.hit('U',h.a,true);h.tick(1,true);h.hit(n?'U':'I',h.a,true)},[10,3.35,4,4,0]],
   ['triple-debt',null,(h,n)=>{if(n)h.p.cd.step=.5;h.hit('J')},[10,3.5,4,4,0],[10,4,4,.5,0]],
   ['quiet-recovery',null,(h,n)=>{h.tick(n?2.9:3.1);h.cast('I')},[10,3.4,4,4,0]],
