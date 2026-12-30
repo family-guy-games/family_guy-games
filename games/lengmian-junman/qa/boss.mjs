@@ -8,10 +8,23 @@ try{
   page.on('pageerror',e=>console.log(e.message))
   await page.addInitScript(()=>window.requestAnimationFrame=()=>0)
   const scene=await enterScene(page,pathToFileURL(offlineFile).href+'?practice=boss')
-  for(const [phase,time] of [['intro',0],['fly',1.94],['aim',.51],['dive',.25],['kick',.85],['charge',1.12],['beam',.1],['recover',.35],['needles',1.02],['peck',.45],['sweep',1.06]]){
+  // The recover shot empties the first bar, so the burrow phases follow it. The escape shot empties the second.
+  for(const [phase,time] of [['intro',0],['fly',1.94],['aim',.51],['dive',.25],['kick',.85],['charge',1.12],['beam',.1],['recover',.35],
+    ['burrow',.12],['tunnel',.25],['lock',.45],['burst',.17],['land',.2],['needles',1.02],['peck',.45],['sweep',1.06],['escape',.55],['fallen',.2]]){
     await scene.evaluate(([phase,time])=>{
       started=true
-      for(let i=0;i<2500&&boss.phase!==phase;i++)step(1/120)
+      if(phase==='escape'){
+        Object.assign(boss,{phase:'rest',t:0,y:arenaY,bombs:[],hp:1,rage:true,rate:1.4,speed:1.35,defense:0})
+        hero.x=boss.x-100;hero.dir=1
+        action('hit',8,.2,0,122,25);strike(hero.act)
+      }
+      // The lethal final peck keeps the hero at 10 HP so the boss lands instead of escaping.
+      if(phase==='fallen'){
+        Object.assign(boss,{phase:'rest',t:0,y:arenaY,bombs:[],hp:1,rage:true,rate:1.4,speed:1.35,defense:0})
+        hero.x=boss.x-100;hero.dir=1;hero.hp=10;hero.inv=0
+        action('hit',8,.2,0,122,25);strike(hero.act)
+      }
+      for(let i=0;i<2500&&boss.phase!==phase;i++){if(phase!=='fallen')hero.hp=hero.maxHp;step(1/120)}
       if(boss.phase!==phase)throw new Error(boss.phase+' / '+phase)
       if(phase==='aim')hero.x=cam+1200
       if(phase==='recover'){

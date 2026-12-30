@@ -1,0 +1,17 @@
+{
+  "tool": "imagegen CLI edit",
+  "model": "gpt-image-2",
+  "quality": "high",
+  "size": "1024x1024",
+  "prompt": "prompt.txt",
+  "references": [
+    "art-src/approved/138-v3/pose-3.png",
+    "art/fringe.png",
+    "art/fury.png"
+  ],
+  "original": "generated.png",
+  "transparent": "fly-transparent.png",
+  "runtime_source": "art-src/approved/138-flight-v4.png",
+  "transparency": "local green chroma key; prepare.py",
+  "sha256": "2a3e60a2a8b97c24158ef0d362e1e7281f4b247400e8c89ff37c514c4c0e2c0f"
+}

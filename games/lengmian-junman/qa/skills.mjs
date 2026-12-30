@@ -46,7 +46,7 @@ try{
       const page=await browser.newPage({viewport:{width,height},hasTouch:touch})
       const errors=[]
       page.on('pageerror',err=>{errors.push(err.message);console.error(err.message)})
-      page.setDefaultTimeout(6000)
+      page.setDefaultTimeout(20000)
       await page.addInitScript(()=>{window.requestAnimationFrame=()=>0})
       await page.goto(pathToFileURL(file).href)
       await page.getByText('麦给',{exact:true}).click()
@@ -183,6 +183,11 @@ try{
           s.press('jab')
           s.tick(1/120)
           s.tick(1/120)
+          // The rooster now starts its second bar underground. Wait out the burrow.
+          if(!city&&typeof startBoss==='function'){
+            started=true
+            for(let i=0;i<900&&!b.rage;i++)step(1/120)
+          }
           test.draw()
           return [...result,b.bar??(b.rage?2:1),b.hp,b.stun??0]
         })

@@ -22,6 +22,18 @@ function status(){
   const [x,y,w]=fighter.crop
   c.drawImage(art.portrait,x,y,w,w,5,-3,102,102);end()
   if(field||p.haste)text(field?'力场  '+field.toFixed(1)+'s':'加速  '+hero.haste.toFixed(1)+'s',234,127,22,field?mint:yellow,6)
+  if(p.poison){
+    // Sit below bladeStatus()'s hints (y<=183) so the two never cover each other.
+    ribbon(61,196,242,44,ink)
+    ribbon(61,224,242*p.poison/berryPoison,10,'#9be15d',null)
+    text('中毒  '+p.poison.toFixed(1)+'s',72,213,20,'#9be15d',0,210,'left')
+  }
+  if(p.eggPoison){
+    const y=p.poison?248:196
+    ribbon(61,y,242,44,ink)
+    ribbon(61,y+28,242*min(1,p.eggPoison/stinkDuration),10,'#b7e36b',null)
+    text('臭蛋中毒  '+p.eggPoison.toFixed(1)+'s',72,y+17,20,'#b7e36b',0,220,'left')
+  }
   if(boss)bossStatus()
   else{
     move(928,24)
@@ -44,7 +56,7 @@ function status(){
   for(const x of [1209,1223])rect(x,44,7,22,white)
   hit(1179,16,82,82,'pause')
   if(started&&!boss){
-    const msg=cleared?(stage===3?'挑战首领  ›':'跳过断桥  ›'):enemies.some(e=>e.buff)?'摇旗鼓舞  伤害 +50%':'清除小怪  '+(roads[stage][4].length-enemies.length)+' / '+roads[stage][4].length
+    const msg=cleared?(stage===3?'挑战首领  ›':'跳过断桥  ›'):enemies.some(e=>e.buff)?'纯爱鼓舞  伤害 +50%':'清除小怪  '+(roads[stage][4].length-enemies.length)+' / '+roads[stage][4].length
     text(msg,1045,111,20,cleared?mint:yellow,6)
   }
   if(started)text('海克斯 '+Hex.activeCount()+
@@ -129,7 +141,7 @@ function modal(){
       '冲拳起跳 → 接蓄踢，打出凌空飞踢',
       '按住蓄踢加速 → 按冲拳，打出范围冲击波',
       '命中攒能，轻击 +5，重击 +10，满 100 可开力场',
-      boss?'躲过俯冲，落地反击。跳过激光或绕到背后。':'优先打倒摇旗手，可以解除敌人的攻击加成'
+      boss?'躲过俯冲，落地反击。跳过激光或绕到背后。':'纯爱雏鸡摇旗时强化同伴，蓄力后直线冲锋；跳跃躲避'
     ]
     if(sword()){
       lines[0]=touch?'左侧移动，点两次跳跃可二段跳，按住普攻连斩':'A / D 移动　空格二段跳　按住 J 三段剑斩'
@@ -169,6 +181,7 @@ function frame(){
   if(deck?.book)return bladeView.drawBook()
   scene();status()
   if(mode==='play')controls()
+  else if(mode==='dying')buttons=[]
   else {buttons=[];modal()}
 }
 const chapter=Number.isInteger(+practice)&&+practice>=1&&+practice<=healthPercent.length?+practice:1

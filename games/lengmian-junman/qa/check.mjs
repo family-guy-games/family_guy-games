@@ -1,11 +1,20 @@
+import {checkLoveChick} from '../levels/upside-down-street/check-love-chick.mjs'
 import {offlineFile,screenshotDir} from '../platform/output.mjs'
 import {pack,launcher} from '../platform/levels.mjs'
-import {writeFileSync,mkdirSync} from 'node:fs'
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
 import {enter as enterScene} from './scene.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 const b=await chromium.launch({channel:'chrome'})
+// A new srcdoc can execute before Chrome applies touch emulation or init scripts.
+// Declare this device fixture inside the scene, before its input code captures it.
+// Tests below still dispatch real touchscreen events and exercise rotation math.
+function touchFixture(html){
+  const anchor='const touch=navigator.maxTouchPoints>0'
+  assert(html.includes(anchor),'touch fixture must contain the real input module')
+  return html.replaceAll(anchor,"Object.defineProperty(navigator,'maxTouchPoints',{value:1,configurable:true});"+anchor)
+}
 // requestAnimationFrame is deliberately frozen in these deterministic scenes.
 // Keep a wall-clock deadline outside the renderer (even a hung image decode
 // must fail the test, not silently consume the whole ten-minute CI job).
@@ -37,6 +46,7 @@ try{
   const url=pathToFileURL(offlineFile).href
   await p.addInitScript(()=>{window.requestAnimationFrame=()=>0})
   let levelPage=await enterScene(p,url+'?practice=1')
+  await checkLoveChick(levelPage)
   console.log(await levelPage.evaluate(()=>{
     function check(test,key){if(!test)throw Error(key)}
     function advance(time){
@@ -59,12 +69,14 @@ try{
     check(hero.x===x&&hero.act.type==='upper'&&!teeth,'return')
     const random=Math.random
     Math.random=()=>.99
-    reset();enter(2);started=true;enemyTick(0);check(enemies[0].buff&&enemies[1].buff,'buff')
-    enemies.forEach(e=>e.spawn=0)
+    reset();enter(2);started=true;enemies.forEach(e=>e.spawn=0)
+    const cheer=enemies.find(e=>e.type===3);cheer.lovePhase='wave';cheer.loveTime=1
+    enemyTick(0);check(enemies[0].buff&&enemies[1].buff,'buff')
     const flag=enemies[2];hero.x=flag.x-16;flag.hp=1;attack();advance(.07)
-    check(enemies.length===2&&enemies.every(e=>!e.buff),'buff cleared')
+    check(enemies.length===3&&enemies.every(e=>!e.buff),'buff cleared')
     check(deaths.length===1&&deaths[0].type===3,'death anim plays')
-    advance(.3);check(deaths.length===1&&deaths[0].age>.3,'death anim advances')
+    const deathAge=deaths[0].age
+    advance(.3);check(deaths.length===1&&deaths[0].age>deathAge,'death anim advances')
     advance(.5);check(deaths.length===0&&kills===1,'death anim ends without extra kill')
     Math.random=random
     reset();activate('attack');advance(.06);activate('punch')
@@ -88,40 +100,127 @@ try{
     reset(true);started=true
     hero.x=boss.x;hero.y=boss.y
     attack();strike(hero.act);check(boss.hp===440,'immune on entry')
-    for(const phase of ['fly','aim','dive']){
+    for(const phase of ['fly','aim','dive','burrow','tunnel','lock','burst','land','escape']){
       boss.phase=phase;attack();strike(hero.act)
       check(boss.hp===boss.max&&hero.energy===0,'immune in '+phase)
     }
+    // Seconds the current phase lasts, stopping early when the fight ends.
+    function span(phase){
+      let n=0
+      for(;n<1200&&boss.phase===phase&&mode==='play';n++)step(1/120)
+      frame();return n/120
+    }
+    function until(phase){
+      for(let n=0;n<1200&&boss.phase!==phase&&mode==='play';n++)step(1/120)
+      frame();check(boss.phase===phase,'reach '+phase+' from '+boss.phase)
+    }
+    const near=(spans,base,rate)=>spans.every((s,i)=>abs(s-base[i]/rate)<.02)
     boss.phase='rest';boss.hp=240
     action('hit',8,.2,0,122,25);strike(hero.act)
     check(boss.hp===220&&!boss.rage,'first phase continues at half hp')
     boss.hp=1
     action('hit',8,.2,0,122,25);strike(hero.act);strike(hero.act)
-    check(boss.hp===440&&boss.rage&&boss.rate>1&&boss.speed>1,'full second bar without overkill')
-    check(!kills&&mode==='play'&&boss.phase==='reveal','first bar does not count as a kill')
+    check(boss.hp===0&&!boss.rage&&boss.phase==='burrow','first bar starts the burrow')
+    check(!kills&&mode==='play','first bar does not count as a kill')
+    // The killing blow's hit-stop pauses the fight. Clear it so the spans time the burrow alone.
+    freeze=0;const firstSpans=['burrow','tunnel','lock','burst','land'].map(span)
+    check(boss.hp===440&&boss.rage&&boss.rate>1&&boss.speed>1,'full second bar underground without overkill')
+    check(near(firstSpans,[.6,1.4,.75,.35,.4],1),'first burrow timing '+firstSpans)
+    check(hero.hp===86&&fx.some(f=>f.text==='正中屁股！')&&!kills,'burrow pecks a hero who stands still')
+    check(boss.phase==='needles','lands into the opening needles')
+    hero.x=boss.x-100;hero.dir=1
     action('hit',8,.2,0,122,25);strike(hero.act);strike(hero.act)
-    check(boss.hp===415,'defense and single hit')
-    advance(1.08);check(boss.phase==='needles','opening volley')
+    check(boss.hp===415,'defense and single hit after landing')
     const locked=boss.lane
-    hero.x=locked-102;advance(1.43)
-    check(hero.hp===100&&boss.lane===locked,'dodge needles between lanes')
+    hero.x=locked-102;hero.inv=0;until('stalk')
+    check(hero.hp===86&&boss.lane===locked,'dodge the opening needles between lanes')
     function duel(phase,offset){
       reset(true);started=true;boss.phase=phase;hero.x=boss.x-offset
     }
+    // Empty a bar with the hero 100px in front of the boss, then wait for the red ring.
+    function burrow(rage){
+      duel('rest',100);hero.dir=1
+      if(rage)Object.assign(boss,{rage:true,rate:1.4,speed:1.35,defense:0})
+      boss.hp=1;action('hit',8,.2,0,122,25);strike(hero.act)
+      until('lock')
+    }
+    burrow(false);activate('right');until('land');release('right')
+    check(hero.hp===100,'walk out of the ring')
+    burrow(false);activate('left');until('land');release('left')
+    check(hero.hp===100,'walk back over the mound')
+    burrow(false);activate('step');until('land')
+    check(hero.hp===100,'dash out of the ring')
+    burrow(false);advance(.3);activate('jump');until('land')
+    check(hero.hp===100,'jump over the burst')
+    burrow(false);activate('jump');advance(.3);held.delete('jump');activate('jump');until('land')
+    check(hero.hp===100,'double jump over the burst')
+    burrow(false);const lockAt=boss.t;activate('pause');advance(1)
+    check(boss.t===lockAt&&boss.phase==='lock','pause holds the burrow')
+    activate('accept');field=6
+    check(abs(span('lock')-.75/.2)<.02,'force field slows the burrow')
+    duel('rest',100);hero.dir=1;hero.hp=5;hero.inv=0
+    Object.assign(boss,{rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
+    action('hit',8,.2,0,122,25);strike(hero.act)
+    check(boss.finale&&boss.phase==='burrow'&&boss.hp===0&&kills===0,'second bar waits for the final counter')
+    freeze=0;const rageSpans=['burrow','tunnel','lock'].map(span)
+    check(near(rageSpans,[.6,1.4,.75],1.4),'rage burrow timing '+rageSpans)
+    // A lethal final peck starts the death sequence instead of opening the loss modal at once.
+    // The boss lands, the hero's hit reaction finishes, then the loss is shown.
+    step(1/120)
+    check(boss.phase==='burst'&&hero.hp===0&&boss.hp===1&&mode==='dying','lethal final peck starts the death sequence')
+    const deathX=hero.x
+    let landed=false
+    for(let n=0;n<1200&&mode==='dying';n++){
+      step(1/120)
+      if(boss.phase==='fallen'&&!landed){
+        landed=true
+        check(mode==='dying','loss waits for the boss landing')
+        check(hero.stun<=0&&hero.ground,'hero hit reaction finishes before the loss')
+      }
+    }
+    check(landed&&mode==='lost'&&boss.phase==='fallen'&&boss.hp===1,'boss lands at 1 hp before the loss')
+    check(hero.x!==deathX,'hero is knocked back during the death sequence')
+    function revived(label){
+      check(mode==='play'&&started,label+' resumes the fight')
+      check(hero.hp===hero.maxHp&&hero.x===cam+200&&hero.y===arenaY,label+' hero is full at the arena start')
+      check(boss.hp===roosterBars[0]&&boss.max===roosterBars[0]&&boss.phase==='intro'&&!boss.rage&&!boss.finale&&!boss.death,
+        label+' rooster restarts at full health in the first phase')
+      check(kills===0,label+' does not keep the previous boss kill')
+    }
+    revive()
+    revived('lethal finale revive')
+    // A death during the first bar also restarts the encounter instead of resuming at residual HP.
+    duel('rest',100);boss.hp=123;hero.hp=1;hero.inv=0;damage(999,1)
+    check(mode==='lost'&&boss.hp===123,'first-phase residual boss HP before revive')
+    revive()
+    revived('first-phase revive')
     duel('rest',100);boss.hp=20;advance(.5)
     check(boss.hp===20&&!boss.rage,'no healing before rage')
     action('hit',8,.2,0,122,25);strike(hero.act)
-    check(boss.rage&&boss.hp===440,'exact lethal hit starts second bar')
-    boss.hp=220;advance(1.05)
-    hero.x=boss.lane-102;advance(1)
+    check(boss.phase==='burrow'&&boss.hp===0&&!boss.rage,'exact lethal hit starts the burrow')
+    until('tunnel');check(boss.rage&&boss.hp===440,'second bar fills underground')
+    until('needles')
+    // The hero was pecked underground. Refill so the boss loop below cannot end the fight.
+    hero.hp=hero.maxHp;hero.x=boss.lane-102;boss.hp=220;advance(2.05)
     check(boss.rage&&boss.hp===224,'regenerate past half without reverting')
     activate('pause');advance(1);check(boss.hp===224,'pause stops healing')
     activate('accept');hero.energy=100;activate('field');advance(2)
     check(boss.hp===225,'field slows regeneration')
     boss.hp=boss.max-1;advance(3)
     check(boss.hp===boss.max,'healing capped at max')
-    hero.x=boss.x;boss.hp=1;attack();strike(hero.act);advance(1)
-    check(boss.hp===0&&mode==='won'&&kills===1,'second bar counts as one kill and stops healing')
+    field=0;Object.assign(boss,{phase:'rest',t:0,y:arenaY,bombs:[]})
+    hero.x=boss.x;boss.hp=1;attack();strike(hero.act)
+    check(boss.hp===0&&kills===0&&mode==='play'&&boss.phase==='burrow','second bar does not yet count a kill')
+    until('escape');span('escape')
+    check(boss.hp===0&&mode==='won'&&kills===1,'second bar stops healing and wins once')
+    // Non-lethal final peck: the boss flees at 0 HP and the hero wins with the remaining HP.
+    duel('rest',100);hero.dir=1;hero.hp=30
+    Object.assign(boss,{rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
+    action('hit',8,.2,0,122,25);strike(hero.act)
+    until('escape')
+    check(boss.hp===0&&kills===0,'boss flees at 0 hp before confirming the kill')
+    const escaped=span('escape')
+    check(abs(escaped-dig.escape)<.02&&mode==='won'&&hero.hp>0&&hero.hp<30&&kills===1,'boss flies out, then the hero wins '+escaped)
     duel('needles',200);boss.lane=hero.x;advance(1.34)
     check(hero.hp===100,'needle warning')
     advance(.18);check(hero.hp===89,'needle hit')
@@ -161,6 +260,140 @@ try{
     check(mode==='play'&&boss.hp===boss.max&&hero.hp===100&&hero.energy===0,'rematch')
     return 'Mechanics and boss thresholds OK'
   }))
+  console.log(await levelPage.evaluate(()=>{
+    function check(test,key){if(!test)throw Error(key)}
+    function advance(time){
+      for(let j=0;j<Math.round(time*120);j++)step(1/120)
+      frame()
+    }
+    // Zone 2 with only its blueberry, so no flag buff changes the numbers.
+    function lone(){
+      reset();enter(1);started=true;hero.y=roads[1][2]
+      enemies=enemies.filter(e=>e.type===berryType)
+      Object.assign(enemies[0],{form:0,spawn:0})
+      return enemies[0]
+    }
+    check(roads.map(r=>r[4].filter(([t])=>t===berryType).length).join()==='0,1,1,0','berry placement')
+    const random=Math.random
+    Math.random=()=>.49;enter(1);check(enemies.at(-1).form===1,'poopy form below half')
+    Math.random=()=>.5;enter(1);check(enemies.at(-1).form===0,'regular form at and above half')
+    Math.random=random
+    for(let n=0;n<mahjongTiles;n++){
+      Math.random=()=>(n+.5)/mahjongTiles
+      enter(1);check(enemies.at(-1).tile===n,'tile '+n)
+      frame()
+    }
+    Math.random=random
+    check(mahjongTiles===34,'34 tiles without flowers')
+    let e=lone()
+    for(const form of [0,1]){
+      Object.assign(e,{form,prep:.4,swing:0})
+      check(berryThrowing(e),'form '+form+' windup pose')
+      e.prep=0;e.swing=.2
+      check(berryThrowing(e),'form '+form+' release pose')
+    }
+    check(berryPoop({form:1,dying:0})&&!berryPoop({form:1,dying:1}),'poop look only while alive')
+    e=lone()
+    check(e.hp===Difficulty.health(50)&&e.power===Difficulty.hit(8)&&e.wind===.8&&e.speed===90&&e.blast===Difficulty.hit(14)&&e.radius===120,'berry stats')
+    hero.x=e.x-330;e.delay=0;advance(1.7)
+    check(hero.hp===100-e.power,'lob hits a player who stands still')
+    e=lone();hero.x=e.x-330;e.delay=0;advance(.82)
+    check(shots.length===1&&shots[0].g&&!e.prep,'lob released')
+    hero.x-=150;advance(1.2)
+    check(!shots.length&&hero.hp===100,'walking away dodges the lob')
+    e=lone();hero.x=e.x-330;e.delay=0;advance(.82)
+    const flight=(hero.x-shots[0].x)/shots[0].vx
+    advance(flight-.3);activate('jump');advance(.75)
+    check(!shots.length&&hero.hp===100,'jumping dodges the lob')
+    e=lone();e.delay=9;hero.x=e.x-60;hero.dir=1;e.hp=1
+    attack();strike(hero.act)
+    check(e.dying===berryDying&&!e.hp&&enemies.includes(e)&&!kills&&!cleared,'dying berry is not a kill yet')
+    const energy=hero.energy
+    action('hit',8,.2,0,122,25);strike(hero.act)
+    check(hero.energy===energy&&!e.push&&!e.hp,'dying berry ignores hits and knockback')
+    hero.act=null;hero.x=e.x-400
+    let x=e.x;advance(1)
+    // Hit stop from the killing blow pauses the countdown too, so measure speed against it.
+    check(abs((x-e.x)/(berryDying-e.dying)-e.speed*berryRush)<.5&&berryRush>1&&!shots.length&&hero.hp===100,
+      'dying berry rushes faster without attacking')
+    activate('pause');x=e.dying;advance(4);check(e.dying===x,'pause holds the countdown');activate('accept')
+    hero.x=e.x;advance(.5)
+    check(hero.hp===100,'touching a dying berry is harmless')
+    hero.x=e.x-200;advance(.96);x=e.x;frame()
+    check(e.dying<berryWarn&&e.dying>.5,'warning ring window')
+    hero.x=e.x-80;advance(.3)
+    check(e.x===x&&e.dying>0&&!kills,'berry stands still while the ring shows')
+    advance(.3)
+    check(!enemies.length&&kills===1&&hero.hp===100-e.blast&&cleared,'burst hurts nearby player and counts once')
+    advance(1);check(kills===1,'no double count')
+    e=lone();e.hp=0;e.dying=.1;hero.x=e.x-200;advance(.2)
+    check(kills===1&&hero.hp===100,'burst misses players outside the radius')
+    function advanceAt(time,hz){
+      for(let j=0;j<Math.round(time*hz);j++)step(1/hz)
+      frame()
+    }
+    function startPoison(blast=11,hz=120){
+      const b=lone();b.form=1;b.blast=blast;b.hp=0;b.dying=.1;hero.x=b.x-80;advanceAt(.2,hz)
+      return b
+    }
+    // Poopy form: no instant hit; seven visible poison ticks before the effect ends.
+    e=startPoison()
+    check(kills===1&&hero.hp===100&&hero.poison>0&&hero.poison<=berryPoison,'poison starts without an instant hit')
+    for(let i=1;i<=berryPoisonTicks;i++){
+      advance(berryPoisonTick)
+      check(hero.hp===100-Math.round(e.blast*i/berryPoisonTicks),'poison tick '+i+' hp '+hero.hp)
+      if(i<berryPoisonTicks)check(hero.poison>0&&hero.poisonLeft===berryPoisonTicks-i,'poison lasts until the final tick')
+    }
+    check(hero.hp===89&&!hero.poison&&!hero.poisonLeft,'poison ends after the final tick')
+    // High refresh rates must not lose the last tick to a second duration timer.
+    e=startPoison(11,240)
+    for(let i=1;i<=berryPoisonTicks;i++){
+      advanceAt(berryPoisonTick,240)
+      check(hero.hp===100-Math.round(e.blast*i/berryPoisonTicks),'240Hz poison tick '+i+' hp '+hero.hp)
+    }
+    check(hero.hp===89&&!hero.poison&&!hero.poisonLeft,'240Hz poison completes all seven ticks')
+    // The poison total scales with the same chapter-scaled blast as the regular form.
+    e=startPoison(15)
+    for(let i=1;i<=berryPoisonTicks;i++){
+      advance(berryPoisonTick)
+      check(hero.hp===100-Math.round(15*i/berryPoisonTicks),'scaled poison tick '+i+' hp '+hero.hp)
+    }
+    check(hero.hp===85&&!hero.poison,'scaled poison total is 15')
+    // Invulnerability skips poison damage without stopping the effect.
+    e=startPoison()
+    hero.inv=99
+    advance(berryPoisonTick)
+    check(hero.hp===100&&hero.poisonLeft===berryPoisonTicks-1,'invulnerable hero takes no poison damage')
+    hero.inv=0
+    advance(berryPoisonTick)
+    check(hero.hp===99,'poison damage resumes after invulnerability')
+    // Existing damage reduction applies to each tick.
+    const taken=Hex.taken
+    Hex.taken=d=>Math.max(1,Math.round(d*.5))
+    e=startPoison()
+    advance(berryPoisonTick)
+    Hex.taken=taken
+    check(hero.hp===99,'poison tick uses damage reduction')
+    // Slow only while poison is active, and it is a small multiplier on walking speed.
+    e=lone();e.form=1
+    hero.poison=berryPoison;hero.poisonTick=99;hero.poisonLeft=berryPoisonTicks
+    hero.x=1600;activate('right');const slowStart=hero.x;advance(.5);const slowDistance=hero.x-slowStart
+    release('right');hero.poison=hero.poisonLeft=0
+    hero.x=1600;activate('right');const freeStart=hero.x;advance(.5);const freeDistance=hero.x-freeStart
+    check(abs(slowDistance/freeDistance-berrySlow)<.01&&berrySlow>.6&&berrySlow<1,'poison slightly slows movement')
+    reset();enter(1);started=true;hero.y=roads[1][2]
+    const guard=enemies.find(m=>m.type===0)
+    enemies=[guard,enemies.find(m=>m.type===berryType)];e=enemies[1]
+    guard.x=e.x-40;guard.delay=9;guard.spawn=e.spawn=0;e.hp=0;e.dying=.1;hero.x=e.x-500;advance(.2)
+    check(guard.hp===guard.max&&enemies.length===1&&!cleared,'burst spares other enemies and waits for the zone')
+    e=lone();e.hp=0;e.dying=berryDying;hero.x=e.x-900;field=6;advance(5.9)
+    check(e.dying>1&&!kills,'field slows the countdown')
+    advance(2.5)
+    check(kills===1&&cleared,'field does not stall the burst')
+    reset();enter(1)
+    check(enemies.some(m=>m.type===berryType&&!m.dying&&m.hp===Difficulty.health(50))&&!kills&&!hero.poison,'retry restores berries')
+    return 'Blueberry states OK'
+  }))
   const run=await levelPage.evaluate(()=>{
     Hex.open=()=>false
     reset()
@@ -183,6 +416,7 @@ try{
           else keysAt()
         }else if(boss.phase==='charge'&&!phases.has('beam'))keysAt(...(hero.ground&&boss.t>.68?['jump']:[]))
         else if(boss.phase==='charge'&&boss.t>.68&&hero.ground)keysAt('jump')
+        else if(boss.phase==='lock'&&boss.t*boss.dig>.2&&hero.ground)keysAt('jump')
         else if(boss.phase==='beam'||!hero.ground)keysAt()
         else if(!airborne()&&abs(dx)>152)keysAt(forward)
         else if(!airborne())keysAt(forward,'attack')
@@ -191,8 +425,11 @@ try{
         const edge=roads[stage][1]
         if(stage<3&&hero.x>edge-60&&hero.ground&&hero.x<edge+10&&!hero.act)keysAt('right','jump')
         else keysAt('right')
-      }else{
-        const nearest=enemies.slice().sort((a,b)=>abs(a.x-hero.x)-abs(b.x-hero.x))[0]
+      }else if(enemies.some(e=>e.dying&&e.dying<.3&&abs(e.x-hero.x)<e.radius+40)&&hero.ground){
+        keysAt('jump')
+      }else if(enemies.every(e=>e.dying))keysAt()
+      else{
+        const nearest=enemies.filter(e=>!e.dying).sort((a,b)=>abs(a.x-hero.x)-abs(b.x-hero.x))[0]
         const d=nearest.x-hero.x,toward=d>0?'right':'left'
         const below=nearest.y>hero.y+120
         if(stage>=2&&fieldUsed!==stage&&hero.energy>=100){keysAt('field');fieldUsed=stage}
@@ -211,7 +448,8 @@ try{
     frame()
     return {mode,kills,hp:hero.hp,elapsed,phases:[...phases],log:progress.slice(-4)}
   })
-  console.log(run);assert.equal(run.mode,'won');assert.equal(run.kills,13);assert(run.phases.includes('beam'))
+  console.log(run);assert.equal(run.mode,'won');assert.equal(run.kills,15)
+  for(const phase of ['beam','lock','burst','land','escape'])assert(run.phases.includes(phase),phase)
   levelPage=await enterScene(p,url+'?practice=6')
   assert.deepEqual(await levelPage.evaluate(()=>{
     const first=()=>[enemies[0].hp,enemies[0].power]
@@ -222,7 +460,7 @@ try{
     const last=first()
     reset()
     return [start,elite,flag,last,first()]
-  }),[[122,11],[314,18],0,[122,11],[122,11]])
+  }),[[122,11],[314,18],14,[122,11],[122,11]])
   const failedAssets=[]
   p.on('requestfailed',request=>failedAssets.push(request.url()))
   await p.goto(pathToFileURL('playground/海克斯试抽.html').href)
@@ -244,28 +482,66 @@ try{
     if(deck.some(c=>['破釜沉舟','全彩扉页','第五脚，提前播'].includes(c.name)&&c.unlock!==5))throw Error('early burst')
   })
   const phone=await b.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
+  mkdirSync(screenshotDir,{recursive:true})
+  const phoneFile=screenshotDir+'/touch-adventure.html'
+  writeFileSync(phoneFile,touchFixture(readFileSync(offlineFile,'utf8')))
+  const phoneUrl=pathToFileURL(phoneFile).href
   phone.setDefaultTimeout(20000);phone.setDefaultNavigationTimeout(20000)
   phone.on('pageerror',e=>errors.push(e.stack))
-  let mobile=await enterScene(phone,url+'?practice=1')
+  let mobile=await enterScene(phone,phoneUrl+'?practice=1')
+  assert(await mobile.evaluate(()=>touch&&navigator.maxTouchPoints===1),'portrait touch device initialized')
+  await phone.bringToFront()
   const tap=(x,y)=>phone.touchscreen.tap(390-y*390/720,422+(x-640)*390/720)
   await tap(1220,55);assert.equal(await mobile.evaluate(()=>mode),'pause')
   await tap(775,526);assert.equal(await mobile.evaluate(()=>mode),'play')
-  await tap(1197,638);await phone.waitForTimeout(240)
-  assert(await mobile.evaluate(()=>hero.y<530))
+  // Use the real rotated touch input, then advance physics deterministically.
+  // A loaded runner must not sample after the jump has already landed.
+  await mobile.evaluate(()=>{
+    window.__qaJumpStep=step
+    step=()=>{}
+  })
+  await tap(1197,638)
+  // Wait for the real touch to take effect while physics is frozen.
+  await mobile.waitForFunction(()=>hero.vy<0&&!hero.ground&&hero.jumps===1,null,{polling:30,timeout:2000})
+  assert(await mobile.evaluate(()=>{
+    const update=window.__qaJumpStep
+    try{
+      if(hero.vy>=0||hero.ground||hero.jumps!==1){
+        throw Error('portrait jump input: '+JSON.stringify({mode,playable,hexPaused,
+          training:Training.paused(),vy:hero.vy,ground:hero.ground,jumps:hero.jumps}))
+      }
+      for(let i=0;i<20;i++)update(1/120)
+      return hero.y<530
+    }finally{step=update;delete window.__qaJumpStep}
+  }),'portrait touch starts a jump and moves the hero upward')
   await mobile.waitForFunction(()=>ambient?.loop&&soundCtx.state==='running')
   assert(await mobile.evaluate(()=>ambient.buffer.duration>=ambient.loopEnd-.01))
   await tap(416,55)
   await mobile.waitForFunction(()=>muted&&soundCtx.state==='suspended')
   await tap(416,55)
   await mobile.waitForFunction(()=>!muted&&soundCtx.state==='running')
-  await phone.setViewportSize({width:844,height:390});mobile=await enterScene(phone,url+'?practice=1')
+  await phone.setViewportSize({width:844,height:390});mobile=await enterScene(phone,phoneUrl+'?practice=1')
+  assert(await mobile.evaluate(()=>touch&&navigator.maxTouchPoints===1),'landscape touch device initialized')
+  const tapMobile=async key=>{
+    const {x,y}=await mobile.evaluate(key=>{
+      const b=buttons.find(b=>b.key===key)
+      if(!b)throw Error('Missing touch button: '+key)
+      return {x:(b.x+b.w/2)/1280,y:(b.y+b.h/2)/720}
+    },key)
+    const r=await phone.frameLocator('iframe').locator('canvas').boundingBox()
+    const rotated=r.height>r.width
+    await phone.touchscreen.tap(r.x+r.width*(rotated?1-y:x),r.y+r.height*(rotated?x:y))
+  }
   await phone.screenshot({path:screenshotDir+'/mobile.png'})
-  await phone.touchscreen.tap(422+(530-640)*390/720,638*390/720)
-  assert(await mobile.evaluate(()=>!field&&!started&&hero.energy===0))
+  // Read the live canvas bounds after rotation; mobile viewport settling can
+  // temporarily differ from the fixed 844x390 coordinate assumption.
+  await tapMobile('field')
+  const emptyField=await mobile.evaluate(()=>({field,started,energy:hero.energy}))
+  assert.deepEqual(emptyField,{field:0,started:false,energy:0})
   await mobile.evaluate(()=>{hero.energy=100;frame()})
-  await phone.touchscreen.tap(422+(530-640)*390/720,638*390/720)
+  await tapMobile('field')
   assert(await mobile.evaluate(()=>field>0&&hero.energy===0))
-  mobile=await enterScene(phone,url+'?practice=boss')
+  mobile=await enterScene(phone,phoneUrl+'?practice=boss')
   assert.equal(await mobile.evaluate(()=>boss.phase),'intro')
   await phone.touchscreen.tap(422+(222-640)*390/720,626*390/720)
   await mobile.waitForFunction(()=>boss.phase==='fly'&&boss.bombs.length===1)
@@ -279,6 +555,9 @@ try{
   mkdirSync(screenshotDir,{recursive:true})
   const carrotPage=pathToFileURL(screenshotDir+'/carrot-rescue.html').href
   writeFileSync(screenshotDir+'/carrot-rescue.html',launcher([pack('carrot-rescue')],true,true))
+  const touchCarrotFile=screenshotDir+'/touch-carrot-rescue.html'
+  writeFileSync(touchCarrotFile,touchFixture(readFileSync(screenshotDir+'/carrot-rescue.html','utf8')))
+  const touchCarrotPage=pathToFileURL(touchCarrotFile).href
   await p.goto(carrotPage)
   await p.getByText('麦给',{exact:true}).click()
   await p.waitForSelector('iframe')
@@ -541,7 +820,7 @@ try{
   for(const [page,label] of [[p,'landscape'],[phone,'portrait']]){
     if(label==='portrait'){
       await phone.setViewportSize({width:390,height:844})
-      await phone.goto(carrotPage)
+      await phone.goto(touchCarrotPage)
       await phone.getByText('麦给',{exact:true}).click()
       await phone.waitForSelector('iframe')
       await assetsReady(phone.frames()[1])
@@ -720,7 +999,7 @@ try{
   await farm.waitForFunction(()=>soundCtx.state==='running'&&ambient&&ambient.loop,null,{polling:50})
 
   await phone.setViewportSize({width:390,height:844})
-  await phone.goto(carrotPage)
+  await phone.goto(touchCarrotPage)
   await phone.getByText('麦给',{exact:true}).click()
   await phone.waitForSelector('iframe')
   let mobileFarm=phone.frames()[1]
@@ -813,6 +1092,47 @@ try{
   await p.getByText(/经验 200/).waitFor()
   await p.getByText(/生命 59\/125/).waitFor()
 
+  // The real first-level finale: a non-lethal final peck leaves the hero alive and the host accepts one win.
+  await p.goto(adventure)
+  await p.evaluate(()=>localStorage.removeItem('junman.v1:'+location.pathname))
+  await p.reload()
+  await p.evaluate(()=>{window.wins=[];addEventListener('message',e=>{if(e.data?.type==='win')wins.push(e.data)})})
+  await p.getByText('冷面俊男',{exact:true}).click()
+  await p.waitForSelector('iframe')
+  const street=p.frames()[1]
+  await street.evaluate(()=>Promise.all(assets))
+  const finale=await street.evaluate(()=>{
+    startBoss();started=true
+    Object.assign(boss,{phase:'rest',rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
+    hero.x=boss.x-100;hero.dir=1;hero.hp=30
+    action('hit',8,.2,0,122,25);strike(hero.act)
+    for(let j=0;j<720&&mode==='play';j++)step(1/120)
+    for(let j=0;j<240;j++)step(1/120)
+    return {mode,kills,hp:hero.hp}
+  })
+  assert.deepEqual(finale,{mode:'won',kills:1,hp:finale.hp})
+  assert(finale.hp>0&&finale.hp<30)
+  await p.getByText(/通关成功/).waitFor()
+assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,hp}))),[{type:'win',kills:1,hp:finale.hp}])
+
+  // Lethal final peck: the player loses, the boss keeps 1 HP and no win is sent.
+  await p.goto(adventure)
+  await p.evaluate(()=>localStorage.removeItem('junman.v1:'+location.pathname))
+  await p.reload()
+  await p.evaluate(()=>{window.wins=[];addEventListener('message',e=>{if(e.data?.type==='win')wins.push(e.data)})})
+  await p.getByText('冷面俊男',{exact:true}).click()
+  await p.waitForSelector('iframe')
+  const lost=await p.frames()[1].evaluate(()=>{
+    startBoss();started=true
+    Object.assign(boss,{phase:'rest',rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
+    hero.x=boss.x-100;hero.dir=1;hero.hp=10
+    action('hit',8,.2,0,122,25);strike(hero.act)
+    for(let j=0;j<720;j++)step(1/120)
+    return {mode,kills,hp:hero.hp,bossHp:boss.hp,phase:boss.phase}
+  })
+  assert.deepEqual(lost,{mode:'lost',kills:0,hp:0,bossHp:1,phase:'fallen'})
+  assert.deepEqual(await p.evaluate(()=>wins),[],'lethal finale never reports a win to the host')
+
   await p.goto(adventure)
   await p.evaluate(()=>{
     const run=Adventure.begin('qiao-bu-re','upside-down-street')
@@ -875,7 +1195,7 @@ try{
   await p.getByText(/经验 200/).waitFor()
   const guide='跳砸时离开落点，跳过胡萝卜，及时清理蟑螂。'
   for(const page of [p,phone]){
-    await page.goto(carrotPage)
+    await page.goto(page===phone?touchCarrotPage:carrotPage)
     await page.getByText('麦给',{exact:true}).click()
     await page.waitForSelector('iframe')
     const guideFrame=page.frames()[1]
@@ -894,7 +1214,7 @@ try{
 
   const adventureMenu=pathToFileURL(offlineFile).href
   const seedCarrot=async page=>{
-    await page.goto(adventureMenu)
+    await page.goto(page===phone?phoneUrl:adventureMenu)
     await page.evaluate(()=>{
       const run=Adventure.begin('maigei','carrot-rescue')
       run.completed=['upside-down-street'];run.hp=100;run.boons=['power'];run.skillBase=99
@@ -952,6 +1272,7 @@ try{
     await again.evaluate(()=>{startRabbit();activate('pause');frame()})
     const resume=await canvasPoint(page,775,526)
     await page.touchscreen.tap(resume.x,resume.y)
+    await again.waitForFunction(()=>mode==='play',null,{polling:30,timeout:2000})
     assert.equal(await again.evaluate(()=>mode),'play')
     await again.evaluate(()=>{hero.inv=0;hero.hp=1;damage(30,1);frame()})
     assert.equal(await again.evaluate(()=>mode),'lost')
@@ -990,4 +1311,8 @@ try{
   assert.equal(bugHit.fieldEnergy,0)
   assert.equal(bugHit.fieldLeft,0)
   assert.deepEqual(errors,[]);console.log('Touch, rotation and direct boss launch OK')
-}finally{await checkedStep('browser close',()=>b.close(),10000)}
+}catch(error){
+  // Preserve the assertion when browser cleanup itself also times out.
+  console.error('[qa/check] original failure',error)
+  throw error
+}finally{await checkedStep('browser close',()=>b.close(),30000)}

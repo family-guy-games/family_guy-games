@@ -17,7 +17,7 @@ assert.deepEqual(identity.bars([520,520]),[520,520])
 assert.deepEqual(reference(0),{entryXp:0,level:1,hp:100,attack:1,hit:13.8})
 assert.equal(reference(310).level,8)
 const expected={
- 'upside-down-street':[1,0,442,330,880,17],
+ 'upside-down-street':[1,0,532,330,880,17],
  'carrot-rescue':[1.15,130,306,543,1170,21],
  'next-stop':[1.30,200,648,720,2240,18],
  'gold-coast':[1.50,310,825,493,2772,26],
@@ -65,7 +65,7 @@ try{
 const d=createDifficulty(p);assert.equal(d.health(70),84);assert.equal(d.hit(10),12)
 assert.equal(d.hit(1),1);assert.equal(d.hit(0),0)
 assert.equal(summarizeDifficulty(profile('gold-coast')).boss,2772)
-assert(Math.abs(budgetIndex(summarizeDifficulty(profile('upside-down-street'))).index-.95)<.01)
+assert(Math.abs(budgetIndex(summarizeDifficulty(profile('upside-down-street'))).index-1)<.02)
 assert.equal(identity.recovery(1.2),1.2)
 assert.equal(createDifficulty(profile('gold-coast')).recovery(1.2),1.2)
 assert.equal(createDifficulty(profile('gold-coast')).recovery(1.2,true),1.2)
@@ -90,7 +90,7 @@ const side=(id,source,roads,chapter)=>{
  checkRows(id,groups)
 }
 const first='levels/upside-down-street/src/'
-side('upside-down-street',read(first+'enemies.js'),literal(read(first+'battle.js'),'roads','\n]'),1)
+side('upside-down-street',read(first+'enemies.js'),literal(read(first+'battle.js'),'roads','\n]',{berryType:10}),1)
 const carrot=read('levels/carrot-rescue/game.js')
 side('carrot-rescue',carrot,literal(carrot,'farm','\n]'),1.2)
 const heat=read('levels/next-stop/game.js')

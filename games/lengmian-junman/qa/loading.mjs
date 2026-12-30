@@ -8,6 +8,9 @@ import {offlineFile,screenshotDir,webDir} from '../platform/output.mjs'
 
 mkdirSync(screenshotDir,{recursive:true})
 const slow=page=>page.addInitScript(()=>{
+  function installLoadGate(){
+  // srcdoc can initialize twice in one window; keep the original gate closures.
+  if(window.__qaLoad)return
   const audio={started:0,resolved:0,released:false,waiters:[]}
   const images={started:0,resolved:0,released:false,waiters:[],targets:[],reject:null}
   window.__qaLoad={audio,images,go:0,messages:[]}
@@ -53,6 +56,20 @@ const slow=page=>page.addInitScript(()=>{
         else audio.waiters.push(wait)
       })
     }
+  }
+  }
+  installLoadGate()
+  if(window===top){
+    // Install inside srcdoc's first script as well: frame init hooks can arrive
+    // after inline scene code on a busy browser. Both paths share one gate.
+    const descriptor=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,'srcdoc')
+    Object.defineProperty(HTMLIFrameElement.prototype,'srcdoc',{
+      ...descriptor,
+      set(html){
+        const setup='('+installLoadGate.toString()+')();'
+        descriptor.set.call(this,html.replace(/<script(?:\s[^>]*)?>/i,tag=>tag+setup))
+      }
+    })
   }
 })
 const gameUrl=name=>{

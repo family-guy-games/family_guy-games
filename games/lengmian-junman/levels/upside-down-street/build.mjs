@@ -10,18 +10,20 @@ const read=name=>readFileSync(path(name),'utf8')
 
 // Compile the original scene into the same sandbox contract as other levels.
 export function buildEntry({release=false}={}){
-  const {title,published,order,characters,difficulty}=JSON.parse(read('level.json'))
+  const {title,published,order,characters,difficulty,maxKills=13}=JSON.parse(read('level.json'))
   checkCharacters('levels/upside-down-street',characters)
   if(!published||order!==0||!title)throw Error('倒悬街区是固定入口，必须发布且 order 为 0')
   if(release)checkReleaseDifficulty({published,difficulty},'levels/upside-down-street')
-  const code=difficultySource(difficulty,'levels/upside-down-street')+['src/sound','src/enemies','src/battle','../../engines/side-scroller/player',
-    'src/scene','src/boss','../../engines/side-scroller/input','src/hud'].map(n=>read(n+'.js')).join('\n')
+  if(!Number.isSafeInteger(maxKills)||maxKills<0||maxKills>1000)throw Error('level.json 的 maxKills 须在 0 到 1000 之间')
+  const code=difficultySource(difficulty,'levels/upside-down-street')+['src/sound','src/enemies','src/love-chick','src/battle','../../engines/side-scroller/player',
+    'src/monster-atlas','src/scene','src/boss','../../engines/side-scroller/input','src/hud'].map(n=>read(n+'.js')).join('\n')
   let html=read('src/index.html').replace('/* game */',()=>code)
     .replace('/* sound */',readFileSync(path('art/sound/game.mp3')).toString('base64'))
   const images=new Map()
-  for(const key of ['sky','hero','foes','road','boss','fringe','fury']){
+  for(const key of ['sky','hero','foes','monsters','melancholy-boxer','love-chick','love-chick-rush','road','boss','fringe','fury']){
     const data=execFileSync('cwebp',['-quiet','-q','91',path('art/'+key+'.png'),'-o','-'],{maxBuffer:8e6})
-    const name=key+'.'+createHash('sha256').update(data).digest('hex').slice(0,10)+'.webp'
+    // Preserve asset keys and source paths; release names match the strict ZIP gate.
+    const name=key.replaceAll('-','')+'.'+createHash('sha256').update(data).digest('hex').slice(0,10)+'.webp'
     images.set(name,data)
     html=html.replace('./'+key+'.webp','./'+name)
   }
@@ -29,5 +31,5 @@ export function buildEntry({release=false}={}){
   for(const [name,data] of images){
     offline=offline.replace('./'+name,'data:image/webp;base64,'+data.toString('base64'))
   }
-  return {meta:{id:'upside-down-street',title,order,published,maxKills:13},html,images,offline}
+  return {meta:{id:'upside-down-street',title,order,published,maxKills},html,images,offline}
 }

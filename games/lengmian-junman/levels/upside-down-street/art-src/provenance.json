@@ -1,0 +1,202 @@
+{
+  "model": "gpt-image-2",
+  "quality": "high",
+  "approved": "2026-12-29",
+  "references": [
+    "art/fringe.png",
+    "art/fury.png"
+  ],
+  "transparency": "local chroma key",
+  "local_edits": {
+    "roach_rear_foot": {
+      "roach-idle": {
+        "box": [
+          190,
+          610,
+          400,
+          800
+        ],
+        "ankle": 690,
+        "lower": 41
+      },
+      "roach-attack": {
+        "box": [
+          280,
+          612,
+          448,
+          670
+        ],
+        "ankle": 628,
+        "lower": 28,
+        "protect": [
+          280,
+          612,
+          310,
+          620
+        ]
+      }
+    }
+  },
+  "frames": [
+    {
+      "frame": "boxer-idle",
+      "source": "approved/136-v4/pose-1.png",
+      "sha256": "8effa0ba445d556d4cf9181c5f0495ce8e2b606be50e7f2221f1312351e20b2c"
+    },
+    {
+      "frame": "boxer-attack",
+      "source": "approved/136-v4/pose-2.png",
+      "sha256": "9d485f7ebd699c5bf51173fbb263cd5a20bd432746a0c1bb572442237cdcc106"
+    },
+    {
+      "frame": "boxer-defeated",
+      "source": "approved/136-v4/pose-3.png",
+      "sha256": "6618380127ca2363b76a35744b235c09bcbb7ecb9353e43d852b0964c01723da"
+    },
+    {
+      "frame": "gunner-idle",
+      "source": "approved/137-v4/pose-1.png",
+      "sha256": "7e041d60e6e1ec2e8598726431df3dbb9da2557ccc95a730ffa23abcb8525a7c"
+    },
+    {
+      "frame": "gunner-attack",
+      "source": "approved/137-v4/pose-2.png",
+      "sha256": "5576036fb8b8edd6aef02bea767dbe1b29a00d2ebca8c15439cb1fb7e85769e4"
+    },
+    {
+      "frame": "gunner-weak",
+      "source": "approved/137-v4/pose-3.png",
+      "sha256": "773788a6ada14af00f79bfc80e79e8a9c728ee23b70416681ceaff67f4d0e068"
+    },
+    {
+      "frame": "gunner-weak-attack",
+      "source": "approved/137-v4/pose-4.png",
+      "sha256": "9b790d2037e38bb932221493eed163ba8f6646ed14a2b71fdc15142040505e8a"
+    },
+    {
+      "frame": "gunner-defeated",
+      "source": "approved/137-v4/pose-5.png",
+      "sha256": "229e4a2778cd3ea1124bb35e73930f268eef65c6291e55f66d7ed89ead1b1b02"
+    },
+    {
+      "frame": "roach-idle",
+      "source": "approved/138-v3/pose-1.png",
+      "sha256": "cd2a87d2ee5269d95fccfdccf7b26e4357f4ae41b84c4a7fdb3a4d9a83e9fcd1"
+    },
+    {
+      "frame": "roach-attack",
+      "source": "approved/138-v3/pose-2.png",
+      "sha256": "8ac8bc6701eda0b4fbe1a26e412247ac37ddbdd4f2b2b85693e4fd98e60dbd2b"
+    },
+    {
+      "frame": "roach-fly",
+      "source": "approved/138-flight-v6.png",
+      "sha256": "deaecc7baebc6470bf5eb3302c08bdac959c21ee7e00697dfe16914162af7902"
+    },
+    {
+      "frame": "roach-defeated",
+      "source": "approved/138-v3/pose-4.png",
+      "sha256": "ec0562792d3370daaaff1d21e5e4436a2a6abd58288910fca14a00947bb8b00d"
+    },
+    {
+      "frame": "chick-idle",
+      "source": "approved/139-v4/pose-1.png",
+      "sha256": "642908a78895ab539218ddd009c7401ba61f11f05d1593c16f208ab131c19b2e"
+    },
+    {
+      "frame": "chick-attack",
+      "source": "approved/139-v4/pose-2.png",
+      "sha256": "70b72632c66440ab5044e51b2c9d239233406dca4f9f6e41f9ff25e5e381c05d"
+    },
+    {
+      "frame": "chick-defeated",
+      "source": "approved/139-v4/pose-3.png",
+      "sha256": "1bf445d511f020dea5f154b63889864e9d058bf77bd5eef6fa5f7fb800ce9107"
+    },
+    {
+      "frame": "hen-idle",
+      "source": "approved/140-v4/pose-1.png",
+      "sha256": "202ce10f81e15da4b2e0250580ad90a3c2347e91dca3b1731b6d543e0c1b7794"
+    },
+    {
+      "frame": "hen-attack",
+      "source": "approved/140-v4/pose-2.png",
+      "sha256": "fca8db123441c43cf05879382ee9e37f675d6492d8f588bb8bacf1f41d2de288"
+    },
+    {
+      "frame": "hen-defeated",
+      "source": "approved/140-v4/pose-3.png",
+      "sha256": "bcf98055c5c6b0a6f43961769f39316d1cb34a53cfc1f18c5ee597ca84ae2a13"
+    },
+    {
+      "frame": "berry-idle",
+      "source": "approved/141-v4/pose-1.png",
+      "sha256": "00377ae61b9041309ddf2fbab297f4584438a71d95fb13baad106712c8b3f312"
+    },
+    {
+      "frame": "berry-charge",
+      "source": "approved/141-v4/pose-2.png",
+      "sha256": "01a1071375687c6a96a45d80a02dcbffa81c1b9b4e93232af299198b1d3484ee"
+    },
+    {
+      "frame": "berry-throw",
+      "source": "approved/141-v4/pose-3.png",
+      "sha256": "b0db82668ce95bcdaa3ce951530b25deedd062d61f3e153583106553d3ce1f19"
+    },
+    {
+      "frame": "berry-sweet",
+      "source": "approved/141-v4/pose-4.png",
+      "sha256": "3c179985fd5568262d0bfc85a9c015bd4e900ce228179e3437b930dcd792960d"
+    },
+    {
+      "frame": "berry-raise",
+      "source": "approved/141-v4/pose-5.png",
+      "sha256": "a89b537f32719e6cfc3a5d734e6cc07f1cc8e9ddc1a724370aabb135efb8f827"
+    },
+    {
+      "frame": "berry-smash",
+      "source": "approved/141-v4/pose-6.png",
+      "sha256": "359f07120f31e5486c7a5b35e57a6e8f7bc84375c0f7a0fbefac47358ff751ec"
+    },
+    {
+      "frame": "berry-burst",
+      "source": "approved/141-v4/pose-7.png",
+      "sha256": "2dce387476dfb80dc2ed0f3e41e64e3146f1e436aa87512062bf66c2a4638921"
+    },
+    {
+      "frame": "berry-sick-idle",
+      "source": "approved/141-sick-v4/pose-1.png",
+      "sha256": "1ce0ae87a7672eb7db14dfd28cfebeb7431fb75e730bc84e2abfe215898df10b"
+    },
+    {
+      "frame": "berry-sick-charge",
+      "source": "approved/141-sick-v4/pose-2.png",
+      "sha256": "45690f5aa42137b397a81c5c3e55e6e767bc6a110b6c25fcd4d48bb8357d05d4"
+    },
+    {
+      "frame": "berry-sick-throw",
+      "source": "approved/141-sick-v4/pose-3.png",
+      "sha256": "64f49667bb620210d2148b5735c639a2cd6c7ded88b9ae2e991e4f523b0eb5c0"
+    },
+    {
+      "frame": "berry-sick-sweet",
+      "source": "approved/141-sick-v4/pose-4.png",
+      "sha256": "705ac24ff97544262e7ce1ba9a66dc0859240fbf61c264413a20f609ab8a263b"
+    },
+    {
+      "frame": "berry-sick-raise",
+      "source": "approved/141-sick-v4/pose-5.png",
+      "sha256": "d3bbbc1f60b0030ad3662792f095e0e0cc89844ecafd700e978f9ac41cae6749"
+    },
+    {
+      "frame": "berry-sick-smash",
+      "source": "approved/141-sick-v4/pose-6.png",
+      "sha256": "ca95c437ccd3c23219b2d5f004fa655c5a36546ac96e803ec41b1e4b837a4cb4"
+    },
+    {
+      "frame": "berry-sick-burst",
+      "source": "approved/141-sick-v4/pose-7.png",
+      "sha256": "79c469adeea4d08f987f23001cc9a1f5222c7a53b2f5e996cde41babd856da29"
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "baseline": "0bdb05a01d261de19469d7070fd622f06c259ec5",
+  "changed_frames": [
+    "roach-fly"
+  ],
+  "unchanged_frames": 33,
+  "checks": [
+    "all RGBA channels per 384px cell",
+    "frame metadata"
+  ],
+  "new_flight": {
+    "rect": [
+      8,
+      776,
+      368,
+      322
+    ],
+    "body": 204.874,
+    "anchor": [
+      171.244,
+      322
+    ]
+  }
+}

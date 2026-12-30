@@ -9,7 +9,7 @@ import {pack,launcher,catalog,miniCatalog,entryId} from '../platform/levels.mjs'
 const template=pack('qa-sample','platform/template')
 const online=readFileSync(webDir+'/index.html','utf8')
 const offline=readFileSync(offlineFile,'utf8')
-const entry={id:entryId,title:'倒悬街区',maxKills:13,file:readdirSync(webDir).find(f=>f.startsWith('level-'+entryId+'.'))}
+const entry={id:entryId,title:'倒悬街区',maxKills:15,file:readdirSync(webDir).find(f=>f.startsWith('level-'+entryId+'.'))}
 assert(entry.file&&online.includes(entry.file))
 const levels=catalog()
 // Published order is intentional; draft levels must stay out of the main run.
@@ -97,6 +97,7 @@ try{
       await Promise.all(assets)
       started=true
       if(run.hero==='maigei'){
+        kills=4
         startBoss()
         boss.rage=true;boss.phase='rest';boss.hp=123
       }else if(run.hero==='xiao-cheng-xu'){
@@ -175,7 +176,17 @@ try{
     const boons=[life?'life':'power']
     assert.deepEqual(await scene.evaluate(()=>[run.hero,run.stage,run.boons,hero.hp,hero.maxHp,run.revivesLeft]),
       [heroId,stage,boons,hp+5,hp+5,left])
-    if(life){
+    if(heroId==='maigei'){
+      // This death happened in the rooster arena. Revive restarts the whole duel
+      // instead of leaving the boss at its residual second-phase HP.
+      const restarted=await scene.evaluate(()=>({stage,kills,foes:enemies.length,hp:boss?.hp,
+        max:boss?.max,rage:boss?.rage,phase:boss?.phase,finale:boss?.finale,death:boss?.death,
+        heroHp:hero.hp,heroMax:hero.maxHp}))
+      assert.deepEqual([restarted.stage,restarted.kills,restarted.foes,restarted.hp,restarted.max,restarted.rage],
+        [3,4,0,440,440,false])
+      assert(restarted.phase!=='fallen'&&!restarted.finale&&!restarted.death)
+      assert.equal(restarted.heroHp,restarted.heroMax)
+    }else if(life){
       // Rabbit encounters now restart from P1 after the real revive mini-game:
       // six already-cleared farm enemies and owned cards remain; transient objects and old bar do not.
       const restarted=await scene.evaluate(()=>({stage,kills,energy:hero.energy,enemy:enemies.length,
@@ -328,9 +339,17 @@ try{
   await child().evaluate(()=>{
     hero.hp=50
     for(let i=0;i<4;i++)defeated()
+  })
+  // Main grants level-up training automatically; wait for its state sync.
+  await child().waitForFunction(()=>!Training.paused())
+  assert.equal(await page.locator('.skill-choice').count(),0,'automatic training has no choice modal')
+  await child().evaluate(()=>{
     startBoss();started=true;boss.phase='rest';boss.rage=true;boss.hp=1
     hero.x=boss.x-85;attack();strike(hero.act)
-    tickBoss(1)
+    // Play out the burrow and escape. Invulnerability keeps the final peck from changing the reported HP.
+    hero.inv=99
+    for(let i=0;i<1200&&mode==='play';i++)step(1/120)
+    if(mode!=='won'||kills!==5)throw Error('natural boss settlement must precede the duplicate report')
     send('win',13,100)
   })
   await page.getByText(/通关成功/).waitFor()
