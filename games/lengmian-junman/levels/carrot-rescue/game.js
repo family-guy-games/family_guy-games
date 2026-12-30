@@ -1992,20 +1992,51 @@ function skill(key,x,y,w,binding,name,col){
   // 靠近发球并按住普攻 0.8 秒后，普攻键显示「拾取」和到 1.5 秒确认的进度条。
   const pick=key==='attack'?Hex.holdUi(pickupOrb()?.hold):0
   hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
-  move(x,y+(pressed?4:0),0,1,touch?1.32:1)
-  ribbon(-w/2+3,-29,w-7,70,ink)
-  ribbon(-w/2+3,-36,w-7,70,off?'#5b536c':col)
   const t=key==='field'?(sword()?blade.sword.boost:field):cd
   if(key==='field')name=sword()?kit.ultimate.name:hero.fieldCharge?'蓄拳':run.hero==='lengmian-junman'&&field&&!hero.fieldBurstUsed?'爆拳':hero.energy===100?'力场就绪':'力场 '+hero.energy+'%'
   const desc=pick?'拾取':key==='field'&&hero.fieldCharge?'蓄拳':off&&t?t.toFixed(1):name
+  // Match the arena levels' comic-disc desktop controls. Leave the existing
+  // input rectangles and mobile ribbons unchanged.
+  if(!touch){
+    const r=39,edge='#0c1025',labelColor=off&&!pick?'#9c9dbc':edge
+    const colors={left:'#8caaff',right:'#8caaff',jump:'#7bddd9',attack:'#ffdb58',punch:'#83d9ff',kick:'#ffa061',step:mint,back:sword()?mint:'#fff6df',book:'#dac6ff',field:sword()?mint:'#c49bff'}
+    move(x,y+(pressed?4:0))
+    if(!pressed)oval(0,5,r+1,r+1,edge,edge,3)
+    oval(0,0,r,r,off?'#33364d':colors[key]||col,edge,4)
+    oval(0,0,r-5,r-5,pressed?'#fff7de':off?'#191f3a':'#ffffff20',off?'#565875':'#fff7e1ab',2)
+    if(key==='left'||key==='right'){
+      const d=key==='left'?-1:1
+      poly([13*d,-9,-8*d,-24,-8*d,7],labelColor)
+      text(binding,0,20,17,labelColor)
+    }else{
+      text(desc,0,pick?-11:-10,String(desc).length>=5?15:String(desc).length>=3?17:22,labelColor,0,69)
+      if(pick){
+        rect(-27,9,54,8,edge);rect(-27,9,54*pick,8,yellow)
+      }else{
+        const letter=binding
+        const kw=letter.length>1?46:28
+        c.beginPath();c.roundRect(-kw/2,6,kw,20,5);c.fillStyle=off?'#323953':edge;c.fill()
+        text(letter,0,16,14,off?'#b9bed5':'#fff6df')
+      }
+      const maxCd=Combat.cooldown(hero)[key]
+      const progress=key==='field'&&!field&&!blade.sword?.boost&&hero.energy>0?hero.energy/100:cd>0&&maxCd?1-cd/maxCd:0
+      if(progress>0){
+        c.beginPath();c.arc(0,0,r-4,-PI/2,-PI/2+PI*2*Math.min(1,progress))
+        c.strokeStyle=key==='field'?'#ffdb58':'#fff6df';c.lineWidth=3;c.stroke()
+      }
+      if(key==='step')for(let i=0;i<2;i++)oval(18+i*10,-27,4,4,i<hero.steps?mint:'#393557',edge,2)
+      if((key==='field'||key==='back')&&!off)oval(0,0,r+3,r+3,null,'#ffdb58',2)
+    }
+    end()
+    return
+  }
+  move(x,y+(pressed?4:0),0,1,touch?1.32:1)
+  ribbon(-w/2+3,-29,w-7,70,ink)
+  ribbon(-w/2+3,-36,w-7,70,off?'#5b536c':col)
   text(desc,0,touch?pick?-9:0:pick?-2:8,pick?22:touch?23:21,off&&!pick?white:ink,0,w-26)
   if(pick){
     rect(-w/2+20,touch?9:13,w-40,10,ink)
     rect(-w/2+23,touch?11:15,(w-46)*pick,6,yellow)
-  }
-  if(!touch){
-    ribbon(-26,-46,52,26,ink)
-    text(binding,0,-33,16,white)
   }
   if(key==='step')for(let i=0;i<2;i++)oval(28+i*13,-25,5,5,i<hero.steps?mint:'#5b536c',ink,2)
   end()
