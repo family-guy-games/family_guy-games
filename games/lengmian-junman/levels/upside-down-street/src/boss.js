@@ -22,7 +22,7 @@ function startBoss(){
   boss={x:cam+995,y:arenaY,dir:-1,hp:roosterBars[0],max:roosterBars[0],phase:'intro',t:0,lastSpecial:'',
     rage:false,regen:0,flash:0,bombs:[],speed:1,rate:1,defense:.2,
     finale:false,dig:1,cut:1,hole:0,lx:0,k:-1,sx:0,sy:0,tx:0,rumble:0,cracked:false,pecked:false,
-    death:false,deathWait:0}
+    death:false,deathWait:0,killSettled:false,killReward:null}
 }
 function airborne(){
   // Immune in the air and for the whole burrow skill.
@@ -51,7 +51,7 @@ function peck(){
   // A lethal final peck means the player loses and the rooster survives with 1 HP. Do not show
   // the loss modal yet: the boss must land and the hero's hit reaction must finish first.
   if(b.finale&&p.hp===0){
-    b.hp=1;b.death=true;mode='dying'
+    b.hp=1;b.death=true;b.killReward=null;mode='dying'
     clearInput();p.poison=0;syncSound()
   }
 }
@@ -78,12 +78,12 @@ function hitBoss(a){
   if(hx?.detonate)label(b.x,b.y-270,'万牙归宗 '+hx.detonate,yellow,32)
   if(b.hp>0){stunSurvivor(a,b);return}
   // Both empty bars start the burrow, which also ends any pending attack or stun. The first bar
-  // refills underground and drops the big fruit. The second counts the only kill, then it flees.
+  // refills underground and drops the big fruit. The second must finish its counter before any kill reward.
   b.finale=b.rage;b.dig=b.rate;b.bombs=[];b.stun=0
   b.hole=b.x;b.dir=sign(p.x-b.x);b.cracked=b.pecked=false
   b.phase='burrow';b.t=0
   if(b.finale){
-    defeated();shake=14
+    shake=14
     sfx('boom',.8);sfx('crow',.72,.7)
     burst(b.x,b.y-115,yellow,140)
   }else{
@@ -255,7 +255,7 @@ function tickBoss(dt,real=dt){
         b.x=b.tx;b.y=arenaY;shake=9;sfx('heavy',.69)
         burst(b.x,arenaY-16,yellow,90)
         if(b.death){
-          // The killing blow already counted. Stay landed while the hero's hit reaction finishes.
+          // No kill was earned. Stay landed while the hero's hit reaction finishes.
           next('fallen')
           break
         }
@@ -274,8 +274,14 @@ function tickBoss(dt,real=dt){
       }
       break
     case 'escape':
-      // The kill was counted when the bar emptied. Leaving play mode stops ticking, so win is sent once.
-      if(b.t>=dig.escape){mode='won';syncSound();if(!practice)send('win',kills,hero.hp)}
+      // All counter damage and this frame's poison/fall damage have resolved.
+      // Mark before issuing rewards; repeated ticks cannot pay or report twice.
+      if(b.t>=dig.escape&&b.finale&&!b.death&&!b.killSettled&&mode==='play'&&p.hp>0){
+        b.killSettled=true
+        const reward=b.killReward;b.killReward=null
+        reward?.();defeated()
+        mode='won';syncSound();if(!practice)send('win',kills,p.hp)
+      }
       break
     case 'needles': {
       const tip=needleTip(b.t)
