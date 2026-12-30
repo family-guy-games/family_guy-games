@@ -29,6 +29,9 @@ FACES = {
     'berry-sick-raise': [[141, 43], [229, 43], [141, 184]],
     'berry-sick-smash': [[239, 183], [320, 188], [192, 271]],
 }
+# Source-image contact height, excluding the sword below the feet/seated body.
+# The hen's attack already ends at its feet and keeps the existing crop anchor.
+GROUND_Y = {'hen-idle': 417, 'hen-defeated': 350}
 
 entries, provenance = [], []
 for family, source, states, heights in SPECS:
@@ -69,8 +72,9 @@ for i, (key, im, height, face, anchor) in enumerate(entries):
     cropped = cropped.resize(size, Image.Resampling.LANCZOS)
     x, y = (i % COLS) * CELL + 8, (i // COLS) * CELL + 8
     atlas.alpha_composite(cropped, (x, y))
+    ground = round((GROUND_Y[key] - box[1]) * ratio, 3) if key in GROUND_Y else size[1]
     frames[key] = {'rect': [x, y, *size], 'body': round(height * ratio, 3),
-                   'anchor': [round(((anchor if anchor is not None else (box[0] + box[2]) / 2) - box[0]) * ratio, 3), size[1]]}
+                   'anchor': [round(((anchor if anchor is not None else (box[0] + box[2]) / 2) - box[0]) * ratio, 3), ground]}
     if face:
         frames[key]['face'] = [[round((px - box[0]) * ratio, 3), round((py - box[1]) * ratio, 3)] for px, py in face]
 
