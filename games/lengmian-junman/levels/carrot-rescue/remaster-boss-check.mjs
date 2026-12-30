@@ -145,7 +145,7 @@ try{
     for(let i=0;i<140&&!boss.released;i++)step(1/120)
     verify(bugs.length===3&&boss.released&&boss.phase==='break','release exactly 3')
     const lineup=bugs.map(e=>({kind:e.kind,hp:e.hp,max:e.max,spawn:e.spawn}))
-    verify(bugs.every((e,i)=>e.hp===[118,158,118][i]&&e.fromX===boss.x),'strengthened warriors use exact scaled HP and actual corner origin')
+    verify(bugs.every((e,i)=>e.hp===[300,400,300][i]&&e.fromX===boss.x),'strengthened warriors use exact scaled HP and actual corner origin')
     for(let i=0;i<25;i++)step(1/120)
     verify(bugs.length===3&&hero.hp===start&&boss.hp===610,'no damage while launching')
     frame();return {lineup,start,hp:boss.hp}

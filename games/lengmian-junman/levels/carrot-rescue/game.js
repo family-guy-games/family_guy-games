@@ -882,11 +882,11 @@ function rabbitCycleStart(bar){
 const isRabbitInterlude=b=>!!b&&['break','swarm','reveal'].includes(b.phase)
 const rabbitCinematic=b=>quest&&!!b&&['break','reveal'].includes(b.phase)
 const rabbitRetreatEnd=.42,rabbitBreakSmash=1.58,rabbitBreakEnd=2.55,rabbitTransform=1.58,rabbitRevealEnd=2.85
-// Each warrior is now ~36–38% tougher. Guard, timing and evasion remain unchanged.
+// Three warriors now total 1000 scaled HP. Guard, timing, evasion, damage and rewards unchanged.
 // Moderate pressure: shorter downtime only, not damage, reach, HP or danger telegraphs.
 const rabbitStalkWait=.65,rabbitRecoverP1=.58,rabbitRecoverP2=.46
 const rabbitRoachRecovery=.48,rabbitRoachWindGap=.46
-const rabbitRoachRows=[['boxer','拳王蟑螂',98,122,.62],['sumo','相扑蟑螂',132,148,1.00],['wing','飞翅蟑螂',98,135,1.45]]
+const rabbitRoachRows=[['boxer','拳王蟑螂',250,122,.62],['sumo','相扑蟑螂',333,148,1.00],['wing','飞翅蟑螂',250,135,1.45]]
 const rabbitClampX=x=>clamp(x,rabbitYard()[0]+160,rabbitYard()[1]-120)
 function beginRabbitCinema(b,retreat=false){
   const p=hero,[left,right]=rabbitYard()

@@ -6,19 +6,20 @@ import {writeFileSync,mkdirSync} from 'node:fs'
 const dir='output/qa/carrot-remaster';mkdirSync(dir,{recursive:true})
 const b=await chromium.launch({channel:'chrome'})
 const results=[]
+const tough=process.env.ROACH_HOTFIX==='1',entryXp=tough?150:130,expectedXp=entryXp+70
 try{
- for(const [id,card] of [['maigei','skin'],['maigei','fruit'],['lengmian-junman','skin'],['lengmian-junman','fruit']]){
+ for(const [id,card] of (tough?[['maigei','fruit'],['lengmian-junman','fruit']]:[['maigei','skin'],['maigei','fruit'],['lengmian-junman','skin'],['lengmian-junman','fruit']])){
   const page=await b.newPage({viewport:{width:1280,height:720}})
   const errors=[];page.on('pageerror',e=>errors.push(e.message))
   await page.addInitScript(()=>{window.requestAnimationFrame=()=>0})
   await page.goto(pathToFileURL(offlineFile).href)
-  await page.evaluate(([id,card])=>{const r=Adventure.begin(id,'carrot-rescue');r.completed=['upside-down-street'];r.xp=130;r.hex.kept=[card];r.hexGuideSeen=true;r.hp=115;localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(r))},[id,card])
+  await page.evaluate(([id,card,entryXp])=>{const r=Adventure.begin(id,'carrot-rescue');r.completed=['upside-down-street'];r.xp=entryXp;r.hex.kept=[card];r.hexGuideSeen=true;r.hp=115;localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(r))},[id,card,entryXp])
   await page.reload();await page.getByRole('button',{name:/继续 ·/}).click();await page.waitForSelector('iframe')
   const f=page.frames()[1];await f.waitForFunction(()=>typeof startCarrot==='function');await f.evaluate(()=>Promise.all(assets));await page.locator('.loading').waitFor({state:'detached'});await f.waitForFunction(()=>playable)
-  const route=id+'-'+card;let cards=[],training=[],log=[],lastStage=-1,lastKills=-1,feedDone=false,revives=0,lastState=null,settled=null,feedProgress=[],bossPhases=new Set(),roachKinds=new Set()
+  const route=id+'-'+card;let cards=[],training=[],log=[],lastStage=-1,lastKills=-1,feedDone=false,revives=0,lastState=null,settled=null,feedProgress=[],bossPhases=new Set(),roachKinds=new Set(),roachMax={},phaseAt={}
   // Input events reach the real stage handlers. A fixed 120Hz clock is advanced between inputs; no combat-state injection.
   const advance=async(time)=>f.evaluate(t=>{for(let i=0;i<Math.round(t*120);i++)step(1/120);frame()},time)
-  const read=async()=>f.evaluate(()=>({hp:hero.hp,max:hero.maxHp,x:hero.x,y:hero.y,clock,stage,kills,mode,held:[...held],ground:hero.ground,boss:boss&&{hp:boss.hp,rage:boss.rage,phase:boss.phase,x:boss.x,y:boss.y,released:!!boss.released},bugs:bugs.map(e=>({kind:e.kind,hp:e.hp,x:e.x,y:e.y,phase:e.phase})),feed:feed&&{phase:feed.phase,full:feed.full,time:feed.time,carrots,bank:feed.bank},enemies:enemies.map(e=>({type:e.type,x:e.x,y:e.y,prep:e.prep,hp:e.hp})),hexPaused,orbs:hexOrbs.map(o=>({x:o.x,y:o.y,hold:o.hold})),level:hero.level}))
+  const read=async()=>f.evaluate(()=>({hp:hero.hp,max:hero.maxHp,x:hero.x,y:hero.y,clock,stage,kills,mode,held:[...held],ground:hero.ground,boss:boss&&{hp:boss.hp,rage:boss.rage,phase:boss.phase,x:boss.x,y:boss.y,released:!!boss.released},bugs:bugs.map(e=>({kind:e.kind,hp:e.hp,max:e.max,x:e.x,y:e.y,phase:e.phase})),feed:feed&&{phase:feed.phase,full:feed.full,time:feed.time,carrots,bank:feed.bank},enemies:enemies.map(e=>({type:e.type,x:e.x,y:e.y,prep:e.prep,hp:e.hp})),hexPaused,orbs:hexOrbs.map(o=>({x:o.x,y:o.y,hold:o.hold})),level:hero.level}))
   const choose=async()=>{
     const h=page.locator('.hex-choice:visible').first()
     if(await h.count()){if(await page.locator('.hex-picked:visible').count()){await page.waitForTimeout(550);return true};cards.push((await h.innerText()).split('\n')[0]);await h.click({force:true,timeout:3000});await page.waitForTimeout(550);return true}
@@ -28,7 +29,8 @@ try{
    if(f.isDetached()){settled=await page.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)));break}
    if(await choose()){await new Promise(r=>setTimeout(r,150));continue}
    let state;try{state=await read()}catch(err){if(f.isDetached()){settled=await page.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)));break}throw err};lastState=state
-   if(state.boss)bossPhases.add(state.boss.phase);for(const bug of state.bugs)if(bug.kind)roachKinds.add(bug.kind)
+   if(state.boss){bossPhases.add(state.boss.phase);phaseAt[state.boss.phase]??=state.clock}
+   for(const bug of state.bugs)if(bug.kind){roachKinds.add(bug.kind);roachMax[bug.kind]=bug.max}
    if(state.stage!==lastStage||state.kills!==lastKills){log.push({stage:state.stage,kills:state.kills,hp:state.hp,x:Math.round(state.x),clock:state.clock,types:state.enemies.map(e=>e.type)});lastStage=state.stage;lastKills=state.kills;console.log(id,JSON.stringify(log.at(-1)))}
    if(state.mode==='won'){await page.screenshot({path:dir+'/'+route+'-won.png'});break}
    if(state.mode==='lost'){console.log(id,'lost',state);break}
@@ -59,12 +61,18 @@ try{
     const keys=['KeyA','KeyD','KeyJ','KeyU','KeyI','KeyK','Space']
     const emit=(type,code)=>window.dispatchEvent(new KeyboardEvent(type,{code,bubbles:true,cancelable:true}))
     for(const k of keys)emit('keyup',k)
-    const near=hexOrbs.filter(o=>Math.abs(o.x-hero.x)<300).sort((a,b)=>Math.abs(a.x-hero.x)-Math.abs(b.x-hero.x))[0]
+    const near=hexOrbs.filter(o=>!o.used).sort((a,b)=>Math.abs(a.x-hero.x)-Math.abs(b.x-hero.x))[0]
     const between=boss&&['break','swarm'].includes(boss.phase)
     const living=between?bugs.filter(e=>e.hp>0&&e.spawn<=0):[]
     let target=(between?living.sort((a,b)=>Math.abs(a.x-hero.x)-Math.abs(b.x-hero.x))[0]:boss)||(!boss&&enemies.filter(e=>e.hp>0).sort((a,b)=>Math.abs(a.x-hero.x)-Math.abs(b.x-hero.x))[0])
     if(between&&!target){for(let j=0;j<36;j++)step(1/120);frame();return}
     let dx=target?target.x-hero.x:near?near.x-hero.x:path[stage+1]?.[0]-hero.x
+    // A target beneath a raised platform requires stepping off an edge first.
+    // Never teleport or alter HP/physics; use actual movement input.
+    if(target&&hero.ground&&target.y>hero.y+80){
+      const ledge=path[stage][3].find(([x,y,w])=>Math.abs(hero.y-y)<5&&hero.x>=x-10&&hero.x<=x+w+10)
+      if(ledge){const [x,,w]=ledge;emit('keydown',target.x<x+w/2?'KeyA':'KeyD');for(let j=0;j<36;j++)step(1/120);frame();return}
+    }
     if(!target&&near&&Math.abs(dx)<56&&Math.abs(near.y-hero.y+66)<92){emit('keydown','KeyJ');for(let j=0;j<200;j++)step(1/120);frame();return}
     if(!target&&near&&near.y<hero.y-120&&Math.abs(dx)<210&&hero.ground)emit('keydown','Space')
     if(!target&&near&&hero.y<near.y-20){const ledge=path[stage][3].find(([x,y,w])=>Math.abs(hero.y-y)<5&&hero.x>=x-10&&hero.x<=x+w+10);if(ledge)dx=near.x<ledge[0]+ledge[2]/2?ledge[0]-hero.x-65:ledge[0]+ledge[2]-hero.x+65}
@@ -93,7 +101,7 @@ try{
    if(loop%50===0){console.log('progress',id,loop,JSON.stringify(await read()).slice(0,280))}
    await new Promise(r=>setTimeout(r,5))
   }
-  const final=f.isDetached()?lastState:await read();if(settled){await page.screenshot({path:dir+'/'+route+'-settlement.png'});console.log('settled',id,JSON.stringify(settled));if(settled.xp!==200||!settled.pending)throw Error('unexpected checkpoint')}assert(settled&&settled.xp===200&&settled.hp>0&&settled.revivesLeft===5&&settled.pending,'real host settlement');assert.equal(final.kills,7);assert.equal(final.stage,2);assert.deepEqual([...roachKinds].sort(),['boxer','sumo','wing']);assert(bossPhases.has('swarm')&&bossPhases.has('reveal'),'actual full transition');assert(feedProgress.some(x=>x?.full===5&&x.time>0),'five real hits within timer');assert(settled.hex.active.length>=1&&settled.hexGuideSeen,'real pickup');assert.deepEqual(settled.hex.kept,[card]);assert.equal(log[0].types[0]===10,card==='fruit');assert.deepEqual(errors,[]);results.push({id,card,route,final,settled,log,cards,training,feedProgress,bossPhases:[...bossPhases],roachKinds:[...roachKinds],errors})
+  const final=f.isDetached()?lastState:await read();if(settled){await page.screenshot({path:dir+'/'+route+'-settlement.png'});console.log('settled',id,JSON.stringify(settled));if(settled.xp!==expectedXp||!settled.pending)throw Error('unexpected checkpoint')}assert(settled&&settled.xp===expectedXp&&settled.hp>0&&settled.revivesLeft===5&&settled.pending,'real host settlement');assert.equal(final.kills,7);assert.equal(final.stage,2);assert.deepEqual([...roachKinds].sort(),['boxer','sumo','wing']);assert.deepEqual(roachMax,{boxer:300,sumo:400,wing:300});assert(bossPhases.has('swarm')&&bossPhases.has('reveal'),'actual full transition');assert(feedProgress.some(x=>x?.full===5&&x.time>0),'five real hits within timer');assert(settled.hex.active.length>=1&&settled.hexGuideSeen,'real pickup');assert.deepEqual(settled.hex.kept,[card]);assert.equal(log[0].types[0]===10,card==='fruit');assert.deepEqual(errors,[]);results.push({id,card,route,final,settled,log,cards,training,feedProgress,bossPhases:[...bossPhases],roachKinds:[...roachKinds],roachMax,phaseAt,errors})
   writeFileSync(dir+'/natural-route.json',JSON.stringify(results,null,2))
   if(!f.isDetached()&&final.mode==='won'){
    await f.evaluate(()=>window.dispatchEvent(new KeyboardEvent('keydown',{code:'Enter',bubbles:true})))
