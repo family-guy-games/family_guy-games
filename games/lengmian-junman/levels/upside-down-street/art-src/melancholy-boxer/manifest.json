@@ -1,6 +1,6 @@
 {
   "issue": "XIONGJI-136",
-  "version": "v6",
+  "version": "v7",
   "model": "gpt-image-2",
   "quality": "high",
   "mode": "imagegen CLI edit",
@@ -11,7 +11,7 @@
   ],
   "poses": {
     "idle": "V4 pose-1.png unchanged",
-    "attack": "attack-target.png -> attack-generated.png -> attack-refined.png -> attack.png",
+    "attack": "attack-refined.png + idle.png + boss references -> attack-v7-generated.png -> attack-v7-cutout.png -> masked composite over attack-v5.png -> attack.png",
     "defeat": "defeat-refined.png -> defeat-v6-generated.png -> defeat.png"
   },
   "atlas": {
@@ -31,14 +31,20 @@
     "defeatAlphaFloor": 24
   },
   "files": {
-    "README.md": "ad4603fd842b55db9c969aac8b581a2e833a10ecc2533b94af9e0dee1a6dcd9d",
+    "README.md": "6552f27794a8d26175c3c257d02122ce5370fca5efb2d5dea973297953109449",
+    "apply-attack-v7.py": "d812a711c8f044b6325ffabb9b85c26b9c29ecd31f6251217e44f82f2bcf922d",
     "attack-generated.png": "5b522af85cc0aad5eb39295b21e19371de358f048645b05305d1b6b6f9e7153a",
     "attack-mask.png": "f53fbe1e748577d969b84330f72a7a4425732ae28021f084ba8b9c0a94fe8b3f",
     "attack-prompt.txt": "e6bfe5c41e903200c5a107354f1eb2827c73a5a0e81f4ba9f26c048f333b1aec",
     "attack-refine-prompt.txt": "e893992b1f4e5cf0167cb4d507a15f5f7b09b36f39507541f7ea5469bdf11c65",
     "attack-refined.png": "c673065949fdb08dc3abbec0ecea3d65e322d31aee642ea391800a21eae51e70",
     "attack-target.png": "f2475ae57fb316ec0e6c5f0cb526fc2e5f9775a2f46bb1295d761f0cb05908f9",
-    "attack.png": "30a76f00b99e68cfa58ac89c93df659d446c716d0a74b6f9d4a02f25fb2c0f53",
+    "attack-v5.png": "30a76f00b99e68cfa58ac89c93df659d446c716d0a74b6f9d4a02f25fb2c0f53",
+    "attack-v7-cutout.png": "740109d2ad6888517a2937b1afd4f6d91624852fe1b873422110e55f3b585dea",
+    "attack-v7-generated.png": "01974d5a876904c90b85e7047e47b92112da256019e93712d5c7cbf7491ede67",
+    "attack-v7-mask.png": "fca246a1ade26767a63977274fba9ad0ce297dbff91387ac340a03a13b07cf2f",
+    "attack-v7-prompt.txt": "bff7ec19e287fa9ce98e6f9f9824e545eb71ac396023acc3529e0f1b5f68b383",
+    "attack.png": "5a5fa0577c738ff1f48f94baa4b19aa9017d7b1e53a56cad3d3ed5152a3a3ada",
     "build-atlas.py": "26eaa3e85da292da033a7a70291c78c861a54a466fd33a59f8a70569ab46087e",
     "defeat-generated.png": "ae75e9bb731b2f443681cfe1189265fdce8000728b4021a27c50689e37c1e3d1",
     "defeat-mask.png": "4c4354de552fbcede4089d604f3bd32970779d2d34d7e7bf4de8d846a6523379",
@@ -53,5 +59,14 @@
     "idle.png": "8effa0ba445d556d4cf9181c5f0495ce8e2b606be50e7f2221f1312351e20b2c",
     "v4-generated.png": "e3983fa5f5fd643a34cd858eacb9674cf3a40969b31f33deb5d0103b1ce6809f",
     "v4-prompt.txt": "87ba475b4676334cb88c99b370aa1028f7cc15ab2c2fb887d23439d7bb677e4d"
+  },
+  "localEdit": {
+    "target": "attack-refined.png",
+    "mask": "attack-v7-mask.png",
+    "prompt": "attack-v7-prompt.txt",
+    "bodyReference": "idle.png",
+    "featherPixels": 3,
+    "composeScript": "apply-attack-v7.py",
+    "runtimeScaleUnchanged": 1.2
   }
 }
