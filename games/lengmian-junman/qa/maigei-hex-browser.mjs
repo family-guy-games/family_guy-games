@@ -88,15 +88,15 @@ async function pick(frame,id,first=false){
       const o=hexOrbs[0];o.y=o.floor;o.vy=0;hero.x=o.x
     })
     await page.frameLocator('iframe').locator('canvas').click({position:{x:640,y:300}})
-    await page.keyboard.down('KeyJ')
-    try{
-      assert(await frame.evaluate(()=>held.has('attack')),'J must enter real input controller')
-      await frame.evaluate(()=>{
-        const o=hexOrbs[0]
-        // 击杀后的收招与顿帧期间不算站立，长按要从收招结束重新累计完整的 HOLD_TIME。
-        for(let i=0;i<Math.ceil(Hex.HOLD_TIME*120)+60&&!hexPaused;i++){hero.x=o.x;step(1/120)}
-      })
-    }finally{await page.keyboard.up('KeyJ')}
+    // After the actual final kill, wait for recovery and stand beside the landed orb.
+    const ready=await frame.evaluate(()=>{
+      const o=hexOrbs[0]
+      for(let i=0;i<180&&!pickupFeedback()?.instant;i++){hero.x=o.x;step(1/120)}
+      return {instant:!!pickupFeedback()?.instant,cleared,orbs:hexOrbs.length}
+    })
+    assert.deepEqual(ready,{instant:true,cleared:true,orbs:1})
+    await page.keyboard.down('KeyJ');await page.keyboard.up('KeyJ')
+    assert.equal(await frame.evaluate(()=>hexPaused),true,'fresh J after clear opens actual choice immediately')
   }else await frame.evaluate(()=>{if(Hex.open())hexPaused=true})
   await page.locator('.hex-layer').waitFor()
   const choice=page.locator('.hex-choice[data-hex-id="'+id+'"]')
@@ -214,5 +214,5 @@ try{
   assert.deepEqual(gold[0],{dealt:gold[0].base,base:gold[0].base,heal:0,fist:0,will:0})
   assert.deepEqual(gold[1],{dealt:Math.round(gold[1].base*1.10),base:gold[0].base,heal:1,fist:1,will:1})
   assert.deepEqual(errors,[])
-  console.log('Formal host: ordinary drop → long hold → seeded official 第五封信 → 5 thrust; reload and kept crosses side-scroller and arena; fifth-slot replacement retains kept.')
+  console.log('Formal host: ordinary drop → fresh cleared J pickup → seeded official 第五封信 → 5 thrust; reload and kept crosses side-scroller and arena; fifth-slot replacement retains kept.')
 }finally{await browser.close()}
