@@ -104,6 +104,7 @@ function fight(card,options={}){
       return true
     }}
   const s=S.realtime({level,me,foes,axis:()=>axis,held:()=>false,has:options.trialHas,floor:514,width:1280,
+    boss:options.boss?foes[0]:undefined,killConfirmed:options.killConfirmed,deferKill:options.deferKill,
     lift:noop,stagger:noop,alive:()=>foes.filter(e=>e.hp>0),colors:{},
     events:{pop:noop,burst:noop,sound:noop,ripple:noop,quake:noop,effect:noop},
     hit(e,a){s.connect(a,e)}
@@ -156,6 +157,31 @@ function runScenario(card,[,opts,perform]){
   return JSON.stringify(f.captures)
 }
 const baseline=scenario.map(s=>runScenario(null,s))
+// Deferred boss kills keep legal on-hit effects while holding back all three
+// skill-specific kill bonuses. Calling the eventual reward twice is harmless.
+for(const card of ['jKill','uHeal','oKill']){
+  let reward
+  const f=fight(card,{boss:true,targets:[70],axis:0,killConfirmed:()=>false,
+    deferKill:(target,fn)=>{assert.equal(target,f.foes[0]);reward=fn}})
+  if(card==='jKill'){
+    for(let i=0;i<2;i++){f.press('jab');f.go(.37);f.reposition()}
+    f.press('jab')
+  }else f.press(card==='uHeal'?'punch':'step')
+  const move=f.s.move
+  f.foes[0].hp=1
+  if(card==='uHeal'){
+    move.index=move.count-1
+    f.go(.5) // The real last-thrust handler creates its own attack object.
+  }else f.s.connect(move,f.foes[0])
+  assert.equal(typeof reward,'function',card+' queues a kill reward')
+  const hp=f.player.hp,cd=f.player.cd.step
+  reward()
+  assert.equal(f.player.hp,hp+(card==='jKill'?3:card==='uHeal'?2:0),card+' pays only the kill bonus')
+  assert.equal(f.player.cd.step,card==='oKill'?Math.max(0,cd-1):cd,card+' cooldown reward')
+  const paid=[f.player.hp,f.player.cd.step]
+  reward()
+  assert.deepEqual([f.player.hp,f.player.cd.step],paid,card+' reward is idempotent')
+}
 const coverage={}
 for(const id of ids)coverage[id]=scenario.flatMap((s,i)=>runScenario(id,s)!==baseline[i]?[s[0]]:[])
 const missing=ids.filter(id=>!coverage[id].length)

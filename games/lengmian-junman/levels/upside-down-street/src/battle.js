@@ -11,6 +11,15 @@ const roads=[
 const floors=roads.flatMap(([a,b,y,ledges],i)=>[[a,y,b-a,i],...ledges.map(l=>[...l,i])])
 let cooldown,checkpoint=0
 const side={floor:()=>roads[stage][2],width:5550,air:airborne,
+  killConfirmed:e=>e!==boss,
+  deferKill(e,reward){
+    // The first bar only changes phase. Keep a final-bar skill bonus with this
+    // encounter, so a death or a replacement boss can never receive it later.
+    if(e!==boss||!e.rage||e.death)return
+    e.killReward=()=>{
+      if(e===boss&&e.killSettled&&!e.death&&mode==='play'&&hero.hp>0)reward()
+    }
+  },
   // Mini-game revive restarts the whole rooster fight: both combatants start full.
   revive:()=>{
     if(!boss)return false

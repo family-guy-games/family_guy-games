@@ -108,6 +108,16 @@ function createRealtimeSkills(io){
     const first=a.attack.hit.size===1
     // The scrolling adapters can have an empty provisional boss bar, not a kill.
     const defeated=!e.hp&&io.killConfirmed?.(e)!==false
+    // Capture the killing move's conditions now; combo/cooldowns may change
+    // while a level finishes a last counter. Ordinary hit effects stay immediate.
+    const jabKill=a.type==='jab'&&combo===2&&has('jKill')
+    const thrustKill=a.type==='thrust'&&a.index===a.count&&has('uHeal')
+    const flashKill=a.type==='flash'&&has('oKill')
+    const rewardKill=()=>{
+      if(jabKill&&!a.healed){a.healed=true;restore(3)}
+      if(thrustKill&&(a.endHeal||0)<5){restore(5-(a.endHeal||0));a.endHeal=5}
+      if(flashKill&&!a.refund){a.refund=true;reduceCD('step',1)}
+    }
     if(first&&a.swordBonus){
       chargedSword=false
       if(has('edgeBack'))reduceCD('step',.32)
@@ -118,7 +128,6 @@ function createRealtimeSkills(io){
       sword.ji=1.5
       if(first&&has('jStep'))reduceCD('step',.22)
       if(first&&has('jKill'))restore(1)
-      if(defeated&&has('jKill')&&!a.healed){a.healed=true;restore(3)}
     }
     if(a.type==='thrust'){
       if(first)restore(kit.punch.healPerThrust)
@@ -127,7 +136,7 @@ function createRealtimeSkills(io){
         sword.ui=1.05+(has('uiTime') ? .5:0)
         if(first&&has('uI'))reduceCD('kick',.42)
         if(has('uHeal')){
-          const heal=defeated?5:e===io.boss?3:0
+          const heal=e===io.boss&&!defeated?3:0
           if(heal>(a.endHeal||0)){
             restore(heal-(a.endHeal||0))
             a.endHeal=heal
@@ -149,7 +158,10 @@ function createRealtimeSkills(io){
         if(has('oGroup'))reduceCD('step',.85)
         if(has('oHeal'))restore(4)
       }
-      if(defeated&&has('oKill')&&!a.refund){a.refund=true;reduceCD('step',1)}
+    }
+    if(!e.hp){
+      if(defeated)rewardKill()
+      else if(jabKill||thrustKill||flashKill)io.deferKill?.(e,rewardKill)
     }
   }
   function defendSword(damage){

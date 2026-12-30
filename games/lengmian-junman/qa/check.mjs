@@ -1,12 +1,20 @@
 import {checkLoveChick} from '../levels/upside-down-street/check-love-chick.mjs'
 import {offlineFile,screenshotDir} from '../platform/output.mjs'
 import {pack,launcher} from '../platform/levels.mjs'
-import {writeFileSync,mkdirSync} from 'node:fs'
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
 import {enter as enterScene} from './scene.mjs'
 import {chromium} from 'playwright-core'
 import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 const b=await chromium.launch({channel:'chrome'})
+// A new srcdoc can execute before Chrome applies touch emulation or init scripts.
+// Declare this device fixture inside the scene, before its input code captures it.
+// Tests below still dispatch real touchscreen events and exercise rotation math.
+function touchFixture(html){
+  const anchor='const touch=navigator.maxTouchPoints>0'
+  assert(html.includes(anchor),'touch fixture must contain the real input module')
+  return html.replaceAll(anchor,"Object.defineProperty(navigator,'maxTouchPoints',{value:1,configurable:true});"+anchor)
+}
 // requestAnimationFrame is deliberately frozen in these deterministic scenes.
 // Keep a wall-clock deadline outside the renderer (even a hung image decode
 // must fail the test, not silently consume the whole ten-minute CI job).
@@ -153,7 +161,7 @@ try{
     duel('rest',100);hero.dir=1;hero.hp=5;hero.inv=0
     Object.assign(boss,{rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
     action('hit',8,.2,0,122,25);strike(hero.act)
-    check(boss.finale&&boss.phase==='burrow'&&boss.hp===0&&kills===1,'second bar counts one kill when it empties')
+    check(boss.finale&&boss.phase==='burrow'&&boss.hp===0&&kills===0,'second bar waits for the final counter')
     freeze=0;const rageSpans=['burrow','tunnel','lock'].map(span)
     check(near(rageSpans,[.6,1.4,.75],1.4),'rage burrow timing '+rageSpans)
     // A lethal final peck starts the death sequence instead of opening the loss modal at once.
@@ -202,7 +210,7 @@ try{
     check(boss.hp===boss.max,'healing capped at max')
     field=0;Object.assign(boss,{phase:'rest',t:0,y:arenaY,bombs:[]})
     hero.x=boss.x;boss.hp=1;attack();strike(hero.act)
-    check(boss.hp===0&&kills===1&&mode==='play'&&boss.phase==='burrow','second bar counts as one kill')
+    check(boss.hp===0&&kills===0&&mode==='play'&&boss.phase==='burrow','second bar does not yet count a kill')
     until('escape');span('escape')
     check(boss.hp===0&&mode==='won'&&kills===1,'second bar stops healing and wins once')
     // Non-lethal final peck: the boss flees at 0 HP and the hero wins with the remaining HP.
@@ -210,7 +218,7 @@ try{
     Object.assign(boss,{rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
     action('hit',8,.2,0,122,25);strike(hero.act)
     until('escape')
-    check(boss.hp===0&&kills===1,'boss flees at 0 hp when the final peck is not lethal')
+    check(boss.hp===0&&kills===0,'boss flees at 0 hp before confirming the kill')
     const escaped=span('escape')
     check(abs(escaped-dig.escape)<.02&&mode==='won'&&hero.hp>0&&hero.hp<30&&kills===1,'boss flies out, then the hero wins '+escaped)
     duel('needles',200);boss.lane=hero.x;advance(1.34)
@@ -474,9 +482,13 @@ try{
     if(deck.some(c=>['破釜沉舟','全彩扉页','第五脚，提前播'].includes(c.name)&&c.unlock!==5))throw Error('early burst')
   })
   const phone=await b.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true})
+  mkdirSync(screenshotDir,{recursive:true})
+  const phoneFile=screenshotDir+'/touch-adventure.html'
+  writeFileSync(phoneFile,touchFixture(readFileSync(offlineFile,'utf8')))
+  const phoneUrl=pathToFileURL(phoneFile).href
   phone.setDefaultTimeout(20000);phone.setDefaultNavigationTimeout(20000)
   phone.on('pageerror',e=>errors.push(e.stack))
-  let mobile=await enterScene(phone,url+'?practice=1')
+  let mobile=await enterScene(phone,phoneUrl+'?practice=1')
   assert(await mobile.evaluate(()=>touch&&navigator.maxTouchPoints===1),'portrait touch device initialized')
   await phone.bringToFront()
   const tap=(x,y)=>phone.touchscreen.tap(390-y*390/720,422+(x-640)*390/720)
@@ -508,7 +520,7 @@ try{
   await mobile.waitForFunction(()=>muted&&soundCtx.state==='suspended')
   await tap(416,55)
   await mobile.waitForFunction(()=>!muted&&soundCtx.state==='running')
-  await phone.setViewportSize({width:844,height:390});mobile=await enterScene(phone,url+'?practice=1')
+  await phone.setViewportSize({width:844,height:390});mobile=await enterScene(phone,phoneUrl+'?practice=1')
   assert(await mobile.evaluate(()=>touch&&navigator.maxTouchPoints===1),'landscape touch device initialized')
   const tapMobile=async key=>{
     const {x,y}=await mobile.evaluate(key=>{
@@ -529,7 +541,7 @@ try{
   await mobile.evaluate(()=>{hero.energy=100;frame()})
   await tapMobile('field')
   assert(await mobile.evaluate(()=>field>0&&hero.energy===0))
-  mobile=await enterScene(phone,url+'?practice=boss')
+  mobile=await enterScene(phone,phoneUrl+'?practice=boss')
   assert.equal(await mobile.evaluate(()=>boss.phase),'intro')
   await phone.touchscreen.tap(422+(222-640)*390/720,626*390/720)
   await mobile.waitForFunction(()=>boss.phase==='fly'&&boss.bombs.length===1)
@@ -543,6 +555,9 @@ try{
   mkdirSync(screenshotDir,{recursive:true})
   const carrotPage=pathToFileURL(screenshotDir+'/carrot-rescue.html').href
   writeFileSync(screenshotDir+'/carrot-rescue.html',launcher([pack('carrot-rescue')],true,true))
+  const touchCarrotFile=screenshotDir+'/touch-carrot-rescue.html'
+  writeFileSync(touchCarrotFile,touchFixture(readFileSync(screenshotDir+'/carrot-rescue.html','utf8')))
+  const touchCarrotPage=pathToFileURL(touchCarrotFile).href
   await p.goto(carrotPage)
   await p.getByText('麦给',{exact:true}).click()
   await p.waitForSelector('iframe')
@@ -803,7 +818,7 @@ try{
   for(const [page,label] of [[p,'landscape'],[phone,'portrait']]){
     if(label==='portrait'){
       await phone.setViewportSize({width:390,height:844})
-      await phone.goto(carrotPage)
+      await phone.goto(touchCarrotPage)
       await phone.getByText('麦给',{exact:true}).click()
       await phone.waitForSelector('iframe')
       await assetsReady(phone.frames()[1])
@@ -982,7 +997,7 @@ try{
   await farm.waitForFunction(()=>soundCtx.state==='running'&&ambient&&ambient.loop,null,{polling:50})
 
   await phone.setViewportSize({width:390,height:844})
-  await phone.goto(carrotPage)
+  await phone.goto(touchCarrotPage)
   await phone.getByText('麦给',{exact:true}).click()
   await phone.waitForSelector('iframe')
   let mobileFarm=phone.frames()[1]
@@ -1102,6 +1117,7 @@ assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,h
   await p.goto(adventure)
   await p.evaluate(()=>localStorage.removeItem('junman.v1:'+location.pathname))
   await p.reload()
+  await p.evaluate(()=>{window.wins=[];addEventListener('message',e=>{if(e.data?.type==='win')wins.push(e.data)})})
   await p.getByText('冷面俊男',{exact:true}).click()
   await p.waitForSelector('iframe')
   const lost=await p.frames()[1].evaluate(()=>{
@@ -1112,9 +1128,8 @@ assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,h
     for(let j=0;j<720;j++)step(1/120)
     return {mode,kills,hp:hero.hp,bossHp:boss.hp,phase:boss.phase}
   })
-  assert.deepEqual(lost,{mode:'lost',kills:1,hp:0,bossHp:1,phase:'fallen'})
-  // The fresh page has no win listener, and a loss never sends a win.
-  assert.deepEqual(await p.evaluate(()=>{const seen=[];addEventListener('message',e=>{if(e.data?.type==='win')seen.push(e.data)});return seen}),[])
+  assert.deepEqual(lost,{mode:'lost',kills:0,hp:0,bossHp:1,phase:'fallen'})
+  assert.deepEqual(await p.evaluate(()=>wins),[],'lethal finale never reports a win to the host')
 
   await p.goto(adventure)
   await p.evaluate(()=>{
@@ -1178,7 +1193,7 @@ assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,h
   await p.getByText(/经验 200/).waitFor()
   const guide='跳砸时离开落点，跳过胡萝卜，及时清理蟑螂。'
   for(const page of [p,phone]){
-    await page.goto(carrotPage)
+    await page.goto(page===phone?touchCarrotPage:carrotPage)
     await page.getByText('麦给',{exact:true}).click()
     await page.waitForSelector('iframe')
     const guideFrame=page.frames()[1]
@@ -1197,7 +1212,7 @@ assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,h
 
   const adventureMenu=pathToFileURL(offlineFile).href
   const seedCarrot=async page=>{
-    await page.goto(adventureMenu)
+    await page.goto(page===phone?phoneUrl:adventureMenu)
     await page.evaluate(()=>{
       const run=Adventure.begin('maigei','carrot-rescue')
       run.completed=['upside-down-street'];run.hp=100;run.boons=['power'];run.skillBase=99
