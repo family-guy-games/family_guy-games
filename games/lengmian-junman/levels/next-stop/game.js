@@ -1098,7 +1098,7 @@ function update(dt){
 }
 
 const touch=navigator.maxTouchPoints>0
-// 手机沿用正式关卡的中心点和触控宽度，桌面保留原来的圆形按键。
+// 手机原触控位置与宽度保持不变；桌面沿用第一关斜边长条顺序。
 const pads=touch?[
   ['left',86,626,136],['right',222,626,136],
   ['field',530,638,127,'K',knight?slash.name:'力场','#ff86b4'],
@@ -1107,17 +1107,15 @@ const pads=touch?[
   ['step',920,638,127,'O',kit.step.name,'#79e9ff'],
   ['jab',1059,638,147,'J','普攻',gold],
   ['jump',1197,638,127,'空格','跳跃',mint]
-]:[
-  ['left',78,641,53,'A','左','#8caaff'],['right',202,641,53,'D','右','#8caaff'],
-  ['jump',335,641,53,'空格','跳跃','#7bddd9'],
-  ['field',651,642,53,'K',knight?slash.name:'力场',knight?mint:'#c49bff'],
-  ['punch',783,641,53,'U',kit.punch.name,'#83d9ff'],
-  ['kick',912,641,53,'I',kit.kick.name,'#ffa061'],
-  ['step',1040,641,53,'O',kit.step.name,mint],
-  ['jab',1190,628,69,'J',knight?'剑斩':'连击',gold]
-]
-if(knight)pads.push(['book',...(touch?[400,638,127]:[491,641,53]),'H','海克斯','#dac6ff'])
-if(counter)pads.push(['tooth',...(touch?[400,638,127]:[501,643,45]),'F','回牙',cream])
+]:(()=>{
+  const opts=[['left','A','←','#fff9e8'],['right','D','→','#fff9e8'],['jump','空格','跳跃','#fff9e8'],['jab','J','普攻','#ffe047'],['punch','U',kit.punch.name,'#ffdd90'],['kick','I',kit.kick.name,'#ffbf69'],['step','O',kit.step.name,'#85edff']]
+  if(knight||counter)opts.push([knight?'book':'tooth','F',knight?'捆绑':'回牙','#63ffcb'])
+  opts.push(['field','K','力场','#ff89ad'])
+  const gap=knight||counter?124:140,start=knight||counter?144:160
+  return opts.map(([key,letter,name,color],i)=>[key,start+i*gap,657,123,letter,name,color])
+})()
+if(touch&&knight)pads.push(['book',400,638,127,'H','海克斯','#dac6ff'])
+if(touch&&counter)pads.push(['tooth',400,638,127,'F','回牙',cream])
 const topKeys=touch?[['mute',416,55,39],['pause',1220,55,41],['music',416,125,34]]:[['mute',1153,51,30],['pause',1230,51,30],['music',416,125,34]]
 function resetInputs(){
   clearOrbHold()
@@ -1207,9 +1205,7 @@ function padAt(ev){
       if(dx< -size/2||dx>=size/2)continue
       if(key==='left'||key==='right'){if(y<538||y>=720)continue}
       else if(dy< -64||dy>=64)continue
-    }else if(key==='book'&&(started||!preview)){
-      if(Math.abs(dx)>=83||Math.abs(dy)>=39)continue
-    }else if(Math.hypot(dx,dy)>=size+8)continue
+    }else if(dx< -size/2||dx>=size/2||dy< -46||dy>=46)continue
     return key==='book'&&(started||!preview)?comboPrompt()?.[0]:key
   }
 }
@@ -2027,54 +2023,41 @@ function controls(){
   label(hint,631,555,19,started?cream:gold)
 }
 function desktopButtons(){
-  const cds=Combat.cooldown(p)
-  cds.step=flashCooldown()
-  for(const [key,x,cy,r,letter,name,color] of pads){
-    if(key==='book'&&(started||!preview)){
-      const prompt=comboPrompt()
-      if(prompt){
-        const [,title,progress]=prompt
-        rect(x-82,cy-34,164,68,'#102637',16,mint)
-        label(title,x,cy-6,21,mint)
-        rect(x-63,cy+15,126,5,'#3e5775',3)
-        rect(x-63,cy+15,126*progress,5,skills.charge?gold:mint,3)
-      }
-      continue
-    }
-    const on=held(key), y=cy+(on?5:0)
-    const disabled=key==='tooth' ? !Hex.canTooth(p,skills.tooth) :
-      key==='field' ? !(run.hero==='lengmian-junman'&&skills.field&&!skills.fieldSpent)&&(p.energy<100||!!skills.field||!!sword.boost||skills.move?.type==='dragon') :
-      key==='step' ? !skills.steps : p.cd[key]>0
-    const wait=p.cd[key]||0
-    const fill=disabled?'#33364d':color
+  // Same dimensions, baseline, shape, palette and key cap as level 1.
+  // Book/F is the existing blade-deck or contextual combo input, not a
+  // replacement key; its actionable prompt and progress remain visible.
+  const edge='#18132b',white='#fff9e8',yellow='#ffe047'
+  rect(0,575,W,145,gradient(575,145,[[0,'#0b092000'],[1,'#100822ef']]))
+  for(const [key,x,cy,w,binding,name,color] of pads){
+    const prompt=key==='book'&&(started||!preview)?comboPrompt():null
+    const bookReady=key==='book'&&!started&&preview
+    const disabled=key==='book'?!bookReady&&!prompt:key==='tooth'?!Hex.canTooth(p,skills.tooth):
+      key==='field'?!(run.hero==='lengmian-junman'&&skills.field&&!skills.fieldSpent)&&(p.energy<100||!!skills.field||!!sword.boost||skills.move?.type==='dragon'):
+      key==='step'?!skills.steps:p.cd[key]>0
+    const wait=key==='field'?skills.field||sword.boost:p.cd[key]
     const pick=key==='jab'?pickupFeedback():null
-    if(!on)oval(x,y+5,r+2,r+2,ink,ink,4)
-    oval(x,y,r,r,fill,ink,4)
-    oval(x,y,r-6,r-6,on?'#fff7de':disabled?'#191f3a':'#ffffff20',disabled?'#565875':'#fff7e1ab',2)
-    const text=disabled?'#9c9dbc':ink
-    if(key==='left'||key==='right'){
-      const d=key==='left'?-1:1
-      path([x+17*d,y-9,x-9*d,y-27,x-9*d,y+9],text)
-      label(letter,x,y+23,18,text)
-      continue
+    const show=pick?'拾取':prompt?prompt[1].slice(2):bookReady?'海克斯':
+      key==='field'?(knight?slash.name:skills.fieldCharge?'蓄拳':run.hero==='lengmian-junman'&&skills.field&&!skills.fieldSpent?'爆拳':p.energy===100?'力场就绪':'力场 '+p.energy+'%'):
+      disabled&&wait?wait.toFixed(1):name
+    const desc=key==='field'&&!skills.fieldCharge&&disabled&&wait?(skills.field||sword.boost).toFixed(1):show
+    const on=held(prompt?.[0]||key),left=-w/2+3
+    ctx.save();ctx.translate(x,cy+(on?4:0))
+    const ribbon=(l,y,width,height,fill)=>path([l+10,y,l+width,y,l+width-10,y+height,l,y+height],fill,edge,4)
+    const drawText=(val,y,size,fill,maxWidth=900)=>{
+      ctx.font='1000 '+size+'px "Heiti SC","STHeiti","PingFang SC","Microsoft YaHei",system-ui,sans-serif'
+      ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=fill
+      ctx.fillText(val,0,y,maxWidth)
+      ctx.strokeStyle=fill;ctx.lineWidth=size*.021;ctx.strokeText(val,0,y,maxWidth)
     }
-    const show=pick?'拾取':key==='field'&&skills.fieldCharge?'蓄拳':key==='field'&&run.hero==='lengmian-junman'&&skills.field&&!skills.fieldSpent?'爆拳':key==='field'&&(skills.field||sword.boost) ? Math.ceil(skills.field||sword.boost)+'s' :
-      wait&&(key!=='step'||!skills.steps) ? wait.toFixed(1) : name
-    label(show,x,pick&&!pick.instant?y-14:y-10,show.length>=5?17:r>60?31:r<50?21:show.length===3?21:24,text)
-    if(pick&&!pick.instant){
-      rect(x-38,y+10,76,9,'#1a1230',5)
-      rect(x-38,y+10,76*pick.progress,9,gold,5)
-    }else{
-      const keyWidth=letter.length>1?48:31
-      rect(x-keyWidth/2,y+8,keyWidth,24,disabled?'#323953':ink,6)
-      label(letter,x,y+20,16,disabled?'#b9bed5':cream)
-    }
-    if(wait)arc(x,y,r-4,1-wait/cds[key],cream)
-    if(key==='field'&&sword.boost)arc(x,y,r-4,sword.boost/sword.maxBoost,mint)
-    else if(key==='field'&&p.energy>0&&!skills.field)arc(x,y,r-4,p.energy/100,gold)
-    if(key==='step')for(let i=0;i<2;i++)oval(x+31+i*14,y-40,7,7,i<skills.steps?mint:'#393557',ink,3)
-    if((key==='field'&&!disabled)||(key==='tooth'&&Hex.canTooth(p,skills.tooth)))
-      oval(x,y,r+3+2*Math.sin(time*8),r+3+2*Math.sin(time*8),'',gold,4)
+    ribbon(left,-29,w-7,70,edge)
+    ribbon(left,-36,w-7,70,disabled?'#5b536c':color)
+    const progress=pick&&!pick.instant?pick.progress:prompt?prompt[2]:null
+    drawText(desc,progress!==null?-2:8,pick?22:21,disabled&&!pick?white:edge,w-26)
+    if(progress!==null){rect(-w/2+20,13,w-40,10,edge);rect(-w/2+23,15,(w-46)*progress,6,yellow)}
+    ribbon(-26,-46,52,26,edge)
+    drawText(bookReady?'H':prompt?prompt[1].split(' ')[0]:binding,-33,16,white)
+    if(key==='step')for(let i=0;i<2;i++)oval(28+i*13,-25,5,5,i<skills.steps?'#63ffcb':'#5b536c',edge,2)
+    ctx.restore()
   }
 }
 function overlay(){
