@@ -140,18 +140,20 @@ try{
   const contacts=await game.evaluate(()=>{
     const e=enemies[0],draw=ctx.drawImage,results=[]
     const points={
-      'roach-idle':{crop:[64,135,708],point:[610,790]},
-      'roach-attack':{crop:[17,177,720],point:[680,686]},
-      'roach-defeated':{crop:[24,24,741],point:[520,365]}
+      // Measured opaque toe tips: rear 753+41 / near 794, rear 662+28 / near 690.
+      // Check BOTH feet, not just the one used to choose the frame's anchor.
+      'roach-idle':{crop:[64,135,708],points:[[243,794],[645,794]]},
+      'roach-attack':{crop:[17,177,720],points:[[316,690],[695,690]]},
+      'roach-defeated':{crop:[24,24,741],points:[[520,365]]}
     }
     let contact
     ctx.drawImage=function(image,...args){
       if(image===art.monsters){
         const key=Object.keys(points).find(k=>monsterFrames[k].rect[0]===args[0]&&monsterFrames[k].rect[1]===args[1])
         if(key){
-          const {crop,point}=points[key],ratio=args[2]/crop[2]
+          const {crop,points:feet}=points[key],ratio=args[2]/crop[2]
           const m=this.getTransform()
-          contact=m.b*(point[0]-crop[0])*ratio+m.d*(point[1]-crop[1])*ratio+m.f
+          contact=feet.map(([x,y])=>m.b*(x-crop[0])*ratio+m.d*(y-crop[1])*ratio+m.f)
         }
       }
       return draw.call(this,image,...args)
@@ -166,8 +168,8 @@ try{
             deaths=[{...e,dir,age:.06+time*.3,end:.62,hard:true}];enemies=[]
           }
           contact=undefined;frame()
-          if(contact===undefined||Math.abs(contact-e.floor)>.5)throw Error(`floating ${state} dir=${dir} clock=${time}: ${contact} vs ${e.floor}`)
-          results.push({state,dir,time,gap:contact-e.floor})
+          if(!contact||contact.some(y=>Math.abs(y-e.floor)>.5))throw Error(`floating ${state} dir=${dir} clock=${time}: ${contact} vs ${e.floor}`)
+          results.push({state,dir,time,gaps:contact.map(y=>y-e.floor)})
         }
       }
       // Airborne corpses descend to the same contact plane without an extra hop.
@@ -175,14 +177,48 @@ try{
       let previous=-Infinity
       for(const age of [0,.04,.08,.16,.24,.33]){
         deaths[0].age=age;frame()
-        if(contact<previous-.5||contact>e.floor+.5)throw Error('airborne corpse rises or sinks through floor')
-        previous=contact
+        if(contact[0]<previous-.5||contact[0]>e.floor+.5)throw Error('airborne corpse rises or sinks through floor')
+        previous=contact[0]
       }
-      if(Math.abs(contact-e.floor)>.5)throw Error('airborne corpse never grounds')
+      if(Math.abs(contact[0]-e.floor)>.5)throw Error('airborne corpse never grounds')
     }finally{ctx.drawImage=draw}
     return results.length
   })
   assert.equal(contacts,48,'both facings: idle, windup, attack, takeoff, landing and grounded defeat')
+
+  // Contact patches must move with mirrored/squashed feet, and disappear as soon
+  // as the body actually leaves the floor (including a hit that lifts idle art).
+  await setup()
+  assert.equal(await game.evaluate(()=>{
+    const e=enemies[0],ellipse=ctx.ellipse,fill=ctx.fill
+    const probe=document.createElement('canvas').getContext('2d')
+    probe.fillStyle='#10091db3'
+    const contactColor=probe.fillStyle
+    let patches=[],lastEllipse
+    ctx.ellipse=function(x,y,rx,ry,...rest){
+      const p=new DOMPoint(x,y).matrixTransform(this.getTransform())
+      lastEllipse=[p.x,p.y]
+      return ellipse.call(this,x,y,rx,ry,...rest)
+    }
+    ctx.fill=function(...args){
+      if(this.fillStyle===contactColor)patches.push(lastEllipse)
+      return fill.apply(this,args)
+    }
+    try{
+      for(const dir of [-1,1])for(const state of ['idle','attack','takeoff','land','air','lift']){
+        Object.assign(e,{dir,y:e.floor,spawn:0,prep:0,swing:state==='attack'?.2:0,flight:null})
+        if(['takeoff','land','air'].includes(state))e.flight={phase:state,t:.1}
+        if(['air','lift'].includes(state))e.y-=60
+        patches=[];frame()
+        if(['air','lift'].includes(state)){
+          if(patches.length)throw Error('contact patches follow airborne body')
+        }else if(patches.length!==2||patches.some(([,y])=>Math.abs(y-e.floor)>.5)||Math.abs(patches[0][0]-patches[1][0])<60){
+          throw Error('missing or misplaced individual foot shadows '+state)
+        }
+      }
+    }finally{ctx.ellipse=ellipse;ctx.fill=fill}
+    return true
+  }),true,'separate foot contacts follow both facings and squash, never airborne bodies')
 
   // Exercise actual packaging from a Toy-style nested URL as well as the offline data URLs.
   const root=resolve('output/web')
@@ -211,7 +247,7 @@ try{
   assert.equal(await loaded.evaluate(()=>mode),'pause')
   await web.screenshot({path:out+'/portrait-touch.png'})
   assert.deepEqual(errors,[])
-  console.log('大力螂 V3: 48 grounded contact checks, airborne corpse descent, stats/spawn, leap/pause/hit/landing, slam/dodge, kill/drop/retry, offline + Toy subdirectory and portrait touch passed')
+  console.log('大力螂 V3: 48 grounded poses with both feet, mirrored/squashed contact shadows, airborne corpse descent, stats/spawn, leap/pause/hit/landing, slam/dodge, kill/drop/retry, offline + Toy subdirectory and portrait touch passed')
 }finally{
   await browser.close()
   if(server)await new Promise(r=>server.close(r))
