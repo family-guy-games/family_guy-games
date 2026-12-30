@@ -58,13 +58,13 @@ const waves=[
 const totalFoes=waves.reduce((n,w)=>n+w.group.length,0)
 let wave=0, foes=[], shots=[], hazards=[], effects=[], elapsed=0, time=0, scene=0
 let ready=false, started=false, paused=false, ended=false, between=0, oilIn=0, playable=false, running=false
-let shake=0,flash=0,stop=0,muted=false,audio
+let shake=0,flash=0,stop=0,muted=SceneMusic.sfxMuted,audio
 let hexOrbs=[],hexPaused=!!Hex.pending()
 let pickups=[]
 const fallen=new WeakSet()
 const me={x:208,z:0,vz:0,dx:0,dir:1,stun:0,immune:0,jumps:0}
 const bindings={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',Space:'jump',
-  KeyJ:'jab',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyF:knight?'lasso':'tooth',KeyK:'field',Escape:'pause',KeyP:'pause',KeyM:'mute',KeyL:'exit'}
+  KeyN:'music',KeyJ:'jab',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyF:knight?'lasso':'tooth',KeyK:'field',Escape:'pause',KeyP:'pause',KeyM:'mute',KeyL:'exit'}
 const inputs=new Map()
 const held=name=>[...inputs.values()].includes(name)
 const axis=()=>Number(held('right'))-Number(held('left'))
@@ -1115,7 +1115,7 @@ const pads=touch?[
 ]
 if(knight)pads.push(['book',...(touch?[400,638,127]:[491,641,53]),'H','海克斯','#dac6ff'])
 if(counter)pads.push(['tooth',...(touch?[400,638,127]:[501,643,45]),'F','回牙',cream])
-const topKeys=touch?[['mute',416,55,39],['pause',1220,55,41]]:[['mute',1153,51,30],['pause',1230,51,30]]
+const topKeys=touch?[['mute',416,55,39],['pause',1220,55,41],['music',416,125,34]]:[['mute',1153,51,30],['pause',1230,51,30],['music',416,125,34]]
 function resetInputs(){
   clearOrbHold()
   inputs.clear()
@@ -1134,7 +1134,8 @@ function press(id,key){
   if(!audio&&window.AudioContext)audio=new AudioContext()
   if(audio?.state==='suspended')audio.resume().catch(()=>{})
   if(key==='book'){toggleBook();return}
-  if(key==='mute'){muted=!muted;return}
+  if(key==='music'){SceneMusic.toggle();return}
+  if(key==='mute'){muted=!muted;SceneMusic.setSfx(!muted);return}
   if(key==='pause'){pause(!paused);return}
   if(paused){
     if(key==='exit'){ended=true;level.exit()}
@@ -1188,7 +1189,7 @@ function padAt(ev){
   if(paused&&y>474&&y<558&&Math.abs(x-640)<280)return x>640?'pause':'exit'
   for(const [key,cx,cy,r] of topKeys){
     if(touch){
-      const top=16
+      const top=key==='music'?cy-r:16
       if(x>=cx-r&&x<cx+r&&y>=top&&y<top+2*r)return key
     }else if(Math.hypot(x-cx,y-cy)<r+8)return key
   }
@@ -1917,6 +1918,7 @@ function hud(){
   label('击倒',978,50,19,cream)
   label(boss?level.kills:level.kills+' / '+totalFoes,1047,50,23,gold)
   for(const [type,x,y] of topKeys){
+    if(type==='music'){SceneMusic.draw(ctx,x,y);continue}
     if(touch)oval(x,y,28,28,ink,cream,3)
     else oval(x,y,29,29,'#0e142eee','#827894',2)
     if(type==='pause'){
@@ -2106,6 +2108,7 @@ function overlay(){
   }
 }
 function render(){
+  SceneMusic.sync(paused||ended||hexPaused||Training.paused()||!!deck.book,!!boss)
   ctx.lineJoin=ctx.lineCap='round'
   if(deck.book){drawBook();return}
   ctx.save()

@@ -37,7 +37,7 @@ const cues={
   charge:[2.4,1.14,.25],laser:[3.7,.45,.35],boom:[4.3,1.51,.39],
   crow:[6,1.29,.32],spark:[7.4,.8,.23],pop:[8.3,.73,.36],wind:[9.2,22,.22]
 }
-let soundCtx,soundBank,ambient,muted=false
+let soundCtx,soundBank,ambient,muted=SceneMusic.sfxMuted
 function prepareSound(){
   if(soundBank)return soundBank
   if(!window.AudioContext)return Promise.resolve(null)
@@ -65,12 +65,7 @@ function sfx(name,rate=1,volume=1){
     node.playbackRate.value=rate
     gain.gain.value=level*volume
     node.connect(gain).connect(soundCtx.destination)
-    if(name==='wind'){
-      if(ambient||mode!=='play')return
-      ambient=node
-      node.loop=true;node.loopStart=offset;node.loopEnd=offset+duration
-      node.start(0,offset)
-    }else node.start(0,offset,duration)
+    if(name!=='wind')node.start(0,offset,duration)
   })
 }
 function syncSound(){
@@ -79,11 +74,7 @@ function syncSound(){
     soundCtx.suspend()
     return
   }
-  if(started&&mode==='play'){
-    if(!ambient)sfx('wind')
-  }else if(ambient){
-    ambient.stop();ambient=null
-  }
+  if(started&&mode==='play')unlockSound()
 }
 
 const species=[
@@ -1919,7 +1910,7 @@ function scene(){
 }
 
 const keys={ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',Space:'jump',KeyW:'jump',ArrowUp:'jump',KeyJ:'attack',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyK:'field',KeyF:'back',Escape:'pause',KeyP:'pause',Enter:'accept',Digit1:'pick0',Digit2:'pick1',Digit3:'pick2',Digit4:'pick3'}
-keys.KeyM='mute'
+keys.KeyM='mute';keys.KeyN='music'
 const touch=navigator.maxTouchPoints>0
 const pointers=new Map(),down=new Map()
 let buttons=[]
@@ -2098,6 +2089,7 @@ function modal(){
   choice(pause||retry?775:640,'accept',pause?'继续战斗':retry?(quest?'重战兔老大':'重战凶鸡'):feed&&feed.phase==='fail'?'再喂一次':next?'胡萝卜营救':'再来一局',mint)
 }
 function frame(){
+  SceneMusic.sync(mode!=='play'||hexPaused||Training.paused()||!!deck?.book,!!boss)
   c.setTransform(canvas.width/1280,0,0,canvas.height/720,0,0)
   c.lineJoin=c.lineCap='round'
   buttons=[]
@@ -2105,6 +2097,7 @@ function frame(){
   scene();status();rabbitCinemaCaption()
   if(mode==='play'){controls();Hex.drawExitGuide(c,hexOrbs,hero.x,cam,o=>o.y,clock)}
   else {buttons=[];modal()}
+  SceneMusic.draw(c);hit(377,92,78,66,'music')
 }
 function clearInput(){
   clearHexHold()
@@ -2114,7 +2107,7 @@ function clearInput(){
 }
 function activate(k){
   if(hexPaused||Training.paused())return
-  if(rabbitCinematic(boss)&&mode==='play'&&!['pause','mute','book'].includes(k))return
+  if(rabbitCinematic(boss)&&mode==='play'&&!['pause','mute','music','book'].includes(k))return
   if(k==='book'){deck.toggleBook();frame();return}
   if(!k)return
   if(k==='mini'&&mode==='lost'&&canRevive()){
@@ -2128,8 +2121,9 @@ function activate(k){
     },hero.hp)
     return
   }
+  if(k==='music'){SceneMusic.toggle();frame();return}
   if(k==='mute'){
-    muted=!muted
+    muted=!muted;SceneMusic.setSfx(!muted)
     if(!muted&&mode==='play')unlockSound()
   }else if(k==='levels'&&mode!=='play'&&!practice){
     clearInput();send('exit');return

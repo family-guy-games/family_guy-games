@@ -37,7 +37,7 @@ const assets=sources.map(async ([k,src])=>{
 })
 
 // 乒乓发球和击打用短促的音效，静音、暂停由横版输入层管理。
-let audio,muted=false
+let audio,muted=SceneMusic.sfxMuted
 function unlockSound(){
   if(!window.AudioContext||muted)return
   audio??=new AudioContext()
@@ -1532,7 +1532,7 @@ function bossStatus(){
 
 // 沿用横版输入、血条、键盘与触屏布局、暂停及重战菜单。
 const keys={ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',Space:'jump',KeyW:'jump',ArrowUp:'jump',KeyJ:'attack',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyK:'field',KeyF:'back',Escape:'pause',KeyP:'pause',Enter:'accept'}
-keys.KeyM='mute'
+keys.KeyM='mute';keys.KeyN='music'
 const touch=navigator.maxTouchPoints>0
 const pointers=new Map(),down=new Map()
 let buttons=[]
@@ -1561,8 +1561,9 @@ function activate(k){
   if(k==='levels'&&mode!=='play'&&!practice){
     clearInput();send('exit');return
   }
+  if(k==='music'){SceneMusic.toggle();frame();return}
   if(k==='mute'){
-    muted=!muted
+    muted=!muted;SceneMusic.setSfx(!muted)
     if(!muted&&mode==='play')unlockSound()
   }else if(k==='reset'||k==='accept'&&(mode==='won'||mode==='lost')){
     clearInput()
@@ -1815,6 +1816,7 @@ function modal(){
   choice(pause||retry?775:640,'accept',pause?'继续战斗':retry?'重战金满贯':won?'再来一局':'重试本关',mint)
 }
 function frame(){
+  SceneMusic.sync(mode!=='play'||hexPaused||Training.paused()||!!deck?.book,!!boss)
   c.setTransform(canvas.width/1280,0,0,canvas.height/720,0,0)
   c.lineJoin=c.lineCap='round'
   buttons=[]
@@ -1822,6 +1824,7 @@ function frame(){
   scene();status()
   if(mode==='play'){controls();Hex.drawExitGuide(c,hexOrbs,hero.x,cam,o=>o.y,clock)}
   else {buttons=[];modal()}
+  SceneMusic.draw(c);hit(377,92,78,66,'music')
 }
 reset(practice==='boss')
 let playable=false,running=false

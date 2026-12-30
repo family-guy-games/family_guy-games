@@ -1,5 +1,5 @@
 const keys={ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',Space:'jump',KeyW:'jump',ArrowUp:'jump',KeyJ:'attack',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyK:'field',KeyF:'back',Escape:'pause',KeyP:'pause',Enter:'accept'}
-keys.KeyM='mute'
+keys.KeyM='mute';keys.KeyN='music'
 const touch=navigator.maxTouchPoints>0
 const pointers=new Map(),down=new Map()
 let buttons=[]
@@ -17,8 +17,9 @@ function activate(k){
   if(k==='levels'&&mode!=='play'&&!practice){
     clearInput();send('exit');return
   }
+  if(k==='music'){SceneMusic.toggle();frame();return}
   if(k==='mute'){
-    muted=!muted
+    muted=!muted;SceneMusic.setSfx(!muted)
     if(!muted&&mode==='play')unlockSound()
   }else if(k==='reset'){
     // 「从头开始」交给宿主，先清掉本关临时海克斯再重新加载这一关。

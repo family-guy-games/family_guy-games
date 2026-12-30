@@ -113,12 +113,12 @@ export function catalog({release=false}={}){
 export function launcher(levels,offline,preview=false,single=false,minis=miniCatalog()){
   const list=levels.map(({id,title,file,maxKills})=>({id,title,file,maxKills}))
   const released=minis.filter(m=>m.published)
-  const runtime=read('core/session.js')+'\n'+read('core/combat.js')+'\n'+read('core/skills.js')+'\n'+read('core/junman-impact.js')+'\n'+read('core/turns.js')+
+  const runtime=read('core/session.js')+'\n'+read('core/scene-music.js')+'\n'+read('core/combat.js')+'\n'+read('core/skills.js')+'\n'+read('core/junman-impact.js')+'\n'+read('core/turns.js')+
     '\nconst skillArt=kit.style==="blade"?'+json(offline?embedded:art)+':run.hero==="lengmian-junman"?'+json(offline?junmanEmbedded:junmanArt)+':{}\n'+
     read('characters/maigei/cards.js')+'\n'+read('characters/maigei/view.js')
   new Script(runtime.replace('/* session */','{}'),{filename:'shared-runtime.js'})
   const host=read('platform/host.js').replace('/* config */',()=>json({list,preview,single,runtime,stickers:released.length?stickers:{},minis:released.map(({id,title,file})=>({id,title,file}))}))
-  const source=[trainingCode,hexCode,adventure,host,...(offline?levels:[]).map(l=>l.bundle),...(offline?released:[]).map(m=>m.bundle)].join(';\n')
+  const source=[trainingCode,hexCode,adventure,read('core/music.js'),host,...(offline?levels:[]).map(l=>l.bundle),...(offline?released:[]).map(m=>m.bundle)].join(';\n')
   return read('platform/index.html').replace('/* source */',()=>source)
 }
 

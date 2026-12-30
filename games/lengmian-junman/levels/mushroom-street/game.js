@@ -4,7 +4,7 @@ const p=level.player,hero=level.run.hero,character=level.character,knight=kit.st
 const face=({maigei:'maigei','lengmian-junman':'hero','qiao-bu-re':'qiao','xiao-cheng-xu':'xiao'})[hero]
 const slash=kit.ultimate,fieldDuration=slash.arena
 const art={}
-let ready=false,muted=false,audio
+let ready=false,muted=SceneMusic.sfxMuted,audio
 const canvas=document.createElement('canvas')
 canvas.width=W;canvas.height=H
 canvas.setAttribute('aria-label','菌街：A D 或左右键移动，空格跳跃，J 普攻，U I O 技能，K 大招，P 暂停')
@@ -741,7 +741,7 @@ function update(dt){
 }
 // Input: physical keys and touch pads share the same raw axis, so hallucination affects both.
 const bindings={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',Space:'jump',
-  KeyJ:'jab',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyF:knight?'lasso':'tooth',KeyK:'field',Escape:'pause',KeyP:'pause',KeyM:'mute',KeyL:'exit',KeyR:'retry'}
+  KeyN:'music',KeyJ:'jab',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyF:knight?'lasso':'tooth',KeyK:'field',Escape:'pause',KeyP:'pause',KeyM:'mute',KeyL:'exit',KeyR:'retry'}
 const touch=navigator.maxTouchPoints>0
 // 手机沿用正式关卡的中心点和触控宽度，桌面保留原来的圆形按键。
 const pads=touch?[
@@ -763,7 +763,7 @@ const pads=touch?[
 ]
 if(knight)pads.push(['book',...(touch?[400,638,127]:[491,641,53]),'H','海克斯','#dac6ff'])
 if(counter)pads.push(['tooth',...(touch?[400,638,127]:[501,643,45]),'F','回牙',cream])
-const topKeys=touch?[['mute',416,55,39],['pause',1220,55,41]]:[['mute',1153,51,30],['pause',1230,51,30]]
+const topKeys=touch?[['mute',416,55,39],['pause',1220,55,41],['music',416,125,34]]:[['mute',1153,51,30],['pause',1230,51,30],['music',416,125,34]]
 function resetInputs(){
   inputs.clear()
   clearOrbHold()
@@ -782,7 +782,8 @@ function press(id,key){
   if(!audio&&window.AudioContext)audio=new AudioContext()
   if(audio?.state==='suspended')audio.resume().catch(()=>{})
   if(key==='book'){toggleBook();return}
-  if(key==='mute'){muted=!muted;return}
+  if(key==='music'){SceneMusic.toggle();return}
+  if(key==='mute'){muted=!muted;SceneMusic.setSfx(!muted);return}
   if(key==='pause'){pause(!paused);return}
   if(paused){
     if(key==='exit'){ended=true;level.exit()}else if(key==='retry'){ended=true;level.restart()}
@@ -838,7 +839,7 @@ function padAt(ev){
   if(paused&&y>555&&y<592&&x>735&&x<930)return 'retry'
   for(const [key,cx,cy,r] of topKeys){
     if(touch){
-      const top=16
+      const top=key==='music'?cy-r:16
       if(x>=cx-r&&x<cx+r&&y>=top&&y<top+2*r)return key
     }else if(Math.hypot(x-cx,y-cy)<r+8)return key
   }
@@ -1861,6 +1862,7 @@ function hud(){
   label('击倒',978,50,19,cream)
   label(level.kills+' / '+totalFoes,1047,50,23,gold)
   for(const [type,x,y] of topKeys){
+    if(type==='music'){SceneMusic.draw(ctx,x,y);continue}
     if(touch)oval(x,y,28,28,ink,cream,3)
     else oval(x,y,29,29,'#0e142eee','#827894',2)
     if(type==='pause'){
@@ -2208,6 +2210,7 @@ function drawEntryWarning(){
  ctx.restore()
 }
 function render(){
+  SceneMusic.sync(paused||ended||hexPaused||Training.paused()||!!deck.book,!!boss)
  ctx.lineJoin=ctx.lineCap='round'
  if(deck.book){drawBook();return}
  ctx.save()
