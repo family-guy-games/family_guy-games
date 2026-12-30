@@ -1,3 +1,4 @@
+import {checkLoveChick} from '../levels/upside-down-street/check-love-chick.mjs'
 import {offlineFile,screenshotDir} from '../platform/output.mjs'
 import {pack,launcher} from '../platform/levels.mjs'
 import {writeFileSync,mkdirSync} from 'node:fs'
@@ -37,6 +38,7 @@ try{
   const url=pathToFileURL(offlineFile).href
   await p.addInitScript(()=>{window.requestAnimationFrame=()=>0})
   let levelPage=await enterScene(p,url+'?practice=1')
+  await checkLoveChick(levelPage)
   console.log(await levelPage.evaluate(()=>{
     function check(test,key){if(!test)throw Error(key)}
     function advance(time){
@@ -59,8 +61,9 @@ try{
     check(hero.x===x&&hero.act.type==='upper'&&!teeth,'return')
     const random=Math.random
     Math.random=()=>.99
-    reset();enter(2);started=true;enemyTick(0);check(enemies[0].buff&&enemies[1].buff,'buff')
-    enemies.forEach(e=>e.spawn=0)
+    reset();enter(2);started=true;enemies.forEach(e=>e.spawn=0)
+    const cheer=enemies.find(e=>e.type===3);cheer.lovePhase='wave';cheer.loveTime=1
+    enemyTick(0);check(enemies[0].buff&&enemies[1].buff,'buff')
     const flag=enemies[2];hero.x=flag.x-16;flag.hp=1;attack();advance(.07)
     check(enemies.length===3&&enemies.every(e=>!e.buff),'buff cleared')
     check(deaths.length===1&&deaths[0].type===3,'death anim plays')
@@ -172,7 +175,7 @@ try{
     function revived(label){
       check(mode==='play'&&started,label+' resumes the fight')
       check(hero.hp===hero.maxHp&&hero.x===cam+200&&hero.y===arenaY,label+' hero is full at the arena start')
-      check(boss.hp===440&&boss.max===440&&boss.phase==='intro'&&!boss.rage&&!boss.finale&&!boss.death,
+      check(boss.hp===roosterBars[0]&&boss.max===roosterBars[0]&&boss.phase==='intro'&&!boss.rage&&!boss.finale&&!boss.death,
         label+' rooster restarts at full health in the first phase')
       check(kills===0,label+' does not keep the previous boss kill')
     }
@@ -283,9 +286,9 @@ try{
     }
     check(berryPoop({form:1,dying:0})&&!berryPoop({form:1,dying:1}),'poop look only while alive')
     e=lone()
-    check(e.hp===45&&e.power===6&&e.wind===.8&&e.speed===90&&e.blast===11&&e.radius===120,'berry stats')
+    check(e.hp===Difficulty.health(50)&&e.power===Difficulty.hit(8)&&e.wind===.8&&e.speed===90&&e.blast===Difficulty.hit(14)&&e.radius===120,'berry stats')
     hero.x=e.x-330;e.delay=0;advance(1.7)
-    check(hero.hp===94,'lob hits a player who stands still')
+    check(hero.hp===100-e.power,'lob hits a player who stands still')
     e=lone();hero.x=e.x-330;e.delay=0;advance(.82)
     check(shots.length===1&&shots[0].g&&!e.prep,'lob released')
     hero.x-=150;advance(1.2)
@@ -313,7 +316,7 @@ try{
     hero.x=e.x-80;advance(.3)
     check(e.x===x&&e.dying>0&&!kills,'berry stands still while the ring shows')
     advance(.3)
-    check(!enemies.length&&kills===1&&hero.hp===89&&cleared,'burst hurts nearby player and counts once')
+    check(!enemies.length&&kills===1&&hero.hp===100-e.blast&&cleared,'burst hurts nearby player and counts once')
     advance(1);check(kills===1,'no double count')
     e=lone();e.hp=0;e.dying=.1;hero.x=e.x-200;advance(.2)
     check(kills===1&&hero.hp===100,'burst misses players outside the radius')
@@ -380,7 +383,7 @@ try{
     advance(2.5)
     check(kills===1&&cleared,'field does not stall the burst')
     reset();enter(1)
-    check(enemies.some(m=>m.type===berryType&&!m.dying&&m.hp===45)&&!kills&&!hero.poison,'retry restores berries')
+    check(enemies.some(m=>m.type===berryType&&!m.dying&&m.hp===Difficulty.health(50))&&!kills&&!hero.poison,'retry restores berries')
     return 'Blueberry states OK'
   }))
   const run=await levelPage.evaluate(()=>{
@@ -449,7 +452,7 @@ try{
     const last=first()
     reset()
     return [start,elite,flag,last,first()]
-  }),[[122,11],[314,18],0,[122,11],[122,11]])
+  }),[[122,11],[314,18],14,[122,11],[122,11]])
   const failedAssets=[]
   p.on('requestfailed',request=>failedAssets.push(request.url()))
   await p.goto(pathToFileURL('playground/海克斯试抽.html').href)
@@ -474,6 +477,7 @@ try{
   phone.setDefaultTimeout(20000);phone.setDefaultNavigationTimeout(20000)
   phone.on('pageerror',e=>errors.push(e.stack))
   let mobile=await enterScene(phone,url+'?practice=1')
+  assert(await mobile.evaluate(()=>touch&&navigator.maxTouchPoints===1),'portrait touch device initialized')
   await phone.bringToFront()
   const tap=(x,y)=>phone.touchscreen.tap(390-y*390/720,422+(x-640)*390/720)
   await tap(1220,55);assert.equal(await mobile.evaluate(()=>mode),'pause')
@@ -485,6 +489,8 @@ try{
     step=()=>{}
   })
   await tap(1197,638)
+  // Wait for the real touch to take effect while physics is frozen.
+  await mobile.waitForFunction(()=>hero.vy<0&&!hero.ground&&hero.jumps===1,null,{polling:30,timeout:2000})
   assert(await mobile.evaluate(()=>{
     const update=window.__qaJumpStep
     try{
@@ -503,6 +509,7 @@ try{
   await tap(416,55)
   await mobile.waitForFunction(()=>!muted&&soundCtx.state==='running')
   await phone.setViewportSize({width:844,height:390});mobile=await enterScene(phone,url+'?practice=1')
+  assert(await mobile.evaluate(()=>touch&&navigator.maxTouchPoints===1),'landscape touch device initialized')
   const tapMobile=async key=>{
     const {x,y}=await mobile.evaluate(key=>{
       const b=buttons.find(b=>b.key===key)
@@ -1248,6 +1255,7 @@ assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,h
     await again.evaluate(()=>{startRabbit();activate('pause');frame()})
     const resume=await canvasPoint(page,775,526)
     await page.touchscreen.tap(resume.x,resume.y)
+    await again.waitForFunction(()=>mode==='play',null,{polling:30,timeout:2000})
     assert.equal(await again.evaluate(()=>mode),'play')
     await again.evaluate(()=>{hero.inv=0;hero.hp=1;damage(30,1);frame()})
     assert.equal(await again.evaluate(()=>mode),'lost')
@@ -1286,4 +1294,8 @@ assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,h
   assert.equal(bugHit.fieldEnergy,0)
   assert.equal(bugHit.fieldLeft,0)
   assert.deepEqual(errors,[]);console.log('Touch, rotation and direct boss launch OK')
+}catch(error){
+  // Preserve the assertion when browser cleanup itself also times out.
+  console.error('[qa/check] original failure',error)
+  throw error
 }finally{await checkedStep('browser close',()=>b.close(),10000)}

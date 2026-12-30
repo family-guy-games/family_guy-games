@@ -25,7 +25,7 @@ try{
       return e
     }
     check(art.monsters.complete&&art.monsters.naturalWidth===2304,'packed monster atlas decoded')
-    check(species.slice(0,5).map(s=>s[0]).join('|')==='忧郁拳手|呕蛋炮手|大力螂|纯爱战士|赢叽副官','names')
+    check(species.slice(0,5).map(s=>s[0]).join('|')==='忧郁拳手|呕蛋炮手|大力螂|纯爱雏鸡|赢叽副官','names')
     check(species[10][0]==='爆浆麻将莓','berry name')
     check(species.slice(0,5).map(s=>s[1]).join()==='54,43,132,48,216','authored health unchanged')
     check([0,1,2,3,4,10].map(type=>enemyStats(type,1).hp).join()==='49,39,125,43,205,45','main calibrated health')

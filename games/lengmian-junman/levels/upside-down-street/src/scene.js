@@ -326,11 +326,11 @@ function berry(e){
 function monsters(){
   for(const e of enemies){
     const ready=spawnPose(e.spawn).t>=1
-    if(e.type===3&&ready){
+    if(loveWaving(e)&&ready){
       const x=e.x,y=e.y-44
       c.save()
-      oval(x,y+36,479,31,'#ffde391c','#ffe57d99',2)
-      for(const m of enemies.filter(v=>v.buff)){
+      oval(x,y+36,60,12,'#ffde391c','#ffe57d99',2)
+      for(const m of enemies.filter(v=>v.buff&&v!==e)){
         c.setLineDash([12,10]);c.lineDashOffset=-clock*43
         line([x,y,m.x,m.y-m.h*.4],yellow,3);c.setLineDash([])
       }
@@ -356,6 +356,7 @@ function monsters(){
   for(const e of enemies){
     const {x,y,h,type}=e
     if(type===berryType){berry(e);continue}
+    if(type===3){drawLoveChick(e);continue}
     const attacking=e.swing>0||type===3&&sin(clock*5)>0
     const idx=type+(attacking?5:0),[a,b,w,l]=enemyFrames[idx]
     const s=h/enemyFrames[type][3]
@@ -447,6 +448,14 @@ function drawDeaths(){
     if(d.type===berryType){
       move(d.x,d.y);c.globalAlpha=1-clamp((d.age-.26)/.44,0,1)
       monsterSprite(monsterPose(d,true),d.h*1.45,d.dir);end()
+      continue
+    }
+    if(d.type===3){
+      const p=deathPose(d)
+      const x=d.x+d.dir*(easeOutCubic(p.fly)*(d.hard?104:64)+(d.hard?18:10)*easeOutCubic(p.ground))
+      const y=d.y-p.hop*(d.hard?64:42)-p.bounce*(d.hard?15:9)
+      deathCloud(x,d.y-d.h*.5-10*p.poof,d.h*.34+10,p.poof)
+      if(p.t<.82)drawLoveDeath(d,x,y,p)
       continue
     }
     const p=deathPose(d),key=monsterPose(d,true)
