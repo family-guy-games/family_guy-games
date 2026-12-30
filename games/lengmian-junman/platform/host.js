@@ -83,8 +83,11 @@
     clearScreen()
     root.classList.toggle('follow-canvas',followCanvas)
     element('h1',title)
-    const musicButton=button(audioPrefs.music?'♪ 音乐开':'♪ 音乐关',()=>{musicSetting(!audioPrefs.music);musicButton.textContent=audioPrefs.music?'♪ 音乐开':'♪ 音乐关'})
-    musicButton.className='music-menu-button'
+    // Keep failure, save and settlement action menus exactly as before.
+    if(['冷面俊男历险记','继续冒险','冒险完成'].includes(title)||/^单关(?:试玩|调试) · /.test(title)){
+      const musicButton=button(audioPrefs.music?'♪ 音乐开':'♪ 音乐关',()=>{musicSetting(!audioPrefs.music);musicButton.textContent=audioPrefs.music?'♪ 音乐开':'♪ 音乐关'})
+      musicButton.className='music-menu-button'
+    }
     if(!storage)element('p','浏览器未开放存储，进度仅保留到本页关闭')
   }
   let loader=null

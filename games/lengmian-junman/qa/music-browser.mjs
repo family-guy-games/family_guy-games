@@ -78,6 +78,22 @@ const rows=[]
 await new Promise(r=>server.listen(0,'127.0.0.1',r))
 const url='http://127.0.0.1:'+server.address().port+'/toy/lengmian-junman/index.html'
 try{
+ const menu=await browser.newPage({viewport:{width:1280,height:720}})
+ await menu.addInitScript(hook);await menu.goto(url)
+ assert.equal(await menu.locator('.music-menu-button').count(),1,'selection has independent music switch')
+ await menu.locator('.music-menu-button').click()
+ assert.equal(await menu.evaluate(()=>JSON.parse(localStorage.getItem('junman.audio.v1')).music),false)
+ await menu.reload()
+ assert.match(await menu.locator('.music-menu-button').innerText(),/音乐关/)
+ await menu.locator('.music-menu-button').click()
+ assert.equal(await menu.evaluate(()=>JSON.parse(localStorage.getItem('junman.audio.v1')).music),true)
+ await menu.evaluate(()=>localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(Adventure.begin('lengmian-junman','upside-down-street'))))
+ await menu.reload()
+ assert.equal(await menu.locator('.music-menu-button').count(),1,'continue menu has switch')
+ await menu.close()
+ console.log('Music selection/continue menu switch and reload persistence PASS')
+ if(process.env.MUSIC_MENU_ONLY==='1')process.exitCode=0
+ else {
  for(const role of channels)for(const [i,stage] of stages.entries()){
   const page=await browser.newPage({viewport:{width:1280,height:720}})
   page.setDefaultTimeout(12000)
@@ -167,4 +183,5 @@ try{
   rows.push({stage:stages[index],touch:[width,height],passed:true});await p.close()
  }
  writeFileSync(screenshotDir+'/music-browser.json',JSON.stringify(rows,null,2))
+ }
 }finally{await browser.close();server.close()}
