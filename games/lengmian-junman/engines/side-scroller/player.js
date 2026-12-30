@@ -126,7 +126,7 @@ function press(k){
   if(k==='attack'){
     const orb=quickPickupOrb()
     if(orb){
-      if(Hex.open()){orb.used=true;hexPaused=true;clearInput()}
+      if(Hex.open()){orb.used=true;hexOrbs=hexOrbs.filter(o=>!o.used);hexPaused=true;clearInput()}
       return
     }
     if(pickupOrb())return

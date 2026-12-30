@@ -716,7 +716,10 @@ try{
     return out
   })
   const setupOrb=air=>level.evaluate(air=>{
-    boss=null;enemies=[];shots=[];fruit=[];hexOrbs=[];hexPaused=false;started=true
+    boss=null;enter(0);shots=[];fruit=[];hexOrbs=[];hexPaused=false;started=true
+    // Keep a remote live enemy: this contract tests combat-time long hold,
+    // not the new quick-pickup action in a cleared district.
+    enemies=[enemies[0]];Object.assign(enemies[0],{hp:999,x:1000,spawn:0,stun:999,prep:0,delay:999,push:0})
     hero.x=300;hero.y=roads[0][2];hero.dir=1;hero.vy=0;hero.ground=true;hero.inv=999
     hero.act=null;hero.charge=0;hero.stun=0
     const floor=hero.y-66
@@ -1490,7 +1493,10 @@ try{
   await phoneLevel.evaluate(()=>Promise.all(assets))
   await phoneLevel.waitForFunction(()=>playable,null,{timeout:4000})
   await phoneLevel.evaluate(()=>{
-    boss=null;enemies=[];shots=[];fruit=[];hexOrbs=[];hexPaused=false;started=true
+    boss=null;enter(0);shots=[];fruit=[];hexOrbs=[];hexPaused=false;started=true
+    // Keep a remote live enemy: this contract tests combat-time long hold,
+    // not the new quick-pickup action in a cleared district.
+    enemies=[enemies[0]];Object.assign(enemies[0],{hp:999,x:1000,spawn:0,stun:999,prep:0,delay:999,push:0})
     hero.x=300;hero.y=roads[0][2];hero.vy=0;hero.ground=true;hero.inv=999
     hero.act=null;hero.charge=0;hero.stun=0
     hexOrbs=[{x:hero.x,y:hero.y-66,vy:0,floor:hero.y-66,phase:0,hold:0}]

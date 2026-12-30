@@ -798,7 +798,7 @@ function press(id,key){
   if(key==='exit'||bossLocked()||film)return
   if(key==='jab'&&!held('jab')){
     const orb=quickPickupOrb()
-    if(orb){if(Hex.open()){orb.used=true;hexPaused=true;resetInputs()}return}
+    if(orb){if(Hex.open()){orb.used=true;orbs=orbs.filter(o=>!o.used);hexPaused=true;resetInputs()}return}
   }
   if(between){
     if(['left','right','jab'].includes(key))inputs.set(id,key)

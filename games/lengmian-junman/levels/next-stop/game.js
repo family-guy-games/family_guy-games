@@ -1147,7 +1147,7 @@ function press(id,key){
   if(key==='exit')return
   if(key==='jab'&&!held('jab')){
     const orb=quickPickupOrb()
-    if(orb){if(Hex.open()){orb.used=true;hexPaused=true;resetInputs()}return}
+    if(orb){if(Hex.open()){orb.used=true;hexOrbs=hexOrbs.filter(o=>!o.used);hexPaused=true;resetInputs()}return}
   }
   if(between||film){
     if(['left','right','jab'].includes(key))inputs.set(id,key)

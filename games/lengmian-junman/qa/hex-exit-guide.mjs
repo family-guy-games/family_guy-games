@@ -15,7 +15,7 @@ const install=({arena,id,count=2,last=false,offscreen=false,noDrop=false})=>{
  const road=()=>id==='carrot-rescue'?path[stage]:roads[stage]
  const state=()=>({zone:zone(),camera:arena?0:cam,x:actor().x,y:arena?actor().z:actor().y,ground:arena?actor().z===0:actor().ground,
    balls:balls().filter(o=>!o.used).map(o=>({x:o.x,y:o.y,hold:o.hold||0})),warning:Hex.exitGuideActive(balls()),
-   cleared:arena?(id==='mushroom-street'?!foes.length&&!burrows.length:between>0):cleared,boss:!!boss,feed:id==='carrot-rescue'?!!feed:false,waiting:!!Hex.pending()||hexPaused,action:arena?skills.move?.type:hero.act?.type,canPick:!!pickupOrb(),input:arena?[...inputs.values()]:[...held]})
+   cleared:arena?(id==='mushroom-street'?!foes.length&&!burrows.length:between>0):cleared,boss:!!boss,feed:id==='carrot-rescue'?!!feed:false,waiting:!!Hex.pending()||hexPaused,action:arena?skills.move?.type:hero.act?.type,canPick:!!pickupOrb(),instant:pickupFeedback()?.instant??false,input:arena?[...inputs.values()]:[...held]})
  Math.random=()=>noDrop ? .99 : 0
  if(arena){
    resetInputs();skills.interrupt();skills.move=skills.charge=null;skills.field=0;started=true;boss=null;between=0;hexPaused=false;hazards=[];shots=[];if(last)spawn(waves.length-1)
@@ -109,7 +109,12 @@ try{
     const s=await run(),nearest=s.balls.slice().sort((a,b)=>Math.abs(a.x-s.x)-Math.abs(b.x-s.x))[0]
     const direction=s.x>nearest.x?'left':'right'
     await down(direction);await run('approach');await up(direction);await run('advance',120)
-    console.log('pickup-before',l.id,hero,count,JSON.stringify(await run()));await down(attack);await run('advance',185);console.log('pickup-after',JSON.stringify(await run()))
+    const near=await run();assert.equal(near.instant,true,l.id+' cleared district immediately shows pickup')
+    await page.screenshot({path:dir+'/'+l.id+'-'+(mobile?(viewport.width<viewport.height?'portrait':'landscape'):'desktop')+(last?'-last':'')+'-quick-'+count+'.png'})
+    await down(attack);await up(attack)
+    const opened=await run();assert(opened.waiting,l.id+' one fresh press opens pickup without advancing time')
+    assert.equal(opened.balls.length,count-1,l.id+' quick input consumes exactly one orb')
+
     await page.locator('.hex-layer').waitFor({timeout:8000})
     await up(attack)
     const pending=await run()
