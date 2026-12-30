@@ -7,6 +7,36 @@
     "art/fury.png"
   ],
   "transparency": "local chroma key",
+  "local_edits": {
+    "roach_rear_foot": {
+      "roach-idle": {
+        "box": [
+          190,
+          610,
+          400,
+          800
+        ],
+        "ankle": 690,
+        "lower": 41
+      },
+      "roach-attack": {
+        "box": [
+          280,
+          612,
+          448,
+          670
+        ],
+        "ankle": 628,
+        "lower": 28,
+        "protect": [
+          280,
+          612,
+          310,
+          620
+        ]
+      }
+    }
+  },
   "frames": [
     {
       "frame": "boxer-idle",

@@ -287,6 +287,14 @@ function monsterSprite(key,h,dir=-1,tile=0){
   if(f.face)spriteTileFace(tile,f.face,dir)
   c.restore()
 }
+function roachFootShadow(key,h,dir){
+  const f=monsterFrames[key]
+  if(!f?.feet)return
+  const [ax,ay]=f.anchor,s=h/f.body
+  // Separate contact patches follow the two planted claws, including mirroring
+  // and the takeoff/landing squash. Airborne poses have no contact shadow.
+  for(const [x,y,r] of f.feet)oval(-dir*(x-ax)*s,(y-ay)*s,r*s,3,'#10091db3')
+}
 function berry(e){
   const {x,y,h,dir}=e,sp=spawnPose(e.spawn),cute=e.dying>berryWarn,poop=berryPoop(e)
   oval(x,e.floor,46*sp.sh,7*sp.sh,'#100d316b')
@@ -360,13 +368,16 @@ function monsters(){
     const xDraw=x-e.dir*90*(1-sp.drop),yDraw=y-(1-sp.drop)*(y+h+30)
     c.save()
     move(xDraw,yDraw-abs(bob)*3,e.dir*.16*sp.st,sp.sx,sp.sy)
-    if(e.flash)c.filter='brightness(3)'
-    if(e.buff){c.shadowColor=yellow;c.shadowBlur=15}
     const key=monsterPose(e)
     if(key){
-      // Entry animation and foot anchors apply equally to every approved pose.
       const squash=e.flight?.phase==='takeoff'?.88:e.flight?.phase==='land'?.92:1
       c.scale(1/squash,squash)
+      if(type===2&&y===e.floor&&sp.t>=1)roachFootShadow(key,h,e.dir)
+    }
+    if(e.flash)c.filter='brightness(3)'
+    if(e.buff){c.shadowColor=yellow;c.shadowBlur=15}
+    if(key){
+      // Entry animation and foot anchors apply equally to every approved pose.
       monsterSprite(key,h,e.dir)
     }else{
     c.scale(-e.dir*s,s)
