@@ -1,4 +1,4 @@
-const {run:initialRun,practice,preview,debug,canPlayMini}=/* session */
+const {run:initialRun,practice,preview,debug,canPlayMini,audioPrefs={}}=/* session */
 function freezeRun(state){
   Object.freeze(state.boons)
   Object.freeze(state.completed)
@@ -42,3 +42,25 @@ function send(type,kills,hp,bossEscaped){
 }
 addEventListener('error',()=>send('error'))
 addEventListener('unhandledrejection',()=>send('error'))
+
+
+// The simulation and input still run at the display's rAF cadence; only
+// presentation is budgeted to an average of 60 frames/second. Preserve phase
+// across high-refresh callbacks (e.g. 144Hz alternates 2/3 ticks), never
+// replay missed paints, and restart the paint clock after visibility gaps.
+function createRenderGate(){
+  const interval=1000/60
+  let deadline=null,previous=null
+  return now=>{
+    if(!Number.isFinite(now)){deadline=previous=null;return true}
+    if(previous===null||now<previous||now-previous>100){
+      previous=now;deadline=now+interval;return true
+    }
+    previous=now
+    // rAF timestamp rounding/jitter at a nominal 60Hz must not halve FPS.
+    if(now+.5<deadline)return false
+    deadline+=interval*Math.max(1,Math.floor((now-deadline)/interval)+1)
+    return true
+  }
+}
+const shouldRenderFrame=createRenderGate()

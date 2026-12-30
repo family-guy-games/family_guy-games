@@ -37,7 +37,7 @@ const assets=sources.map(async ([k,src])=>{
 })
 
 // 乒乓发球和击打用短促的音效，静音、暂停由横版输入层管理。
-let audio,muted=false
+let audio,muted=SceneMusic.sfxMuted
 function unlockSound(){
   if(!window.AudioContext||muted)return
   audio??=new AudioContext()
@@ -50,12 +50,14 @@ function syncSound(){
 }
 const cues={
   swing:[295,79,.12],dash:[620,85,.15],hit:[292,43,.13],heavy:[177,38,.19],spark:[422,1100,.23],
-  boom:[140,34,.32],pop:[630,1260,.12],serve:[949,470,.075],return:[530,1450,.1],whistle:[860,1330,.19],
+  charge:[180,690,.48],boom:[140,34,.32],pop:[630,1260,.12],serve:[949,470,.075],return:[530,1450,.1],whistle:[860,1330,.19],
   smash:[1450,81,.21],splash:[323,55,.41],bubble:[231,910,.19],coins:[663,1718,.21],clink:[1428,518,.22]
 }
 function sfx(name,rate=1,volume=1){
   if(!audio||muted||audio.state!=='running')return
-  const [from,to,duration]=cues[name]
+  const cue=cues[name]
+  if(!Array.isArray(cue))return
+  const [from,to,duration]=cue
   const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime
   o.type=name==='serve'||name==='pop'?'sine':'triangle'
   o.frequency.setValueAtTime(from*rate,t)
@@ -290,7 +292,7 @@ function contact(a,e){
       e.stun=max(e.stun,hard?.27:.105)
     }
     stunSurvivor(a,e)
-    if([0,1].includes(e.type)&&!e.leap&&JunmanImpact.launchField(e,a,fieldEdge(e,a))){shake=max(shake,11);burst(e.x,e.y-e.h*.5,'#9afaff',125);label(e.x,e.y-e.h-60,'冲飞！',mint,34)}
+    if([0,1].includes(e.type)&&!e.leap&&a.junmanFieldBurst&&JunmanImpact.launchField(e,a,fieldEdge(e,a))){shake=max(shake,11);burst(e.x,e.y-e.h*.5,'#9afaff',125);label(e.x,e.y-e.h-60,'冲飞！',mint,34)}
     if([0,1].includes(e.type)&&!e.leap&&JunmanImpact.launch(e,a,hero.dir,false,amount)){
       shake=max(shake,10);burst(e.x,e.y-e.h*.5,'#fff0a4',94)
       label(e.x,e.y-e.h-60,a.junmanImpact==='upper'?'挑飞！':a.junmanImpact==='slam'?'下劈！':'击飞！',yellow,32)
@@ -856,7 +858,7 @@ function step(dt){
     orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
     // 发球落地后，只有站立且普攻范围内没有敌人时，按住普攻才累计拾取进度。
     const near=pickupOrb()===orb
-    if(near&&held.has('attack'))orb.hold=(orb.hold||0)+dt
+    if(near&&!quickPickupReady()&&held.has('attack'))orb.hold=(orb.hold||0)+dt
     else orb.hold=0
     if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
       orb.used=true;hexPaused=true;clearInput();syncSound()
@@ -1532,7 +1534,7 @@ function bossStatus(){
 
 // 沿用横版输入、血条、键盘与触屏布局、暂停及重战菜单。
 const keys={ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',Space:'jump',KeyW:'jump',ArrowUp:'jump',KeyJ:'attack',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyK:'field',KeyF:'back',Escape:'pause',KeyP:'pause',Enter:'accept'}
-keys.KeyM='mute'
+keys.KeyM='mute';keys.KeyN='music'
 const touch=navigator.maxTouchPoints>0
 const pointers=new Map(),down=new Map()
 let buttons=[]
@@ -1561,8 +1563,9 @@ function activate(k){
   if(k==='levels'&&mode!=='play'&&!practice){
     clearInput();send('exit');return
   }
+  if(k==='music'){SceneMusic.toggle();frame();return}
   if(k==='mute'){
-    muted=!muted
+    muted=!muted;SceneMusic.setSfx(!muted)
     if(!muted&&mode==='play')unlockSound()
   }else if(k==='reset'||k==='accept'&&(mode==='won'||mode==='lost')){
     clearInput()
@@ -1638,15 +1641,18 @@ onkeyup=e=>{const k=down.get(e.code);down.delete(e.code);release(k)}
 onblur=()=>{if(playable&&!hexPaused&&!Training.paused()&&!deck?.book&&started&&mode==='play')activate('pause');clearInput()}
 document.onvisibilitychange=()=>{if(document.hidden)onblur()}
 function resize(){
-  const z=clamp(max(innerWidth,innerHeight)*devicePixelRatio/1280,1,2)
-  canvas.width=Math.round(1280*z);canvas.height=Math.round(720*z)
+  // CSS handles screen fitting/orientation; keep the backing store in the
+  // same 1280x720 logical resolution used by the arena stages. No high-DPI
+  // supersampling, and do not clear an unchanged canvas on browser resize.
+  if(canvas.width!==1280)canvas.width=1280
+  if(canvas.height!==720)canvas.height=720
 }
 let previous
 function loop(now){
-  const dt=min(.067,(now-(previous||now))/1000);previous=now
+  const dt=min(.067,max(0,(now-(previous??now))/1000));previous=now
   const count=Math.ceil(dt*120)
   for(let i=0;i<count;i++)step(dt/count)
-  frame()
+  if(shouldRenderFrame(now))frame()
   requestAnimationFrame(loop)
 }
 
@@ -1709,7 +1715,7 @@ function skill(key,x,y,w,binding,name,col){
   const pressed=held.has(key),cd=hero.cd[key==='back'&&sword()?'lasso':key]
   const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:Hex.canTooth(hero,teeth))||key==='field'&&!(run.hero==='lengmian-junman'&&field&&!hero.fieldBurstUsed)&&(field||hero.energy<100||sword()&&blade.sword.boost)
   // 靠近发球并按住普攻 0.8 秒后，普攻键显示「拾取」和到 1.5 秒确认的进度条。
-  const pick=key==='attack'?Hex.holdUi(pickupOrb()?.hold):0
+  const pick=key==='attack'?pickupFeedback():null
   hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
   move(x,y+(pressed?4:0),0,1,touch?1.32:1)
   ribbon(-w/2+3,-29,w-7,70,ink)
@@ -1717,10 +1723,10 @@ function skill(key,x,y,w,binding,name,col){
   const t=key==='field'?(sword()?blade.sword.boost:field):cd
   if(key==='field')name=sword()?kit.ultimate.name:hero.fieldCharge?'蓄拳':run.hero==='lengmian-junman'&&field&&!hero.fieldBurstUsed?'爆拳':hero.energy===100?'力场就绪':'力场 '+hero.energy+'%'
   const desc=pick?'拾取':key==='field'&&hero.fieldCharge?'蓄拳':off&&t?t.toFixed(1):name
-  text(desc,0,touch?pick?-9:0:pick?-2:8,pick?22:touch?23:21,off&&!pick?white:ink,0,w-26)
-  if(pick){
+  text(desc,0,touch?pick&&!pick.instant?-9:0:pick&&!pick.instant?-2:8,pick?22:touch?23:21,off&&!pick?white:ink,0,w-26)
+  if(pick&&!pick.instant){
     rect(-w/2+20,touch?9:13,w-40,10,ink)
-    rect(-w/2+23,touch?11:15,(w-46)*pick,6,yellow)
+    rect(-w/2+23,touch?11:15,(w-46)*pick.progress,6,yellow)
   }
   if(!touch){
     ribbon(-26,-46,52,26,ink)
@@ -1815,6 +1821,7 @@ function modal(){
   choice(pause||retry?775:640,'accept',pause?'继续战斗':retry?'重战金满贯':won?'再来一局':'重试本关',mint)
 }
 function frame(){
+  SceneMusic.sync(mode!=='play'||hexPaused||Training.paused()||!!deck?.book,!!boss)
   c.setTransform(canvas.width/1280,0,0,canvas.height/720,0,0)
   c.lineJoin=c.lineCap='round'
   buttons=[]
@@ -1822,6 +1829,7 @@ function frame(){
   scene();status()
   if(mode==='play'){controls();Hex.drawExitGuide(c,hexOrbs,hero.x,cam,o=>o.y,clock)}
   else {buttons=[];modal()}
+  SceneMusic.draw(c);hit(377,92,78,66,'music')
 }
 reset(practice==='boss')
 let playable=false,running=false

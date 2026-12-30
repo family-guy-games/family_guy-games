@@ -166,7 +166,7 @@ try{
         addEventListener('pointerdown',()=>window.__qaRaw.pointers++)
       })
       const box=await frame.locator('canvas').boundingBox()
-      await page.mouse.click(box.x+box.width*1190/1280,box.y+box.height*628/720)
+      await page.mouse.click(box.x+box.width*516/1280,box.y+box.height*657/720)
       await page.keyboard.press('KeyJ')
       await page.keyboard.press('KeyD')
       const raw=await frame.evaluate(()=>window.__qaRaw)

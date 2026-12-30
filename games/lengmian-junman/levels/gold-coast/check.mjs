@@ -18,6 +18,14 @@ mkdirSync(dir,{recursive:true})
 // Install a deterministic clock only in test copies of the level.
 const probe=`
 window.test={
+  prepareFieldAudio(){
+    started=true;freeze=0
+    const victim=enemies.find(e=>[0,1].includes(e.type))
+    Object.assign(victim,{spawn:0,x:hero.x+110,y:hero.y,floor:hero.y,hp:1000,max:1000,delay:99,prep:0,swing:0,speed:0})
+    Object.assign(hero,{energy:100,dir:1,stun:0,ground:true,vy:0})
+    enemies=[victim];shots=[]
+  },
+  fieldAudioState(){return {audio:audio?.state,field,hp:enemies[0]?.hp,mode}},
   prepareJunmanSlam(){
     const victim=enemies.find(e=>[0,1].includes(e.type))
     Object.assign(victim,{spawn:0,x:hero.x+120,y:hero.y,floor:hero.y,hp:1000,max:1000,delay:99,prep:0,swing:0})
@@ -205,11 +213,13 @@ window.test={
     reset()
     Hex.attach({active:[],kept:[],pending:null,luck:0,dice:0,stacks:{}})
     started=true
-    const floor=roads[0][2]
+    const floor=roads[0][2],remote={...enemies[0]}
     const prep=()=>{
       Object.assign(hero,{x:300,y:floor,vy:0,ground:true,stun:0,act:null,charge:0,combo:0,chain:0,dir:1})
       hexOrbs=[{x:300,y:floor-43,vy:0,floor:floor-43,phase:0,hold:0}]
-      enemies=[]
+      // Active combat: a distant live foe must not block pickup, and the
+      // district is not cleared, so the full long-hold gate still applies.
+      enemies=[{...remote,hp:999,max:999,x:1000,y:floor,floor,spawn:0,stun:999,prep:0,delay:999,push:0}];cleared=false
       held.clear()
     }
     const holdNear=t=>{
@@ -259,9 +269,9 @@ window.test={
     held.add('attack')
     holdNear(.1)
     clearInput()
-    const cleared=hexOrbs[0].hold
+    const clearedHold=hexOrbs[0].hold
     reset()
-    return {steady,jumpState,jumpHold,releaseNow,reheld,beforePause,pauseNow,resumed,stunned,charging,dashing,cleared}
+    return {steady,jumpState,jumpHold,releaseNow,reheld,beforePause,pauseNow,resumed,stunned,charging,dashing,cleared:clearedHold}
   },
   arena(){reset(true);started=true;frame()},
   resetHexCombat(){
@@ -422,7 +432,7 @@ window.test={
     }finally{Math.random=rng}
   },
   pickAtDistance(){
-    // 隔 90 像素击倒一个精英：发球不会自动拾取，只有“外卖送到”进入拾取范围并长按普攻才会捡起。
+    // 隔90像素击倒最后一个精英：发球不会自动拾取；清场后拾取范围内新按J一次即领取。
     started=true
     enter(1)
     hero.x=roads[1][0]+180;hero.y=roads[1][2]
@@ -435,11 +445,11 @@ window.test={
       contact(level.attack(200),e)
     }finally{Math.random=rng}
     clearWave()
-    // 发球先落地，之后才允许长按普攻累计进度。
+    // 落地且收招后，清场的下一次真实普攻按下才拾取；未进入半径仍不能领取。
     this.advance(.7)
     const idle=[hexOrbs.length,hexPaused]
-    held.add('attack')
-    this.advance(Hex.HOLD_TIME+.05)
+    held.add('attack');press('attack')
+    this.advance(.1)
     held.delete('attack')
     return [...idle,hexOrbs.length,hexPaused]
   },
@@ -585,6 +595,7 @@ window.test={
           else if(hero.ground&&Math.abs(dx)<150)press('jump')
         }
         hold('left',dir<0);hold('right',dir>0)
+        if(quickPickupReady()&&pickupOrb())hold('attack',false) // require a new press after clearing, never auto-collect
         hold('attack',Math.abs(dx)<48&&nearY)
         advance6()
         continue
@@ -707,6 +718,31 @@ try{
   page.setDefaultTimeout(12000)
   const errors=[]
   await offlineSmoke(browser,errors)
+  // 使用真实键盘、启用音频和 rAF；没有声卡/AudioContext 的假测试不会触发此回归。
+  for(const hold of [0,550,1500]){
+    const soundLive=await browser.newPage({viewport:{width:1280,height:720}})
+    soundLive.on('pageerror',e=>errors.push(e.message))
+    try{
+      await soundLive.goto(base+'offline.html')
+      await soundLive.locator('.card').first().click()
+      await soundLive.frameLocator('iframe').locator('canvas').waitFor()
+      await soundLive.locator('.loading').waitFor({state:'detached'})
+      const sf=soundLive.frames()[1]
+      await sf.locator('canvas').click({position:{x:640,y:300}})
+      await sf.evaluate(()=>test.prepareFieldAudio())
+      await soundLive.keyboard.press('k')
+      await sf.waitForFunction(()=>test.fieldAudioState().audio==='running'&&test.fieldAudioState().field>0)
+      await soundLive.keyboard.down('k');if(hold)await soundLive.waitForTimeout(hold);await soundLive.keyboard.up('k')
+      await sf.waitForFunction(()=>test.fieldAudioState().hp<1000)
+      const landed=await sf.evaluate(()=>test.fieldAudioState())
+      assert.equal(landed.mode,'play');assert.equal(landed.audio,'running')
+      assert(landed.hp<=930,'K2 actually damages a target')
+      if(hold===1500)assert.equal(landed.hp,900)
+      assert.deepEqual(errors,[])
+      assert.equal(await soundLive.getByText('关卡运行出错',{exact:true}).count(),0)
+      console.log('黄金海岸真实音频 K2',hold,'ms',1000-landed.hp,'damage')
+    }finally{await soundLive.close()}
+  }
   // 这页不关闭 rAF：真实宿主收到升级请求后直接随机强化一项，不弹三选一。
   const live=await browser.newPage({viewport:{width:1280,height:720}})
   live.on('pageerror',e=>errors.push(e.message))
@@ -1271,7 +1307,7 @@ try{
   await checkEntry(2)
   await enterSaved()
   await checkEntry(2)
-  // 不带“外卖送到”时差 90 像素够不到发球。有拾取增益且已满四张时，长按普攻后弹出替换。
+  // 不带“外卖送到”时差 90 像素够不到发球。有拾取增益且已满四张时，清场新按普攻后弹出替换。
   assert.deepEqual(await run(()=>test.pickAtDistance()),[1,false,1,false])
   const four=['delivery','skin','saver','battery']
   await fixture('replace',four)

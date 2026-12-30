@@ -1419,6 +1419,14 @@ function createHex(){
     if(!(hold>=SHOW_TIME))return 0
     return Math.min(1,(hold-SHOW_TIME)/(HOLD_TIME-SHOW_TIME))
   }
+  // Quick pickup displays the action immediately; combat still uses the
+  // existing timed progress bar and confirmation.
+  function pickupUi(orb,cleared){
+    if(!orb)return null
+    if(cleared)return {instant:true,progress:1}
+    const progress=holdUi(orb.hold)
+    return progress>0?{instant:false,progress}:null
+  }
   // Scene-exit guidance lives in the sandbox only. A dropped orb is never
   // fabricated or auto-claimed; the original long-hold/host selection owns it.
   let exitWarning=false
@@ -1438,7 +1446,7 @@ function createHex(){
     ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 22px sans-serif';ctx.lineJoin='round'
     ctx.fillStyle='#17213cee';ctx.strokeStyle='#f4d782';ctx.lineWidth=2.5
     ctx.beginPath();if(ctx.roundRect)ctx.roundRect(310,136,660,45,13);else ctx.rect(310,136,660,45);ctx.fill();ctx.stroke()
-    ctx.fillStyle='#fff7d1';ctx.fillText('还有海克斯未拾取，靠近法球长按普攻（剩余 '+pending.length+'）',640,159,635)
+    ctx.fillStyle='#fff7d1';ctx.fillText('还有海克斯未拾取，靠近法球按普攻拾取（剩余 '+pending.length+'）',640,159,635)
     const off=x<58||x>1222,ax=off?(x<58?42:1238):x,ay=off?Math.max(238,Math.min(470,y)):Math.max(222,Math.min(550,y-68-pulse*13))
     ctx.translate(ax,ay)
     if(off)ctx.rotate(x<58?Math.PI/2:-Math.PI/2)
@@ -1453,7 +1461,7 @@ function createHex(){
     listeners.add(listener)
     return ()=>listeners.delete(listener)
   }
-  return {MAX_ACTIVE,MAX_LUCK,MAX_DICE,SHOW_TIME,HOLD_TIME,holdUi,exitGate,exitGuideActive,clearExitGuide,drawExitGuide,tiers,owners:OWNERS,cards,card:id=>byId.get(id),valid,begin,normalize,normalizeStacks,
+  return {MAX_ACTIVE,MAX_LUCK,MAX_DICE,SHOW_TIME,HOLD_TIME,holdUi,pickupUi,exitGate,exitGuideActive,clearExitGuide,drawExitGuide,tiers,owners:OWNERS,cards,card:id=>byId.get(id),valid,begin,normalize,normalizeStacks,
     draw,offer,pick,replace,discard,keep,reroll,addDice,pruneStacks,availableTiers,tierChances,affinity,bondHexes,bondHexPreview,bondRecipes,rollsDrop,modifiers,taken,speed,pickupRadius,
     fruitHeal,speedFruit,shouldDrop,pool,poolFor,
     has,cap,gain,stack,stacks,markCap,damage,hit,kill,hurt,tick,fieldBonus,fieldStart,chargeSpeed,fieldChargeSpeed,rangeScale,

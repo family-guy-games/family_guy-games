@@ -12,7 +12,7 @@ for(const id of ['lengmian-junman','qiao-bu-re','xiao-cheng-xu','maigei']){
  roster[id]={...JSON.parse(read('characters/'+id+'/character.json')),skills}
 }
 const shared=['core/training.js','characters/maigei/card-catalog.js','core/hex-common-expansion.js','core/hex-cold-expansion.js','core/hex-universal-a.js','core/hex-universal-b.js','core/hex-universal-c.js','core/hex.js'].map(read).join('\n')
-const runtime=read('core/session.js').replace('/* session */','{run:Adventure.begin(heroID,"mushroom-street"),practice:false,preview:false,debug:null,canPlayMini:true}')+'\n'+['core/combat.js','core/skills.js','core/junman-impact.js','core/turns.js','characters/maigei/cards.js','characters/maigei/view.js'].map(read).join('\n')+'\nconst skillArt={};'
+const runtime=read('core/session.js').replace('/* session */','{run:Adventure.begin(heroID,"mushroom-street"),practice:false,preview:false,debug:null,canPlayMini:true}')+'\n'+['core/scene-music.js','core/combat.js','core/skills.js','core/junman-impact.js','core/turns.js','characters/maigei/cards.js','characters/maigei/view.js'].map(read).join('\n')+'\nconst skillArt={};'
 const frame=read('platform/frame.html').split('<script>')[1].split('</script>')[0].replace('/* runtime */',runtime).replace('/* assets */','{}')
 const game=difficultySource(JSON.parse(read('levels/mushroom-street/level.json')).difficulty,'mushroom-street')+read('levels/mushroom-street/game.js').split("rect(0,0,W,H,'#15352a');label('菌街")[0]
 function fixture(heroID){
@@ -31,12 +31,12 @@ function fixture(heroID){
    kill(){spawn(0);burrows=[];foes=[createFoe('belly',me.x+60)];const e=foes[0];e.hp=1;const before=level.kills;hit(e,{type:'jab',dir:1,base:10,heavy:false,attack:level.attack(10)});kill(e);return {delta:level.kills-before,shield:p.shield}},
    auto(){foes=[createFoe('belly',W-100)];const e=foes[0];e.hp=1;e.cd=999;e.speed=0;const before=level.kills;for(let i=0;i<495;i++)update(1/120);return {delta:level.kills-before,dead:e.dead}},
    echo(){foes=[createFoe('belly',W-100)];const e=foes[0];e.hp=13;e.cd=999;e.speed=0;const before=level.kills;const attack=level.attack(1);attack.type='step';hit(e,{type:'step',dir:1,base:1,heavy:false,attack});for(let i=0;i<120;i++)update(1/120);return {delta:level.kills-before,dead:e.dead}},
-   prepPickup({distance,kind='belly',height=0}={}){
+   prepPickup({distance=720,kind='belly',height=0,cleared=false}={}){
      clearAction();boss=null;spawn(0);burrows=[];food=[];foes=[];messages.length=0
      Object.assign(me,{x:340,z:0,vz:0,dx:0,dir:1,stun:0,immune:999,jumps:0})
      ready=playable=started=true;paused=ended=hexPaused=false;between=film=0
      orbs=[{x:me.x,z:28,hold:0}];resetMercy();mercy.value=50
-     if(distance!==undefined){
+     if(!cleared){
        const e=createFoe(kind,me.x+distance);e.z=height;e.speed=0;e.cd=999
        state(e,'recover',999);foes=[e]
      }
@@ -45,7 +45,7 @@ function fixture(heroID){
    input(key){press(key,key)},
    up(key){release(key)},
    pickState(){return {hold:orbs[0]?.hold??null,feedback:pickupFeedback()?.progress??null,
-     allowed:!!pickupOrb(),move:skills.move?.type??null,charge:!!skills.charge,x:me.x,z:me.z,hp:foes[0]?.hp??null,
+     instant:pickupFeedback()?.instant??false,allowed:!!pickupOrb(),move:skills.move?.type??null,charge:!!skills.charge,x:me.x,z:me.z,hp:foes[0]?.hp??null,
      mercy:mercy.value,rest:mercy.rest,hexPaused,paused,opened:messages.filter(m=>m.type==='hex-open').length,
      profile:skills.normalInfo()}},
    setMotion(values){Object.assign(me,values)},
@@ -69,6 +69,10 @@ console.log('Mushroom actual runtime: shield, once-only respite, paused timer, s
 let checks=0
 const test=(value,name)=>{checks++;assert.ok(value,name);console.log('PASS',name)}
 const pick=(role='lengmian-junman',cards=[],opts={})=>{const t=fixture(role);t.cards(cards);t.prepPickup(opts);return t}
+let quick=pick('lengmian-junman',[],{cleared:true})
+test(quick.pickState().instant&&quick.pickState().opened===0,'清场靠近后立即显示拾取但不自动领取')
+quick.input('jab');test(quick.pickState().opened===1&&quick.pickState().hexPaused&&quick.pickState().move===null,'只按下J一次立即打开且不攻击')
+quick.ticks(240);test(quick.pickState().opened===1,'持续按住不重复打开')
 let t=pick();t.input('jab');t.ticks(95);let st=t.pickState()
 test(st.hold>0.78&&st.hold<0.8&&st.feedback===null&&st.move===null&&st.x===340,'0.8s前站稳拾取不出拳、不移动、无进度条')
 test(st.mercy>61&&st.rest===0,'拾取不是攻击，不中断善良恢复')

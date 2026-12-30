@@ -181,7 +181,7 @@ function strike(a){
     }
     stunSurvivor(a,e)
     shake=hard?7:3;freeze=hard?.055:.022
-    if(([0,1,berryType].includes(e.type)||e.type===3&&e.lovePhase!=='rush')&&!e.dying&&!e.flight&&JunmanImpact.launchField(e,a,fieldEdge(e,a))){shake=max(shake,11);burst(e.x,e.y-e.h*.5,'#9afaff',125);label(e.x,e.y-e.h-60,'冲飞！',mint,34)}
+    if(([0,1,berryType].includes(e.type)||e.type===3&&e.lovePhase!=='rush')&&!e.dying&&!e.flight&&a.junmanFieldBurst&&JunmanImpact.launchField(e,a,fieldEdge(e,a))){shake=max(shake,11);burst(e.x,e.y-e.h*.5,'#9afaff',125);label(e.x,e.y-e.h-60,'冲飞！',mint,34)}
     if([0,1,berryType].includes(e.type)&&!e.dying&&!e.flight&&JunmanImpact.launch(e,a,p.dir,false,amount)){
       shake=max(shake,10);burst(e.x,e.y-e.h*.5,'#fff0a4',94)
       label(e.x,e.y-e.h-60,a.junmanImpact==='upper'?'挑飞！':a.junmanImpact==='slam'?'下劈！':'击飞！',yellow,32)
@@ -544,7 +544,7 @@ function step(dt){
       orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
       // Landed, standing, no foe in basic-attack range; never pick up during death.
       const near=pickupOrb()===orb
-      if(near&&held.has('attack'))orb.hold=(orb.hold||0)+dt
+      if(near&&!quickPickupReady()&&held.has('attack'))orb.hold=(orb.hold||0)+dt
       else orb.hold=0
       if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
         orb.used=true;hexPaused=true;clearInput();syncSound()

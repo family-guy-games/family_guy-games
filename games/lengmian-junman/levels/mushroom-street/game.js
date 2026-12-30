@@ -4,7 +4,7 @@ const p=level.player,hero=level.run.hero,character=level.character,knight=kit.st
 const face=({maigei:'maigei','lengmian-junman':'hero','qiao-bu-re':'qiao','xiao-cheng-xu':'xiao'})[hero]
 const slash=kit.ultimate,fieldDuration=slash.arena
 const art={}
-let ready=false,muted=false,audio
+let ready=false,muted=SceneMusic.sfxMuted,audio
 const canvas=document.createElement('canvas')
 canvas.width=W;canvas.height=H
 canvas.setAttribute('aria-label','菌街：A D 或左右键移动，空格跳跃，J 普攻，U I O 技能，K 大招，P 暂停')
@@ -73,8 +73,14 @@ function pickupOrb(){
  if(skills.move||skills.charge||skills.fieldCharge||foeInReach())return null
  return orbs.find(orbNear)||null
 }
+const quickPickupReady=()=>!burrows.length&&!foes.length&&!shots.length&&!hazards.length&&(!boss||boss.hp<=0&&between>0)
+function quickPickupOrb(){return quickPickupReady()?pickupOrb():null}
 function pickupFeedback(){
- const hold=pickupOrb()?.hold||0
+ const orb=pickupOrb()
+ if(!orb)return null
+ if(Hex.pickupUi)return Hex.pickupUi(orb,quickPickupReady())
+ if(quickPickupReady())return {instant:true,progress:1}
+ const hold=orb.hold||0
  if(hold<orbShowTime)return null
  return {progress:Hex.holdUi?.(hold)??clamp((hold-orbShowTime)/(orbHoldTime-orbShowTime),0,1)}
 }
@@ -236,7 +242,7 @@ function hit(e,a){
  if(!e.hp){kill(e);if(rewardLocked())clearOrbHold();return}
  e.blink=.12;e.recoil=.18;e.recoilDir=a.dir||1
  if(a.type==='dragon'){stagger(e,kit.ultimate.stun);return}
- if(!e.elite&&e.state!=='rush'&&JunmanImpact.launchField(e,a,clamp(a.fieldEdge,61,W-61),true)){
+ if(!e.elite&&e.state!=='rush'&&a.junmanFieldBurst&&JunmanImpact.launchField(e,a,clamp(a.fieldEdge,61,W-61),true)){
    stagger(e,.42);quake(11);burst(e.x,floor-e.z-e.h*.5,'#a8faff',28);ripple(e.x,floor-e.z-70,'#8ef4ff',140);return
  }
  if(!e.elite&&e.state!=='rush'&&!e.travelling&&JunmanImpact.active(a)){
@@ -661,7 +667,7 @@ training?.onChange(e=>{
 function updateOrbPickup(dt){
  for(const o of orbs){
    const near=pickupOrb()===o
-   if(near&&held('jab'))o.hold=(o.hold||0)+dt
+   if(near&&!quickPickupReady()&&held('jab'))o.hold=(o.hold||0)+dt
    else o.hold=0
    if(near&&o.hold>=orbHoldTime-1e-9&&Hex.open()){o.used=true;hexPaused=true;resetInputs();break}
  }
@@ -741,9 +747,9 @@ function update(dt){
 }
 // Input: physical keys and touch pads share the same raw axis, so hallucination affects both.
 const bindings={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',Space:'jump',
-  KeyJ:'jab',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyF:knight?'lasso':'tooth',KeyK:'field',Escape:'pause',KeyP:'pause',KeyM:'mute',KeyL:'exit',KeyR:'retry'}
+  KeyN:'music',KeyJ:'jab',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyF:knight?'lasso':'tooth',KeyK:'field',Escape:'pause',KeyP:'pause',KeyM:'mute',KeyL:'exit',KeyR:'retry'}
 const touch=navigator.maxTouchPoints>0
-// 手机沿用正式关卡的中心点和触控宽度，桌面保留原来的圆形按键。
+// 手机原触控位置与宽度保持不变；桌面沿用第一关斜边长条顺序。
 const pads=touch?[
   ['left',86,626,136],['right',222,626,136],
   ['field',530,638,127,'K',knight?slash.name:'力场','#ff86b4'],
@@ -752,18 +758,16 @@ const pads=touch?[
   ['step',920,638,127,'O',kit.step.name,'#79e9ff'],
   ['jab',1059,638,147,'J','普攻',gold],
   ['jump',1197,638,127,'空格','跳跃',mint]
-]:[
-  ['left',78,641,53,'A','左','#8caaff'],['right',202,641,53,'D','右','#8caaff'],
-  ['jump',335,641,53,'空格','跳跃','#7bddd9'],
-  ['field',651,642,53,'K',knight?slash.name:'力场',knight?mint:'#c49bff'],
-  ['punch',783,641,53,'U',kit.punch.name,'#83d9ff'],
-  ['kick',912,641,53,'I',kit.kick.name,'#ffa061'],
-  ['step',1040,641,53,'O',kit.step.name,mint],
-  ['jab',1190,628,69,'J',knight?'剑斩':'连击',gold]
-]
-if(knight)pads.push(['book',...(touch?[400,638,127]:[491,641,53]),'H','海克斯','#dac6ff'])
-if(counter)pads.push(['tooth',...(touch?[400,638,127]:[501,643,45]),'F','回牙',cream])
-const topKeys=touch?[['mute',416,55,39],['pause',1220,55,41]]:[['mute',1153,51,30],['pause',1230,51,30]]
+]:(()=>{
+  const opts=[['left','A','←','#fff9e8'],['right','D','→','#fff9e8'],['jump','空格','跳跃','#fff9e8'],['jab','J','普攻','#ffe047'],['punch','U',kit.punch.name,'#ffdd90'],['kick','I',kit.kick.name,'#ffbf69'],['step','O',kit.step.name,'#85edff']]
+  if(knight||counter)opts.push([knight?'book':'tooth','F',knight?'捆绑':'回牙','#63ffcb'])
+  opts.push(['field','K','力场','#ff89ad'])
+  const gap=knight||counter?124:140,start=knight||counter?144:160
+  return opts.map(([key,letter,name,color],i)=>[key,start+i*gap,657,123,letter,name,color])
+})()
+if(touch&&knight)pads.push(['book',400,638,127,'H','海克斯','#dac6ff'])
+if(touch&&counter)pads.push(['tooth',400,638,127,'F','回牙',cream])
+const topKeys=touch?[['mute',416,55,39],['pause',1220,55,41],['music',416,125,34]]:[['mute',1153,51,30],['pause',1230,51,30],['music',416,125,34]]
 function resetInputs(){
   inputs.clear()
   clearOrbHold()
@@ -782,13 +786,18 @@ function press(id,key){
   if(!audio&&window.AudioContext)audio=new AudioContext()
   if(audio?.state==='suspended')audio.resume().catch(()=>{})
   if(key==='book'){toggleBook();return}
-  if(key==='mute'){muted=!muted;return}
+  if(key==='music'){SceneMusic.toggle();return}
+  if(key==='mute'){muted=!muted;SceneMusic.setSfx(!muted);return}
   if(key==='pause'){pause(!paused);return}
   if(paused){
     if(key==='exit'){ended=true;level.exit()}else if(key==='retry'){ended=true;level.restart()}
     return
   }
   if(key==='exit'||bossLocked()||film)return
+  if(key==='jab'&&!held('jab')){
+    const orb=quickPickupOrb()
+    if(orb){if(Hex.open()){orb.used=true;orbs=orbs.filter(o=>!o.used);hexPaused=true;resetInputs()}return}
+  }
   if(between){
     if(['left','right','jab'].includes(key))inputs.set(id,key)
     return
@@ -838,7 +847,7 @@ function padAt(ev){
   if(paused&&y>555&&y<592&&x>735&&x<930)return 'retry'
   for(const [key,cx,cy,r] of topKeys){
     if(touch){
-      const top=16
+      const top=key==='music'?cy-r:16
       if(x>=cx-r&&x<cx+r&&y>=top&&y<top+2*r)return key
     }else if(Math.hypot(x-cx,y-cy)<r+8)return key
   }
@@ -849,9 +858,7 @@ function padAt(ev){
       if(dx< -size/2||dx>=size/2)continue
       if(key==='left'||key==='right'){if(y<538||y>=720)continue}
       else if(dy< -64||dy>=64)continue
-    }else if(key==='book'&&(started||!preview)){
-      if(Math.abs(dx)>=83||Math.abs(dy)>=39)continue
-    }else if(Math.hypot(dx,dy)>=size+8)continue
+    }else if(dx< -size/2||dx>=size/2||dy< -46||dy>=46)continue
     return key==='book'&&(started||!preview)?comboPrompt()?.[0]:key
   }
 }
@@ -1861,6 +1868,7 @@ function hud(){
   label('击倒',978,50,19,cream)
   label(level.kills+' / '+totalFoes,1047,50,23,gold)
   for(const [type,x,y] of topKeys){
+    if(type==='music'){SceneMusic.draw(ctx,x,y);continue}
     if(touch)oval(x,y,28,28,ink,cream,3)
     else oval(x,y,29,29,'#0e142eee','#827894',2)
     if(type==='pause'){
@@ -1936,9 +1944,8 @@ function touchButton([key,x,y,w,,name,color]){
     rect(-43,15,86,5,ink,2)
     rect(-43,15,86*prompt[2],5,gold,2)
   }else if(pick){
-    label('拾取',0,-8,22,ink)
-    rect(-43,10,86,9,'#1a1230',5)
-    rect(-43,10,86*pick.progress,9,gold,5)
+    label('拾取',0,pick.instant?0:-8,22,ink)
+    if(!pick.instant){rect(-43,10,86,9,'#1a1230',5);rect(-43,10,86*pick.progress,9,gold,5)}
   }else if(key==='field'&&!wait){
     label(name,knight?4:0,-10,knight?16:21,text)
     label(p.energy===100?'就绪':p.energy+'%',0,14,16,text)
@@ -1961,54 +1968,41 @@ function controls(){
   label(hint,631,555,19,started?cream:gold)
 }
 function desktopButtons(){
-  const cds=Combat.cooldown(p)
-  cds.step=flashCooldown()
-  for(const [key,x,cy,r,letter,name,color] of pads){
-    if(key==='book'&&(started||!preview)){
-      const prompt=comboPrompt()
-      if(prompt){
-        const [,title,progress]=prompt
-        rect(x-82,cy-34,164,68,'#102637',16,mint)
-        label(title,x,cy-6,21,mint)
-        rect(x-63,cy+15,126,5,'#3e5775',3)
-        rect(x-63,cy+15,126*progress,5,skills.charge?gold:mint,3)
-      }
-      continue
-    }
-    const on=held(key), y=cy+(on?5:0)
-    const disabled=key==='tooth' ? !skills.tooth :
-      key==='field' ? !(run.hero==='lengmian-junman'&&skills.field&&!skills.fieldSpent)&&(p.energy<100||!!skills.field||!!sword.boost||skills.move?.type==='dragon') :
-      key==='step' ? !skills.steps : p.cd[key]>0
-    const wait=p.cd[key]||0
-    const fill=disabled?'#33364d':color
+  // Same dimensions, baseline, shape, palette and key cap as level 1.
+  // Book/F is the existing blade-deck or contextual combo input, not a
+  // replacement key; its actionable prompt and progress remain visible.
+  const edge='#18132b',white='#fff9e8',yellow='#ffe047'
+  rect(0,575,W,145,gradient(575,145,[[0,'#0b092000'],[1,'#100822ef']]))
+  for(const [key,x,cy,w,binding,name,color] of pads){
+    const prompt=key==='book'&&(started||!preview)?comboPrompt():null
+    const bookReady=key==='book'&&!started&&preview
+    const disabled=key==='book'?!bookReady&&!prompt:key==='tooth'?!skills.tooth:
+      key==='field'?!(run.hero==='lengmian-junman'&&skills.field&&!skills.fieldSpent)&&(p.energy<100||!!skills.field||!!sword.boost||skills.move?.type==='dragon'):
+      key==='step'?!skills.steps:p.cd[key]>0
+    const wait=key==='field'?skills.field||sword.boost:p.cd[key]
     const pick=key==='jab'?pickupFeedback():null
-    if(!on)oval(x,y+5,r+2,r+2,ink,ink,4)
-    oval(x,y,r,r,fill,ink,4)
-    oval(x,y,r-6,r-6,on?'#fff7de':disabled?'#191f3a':'#ffffff20',disabled?'#565875':'#fff7e1ab',2)
-    const text=disabled?'#9c9dbc':ink
-    if(key==='left'||key==='right'){
-      const d=key==='left'?-1:1
-      path([x+17*d,y-9,x-9*d,y-27,x-9*d,y+9],text)
-      label(letter,x,y+23,18,text)
-      continue
+    const show=pick?'拾取':prompt?prompt[1].slice(2):bookReady?'海克斯':
+      key==='field'?(knight?slash.name:skills.fieldCharge?'蓄拳':run.hero==='lengmian-junman'&&skills.field&&!skills.fieldSpent?'爆拳':p.energy===100?'力场就绪':'力场 '+p.energy+'%'):
+      disabled&&wait?wait.toFixed(1):name
+    const desc=key==='field'&&!skills.fieldCharge&&disabled&&wait?(skills.field||sword.boost).toFixed(1):show
+    const on=held(prompt?.[0]||key),left=-w/2+3
+    ctx.save();ctx.translate(x,cy+(on?4:0))
+    const ribbon=(l,y,width,height,fill)=>path([l+10,y,l+width,y,l+width-10,y+height,l,y+height],fill,edge,4)
+    const drawText=(val,y,size,fill,maxWidth=900)=>{
+      ctx.font='1000 '+size+'px "Heiti SC","STHeiti","PingFang SC","Microsoft YaHei",system-ui,sans-serif'
+      ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=fill
+      ctx.fillText(val,0,y,maxWidth)
+      ctx.strokeStyle=fill;ctx.lineWidth=size*.021;ctx.strokeText(val,0,y,maxWidth)
     }
-    const show=pick?'拾取':key==='field'&&skills.fieldCharge?'蓄拳':key==='field'&&run.hero==='lengmian-junman'&&skills.field&&!skills.fieldSpent?'爆拳':key==='field'&&(skills.field||sword.boost) ? Math.ceil(skills.field||sword.boost)+'s' :
-      wait&&(key!=='step'||!skills.steps) ? wait.toFixed(1) : name
-    label(show,x,pick?y-14:y-10,show.length>=5?17:r>60?31:r<50?21:show.length===3?21:24,text)
-    if(pick){
-      rect(x-38,y+10,76,9,'#1a1230',5)
-      rect(x-38,y+10,76*pick.progress,9,gold,5)
-    }else{
-      const keyWidth=letter.length>1?48:31
-      rect(x-keyWidth/2,y+8,keyWidth,24,disabled?'#323953':ink,6)
-      label(letter,x,y+20,16,disabled?'#b9bed5':cream)
-    }
-    if(wait)arc(x,y,r-4,1-wait/cds[key],cream)
-    if(key==='field'&&sword.boost)arc(x,y,r-4,sword.boost/sword.maxBoost,mint)
-    else if(key==='field'&&p.energy>0&&!skills.field)arc(x,y,r-4,p.energy/100,gold)
-    if(key==='step')for(let i=0;i<2;i++)oval(x+31+i*14,y-40,7,7,i<skills.steps?mint:'#393557',ink,3)
-    if((key==='field'&&!disabled)||(key==='tooth'&&skills.tooth))
-      oval(x,y,r+3+2*Math.sin(time*8),r+3+2*Math.sin(time*8),'',gold,4)
+    ribbon(left,-29,w-7,70,edge)
+    ribbon(left,-36,w-7,70,disabled?'#5b536c':color)
+    const progress=pick&&!pick.instant?pick.progress:prompt?prompt[2]:null
+    drawText(desc,progress!==null?-2:8,pick?22:21,disabled&&!pick?white:edge,w-26)
+    if(progress!==null){rect(-w/2+20,13,w-40,10,edge);rect(-w/2+23,15,(w-46)*progress,6,yellow)}
+    ribbon(-26,-46,52,26,edge)
+    drawText(bookReady?'H':prompt?prompt[1].split(' ')[0]:binding,-33,16,white)
+    if(key==='step')for(let i=0;i<2;i++)oval(28+i*13,-25,5,5,i<skills.steps?'#63ffcb':'#5b536c',edge,2)
+    ctx.restore()
   }
 }
 function overlay(){
@@ -2208,6 +2202,7 @@ function drawEntryWarning(){
  ctx.restore()
 }
 function render(){
+  SceneMusic.sync(paused||ended||hexPaused||Training.paused()||!!deck.book,!!boss)
  ctx.lineJoin=ctx.lineCap='round'
  if(deck.book){drawBook();return}
  ctx.save()
@@ -2279,7 +2274,7 @@ let entryWarning=0
 let running=false
 function frame(now){const dt=clamp((now-last)/1000,0,.075);last=now
  if(!paused&&!rewardLocked()&&!deck.book)entryWarning=Math.max(0,entryWarning-dt)
- const n=Math.max(1,Math.ceil(dt*120));for(let i=0;i<n&&!ended;i++)update(dt/n);render();if(!ended)requestAnimationFrame(frame)}
+ const n=Math.max(1,Math.ceil(dt*120));for(let i=0;i<n&&!ended;i++)update(dt/n);if(ended||shouldRenderFrame(now))render();if(!ended)requestAnimationFrame(frame)}
 function runGame(){if(running)return;running=playable=true;entryWarning=ENTRY_WARNING_DURATION;last=performance.now();requestAnimationFrame(frame)}
 // Debug-only introspection, no formal-save mutation. The local test uses actual controls.
 if(preview)Object.defineProperty(window,'mushroomDebug',{value:Object.freeze({snapshot:()=>({wave,totalKills:totalFoes,burrows:burrows.map(g=>({x:g.x,triggered:g.triggered,age:g.age,members:g.members.map(m=>({...m}))})),started,paused,ended,confused,x:me.x,z:me.z,hp:p.hp,kills:level.kills,hexPaused,trainingPaused:!!training?.paused(),skill:p.skill,mercy:{...mercy},attack:p.attack,energy:p.energy,pool,puddles:puddles.map(z=>({...z})),movementScale:movementScale(),film,immune:me.immune,maxHP:p.maxHp,dir:me.dir,cd:{...p.cd},move:skills.move?.type,boss:boss&&{hp:boss.hp,max:boss.max,bar:boss.bar,state:boss.state,attack:boss.attack,left:boss.left,duration:boss.duration,dir:boss.dir,x:boss.x,z:boss.z,h:boss.h,chainX:boss.chainX,target:boss.target,chainCount:boss.chainCount,chainDodges:boss.chainDodges,chainHits:boss.chainHits,guardHits:boss.guardHits,lastGuardDamage:boss.lastGuardDamage,stun:boss.stun,venom:boss.venom,barrageHits:boss.barrageHits,pose:bossPose(boss),sprite:(()=>{const f=bossSpriteSpec(boss);return {phase:f.phase,pose:f.pose,asset:f.asset,dir:f.dir,flipX:f.flipX,frame:{...f.frame}}})()},orbs:orbs.map(o=>({x:o.x,hold:o.hold||0})),foes:foes.map(e=>({id:e.id,kind:e.kind,hp:e.hp,x:e.x,state:e.state,attack:e.attack,left:e.left,duration:e.duration,gait:e.gait||0,z:e.z,travelling:!!e.travelling,pose:e===boss?bossPose(e):monsterPose(e)})),fx:fx.map(f=>f.kind),vfx:{active:fx.filter(f=>bossFxKind(f.kind)).length,kick:impactCam.left,pose:boss&&bossPose(boss)},hazards:hazards.map(h=>({type:h.type,left:h.left})),shots:shots.map(s=>({type:s.type,x:s.x,z:s.z}))})})})

@@ -15,7 +15,7 @@ const install=({arena,id,count=2,last=false,offscreen=false,noDrop=false})=>{
  const road=()=>id==='carrot-rescue'?path[stage]:roads[stage]
  const state=()=>({zone:zone(),camera:arena?0:cam,x:actor().x,y:arena?actor().z:actor().y,ground:arena?actor().z===0:actor().ground,
    balls:balls().filter(o=>!o.used).map(o=>({x:o.x,y:o.y,hold:o.hold||0})),warning:Hex.exitGuideActive(balls()),
-   cleared:arena?(id==='mushroom-street'?!foes.length&&!burrows.length:between>0):cleared,boss:!!boss,feed:id==='carrot-rescue'?!!feed:false,waiting:!!Hex.pending()||hexPaused,action:arena?skills.move?.type:hero.act?.type,canPick:!!pickupOrb(),input:arena?[...inputs.values()]:[...held]})
+   cleared:arena?(id==='mushroom-street'?!foes.length&&!burrows.length:between>0):cleared,boss:!!boss,feed:id==='carrot-rescue'?!!feed:false,waiting:!!Hex.pending()||hexPaused,action:arena?skills.move?.type:hero.act?.type,canPick:!!pickupOrb(),instant:pickupFeedback()?.instant??false,input:arena?[...inputs.values()]:[...held]})
  Math.random=()=>noDrop ? .99 : 0
  if(arena){
    resetInputs();skills.interrupt();skills.move=skills.charge=null;skills.field=0;started=true;boss=null;between=0;hexPaused=false;hazards=[];shots=[];if(last)spawn(waves.length-1)
@@ -82,13 +82,15 @@ try{
    const initial=await f.evaluate(args=>installExitQA(args),{arena,id:l.id,last})
    const run=(cmd='snap',n=0)=>f.evaluate(([c,n])=>exitQA(c,n),[cmd,n])
    const cdp=mobile?await page.context().newCDPSession(page):null
+   const mouse=!mobile&&!last
    const keyMap={left:'KeyA',right:'KeyD',attack:'KeyJ',jab:'KeyJ',jump:'Space',step:'KeyO'}
    const down=async k=>{
+    if(mouse){const p=await run('point',k);await page.mouse.move(p.x,p.y);return page.mouse.down()}
     if(!mobile)return page.keyboard.down(keyMap[k])
     const pt=await run('point',k)
     return cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...pt,id:1,force:1}]})
    }
-   const up=async k=>mobile?cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}):page.keyboard.up(keyMap[k])
+   const up=async k=>mouse?page.mouse.up():mobile?cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}):page.keyboard.up(keyMap[k])
    const attack=arena?'jab':'attack'
    await down(attack);await run('advance',100);await up(attack);await run('advance',80)
    const dropped=await run()
@@ -109,9 +111,13 @@ try{
     const s=await run(),nearest=s.balls.slice().sort((a,b)=>Math.abs(a.x-s.x)-Math.abs(b.x-s.x))[0]
     const direction=s.x>nearest.x?'left':'right'
     await down(direction);await run('approach');await up(direction);await run('advance',120)
-    console.log('pickup-before',l.id,hero,count,JSON.stringify(await run()));await down(attack);await run('advance',185);console.log('pickup-after',JSON.stringify(await run()))
+    const near=await run();assert.equal(near.instant,true,l.id+' cleared district immediately shows pickup')
+    await page.screenshot({path:dir+'/'+l.id+'-'+(mobile?(viewport.width<viewport.height?'portrait':'landscape'):'desktop')+(last?'-last':'')+'-quick-'+count+'.png'})
+    await down(attack);await up(attack)
+    const opened=await run();assert(opened.waiting,l.id+' one fresh press opens pickup without advancing time')
+    assert.equal(opened.balls.length,count-1,l.id+' quick input consumes exactly one orb')
+
     await page.locator('.hex-layer').waitFor({timeout:8000})
-    await up(attack)
     const pending=await run()
     assert.equal(pending.zone,initial.zone,l.id+' selection blocks district exit')
     await page.locator('.hex-choice').first().click()
@@ -123,7 +129,11 @@ try{
    assert(!(await run()).warning,l.id+' warning cleared after all choices')
    if(!arena){await down('right');await run('advance',100);await up('right');await run('advance',5)
     // Need the original real jump across the existing gap. Move right and jump via a real input (desktop).
-    if(!mobile){
+    if(mouse){
+      // A desktop mouse cannot hold two buttons simultaneously; combine the
+      // real D click with keyboard jump, then release both physical inputs.
+      await down('right');await page.keyboard.down('Space');await run('advance',125);await page.keyboard.up('Space');await up('right')
+    }else if(!mobile){
       await down('right');await down('jump');await run('advance',125);await up('jump');await up('right')
     }else{
       // Multi-touch direction + jump on the physical control coordinates.

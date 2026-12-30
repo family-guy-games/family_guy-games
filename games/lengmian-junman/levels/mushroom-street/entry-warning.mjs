@@ -68,7 +68,7 @@ try{
   // blocking the movement before its normal input event.
   const shot=process.env.CAPTURE==='1'?f.evaluate(()=>document.querySelector('canvas').toDataURL('image/png')):null
   // The right movement button functions during the banner. No click intercept.
-  await tap(p,f,touch?222:202,touch?626:641,400,touch)
+  await tap(p,f,touch?222:268,touch?626:657,400,touch)
   const moved=await read(f);console.log('INPUT',hero,mode,JSON.stringify(moved));assert(moved.x>first.x+20,'normal directional input moves during warning')
   assert(await f.evaluate(x=>__warningTrace.title.some(r=>r.x>x+20),first.x),'warning stays visible while walking')
   // Pause hides the card and freezes its independent display clock.

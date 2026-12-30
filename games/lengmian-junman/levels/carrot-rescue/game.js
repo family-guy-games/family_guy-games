@@ -37,7 +37,7 @@ const cues={
   charge:[2.4,1.14,.25],laser:[3.7,.45,.35],boom:[4.3,1.51,.39],
   crow:[6,1.29,.32],spark:[7.4,.8,.23],pop:[8.3,.73,.36],wind:[9.2,22,.22]
 }
-let soundCtx,soundBank,ambient,muted=false
+let soundCtx,soundBank,ambient,muted=SceneMusic.sfxMuted
 function prepareSound(){
   if(soundBank)return soundBank
   if(!window.AudioContext)return Promise.resolve(null)
@@ -65,12 +65,7 @@ function sfx(name,rate=1,volume=1){
     node.playbackRate.value=rate
     gain.gain.value=level*volume
     node.connect(gain).connect(soundCtx.destination)
-    if(name==='wind'){
-      if(ambient||mode!=='play')return
-      ambient=node
-      node.loop=true;node.loopStart=offset;node.loopEnd=offset+duration
-      node.start(0,offset)
-    }else node.start(0,offset,duration)
+    if(name!=='wind')node.start(0,offset,duration)
   })
 }
 function syncSound(){
@@ -79,11 +74,7 @@ function syncSound(){
     soundCtx.suspend()
     return
   }
-  if(started&&mode==='play'){
-    if(!ambient)sfx('wind')
-  }else if(ambient){
-    ambient.stop();ambient=null
-  }
+  if(started&&mode==='play')unlockSound()
 }
 
 const species=[
@@ -237,6 +228,7 @@ const side={
     const dir=sign(target.x-hero.x||1)
     showHexSignature(signature,target.x-dir*18,target.y-(target.h||110)*.56,a.damage>=22,bonds)
   },
+  quickPickupAllowed:()=>!feed||feed.done,
   feed(k){if(!feed||feed.done)return false;feedPress(k);return true}
 }
 /* side-scroller */
@@ -327,7 +319,7 @@ function strike(a){
     }
     stunSurvivor(a,e)
     shake=hard?7:3;freeze=hard?.055:.022
-    if(!raiderElite(e)&&!e.attackMove&&JunmanImpact.launchField(e,a,fieldEdge(e,a))){shake=max(shake,11);burst(e.x,e.y-e.h*.5,'#9afaff',125);label(e.x,e.y-e.h-60,'冲飞！',mint,34)}
+    if(!raiderElite(e)&&!e.attackMove&&a.junmanFieldBurst&&JunmanImpact.launchField(e,a,fieldEdge(e,a))){shake=max(shake,11);burst(e.x,e.y-e.h*.5,'#9afaff',125);label(e.x,e.y-e.h-60,'冲飞！',mint,34)}
     if(!raiderElite(e)&&[0,1,5,6].includes(raiderSlot(e))&&!e.attackMove&&JunmanImpact.launch(e,a,p.dir,false,amount)){
       shake=max(shake,10);burst(e.x,e.y-e.h*.5,'#fff0a4',94)
       label(e.x,e.y-e.h-60,a.junmanImpact==='upper'?'挑飞！':a.junmanImpact==='slam'?'下劈！':'击飞！',yellow,32)
@@ -550,7 +542,7 @@ function step(dt){
     orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
     // 发球落地后，只有站立且普攻范围内没有敌人时，按住普攻才累计拾取进度。
     const near=pickupOrb()===orb
-    if(near&&held.has('attack'))orb.hold=(orb.hold||0)+dt
+    if(near&&!quickPickupReady()&&held.has('attack'))orb.hold=(orb.hold||0)+dt
     else orb.hold=0
     if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
       orb.used=true;hexPaused=true;clearInput();syncSound()
@@ -890,11 +882,11 @@ function rabbitCycleStart(bar){
 const isRabbitInterlude=b=>!!b&&['break','swarm','reveal'].includes(b.phase)
 const rabbitCinematic=b=>quest&&!!b&&['break','reveal'].includes(b.phase)
 const rabbitRetreatEnd=.42,rabbitBreakSmash=1.58,rabbitBreakEnd=2.55,rabbitTransform=1.58,rabbitRevealEnd=2.85
-// Each warrior is now ~36–38% tougher. Guard, timing and evasion remain unchanged.
+// Three warriors now total 1000 scaled HP. Guard, timing, evasion, damage and rewards unchanged.
 // Moderate pressure: shorter downtime only, not damage, reach, HP or danger telegraphs.
 const rabbitStalkWait=.65,rabbitRecoverP1=.58,rabbitRecoverP2=.46
 const rabbitRoachRecovery=.48,rabbitRoachWindGap=.46
-const rabbitRoachRows=[['boxer','拳王蟑螂',98,122,.62],['sumo','相扑蟑螂',132,148,1.00],['wing','飞翅蟑螂',98,135,1.45]]
+const rabbitRoachRows=[['boxer','拳王蟑螂',250,122,.62],['sumo','相扑蟑螂',333,148,1.00],['wing','飞翅蟑螂',250,135,1.45]]
 const rabbitClampX=x=>clamp(x,rabbitYard()[0]+160,rabbitYard()[1]-120)
 function beginRabbitCinema(b,retreat=false){
   const p=hero,[left,right]=rabbitYard()
@@ -1919,7 +1911,7 @@ function scene(){
 }
 
 const keys={ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',Space:'jump',KeyW:'jump',ArrowUp:'jump',KeyJ:'attack',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyK:'field',KeyF:'back',Escape:'pause',KeyP:'pause',Enter:'accept',Digit1:'pick0',Digit2:'pick1',Digit3:'pick2',Digit4:'pick3'}
-keys.KeyM='mute'
+keys.KeyM='mute';keys.KeyN='music'
 const touch=navigator.maxTouchPoints>0
 const pointers=new Map(),down=new Map()
 let buttons=[]
@@ -1999,7 +1991,7 @@ function skill(key,x,y,w,binding,name,col){
   const pressed=held.has(key),cd=hero.cd[key==='back'&&sword()?'lasso':key]
   const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:Hex.canTooth(hero,teeth))||key==='field'&&!(run.hero==='lengmian-junman'&&field&&!hero.fieldBurstUsed)&&(field||hero.energy<100||sword()&&blade.sword.boost)
   // 靠近发球并按住普攻 0.8 秒后，普攻键显示「拾取」和到 1.5 秒确认的进度条。
-  const pick=key==='attack'?Hex.holdUi(pickupOrb()?.hold):0
+  const pick=key==='attack'?pickupFeedback():null
   hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
   move(x,y+(pressed?4:0),0,1,touch?1.32:1)
   ribbon(-w/2+3,-29,w-7,70,ink)
@@ -2007,10 +1999,10 @@ function skill(key,x,y,w,binding,name,col){
   const t=key==='field'?(sword()?blade.sword.boost:field):cd
   if(key==='field')name=sword()?kit.ultimate.name:hero.fieldCharge?'蓄拳':run.hero==='lengmian-junman'&&field&&!hero.fieldBurstUsed?'爆拳':hero.energy===100?'力场就绪':'力场 '+hero.energy+'%'
   const desc=pick?'拾取':key==='field'&&hero.fieldCharge?'蓄拳':off&&t?t.toFixed(1):name
-  text(desc,0,touch?pick?-9:0:pick?-2:8,pick?22:touch?23:21,off&&!pick?white:ink,0,w-26)
-  if(pick){
+  text(desc,0,touch?pick&&!pick.instant?-9:0:pick&&!pick.instant?-2:8,pick?22:touch?23:21,off&&!pick?white:ink,0,w-26)
+  if(pick&&!pick.instant){
     rect(-w/2+20,touch?9:13,w-40,10,ink)
-    rect(-w/2+23,touch?11:15,(w-46)*pick,6,yellow)
+    rect(-w/2+23,touch?11:15,(w-46)*pick.progress,6,yellow)
   }
   if(!touch){
     ribbon(-26,-46,52,26,ink)
@@ -2098,6 +2090,7 @@ function modal(){
   choice(pause||retry?775:640,'accept',pause?'继续战斗':retry?(quest?'重战兔老大':'重战凶鸡'):feed&&feed.phase==='fail'?'再喂一次':next?'胡萝卜营救':'再来一局',mint)
 }
 function frame(){
+  SceneMusic.sync(mode!=='play'||hexPaused||Training.paused()||!!deck?.book,!!boss)
   c.setTransform(canvas.width/1280,0,0,canvas.height/720,0,0)
   c.lineJoin=c.lineCap='round'
   buttons=[]
@@ -2105,6 +2098,7 @@ function frame(){
   scene();status();rabbitCinemaCaption()
   if(mode==='play'){controls();Hex.drawExitGuide(c,hexOrbs,hero.x,cam,o=>o.y,clock)}
   else {buttons=[];modal()}
+  SceneMusic.draw(c);hit(377,92,78,66,'music')
 }
 function clearInput(){
   clearHexHold()
@@ -2114,7 +2108,7 @@ function clearInput(){
 }
 function activate(k){
   if(hexPaused||Training.paused())return
-  if(rabbitCinematic(boss)&&mode==='play'&&!['pause','mute','book'].includes(k))return
+  if(rabbitCinematic(boss)&&mode==='play'&&!['pause','mute','music','book'].includes(k))return
   if(k==='book'){deck.toggleBook();frame();return}
   if(!k)return
   if(k==='mini'&&mode==='lost'&&canRevive()){
@@ -2128,8 +2122,9 @@ function activate(k){
     },hero.hp)
     return
   }
+  if(k==='music'){SceneMusic.toggle();frame();return}
   if(k==='mute'){
-    muted=!muted
+    muted=!muted;SceneMusic.setSfx(!muted)
     if(!muted&&mode==='play')unlockSound()
   }else if(k==='levels'&&mode!=='play'&&!practice){
     clearInput();send('exit');return
@@ -2234,8 +2229,11 @@ onkeyup=e=>{const k=down.get(e.code);down.delete(e.code);release(k)}
 onblur=()=>{if(playable&&!hexPaused&&!Training.paused()&&!deck?.book&&started&&mode==='play')activate('pause');clearInput()}
 document.onvisibilitychange=()=>{if(document.hidden)onblur()}
 function resize(){
-  const z=clamp(max(innerWidth,innerHeight)*devicePixelRatio/1280,1,2)
-  canvas.width=Math.round(1280*z);canvas.height=Math.round(720*z)
+  // CSS handles screen fitting/orientation; keep the backing store in the
+  // same 1280x720 logical resolution used by the arena stages. No high-DPI
+  // supersampling, and do not clear an unchanged canvas on browser resize.
+  if(canvas.width!==1280)canvas.width=1280
+  if(canvas.height!==720)canvas.height=720
 }
 let previous
 let playable=false,running=false
@@ -2246,10 +2244,10 @@ function runGame(){
 }
 addEventListener('message',e=>{if(e.data?.type==='go')runGame()})
 function loop(now){
-  const dt=min(.067,(now-(previous||now))/1000);previous=now
+  const dt=min(.067,max(0,(now-(previous??now))/1000));previous=now
   const count=Math.ceil(dt*120)
   for(let i=0;i<count;i++)step(dt/count)
-  frame()
+  if(shouldRenderFrame(now))frame()
   requestAnimationFrame(loop)
 }
 startCarrot()
