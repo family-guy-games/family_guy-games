@@ -88,12 +88,13 @@
     ],
     "drawRect": [
       -175,
-      -130,
+      -107,
       246,
       129
     ],
     "sourceFacing": "left",
     "processing": "approved chroma-key PNG, alpha bounding box crop with 24px padding; no repainting",
-    "alignment": "body centered on enemy x; cloth ends above floor, kicked-up feet remain airborne"
+    "groundContact": [656, 512],
+    "alignment": "front toe anchored to floor; rear foot raised, flag hem hangs lower than feet; body centered on enemy x"
   }
 }

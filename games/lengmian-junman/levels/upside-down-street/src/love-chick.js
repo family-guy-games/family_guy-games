@@ -59,13 +59,13 @@ function drawLoveChick(e){
   move(x,y-bob,wave?sin(clock*10)*.025:0,-e.dir*sp.sx,sp.sy)
   if(e.flash)c.filter='brightness(3)'
   if(wave||e.buff){c.shadowColor=yellow;c.shadowBlur=wave?10:15}
-  // Anchor the body rather than the wide flag's bounds. The source faces left;
-  // -dir mirrors its pole into the charge direction without rotating it upward.
-  if(rush)c.drawImage(art.loveChickRush,-175,-130,246,129)
+  // The front toe ends at source y=512; anchor it to the floor, not the lower
+  // flag hem. -dir mirrors the left-facing source into the charge direction.
+  if(rush)c.drawImage(art.loveChickRush,-175,-107,246,129)
   else c.drawImage(art.loveChick,wave?512:0,0,512,512,-100,-200,200,200)
   end();c.restore()
   if(sp.t<.9)return
-  const top=e.y-(rush?149:209)
+  const top=e.y-(rush?126:209)
   rect(e.x-43,top-3,86,11,ink);rect(e.x-41,top,82*e.hp/e.max,5,yellow)
   text(e.name+(e.buff?' ↑':''),e.x,top-19,17,yellow,5)
   if(wave){
