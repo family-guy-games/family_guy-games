@@ -386,7 +386,7 @@ function hit(e,a){
     e.dx=0
     return
   }
-  if(!e.elite&&!e.caught&&!e.eaten&&!['roll','leap'].includes(e.state)&&JunmanImpact.launchField(e,a,clamp(a.fieldEdge,61,W-61),true)){
+  if(!e.elite&&!e.caught&&!e.eaten&&!['roll','leap'].includes(e.state)&&a.junmanFieldBurst&&JunmanImpact.launchField(e,a,clamp(a.fieldEdge,61,W-61),true)){
     stagger(e,.42);quake(11);burst(x,y,'#a8faff',28);ripple(x,y,'#8ef4ff',140);return
   }
   if(!e.elite&&!e.caught&&!e.eaten&&!['roll','leap'].includes(e.state)&&JunmanImpact.active(a)){

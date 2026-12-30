@@ -50,12 +50,14 @@ function syncSound(){
 }
 const cues={
   swing:[295,79,.12],dash:[620,85,.15],hit:[292,43,.13],heavy:[177,38,.19],spark:[422,1100,.23],
-  boom:[140,34,.32],pop:[630,1260,.12],serve:[949,470,.075],return:[530,1450,.1],whistle:[860,1330,.19],
+  charge:[180,690,.48],boom:[140,34,.32],pop:[630,1260,.12],serve:[949,470,.075],return:[530,1450,.1],whistle:[860,1330,.19],
   smash:[1450,81,.21],splash:[323,55,.41],bubble:[231,910,.19],coins:[663,1718,.21],clink:[1428,518,.22]
 }
 function sfx(name,rate=1,volume=1){
   if(!audio||muted||audio.state!=='running')return
-  const [from,to,duration]=cues[name]
+  const cue=cues[name]
+  if(!Array.isArray(cue))return
+  const [from,to,duration]=cue
   const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime
   o.type=name==='serve'||name==='pop'?'sine':'triangle'
   o.frequency.setValueAtTime(from*rate,t)
@@ -290,7 +292,7 @@ function contact(a,e){
       e.stun=max(e.stun,hard?.27:.105)
     }
     stunSurvivor(a,e)
-    if([0,1].includes(e.type)&&!e.leap&&JunmanImpact.launchField(e,a,fieldEdge(e,a))){shake=max(shake,11);burst(e.x,e.y-e.h*.5,'#9afaff',125);label(e.x,e.y-e.h-60,'冲飞！',mint,34)}
+    if([0,1].includes(e.type)&&!e.leap&&a.junmanFieldBurst&&JunmanImpact.launchField(e,a,fieldEdge(e,a))){shake=max(shake,11);burst(e.x,e.y-e.h*.5,'#9afaff',125);label(e.x,e.y-e.h-60,'冲飞！',mint,34)}
     if([0,1].includes(e.type)&&!e.leap&&JunmanImpact.launch(e,a,hero.dir,false,amount)){
       shake=max(shake,10);burst(e.x,e.y-e.h*.5,'#fff0a4',94)
       label(e.x,e.y-e.h-60,a.junmanImpact==='upper'?'挑飞！':a.junmanImpact==='slam'?'下劈！':'击飞！',yellow,32)

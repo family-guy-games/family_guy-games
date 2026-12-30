@@ -18,6 +18,14 @@ mkdirSync(dir,{recursive:true})
 // Install a deterministic clock only in test copies of the level.
 const probe=`
 window.test={
+  prepareFieldAudio(){
+    started=true;freeze=0
+    const victim=enemies.find(e=>[0,1].includes(e.type))
+    Object.assign(victim,{spawn:0,x:hero.x+110,y:hero.y,floor:hero.y,hp:1000,max:1000,delay:99,prep:0,swing:0,speed:0})
+    Object.assign(hero,{energy:100,dir:1,stun:0,ground:true,vy:0})
+    enemies=[victim];shots=[]
+  },
+  fieldAudioState(){return {audio:audio?.state,field,hp:enemies[0]?.hp,mode}},
   prepareJunmanSlam(){
     const victim=enemies.find(e=>[0,1].includes(e.type))
     Object.assign(victim,{spawn:0,x:hero.x+120,y:hero.y,floor:hero.y,hp:1000,max:1000,delay:99,prep:0,swing:0})
@@ -707,6 +715,31 @@ try{
   page.setDefaultTimeout(12000)
   const errors=[]
   await offlineSmoke(browser,errors)
+  // 使用真实键盘、启用音频和 rAF；没有声卡/AudioContext 的假测试不会触发此回归。
+  for(const hold of [0,550,1500]){
+    const soundLive=await browser.newPage({viewport:{width:1280,height:720}})
+    soundLive.on('pageerror',e=>errors.push(e.message))
+    try{
+      await soundLive.goto(base+'offline.html')
+      await soundLive.locator('.card').first().click()
+      await soundLive.frameLocator('iframe').locator('canvas').waitFor()
+      await soundLive.locator('.loading').waitFor({state:'detached'})
+      const sf=soundLive.frames()[1]
+      await sf.locator('canvas').click({position:{x:640,y:300}})
+      await sf.evaluate(()=>test.prepareFieldAudio())
+      await soundLive.keyboard.press('k')
+      await sf.waitForFunction(()=>test.fieldAudioState().audio==='running'&&test.fieldAudioState().field>0)
+      await soundLive.keyboard.down('k');if(hold)await soundLive.waitForTimeout(hold);await soundLive.keyboard.up('k')
+      await sf.waitForFunction(()=>test.fieldAudioState().hp<1000)
+      const landed=await sf.evaluate(()=>test.fieldAudioState())
+      assert.equal(landed.mode,'play');assert.equal(landed.audio,'running')
+      assert(landed.hp<=930,'K2 actually damages a target')
+      if(hold===1500)assert.equal(landed.hp,900)
+      assert.deepEqual(errors,[])
+      assert.equal(await soundLive.getByText('关卡运行出错',{exact:true}).count(),0)
+      console.log('黄金海岸真实音频 K2',hold,'ms',1000-landed.hp,'damage')
+    }finally{await soundLive.close()}
+  }
   // 这页不关闭 rAF：真实宿主收到升级请求后直接随机强化一项，不弹三选一。
   const live=await browser.newPage({viewport:{width:1280,height:720}})
   live.on('pageerror',e=>errors.push(e.message))

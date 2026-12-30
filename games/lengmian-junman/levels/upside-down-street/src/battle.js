@@ -181,7 +181,7 @@ function strike(a){
     }
     stunSurvivor(a,e)
     shake=hard?7:3;freeze=hard?.055:.022
-    if(([0,1,berryType].includes(e.type)||e.type===3&&e.lovePhase!=='rush')&&!e.dying&&!e.flight&&JunmanImpact.launchField(e,a,fieldEdge(e,a))){shake=max(shake,11);burst(e.x,e.y-e.h*.5,'#9afaff',125);label(e.x,e.y-e.h-60,'冲飞！',mint,34)}
+    if(([0,1,berryType].includes(e.type)||e.type===3&&e.lovePhase!=='rush')&&!e.dying&&!e.flight&&a.junmanFieldBurst&&JunmanImpact.launchField(e,a,fieldEdge(e,a))){shake=max(shake,11);burst(e.x,e.y-e.h*.5,'#9afaff',125);label(e.x,e.y-e.h-60,'冲飞！',mint,34)}
     if([0,1,berryType].includes(e.type)&&!e.dying&&!e.flight&&JunmanImpact.launch(e,a,p.dir,false,amount)){
       shake=max(shake,10);burst(e.x,e.y-e.h*.5,'#fff0a4',94)
       label(e.x,e.y-e.h-60,a.junmanImpact==='upper'?'挑飞！':a.junmanImpact==='slam'?'下劈！':'击飞！',yellow,32)

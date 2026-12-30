@@ -242,7 +242,7 @@ function hit(e,a){
  if(!e.hp){kill(e);if(rewardLocked())clearOrbHold();return}
  e.blink=.12;e.recoil=.18;e.recoilDir=a.dir||1
  if(a.type==='dragon'){stagger(e,kit.ultimate.stun);return}
- if(!e.elite&&e.state!=='rush'&&JunmanImpact.launchField(e,a,clamp(a.fieldEdge,61,W-61),true)){
+ if(!e.elite&&e.state!=='rush'&&a.junmanFieldBurst&&JunmanImpact.launchField(e,a,clamp(a.fieldEdge,61,W-61),true)){
    stagger(e,.42);quake(11);burst(e.x,floor-e.z-e.h*.5,'#a8faff',28);ripple(e.x,floor-e.z-70,'#8ef4ff',140);return
  }
  if(!e.elite&&e.state!=='rush'&&!e.travelling&&JunmanImpact.active(a)){
