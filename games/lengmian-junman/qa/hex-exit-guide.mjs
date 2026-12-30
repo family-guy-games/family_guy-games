@@ -82,13 +82,15 @@ try{
    const initial=await f.evaluate(args=>installExitQA(args),{arena,id:l.id,last})
    const run=(cmd='snap',n=0)=>f.evaluate(([c,n])=>exitQA(c,n),[cmd,n])
    const cdp=mobile?await page.context().newCDPSession(page):null
+   const mouse=!mobile&&!last
    const keyMap={left:'KeyA',right:'KeyD',attack:'KeyJ',jab:'KeyJ',jump:'Space',step:'KeyO'}
    const down=async k=>{
+    if(mouse){const p=await run('point',k);await page.mouse.move(p.x,p.y);return page.mouse.down()}
     if(!mobile)return page.keyboard.down(keyMap[k])
     const pt=await run('point',k)
     return cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...pt,id:1,force:1}]})
    }
-   const up=async k=>mobile?cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}):page.keyboard.up(keyMap[k])
+   const up=async k=>mouse?page.mouse.up():mobile?cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}):page.keyboard.up(keyMap[k])
    const attack=arena?'jab':'attack'
    await down(attack);await run('advance',100);await up(attack);await run('advance',80)
    const dropped=await run()
@@ -127,7 +129,11 @@ try{
    assert(!(await run()).warning,l.id+' warning cleared after all choices')
    if(!arena){await down('right');await run('advance',100);await up('right');await run('advance',5)
     // Need the original real jump across the existing gap. Move right and jump via a real input (desktop).
-    if(!mobile){
+    if(mouse){
+      // A desktop mouse cannot hold two buttons simultaneously; combine the
+      // real D click with keyboard jump, then release both physical inputs.
+      await down('right');await page.keyboard.down('Space');await run('advance',125);await page.keyboard.up('Space');await up('right')
+    }else if(!mobile){
       await down('right');await down('jump');await run('advance',125);await up('jump');await up('right')
     }else{
       // Multi-touch direction + jump on the physical control coordinates.
