@@ -81,6 +81,7 @@ try{
  const menu=await browser.newPage({viewport:{width:1280,height:720}})
  await menu.addInitScript(hook);await menu.goto(url)
  assert.equal(await menu.locator('.music-menu-button').count(),1,'selection has independent music switch')
+ assert(await menu.locator('button').first().evaluate(b=>b.classList.contains('card')),'first button is still a character')
  await menu.locator('.music-menu-button').click()
  assert.equal(await menu.evaluate(()=>JSON.parse(localStorage.getItem('junman.audio.v1')).music),false)
  await menu.reload()
@@ -90,6 +91,7 @@ try{
  await menu.evaluate(()=>localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(Adventure.begin('lengmian-junman','upside-down-street'))))
  await menu.reload()
  assert.equal(await menu.locator('.music-menu-button').count(),1,'continue menu has switch')
+ assert.match(await menu.locator('button').first().innerText(),/^继续 ·/)
  await menu.close()
  console.log('Music selection/continue menu switch and reload persistence PASS')
  if(process.env.MUSIC_MENU_ONLY==='1')process.exitCode=0

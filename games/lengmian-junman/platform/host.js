@@ -83,11 +83,6 @@
     clearScreen()
     root.classList.toggle('follow-canvas',followCanvas)
     element('h1',title)
-    // Keep failure, save and settlement action menus exactly as before.
-    if(['冷面俊男历险记','继续冒险','冒险完成'].includes(title)||/^单关(?:试玩|调试) · /.test(title)){
-      const musicButton=button(audioPrefs.music?'♪ 音乐开':'♪ 音乐关',()=>{musicSetting(!audioPrefs.music);musicButton.textContent=audioPrefs.music?'♪ 音乐开':'♪ 音乐关'})
-      musicButton.className='music-menu-button'
-    }
     if(!storage)element('p','浏览器未开放存储，进度仅保留到本页关闭')
   }
   let loader=null
@@ -239,6 +234,12 @@
     b.onclick=()=>{if(b.isConnected)fn()}
     return b
   }
+  // Append after the original menu actions so selection/continue keep the
+  // first focusable button and existing keyboard/DOM navigation.
+  function menuMusicButton(){
+    const musicButton=button(audioPrefs.music?'♪ 音乐开':'♪ 音乐关',()=>{musicSetting(!audioPrefs.music);musicButton.textContent=audioPrefs.music?'♪ 音乐开':'♪ 音乐关'})
+    musicButton.className='music-menu-button'
+  }
   function summary(hp=run.hp){
     const s=Adventure.stats(run)
     element('p',Adventure.roster[run.hero].name+' · Lv.'+s.level+' · 生命 '+hp+'/'+s.maxHp+' · 经验 '+run.xp)
@@ -304,6 +305,7 @@
       }
     }
     element('p','J 普攻　U / I / O 主动技能　F 回牙 / 捆绑　K 大招')
+    menuMusicButton()
     row.querySelector('button:not(:disabled)')?.focus({preventScroll:true})
   }
   function home(){
@@ -328,6 +330,7 @@
       button('重新选人',select)
       button('返回',home)
     })
+    menuMusicButton()
   }
   function pickUpgrade(title,note,done,hp,followCanvas=true){
     screen(title,followCanvas)
