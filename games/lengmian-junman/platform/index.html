@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
 <title>冷面俊男历险记</title>
-<meta name="description" content="选择冷面俊男或麦给，三场漫画横版大乱斗！在倒悬街区迎战凶鸡，抢回胡萝卜，再闯热量城。击败敌人会掉落海克斯发球，拾取后三选一立即生效；每关首领战后可永久保留一张。">
+<meta name="description" content="选择冷面俊男或麦给，连闯倒悬街区、胡萝卜营救、热量城、黄金海岸与菌街五大漫画横版关卡！击败敌人拾取发球，随机海克斯三选一，双卡羁绊自动生效；每关首领战后可永久保留一张，强化跨关继承。每轮冒险共享五次满血复活机会。">
 <style>
 *{box-sizing:border-box}
 html{touch-action:manipulation}
@@ -67,6 +67,11 @@ small{font-size:14px}
 .hex-choice.t2 strong{color:transparent;background:linear-gradient(100deg,#ffffff 12%,#ffe873 32%,#9df7ff 50%,#ff9de2 68%,#ffffff 88%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 2px 0 #0009);animation:hex-text 3s linear infinite}
 .hex-choice.t2 small{color:#e4dcff}
 .hex-hint{margin:10px 0 0!important;color:#5b496e;font-size:12px;text-align:left!important;font-weight:800}
+.hex-bond-hints{width:100%;display:grid;gap:5px;margin-top:auto;padding-top:9px}
+.hex-choice .hex-bond{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:2px 6px;width:100%;padding:6px 7px;color:#19132d;background:#fff6dc;border:2px solid #19132d;border-radius:4px;box-shadow:2px 2px 0 #19132d;text-align:left}
+.hex-choice .hex-bond span{grid-column:1;grid-row:1;justify-self:start;padding:2px 5px;color:#19132d;background:#63ffcb;font-size:9.5px;font-weight:1000;white-space:nowrap;transform:skew(-5deg)}
+.hex-choice .hex-bond b{grid-column:2;grid-row:1;color:#19132d;font-size:11.5px;line-height:1.2;font-weight:1000;text-align:left}
+.hex-choice .hex-bond small{grid-column:1/-1;grid-row:2;color:#5b496e;-webkit-text-fill-color:currentColor;font-size:10px;line-height:1.25;font-weight:800}
 .hex-reroll{margin:12px 0 0;padding:8px 16px;color:#fff6dc;background:#19132d;border:3px solid #19132d;border-radius:5px;box-shadow:4px 4px 0 #ff4265;font-size:14px;font-weight:1000;transform:rotate(-.6deg)}
 .hex-reroll:hover,.hex-reroll:focus-visible{outline:3px solid #63ffcb;box-shadow:4px 4px 0 #19132d;transform:translateY(-2px) rotate(0)}
 .hex-discard{margin:12px 0 0;padding:8px 16px;color:#19132d;background:#fff6dc;border:3px solid #19132d;border-radius:5px;box-shadow:4px 4px 0 #ff4265;font-size:14px;font-weight:1000;transform:rotate(-.6deg)}
@@ -95,6 +100,10 @@ small{font-size:14px}
 .hex-choice.t2 .hex-stamp{color:#19132d;background:#ffe047}
 .hex-layer.hex-closing{animation:hex-layer-out .24s ease-in both;pointer-events:none}
 .hex-layer.hex-closing .hex-panel{animation:hex-panel-out .24s cubic-bezier(.55,0,.85,.4) both}
+.hex-pickup-guide-wrap{position:fixed;inset:0;z-index:15;display:grid;place-items:start center;padding-top:clamp(64px,16dvh,130px);pointer-events:none}
+.hex-pickup-guide{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 10px;max-width:90%;padding:8px 14px;color:#19132d;background:#fff6dc;border:3px solid #19132d;border-radius:6px;box-shadow:4px 4px 0 #19132d,0 0 0 3px #63ffcb;pointer-events:none;text-align:center}
+.hex-pickup-guide span{padding:3px 7px;background:#63ffcb;border:2px solid #19132d;font-size:clamp(11px,2.6vmin,15px);font-weight:1000}
+.hex-pickup-guide strong{font-size:clamp(15px,3.3vmin,23px);font-weight:1000}
 .hex-toast-wrap{position:fixed;inset:0;z-index:30;display:grid;place-items:start center;padding-top:clamp(10px,4vh,36px);pointer-events:none}
 .hex-toast{display:flex;align-items:center;gap:7px;max-width:min(92vw,480px);padding:5px 14px;color:#19132d;background:#ffe047;border:3px solid #19132d;border-radius:5px;box-shadow:4px 4px 0 #19132d,0 0 0 3px #fff6dc;font-weight:1000;pointer-events:none;transform:rotate(-1.5deg);animation:hex-toast .16s ease-out backwards,hex-toast-out .28s ease-in 1.35s forwards}
 .hex-toast span{padding:2px 8px;color:#fff;background:#19132d;font-size:11px;font-weight:1000;letter-spacing:.05em;transform:skew(-6deg)}
@@ -154,6 +163,7 @@ small{font-size:14px}
 
 @media(orientation:portrait){
   .hex-layer{inset:auto;left:50%;top:50%;width:100dvh;height:100vw;max-width:none;transform:translate(-50%,-50%) rotate(90deg)}
+  .hex-pickup-guide-wrap{inset:auto;left:50%;top:50%;width:100dvh;height:100vw;padding-top:clamp(64px,16vw,130px);transform:translate(-50%,-50%) rotate(90deg)}
   .hex-toast-wrap{inset:auto;left:50%;top:50%;width:100dvh;height:100vw;padding-top:clamp(10px,4vmin,36px);transform:translate(-50%,-50%) rotate(90deg)}
   main.follow-canvas{position:fixed;inset:auto;left:50%;top:50%;width:100dvh;height:100vw;min-height:0;overflow:auto;justify-content:flex-start;gap:clamp(6px,2.2vmin,14px);padding:clamp(8px,2.2vmin,16px) 24px;transform:translate(-50%,-50%) rotate(90deg)}
   main.follow-canvas>*:first-child{margin-top:auto}

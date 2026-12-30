@@ -12,7 +12,7 @@ import {screenshotDir} from '../platform/output.mjs'
 const {meta,offline}=buildEntry()
 const levels=[wrap(meta,offline),...catalog().filter(x=>x.published)]
 for(const scene of levels){
-  if(scene.id==='next-stop')scene.bundle=scene.bundle.replace('// 热量城 · 夜市码头',
+  if(scene.id==='next-stop'||scene.id==='mushroom-street')scene.bundle=scene.bundle.replace(scene.id==='next-stop'?'// 热量城 · 夜市码头':'// 菌街：复用公共实时战斗，独立善良值与两阶段菌菇审判者。',
     'window.cardQA=()=>({s:skills,deck,player:p,body:me,ready});')
   else{
     const needle='function strike(a){'
@@ -20,7 +20,7 @@ for(const scene of levels){
     scene.bundle=scene.bundle.replace(needle,`window.cardQA=()=>({s:blade,deck,player:hero,body:hero,ready:playable,contact:typeof contact==='function'?contact:null,sideAction,action});`+needle)
   }
 }
-assert.equal(levels.length,4)
+assert.equal(levels.length,5)
 mkdirSync(screenshotDir,{recursive:true})
 const file=screenshotDir+'/maigei-hex-formal.html'
 writeFileSync(file,launcher(levels,true,false,false))
@@ -56,7 +56,7 @@ const check=async(f,n)=>assert.deepEqual(await count(f),{count:n,deck:n===5,owne
 async function seedCard(id){
   return page.evaluate(id=>{
     const run=JSON.parse(localStorage.getItem('junman.v1:'+location.pathname))
-    const stage=['upside-down-street','carrot-rescue','next-stop','gold-coast'].indexOf(run.stage)+1
+    const stage=['upside-down-street','carrot-rescue','next-stop','gold-coast','mushroom-street'].indexOf(run.stage)+1
     const rng=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
     for(let seed=1;seed<200000;seed++){
       const draw=Adventure.hex.draw(run.hex,'maigei',stage,rng(seed),run.stage==='next-stop'?['sugar']:[])

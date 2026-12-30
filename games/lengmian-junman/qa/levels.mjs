@@ -14,7 +14,7 @@ assert(entry.file&&online.includes(entry.file))
 const levels=catalog()
 // Published order is intentional; draft levels must stay out of the main run.
 assert.deepEqual([entryId,...levels.filter(l=>l.published).map(l=>l.id)],
-  ['upside-down-street','carrot-rescue','next-stop','gold-coast'])
+  ['upside-down-street','carrot-rescue','next-stop','gold-coast','mushroom-street'])
 assert.equal(online,launcher([entry,...levels.filter(l=>l.published)],false))
 for(const item of levels){
   assert.equal(online.includes(item.file),item.published)

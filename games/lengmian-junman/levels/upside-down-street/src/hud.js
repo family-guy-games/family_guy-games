@@ -61,7 +61,7 @@ function status(){
 function skill(key,x,y,w,binding,name,col){
   if(key==='back'&&canEquip()){key='book';binding='H';name='海克斯'}
   const pressed=held.has(key),cd=hero.cd[key==='back'&&sword()?'lasso':key]
-  const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:teeth)||key==='field'&&(field||hero.energy<100||sword()&&blade.sword.boost)
+  const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:Hex.canTooth(hero,teeth))||key==='field'&&(field||hero.energy<100||sword()&&blade.sword.boost)
   // 靠近发球并按住普攻 0.8 秒后，普攻键显示「拾取」和到 1.5 秒确认的进度条。
   const pick=key==='attack'?Hex.holdUi(pickupOrb()?.hold):0
   hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
@@ -99,7 +99,7 @@ function controls(){
     skill('kick',790,638,127,'',kit.kick.name,'#ffc06a')
     skill('punch',660,638,127,'',kit.punch.name,'#ffe191')
     skill('field',530,638,127,'','力场','#ff86b4')
-    if(sword()?canEquip()||blade.anger:teeth)skill('back',400,638,127,'',sword()?'捆绑':'回牙',mint)
+    if(sword()?canEquip()||blade.anger:Hex.canTooth(hero,teeth))skill('back',400,638,127,'',sword()?'捆绑':'回牙',mint)
   }else{
     const opts=[['left','A','←',white],['right','D','→',white],['jump','空格','跳跃',white],['attack','J','普攻',yellow],['punch','U',kit.punch.name,'#ffdd90'],['kick','I',kit.kick.name,'#ffbf69'],['step','O',kit.step.name,'#85edff']]
     if(kit.counter)opts.push(['back','F',sword()?'捆绑':'回牙',mint])

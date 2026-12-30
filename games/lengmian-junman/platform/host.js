@@ -440,9 +440,10 @@
     element('strong',title,node)
     setTimeout(()=>wrap.remove(),calm()?1400:1750)
   }
-  function announceHex(cardId,tag){
+  function announceHex(cardId,tag,bonds=[]){
     const card=Hex.card(cardId)
-    if(card)toast(tag,card.name,'t'+card.tier)
+    const bondText=bonds.length?' + 羁绊海克斯「'+bonds.map(bond=>bond.name).join('、')+'」':''
+    if(card)toast(tag,card.name+bondText,'t'+card.tier)
   }
   function ownerLabel(card){
     if(card.legacy)return '旧版兼容'
@@ -456,14 +457,27 @@
       spark.setAttribute('aria-hidden','true')
     }
   }
-  function hexChoice(id,onPick,parent){
+  function hexChoice(id,onPick,parent,showBonds=false){
     const card=Hex.card(id)
+    const bonds=showBonds?Hex.bondHexPreview(run.hex,id,run.hero):[]
     const choice=button('',onPick,parent)
     choice.className='hex-choice t'+card.tier
     choice.dataset.hexId=id
-    choice.setAttribute('aria-label',card.name+'：'+card.effect)
+    choice.setAttribute('aria-label',card.name+'：'+card.effect+
+      bonds.map(bond=>'；羁绊「'+bond.name+'」：'+bond.effect).join(''))
     element('strong',card.name,choice)
     element('small',ownerLabel(card)+' · '+card.kind+' · '+card.effect,choice)
+    if(bonds.length){
+      const box=element('div','',choice)
+      box.className='hex-bond-hints'
+      for(const bond of bonds){
+        const row=element('div','',box)
+        row.className='hex-bond new'
+        element('span','羁绊',row)
+        element('b',bond.name,row)
+        element('small',bond.effect,row)
+      }
+    }
     sparkle(card,choice)
     return choice
   }
@@ -559,7 +573,7 @@
     }else{
       const grid=element('div','',panel)
       grid.className='hex-grid'
-      for(const id of pending.offer)hexChoice(id,()=>takeHex(id),grid)
+      for(const id of pending.offer)hexChoice(id,()=>takeHex(id),grid,true)
       if(run.hex.dice>0){
         const again=button('重抽三张 · 消耗 1 颗重抽骰（剩 '+run.hex.dice+'）',()=>rerollHex(),panel)
         again.className='hex-reroll'
@@ -585,10 +599,15 @@
     hexOpen={layer,onKey}
     focusTarget.focus()
   }
+  function hexStage(){
+    // 单关预览的列表只有一项，按正式路线应用后两关的抽卡权重。
+    if(list.length===1&&run?.stage==='next-stop')return 3
+    if(list.length===1&&run?.stage==='gold-coast')return 4
+    return Math.max(1,list.findIndex(item=>item.id===run?.stage)+1)
+  }
   async function rerollHex(){
     if(!hexOpen||hexBusy||run?.hex?.pending?.pick||!run?.hex?.pending||run.hex.dice<=0)return
-    const stage=Math.max(1,list.findIndex(item=>item.id===run.stage)+1)
-    const next=Adventure.rerollHex(run,stage,undefined,HEX_BAN[run.stage])
+    const next=Adventure.rerollHex(run,hexStage(),undefined,HEX_BAN[run.stage])
     if(!next)return
     hexBusy=true
     try{
@@ -607,8 +626,11 @@
   }
   async function takeHex(id){
     if(!hexOpen||hexBusy||run?.hex?.pending?.pick)return
+    const beforeBonds=Hex.bondHexes(run.hex,run.hero)
     const next=Adventure.pickHex(run,id)
     if(!next)return
+    const freshBonds=Hex.bondHexes(next.hex,next.hero)
+      .filter(bond=>!beforeBonds.some(old=>old.id===bond.id))
     hexBusy=true
     try{
       markChoice(hexOpen,id,next.hex.pending?.pick?'到手！':'拿下！')
@@ -623,7 +645,7 @@
         return
       }
       await dismissHex()
-      announceHex(id,'海克斯生效')
+      announceHex(id,'海克斯生效',freshBonds)
       if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-apply',hex:next.hex,cardId:id},'*')
       pumpReward()
     }finally{
@@ -633,8 +655,11 @@
   async function replaceHex(removeId){
     if(!hexOpen||hexBusy||!run?.hex?.pending?.pick)return
     const cardId=run.hex.pending.pick
+    const beforeBonds=Hex.bondHexes(run.hex,run.hero)
     const next=Adventure.replaceHex(run,removeId)
     if(!next)return
+    const freshBonds=Hex.bondHexes(next.hex,next.hero)
+      .filter(bond=>!beforeBonds.some(old=>old.id===bond.id))
     hexBusy=true
     try{
       markChoice(hexOpen,removeId,'换掉！')
@@ -644,7 +669,7 @@
         return
       }
       await dismissHex()
-      announceHex(cardId,'海克斯生效')
+      announceHex(cardId,'海克斯生效',freshBonds)
       if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-apply',hex:next.hex,cardId},'*')
       pumpReward()
     }finally{
@@ -672,10 +697,10 @@
     pumpReward()
   }
   async function requestHex(){
+    closeHexGuide()
     if(hexOpen)return
     if(run?.hex?.pending)return showHex()
-    const stage=Math.max(1,list.findIndex(item=>item.id===run?.stage)+1)
-    const next=run?Adventure.offerHex(run,stage,undefined,HEX_BAN[run.stage]):null
+    const next=run?Adventure.offerHex(run,hexStage(),undefined,HEX_BAN[run.stage]):null
     if(!next)return cancelHex()
     if(!await persist(next,true))return closeHex()
     showHex()
@@ -686,6 +711,24 @@
     if(!next)return
     if(!await persist(next,true))return
     frame?.contentWindow?.postMessage({type:'hex-sync',hex:next.hex},'*')
+  }
+  function closeHexGuide(){
+    root.querySelector('.hex-pickup-guide-wrap')?.remove()
+  }
+  async function firstHexDrop(owner){
+    if(preview||practice||owner!==frame||!owner)return
+    const next=Adventure.markHexGuide(run)
+    if(!next)return
+    // Keep the iframe and input focus; this is a transient hint, never a reward overlay.
+    if(!await persist(next,true)||owner!==frame)return
+    const wrap=element('div','',root)
+    wrap.className='hex-pickup-guide-wrap'
+    const tip=element('div','',wrap)
+    tip.className='hex-pickup-guide'
+    tip.setAttribute('role','status')
+    element('span','首次掉落海克斯',tip)
+    element('strong','靠近法球，长按普攻拾取海克斯',tip)
+    setTimeout(()=>wrap.remove(),6500)
   }
   function failure(title,followCanvas=true){
     screen(title,followCanvas)
@@ -905,6 +948,10 @@
     if(msg?.type==='error')return failure('关卡运行出错')
     if(msg?.type==='lose'){miniChance=!practice;return failRun('挑战失败')}
     if(msg?.type==='restart')return restartStage()
+    if(msg?.type==='hex-drop'){
+      const owner=frame
+      return serializeReward(()=>firstHexDrop(owner))
+    }
     if(msg?.type==='hex-open')return serializeReward(requestHex)
     if(msg?.type==='skill-open')return serializeReward(()=>requestSkill(msg.level))
     if(msg?.type==='hex-pickup')return pickupHex(msg)

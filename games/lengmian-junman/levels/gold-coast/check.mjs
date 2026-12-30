@@ -258,6 +258,11 @@ window.test={
     return {steady,jumpState,jumpHold,releaseNow,reheld,beforePause,pauseNow,resumed,stunned,charging,dashing,cleared}
   },
   arena(){reset(true);started=true;frame()},
+  resetHexCombat(){
+    Object.assign(hero,{toothAgain:1.2,toothFollowup:true,bondCounts:{'bond-cold-war':3},fistProgress:1,hexFieldPlus:2})
+    this.arena()
+    return [hero.toothAgain,hero.toothFollowup,Object.keys(hero.bondCounts).length,hero.fistProgress,hero.hexFieldPlus]
+  },
   closeFight(second=false){
     this.arena()
     hero.x=boss.x-110
@@ -827,7 +832,7 @@ try{
   assert.equal(paused.mode,'pause');assert.deepEqual(await tick(1),paused)
   await page.keyboard.press('Enter')
   assert.equal((await tick(0)).mode,'play')
-  await run(()=>test.arena())
+  assert.deepEqual(await run(()=>test.resetHexCombat()),[0,false,0,0,0])
   assert.deepEqual(await run(()=>test.hit(1500)),[1320,0,0])
   for(const [dt,file] of [[.32,'boss'],[2,'ready'],[.26,'volley']]){
     const s=await tick(dt)

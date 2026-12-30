@@ -20,7 +20,8 @@ const expected={
  'upside-down-street':[1,0,532,330,880,17],
  'carrot-rescue':[1.15,130,306,543,1120,21],
  'next-stop':[1.30,200,648,720,2240,18],
- 'gold-coast':[1.50,310,825,493,2772,26]
+ 'gold-coast':[1.50,310,825,493,2772,26],
+ 'mushroom-street':[1.75,460,2987,1220,2020,26]
 }
 const profile=id=>JSON.parse(read('levels/'+id+'/level.json')).difficulty
 for(const [id,want] of Object.entries(expected)){
@@ -112,4 +113,23 @@ assert.throws(()=>checkDifficulty({...gp,encounter:{...gp.encounter,bossMaxHit:u
 assert.throws(()=>checkDifficulty({...gp,encounter:{...gp.encounter,fixedMaxHit:99}}),/伤害超过/)
 
 
+const fungus=read('levels/mushroom-street/game.js')
+const fungusTypes=JSON.parse(JSON.stringify(runInNewContext(fungus.slice(fungus.indexOf('const TYPES=')+'const TYPES='.length,fungus.indexOf('\n})',fungus.indexOf('const TYPES='))+3))))
+const fungusRows={normal:[],elite:[]}
+let fungusPeak=0
+for(const wave of literal(fungus,'waves','\n]')){
+ let total=0
+ for(const group of wave.groups)for(const [kind] of group.members){
+   const row=fungusTypes[kind];fungusRows[row.elite?'elite':'normal'].push(row.hp);total++
+   if(kind==='enoki'){for(let i=0;i<3;i++)fungusRows.normal.push(fungusTypes.sprout.hp);total+=2}
+ }
+ fungusPeak=Math.max(fungusPeak,total)
+}
+checkRows('mushroom-street',fungusRows)
+const mp=profile('mushroom-street')
+assert.equal(fungusPeak,mp.encounter.peakEnemies)
+assert.equal(Math.max(...Object.values(fungusTypes).map(e=>e.damage)),mp.encounter.maxHit)
+assert.deepEqual(mp.encounter.bossBars,[760,1260])
+assert.equal(mp.encounter.bossMaxHit,Math.round(20*1.28))
+assert.equal(checkDifficulty(mp).peakHit,48)
 console.log('Static difficulty profile budgets, safety caps, validation, rounding and legacy identity OK')

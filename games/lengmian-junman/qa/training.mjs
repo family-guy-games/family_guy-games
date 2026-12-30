@@ -236,8 +236,8 @@ try{
   await settlePage.evaluate(()=>{
     const key=Object.keys(localStorage).find(name=>name.startsWith('junman.v1:'))
     const run=JSON.parse(localStorage.getItem(key))
-    localStorage.setItem(key,JSON.stringify({...run,done:true,pending:false,stage:'gold-coast',
-      completed:['upside-down-street','carrot-rescue','next-stop','gold-coast'],hp:100,
+    localStorage.setItem(key,JSON.stringify({...run,done:true,pending:false,stage:'mushroom-street',
+      completed:['upside-down-street','carrot-rescue','next-stop','gold-coast','mushroom-street'],hp:100,
       skillLevels:{jab:0,punch:0,kick:0,step:0,ultimate:0},skillBase:1,
       skillPending:{level:2,offer:['jab','punch','kick']},
       hex:{...run.hex,active:[],kept:[],pending:null}}))
@@ -350,7 +350,12 @@ try{
     assert.equal(await heatFrame.evaluate(()=>document.hasFocus()),true)
     await heatPage.keyboard.down('d')
     let moved=true
-    try{await heatFrame.waitForFunction(x=>window.arenaQA.snap().meX>x+20,revived.meX,{timeout:5000})}
+    try{
+      await heatFrame.waitForFunction(before=>{
+        const now=window.arenaQA.snap()
+        return now.elapsed>before.elapsed&&now.meX>before.meX+20
+      },revived,{timeout:5000})
+    }
     catch{moved=false}
     finally{await heatPage.keyboard.up('d')}
     assert.equal(moved,true)

@@ -477,11 +477,31 @@ try{
   phone.setDefaultTimeout(20000);phone.setDefaultNavigationTimeout(20000)
   phone.on('pageerror',e=>errors.push(e.stack))
   let mobile=await enterScene(phone,url+'?practice=1')
+  assert(await mobile.evaluate(()=>touch&&navigator.maxTouchPoints===1),'portrait touch device initialized')
+  await phone.bringToFront()
   const tap=(x,y)=>phone.touchscreen.tap(390-y*390/720,422+(x-640)*390/720)
   await tap(1220,55);assert.equal(await mobile.evaluate(()=>mode),'pause')
   await tap(775,526);assert.equal(await mobile.evaluate(()=>mode),'play')
+  // Use the real rotated touch input, then advance physics deterministically.
+  // A loaded runner must not sample after the jump has already landed.
+  await mobile.evaluate(()=>{
+    window.__qaJumpStep=step
+    step=()=>{}
+  })
   await tap(1197,638)
-  await mobile.waitForFunction(()=>hero.y<530,null,{polling:30,timeout:2000})
+  // Wait for the real touch to take effect while physics is frozen.
+  await mobile.waitForFunction(()=>hero.vy<0&&!hero.ground&&hero.jumps===1,null,{polling:30,timeout:2000})
+  assert(await mobile.evaluate(()=>{
+    const update=window.__qaJumpStep
+    try{
+      if(hero.vy>=0||hero.ground||hero.jumps!==1){
+        throw Error('portrait jump input: '+JSON.stringify({mode,playable,hexPaused,
+          training:Training.paused(),vy:hero.vy,ground:hero.ground,jumps:hero.jumps}))
+      }
+      for(let i=0;i<20;i++)update(1/120)
+      return hero.y<530
+    }finally{step=update;delete window.__qaJumpStep}
+  }),'portrait touch starts a jump and moves the hero upward')
   await mobile.waitForFunction(()=>ambient?.loop&&soundCtx.state==='running')
   assert(await mobile.evaluate(()=>ambient.buffer.duration>=ambient.loopEnd-.01))
   await tap(416,55)
@@ -489,6 +509,7 @@ try{
   await tap(416,55)
   await mobile.waitForFunction(()=>!muted&&soundCtx.state==='running')
   await phone.setViewportSize({width:844,height:390});mobile=await enterScene(phone,url+'?practice=1')
+  assert(await mobile.evaluate(()=>touch&&navigator.maxTouchPoints===1),'landscape touch device initialized')
   await phone.screenshot({path:screenshotDir+'/mobile.png'})
   await phone.touchscreen.tap(422+(530-640)*390/720,638*390/720)
   assert(await mobile.evaluate(()=>!field&&!started&&hero.energy===0))
@@ -1221,6 +1242,7 @@ assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,h
     await again.evaluate(()=>{startRabbit();activate('pause');frame()})
     const resume=await canvasPoint(page,775,526)
     await page.touchscreen.tap(resume.x,resume.y)
+    await again.waitForFunction(()=>mode==='play',null,{polling:30,timeout:2000})
     assert.equal(await again.evaluate(()=>mode),'play')
     await again.evaluate(()=>{hero.inv=0;hero.hp=1;damage(30,1);frame()})
     assert.equal(await again.evaluate(()=>mode),'lost')
@@ -1259,4 +1281,8 @@ assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,h
   assert.equal(bugHit.fieldEnergy,0)
   assert.equal(bugHit.fieldLeft,0)
   assert.deepEqual(errors,[]);console.log('Touch, rotation and direct boss launch OK')
+}catch(error){
+  // Preserve the assertion when browser cleanup itself also times out.
+  console.error('[qa/check] original failure',error)
+  throw error
 }finally{await checkedStep('browser close',()=>b.close(),10000)}
