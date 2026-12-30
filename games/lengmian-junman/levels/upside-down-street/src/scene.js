@@ -353,8 +353,8 @@ function monsters(){
     const sp=spawnPose(e.spawn)
     oval(x,e.floor,(type===2?66:48)*sp.sh,7*sp.sh,'#100d316b')
     spawnBurst(x,e.floor,sp,type===3?yellow:mint)
-    // The roach's planted claws must not bob away from their contact plane.
-    const bob=type===2?0:sin(clock*(field?1:6)+type)
+    // Planted roach/hen feet stay grounded; physical y handles flight/knockback.
+    const bob=type===2||type===4?0:sin(clock*(field?1:6)+type)
     const xDraw=x-e.dir*90*(1-sp.drop),yDraw=y-(1-sp.drop)*(y+h+30)
     c.save()
     move(xDraw,yDraw-abs(bob)*3,e.dir*.16*sp.st,sp.sx,sp.sy)
