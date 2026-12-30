@@ -75,9 +75,9 @@ for family, source, states, heights in SPECS:
         key = f'{family}-{state}'
         path = ROOT / 'approved' / source / f'pose-{i}.png'
         if key == 'roach-fly':
-            # V5 bends the elbows and draws the hammer back for a ground slam.
+            # V6 keeps the wind-up, with a longer shaft and staggered grips.
             # Normalize by the head-to-claw span, excluding the raised weapon.
-            path = ROOT / 'approved/138-flight-v5.png'
+            path = ROOT / 'approved/138-flight-v6.png'
         im = Image.open(path).convert('RGBA')
         if key in REAR_FOOT:
             plant_rear_foot(im, REAR_FOOT[key])
