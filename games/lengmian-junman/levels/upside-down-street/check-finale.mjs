@@ -168,4 +168,57 @@ try{
     assert.deepEqual(errors,[])
     await page.close()
   }
+  // Real packed-game same-frame poison settlement, with a loaded orb whose hold
+  // is about to finish. Keep the genuine host dice and Hex-open event paths.
+  for(const name of ['冷面俊男','麦给'])for(const kind of ['berry','stink'])for(const lethal of [true,false]){
+    const page=await browser.newPage()
+    const errors=[]
+    page.on('pageerror',e=>errors.push(e.message))
+    await page.addInitScript(()=>{window.requestAnimationFrame=()=>0})
+    await page.goto(pathToFileURL(offlineFile).href)
+    await page.getByText(name,{exact:true}).click()
+    await page.waitForSelector('iframe')
+    const scene=page.frames()[1]
+    await scene.waitForFunction(()=>typeof assets!=='undefined',null,{polling:30})
+    await scene.evaluate(()=>Promise.all(assets))
+    await page.locator('.loading').waitFor({state:'detached'})
+    const result=await scene.evaluate(({kind,lethal})=>{
+      reset();started=true;enemies=[];shots=[];cleared=false;freeze=0
+      const p=hero
+      Object.assign(p,{hp:lethal?1:50,inv:0,x:210,y:554,vy:0,ground:true})
+      fruit=['heal','dice','energy','speed'].map(kind=>({x:p.x,y:p.y-49,kind}))
+      hexOrbs=[{x:p.x,y:p.y-43,floor:p.y-43,vy:0,phase:0,hold:Hex.HOLD_TIME-1/240}]
+      if(kind==='berry')Object.assign(p,{poison:1,poisonTick:0,poisonLeft:1,poisonTotal:70})
+      else{stinkEggHit();p.eggPoisonTick=0}
+      held.add('attack')
+      if(pickupOrb()!==hexOrbs[0])throw Error('fixture orb is not actually pickable')
+      step(1/120)
+      return {mode,hp:p.hp,used:fruit.filter(x=>x.used).map(x=>x.kind),energy:p.energy,haste:p.haste,
+        hexPaused,orbs:hexOrbs.length,held:hexOrbs[0]?.hold,initialDice:run.hex.dice}
+    },{kind,lethal})
+    const dice=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)).hex.dice)
+    if(lethal){
+      assert.equal(result.mode,'lost');assert.equal(result.hp,0)
+      assert.deepEqual(result.used,[]);assert.equal(result.energy,0);assert.equal(result.haste,0)
+      assert.equal(result.hexPaused,false);assert.equal(result.orbs,1)
+      assert(result.held>1.49&&result.held<1.5)
+      await page.waitForTimeout(120)
+      assert.equal(await dice(),0,'lost frame must not give a persistent dice')
+    }else{
+      assert.equal(result.mode,'play');assert(result.hp>50&&result.hp<=75)
+      assert.deepEqual(result.used,['heal','dice','energy','speed'])
+      assert.equal(result.energy,20);assert.equal(result.haste,6)
+      assert.equal(result.hexPaused,true);assert.equal(result.orbs,0)
+      // requestAnimationFrame is frozen in this fixture, so use time-based
+      // observation instead of the default RAF polling on the host.
+      await page.waitForFunction(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)).hex.dice===1,
+        null,{polling:30})
+      await page.waitForFunction(()=>!!JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)).hex.pending,
+        null,{polling:30})
+      assert.equal(await dice(),1)
+    }
+    assert.deepEqual(errors,[])
+    console.log('Poison settlement:',name,kind,lethal?'lethal':'survives',result)
+    await page.close()
+  }
 }finally{await browser.close()}

@@ -475,6 +475,7 @@ function step(dt){
   if(mode==='play'){
     poison(p,dt)
     tickStink(p,dt)
+    if(mode==='lost')return // A lethal poison tick cannot claim loot or advance the encounter.
     for(const f of fruit){
       if(f.used||abs(f.x-p.x)>=Hex.pickupRadius(56)||abs(f.y-p.y+63)>=Hex.pickupRadius(85))continue
       if(f.kind==='energy'&&(field>0||p.energy>=100))continue

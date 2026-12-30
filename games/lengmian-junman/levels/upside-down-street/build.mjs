@@ -22,7 +22,8 @@ export function buildEntry({release=false}={}){
   const images=new Map()
   for(const key of ['sky','hero','foes','monsters','melancholy-boxer','love-chick','love-chick-rush','road','boss','fringe','fury']){
     const data=execFileSync('cwebp',['-quiet','-q','91',path('art/'+key+'.png'),'-o','-'],{maxBuffer:8e6})
-    const name=key+'.'+createHash('sha256').update(data).digest('hex').slice(0,10)+'.webp'
+    // Preserve asset keys and source paths; release names match the strict ZIP gate.
+    const name=key.replaceAll('-','')+'.'+createHash('sha256').update(data).digest('hex').slice(0,10)+'.webp'
     images.set(name,data)
     html=html.replace('./'+key+'.webp','./'+name)
   }

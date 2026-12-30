@@ -67,7 +67,7 @@ try{
     const state=await f.evaluate(()=>({width:art.loveChickRush.naturalWidth,height:art.loveChickRush.naturalHeight,src:art.loveChickRush.src,touch:navigator.maxTouchPoints,touchLayout:touch,playable}))
     assert.equal(state.width,1172);assert.equal(state.height,615)
     assert.equal(state.playable,true);assert.deepEqual(failed,[])
-    if(name==='toy')assert.match(state.src,/\/toy\/.*love-chick-rush\.[a-f0-9]+\.webp$/)
+    if(name==='toy')assert.match(state.src,/\/toy\/.*lovechickrush\.[a-f0-9]{10}\.webp$/)
     else {assert.match(state.src,/^data:image\/webp;base64,/);assert(state.touch>0);assert.equal(state.touchLayout,true)}
     summary.checks.push({name,width:state.width,height:state.height,touch:state.touch,touchLayout:state.touchLayout,playable:state.playable,requestFailures:failed})
     await p.screenshot({path:join(out,name+'.png')})
