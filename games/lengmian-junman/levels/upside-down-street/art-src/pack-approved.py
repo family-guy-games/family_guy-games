@@ -29,9 +29,12 @@ FACES = {
     'berry-sick-raise': [[141, 43], [229, 43], [141, 184]],
     'berry-sick-smash': [[239, 183], [320, 188], [192, 271]],
 }
+# Source-space contact plane: sparks and the loose hammer extend below the
+# supporting claws/forearm. Keep those effects; do not anchor the body to them.
 # Source-image contact height, excluding the sword below the feet/seated body.
 # The hen's attack already ends at its feet and keeps the existing crop anchor.
-GROUND_Y = {'hen-idle': 417, 'hen-defeated': 350}
+GROUND_Y = {'roach-idle': 790, 'roach-attack': 686, 'roach-defeated': 365,
+            'hen-idle': 417, 'hen-defeated': 350}
 
 entries, provenance = [], []
 for family, source, states, heights in SPECS:
