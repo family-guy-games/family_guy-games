@@ -17,3 +17,11 @@
 node tmp/imagegen/XIONGJI-138/leap-v6/capture.mjs
 "$HOME/.codex/imagegen-venv/bin/python" tmp/imagegen/XIONGJI-138/leap-v6/compose.py
 ```
+
+验证记录（2026-12-30）：
+
+- 本任务素材提交为 `b4eca94`。合并 `origin/main` 的 `bc868e7` 和关卡分支拳手 V7 更新 `e6d0944` 后，在 `60b69f6` 上执行 `npm ci --ignore-scripts && npm run build && npm test && npm run dev -- upside-down-street`，整条命令退出码 0。
+- 完整回归覆盖键盘、横竖屏触控、暂停、重开、首领结算、加载门控、跨关成长、技能与小游戏；小游戏 98429 项检查通过，生成耗时最大 2.04ms，黄金海岸击杀与潜逃流程通过。
+- 合入拳手更新前的首轮完整测试曾因小游戏 A6 耗时最大 310.9855ms 超过 50ms 阈值退出；未改代码复跑小游戏与黄金海岸检查通过（小游戏最大 0.89ms）。上述合并后的完整重跑也通过，保留这次性能波动记录。
+- `check-dalilang.mjs` 与 `check-monsters.mjs` 已通过；`npm run scope -- upside-down-street` 只指出用户指定的根目录 `tmp/imagegen/XIONGJI-138/leap-v6/`，已逐文件核对为本任务生成记录。
+- 完整验证后执行 `node tmp/imagegen/XIONGJI-138/leap-v6/preview-check.mjs`：通过实际选人入口进入最终单关 HTML，确认 V6 飞跃帧、2304×2304 图集完整解码、可操作状态和零页面异常。文件哈希及结果保存在 `preview-check.json`；交付 HTML 由 `npm run dev` 生成，不手改、不提交 `output/`。

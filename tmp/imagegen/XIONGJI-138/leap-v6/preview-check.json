@@ -1,0 +1,25 @@
+{
+  "preview": "games/lengmian-junman/output/preview/upside-down-street.html",
+  "sha256": "2e5a50cd34d87afbaf6c40818ac0d758be81c84414bf6ec62fbc5d1dfa175499",
+  "frame": {
+    "rect": [
+      8,
+      776,
+      368,
+      335
+    ],
+    "body": 204.874,
+    "anchor": [
+      173.95,
+      335
+    ]
+  },
+  "atlas": {
+    "loaded": true,
+    "width": 2304,
+    "height": 2304
+  },
+  "playable": true,
+  "pageErrors": [],
+  "passed": true
+}
