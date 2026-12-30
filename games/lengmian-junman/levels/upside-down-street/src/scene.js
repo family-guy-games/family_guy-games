@@ -352,10 +352,10 @@ function monsters(){
     const idx=type+(attacking?5:0),[a,b,w,l]=enemyFrames[idx]
     const s=h/enemyFrames[type][3]
     const sp=spawnPose(e.spawn)
-    oval(x,e.floor,48*sp.sh,7*sp.sh,'#100d316b')
+    oval(x,e.floor,(type===2?66:48)*sp.sh,7*sp.sh,'#100d316b')
     spawnBurst(x,e.floor,sp,type===3?yellow:mint)
-    // The hen's planted feet stay on its ground anchor; physical y still handles launch/knockback.
-    const bob=type===4?0:sin(clock*(field?1:6)+type)
+    // Planted roach/hen feet stay grounded; physical y handles flight/knockback.
+    const bob=type===2||type===4?0:sin(clock*(field?1:6)+type)
     const xDraw=x-e.dir*90*(1-sp.drop),yDraw=y-(1-sp.drop)*(y+h+30)
     c.save()
     move(xDraw,yDraw-abs(bob)*3,e.dir*.16*sp.st,sp.sx,sp.sy)
@@ -447,9 +447,12 @@ function drawDeaths(){
     }
     const p=deathPose(d),key=monsterPose(d,true)
     const x=d.x+d.dir*easeOutCubic(p.fly)*(d.hard?58:32)
-    const y=d.y+(d.floor-d.y)*easeOutCubic(p.fly)-p.hop*(d.hard?36:24)
-    oval(x,d.floor,46,7,'#100d316b')
-    move(x,y,d.dir*.12*p.hop)
+    // Its defeated artwork is already lying down. Slide on the floor; an air
+    // defeat descends to it without adding another hop or tilting the contact.
+    const hop=d.type===2?0:p.hop
+    const y=d.y+(d.floor-d.y)*easeOutCubic(p.fly)-hop*(d.hard?36:24)
+    oval(x,d.floor,d.type===2?82:46,7,'#100d316b')
+    move(x,y,d.dir*.12*hop)
     c.globalAlpha=1-clamp((p.t-.65)/.35,0,1)
     if(d.age<.05)c.filter='brightness(2)'
     if(key)monsterSprite(key,d.h,-d.dir)
