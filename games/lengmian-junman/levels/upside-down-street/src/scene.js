@@ -268,13 +268,14 @@ function spriteTileFace(n,face,dir){
   c.scale(-dir,1);mahjong(n,64,88)
   c.restore()
 }
+const boxerDrawScale=1.1
 function monsterSprite(key,h,dir=-1,tile=0){
   const boxerPose={'boxer-idle':0,'boxer-attack':1,'boxer-defeated':2}[key]
   if(boxerPose!==undefined){
-    // V5 corrects the shoulder and tail while retaining the shared monster timing.
-    const s=h/540
+    // V6 shares anatomical scale across poses; enlargement is visual only.
+    const s=h/540*boxerDrawScale
     c.save();c.scale(-dir*s,s)
-    c.drawImage(art.boxer,boxerPose*768,0,768,640,-384,-600,768,640)
+    c.drawImage(art.boxer,boxerPose*1024,0,1024,704,-512,-656,1024,704)
     c.restore()
     return
   }
@@ -378,7 +379,8 @@ function monsters(){
     c.restore()
     if(sp.t<.9)continue
     const bar=type===4?134:type===2?109:82
-    const top=y-h-21
+    // Leave headroom for the slightly taller normalized punching pose.
+    const top=y-h*(type===0?boxerDrawScale*1.04:1)-21
     rect(x-bar/2-2,top-3,bar+4,11,ink)
     rect(x-bar/2,top,bar*e.hp/e.max,5,type===3?yellow:red)
     text(e.name+(gunnerWeak(e)?' · 虚弱':'')+(e.buff?' ↑':''),x,top-19,17,e.buff||type===3?yellow:white,5)

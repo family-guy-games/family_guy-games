@@ -1,13 +1,19 @@
-# 忧郁拳手 · V5
+# 忧郁拳手 · V6
 
-XIONGJI-136，2026-12-29。发起人已认可 V4 造型并授权替换原拳套兵，本次修订出拳肩臂连接和倒地尾根。
+XIONGJI-136，2026-12-30。发起人已认可 V4 造型并授权替换原拳套兵。V5 修订肩臂连接；本次按反馈统一三态尺度、显示放大 10%，再次修正倒地尾根。
 
 - `idle.png` 原样沿用已确认的 V4 待机。`v4-generated.png`、`v4-prompt.txt` 保留对应 GPT 原图和提示词。
-- `attack.png`、`defeat.png` 为 GPT 局部编辑后的透明姿态。`*-target.png` 是用 V4 透明姿态合成的纯色编辑底图；`*-generated.png`、`*-refined.png` 保留两步生成原图；`*-mask.png` 是局部编辑蒙版，`*-prompt.txt` 是实际提示词。
+- `attack.png` 沿用 V5 出拳。`defeat.png` 由 `defeat-v6-generated.png` 抠图得到：去掉背后向右伸出的旧尾巴，尾根藏在低臀部与大腿之后，尾梢沿地面从脚后方向左露出。保留原来的头部、折叠肚腩、撑地手臂和爪脚。`defeat-v6-mask.png`、`defeat-v6-prompt.txt` 是本次局部编辑蒙版和实际提示词，编辑目标为 `defeat-refined.png`。
+- `*-target.png` 是用 V4 透明姿态合成的纯色编辑底图；不带 `v6` 的 `*-generated.png`、`*-refined.png`、`*-mask.png`、`*-prompt.txt` 保留 V5 来源。
 - 实际调用已授权的 imagegen CLI，模型 `gpt-image-2`、质量 `high`、尺寸 `1536x1024`。每次同时输入本关 `../../art/fringe.png` 和 `../../art/fury.png` 作画风参考；不使用旧拳套兵图或 `boss.png` 画主体。
 - 透明度由 imagegen 的 `remove_chroma_key.py --key-color '#ff00ff' --soft-matte --despill（修订图额外用 --auto-key border --transparent-threshold 32 --opaque-threshold 120 处理生成底色漂移）` 本地抠图得到，不是模型原生透明。没有用程序绘制角色。
+- V6 打包时将倒地源图中 alpha ≤ 24 的残余底色清零，避免极淡的背景杂点撑大裁剪范围；其余边缘保留软透明度。
 
-用 Python + Pillow 执行 `python build-atlas.py`，将三张透明姿态重新打包为 `../../art/melancholy-boxer.png`。每格 768×640，按待机、出拳、被击败排列；足点 (384,600)，站姿高度 540，倒地高度 330。构建脚本只裁边、等比缩放和拼图。
+用 Python + Pillow 执行 `python build-atlas.py`，将三张透明姿态重新打包为 `../../art/melancholy-boxer.png`。每格 1024×704，按待机、出拳、被击败排列；共用足点 (512,656)。构建脚本只裁边、整图等比缩放和拼图。
+
+V6 不再把站姿和倒地姿态分别硬压到 540 / 330 像素，而是标注原图鼻尖至外侧耳缘的同一段面部距离，统一到 164 图集像素（约等于原待机尺度），因此不会把尾巴或烟雾当成身体尺寸。原图参照点、脚点均写在 `build-atlas.py`；单张姿态整体等比缩放，不能拉伸头或肚腩。身体贴地锚点也使用原图坐标，不再根据包含尾巴的外框宽度计算。倒地应因姿态较低而整体较矮，但面部和肚腩不会一起缩小。
+
+运行时 `boxerDrawScale=1.1` 统一放大三个姿态并为血条留出头顶空间；实体高度仍为 103，生命、速度、攻击距离、受击范围及结算逻辑不变。图集加宽只为容纳归一化后的姿态，不扩大角色判定。
 
 游戏仅 type 0 使用新图集。六怪统一绘制入口 `monsterSprite` 的 `boxer-idle`、`boxer-attack`、`boxer-defeated` 分别读取本图集三个单元格，共用 `monsters.png` 内的 V4 拳手格保留但不再使用。待机／前摇沿用待机图，出拳使用出拳图；受击沿用闪白和击退，死亡使用已躺倒的专用姿态并沿用六怪统一接入后的飞出、落地、烟雾、淡出及销毁时序。名称为“忧郁拳手”，基础生命 54、基础伤害 9、前摇 0.5 秒、移速 116、判定距离 101、4 个出场点及掉落结算沿用原规则。
 
@@ -23,4 +29,4 @@ node levels/upside-down-street/check-boxer.mjs
 npm run dev -- upside-down-street
 ```
 
-专项检查实际加载离线版与 `/toy/sub/` 资源，核对真实绘制读取的是 V5 对应姿态，验证出拳前摇／伤害、命中和死亡去重、暂停、重开；截图写入 `output/qa/boxer-*.png`。
+专项检查实际加载离线版与 `/toy/sub/` 资源，核对真实绘制读取的是 V6 对应姿态，并检查待机、出拳、受击、倒地的实际 Canvas 变换都使用相同的 10% 等比放大；验证出拳前摇／伤害、命中和死亡去重、暂停、重开。截图写入 `output/qa/boxer-*.png`。
