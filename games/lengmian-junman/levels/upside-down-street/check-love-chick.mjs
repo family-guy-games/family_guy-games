@@ -84,7 +84,9 @@ export async function checkLoveChick(frame){
         const {args,m}=calls[0],[x,y,w,h]=args
         check(args.length===4&&abs(w/1172-h/615)<.002,'宽幅图完整等比绘制')
         check(m.a*dir<0&&abs(m.b)<.001&&abs(m.c)<.001,'旗杆沿冲锋方向而非旋转直立图 '+dir)
-        check(y+h<=0&&x<0&&x+w>0,'旗布不沉入地面且躯干跨过角色中心')
+        const footY=m.b*(x+w*656/1172)+m.d*(y+h*512/615)+m.f
+        check(abs(footY-f.floor)<1,'冲锋前脚贴地而非按旗布底边悬空 '+dir)
+        check(x<0&&x+w>0,'冲锋躯干跨过角色中心')
       }
       for(const [phase,sourceX] of [['rest',0],['wave',512]]){
         f.lovePhase=phase;calls.length=0;drawLoveChick(f)
