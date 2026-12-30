@@ -11,7 +11,7 @@
   const practice=!preview&&/^(boss|[1-6])$/.test(param)?param:null
   const key='junman.v1:'+location.pathname
   let miniBackground=null,suspended=null,remainingHp=0
-  let run,active,frame,debug,storage=true,snapshot=null,miniChance=false,mini=false,hexOpen=null,skillOpen=null,skillBusy=false,hexBusy=false
+  let run,active,frame,debug,storage=true,snapshot=null,miniChance=false,mini=false,hexOpen=null,hexBusy=false
   let stackTimer=0
   let rewardQueue=Promise.resolve()
   let screenEpoch=0
@@ -68,7 +68,6 @@
     screenEpoch++
     closeLoader()
     closeHex()
-    closeSkill()
     frame=active=null
     mini=false
     clearScreen()
@@ -300,7 +299,7 @@
       pumpReward()
       return
     }
-    if(!run.done&&(run.skillPending||run.hex?.pending))return play()
+    if(!run.done&&run.hex?.pending)return play()
     screen(run.done?'冒险完成':'继续冒险')
     summary()
     if(minis.length&&!run.done)element('p',Adventure.reviveText(run))
@@ -314,7 +313,6 @@
       button('重新选人',select)
       button('返回',home)
     })
-    if(run.done&&run.skillPending)pumpReward()
   }
   function pickUpgrade(title,note,done,hp,followCanvas=true){
     screen(title,followCanvas)
@@ -380,13 +378,6 @@
       })
     },remainingHp,false)
   }
-  function closeSkill(){
-    if(!skillOpen)return
-    document.removeEventListener('keydown',skillOpen.onKey,true)
-    skillOpen.layer.remove()
-    skillOpen=null
-    if(!hexOpen&&!hexOpening)sealGame(false)
-  }
   // The iframe spans the viewport under each reward dialog. Seal both hit
   // testing and focus before waiting for a compositor frame to land.
   function sealGame(sealed){
@@ -404,17 +395,13 @@
       requestAnimationFrame(tick)
     })
   })
-  let skillOpening=false,hexOpening=false
-  function rewardOpening(){
-    return skillOpening||hexOpening
-  }
+  let hexOpening=false
   function focusRewardFallback(){
     if(frame)return frame.focus({preventScroll:true})
     root.querySelector('button:not([disabled]),[tabindex]:not([tabindex="-1"])')?.focus({preventScroll:true})
   }
   function pumpReward(){
-    if(loader||hexOpen||skillOpen||rewardOpening())return
-    if(run?.skillPending)return showSkill()
+    if(loader||hexOpen||hexOpening)return
     if(frame&&run?.hex?.pending)return showHex()
     sealGame(false)
     focusRewardFallback()
@@ -428,11 +415,9 @@
     await beat(230)
     overlay.layer.remove()
     if(hexOpen===overlay)hexOpen=null
-    if(skillOpen===overlay)skillOpen=null
-    if(!hexOpen&&!skillOpen&&!rewardOpening())sealGame(false)
+    if(!hexOpen&&!hexOpening)sealGame(false)
   }
   const dismissHex=()=>dismissOverlay(hexOpen)
-  const dismissSkill=()=>dismissOverlay(skillOpen)
   function markChoice(overlay,id,label){
     if(!overlay)return
     const layer=overlay.layer
@@ -455,13 +440,10 @@
     element('strong',title,node)
     setTimeout(()=>wrap.remove(),calm()?1400:1750)
   }
-  function announceHex(cardId,tag){
+  function announceHex(cardId,tag,bonds=[]){
     const card=Hex.card(cardId)
-    if(card)toast(tag,card.name,'t'+card.tier)
-  }
-  function announceSkill(id,tag){
-    const info=Adventure.skillInfo(run,id)
-    if(info)toast(tag,info.name+' Lv.'+info.level,'skill-toast')
+    const bondText=bonds.length?' + 羁绊海克斯「'+bonds.map(bond=>bond.name).join('、')+'」':''
+    if(card)toast(tag,card.name+bondText,'t'+card.tier)
   }
   function ownerLabel(card){
     if(card.legacy)return '旧版兼容'
@@ -475,121 +457,46 @@
       spark.setAttribute('aria-hidden','true')
     }
   }
-  function hexChoice(id,onPick,parent){
+  function hexChoice(id,onPick,parent,showBonds=false){
     const card=Hex.card(id)
+    const bonds=showBonds?Hex.bondHexPreview(run.hex,id,run.hero):[]
     const choice=button('',onPick,parent)
     choice.className='hex-choice t'+card.tier
     choice.dataset.hexId=id
-    choice.setAttribute('aria-label',card.name+'：'+card.effect)
+    choice.setAttribute('aria-label',card.name+'：'+card.effect+
+      bonds.map(bond=>'；羁绊「'+bond.name+'」：'+bond.effect).join(''))
     element('strong',card.name,choice)
     element('small',ownerLabel(card)+' · '+card.kind+' · '+card.effect,choice)
+    if(bonds.length){
+      const box=element('div','',choice)
+      box.className='hex-bond-hints'
+      for(const bond of bonds){
+        const row=element('div','',box)
+        row.className='hex-bond new'
+        element('span','羁绊',row)
+        element('b',bond.name,row)
+        element('small',bond.effect,row)
+      }
+    }
     sparkle(card,choice)
     return choice
   }
-  async function showSkill(){
-    if(skillOpen||hexOpen||skillOpening||hexOpening||!run?.skillPending)return
-    skillOpening=true
-    const owner=frame,epoch=screenEpoch
-    let again=false
-    try{
-      sealGame(true)
-      await sealedPaint()
-      if(skillOpen||hexOpen||frame!==owner||screenEpoch!==epoch)return
-      if(!run?.skillPending){again=true;return}
-      mountSkill()
-    }finally{
-      skillOpening=false
-      if(again&&!rewardOpening()){
-        sealGame(false)
-        pumpReward()
-      }
-    }
-  }
-  function mountSkill(){
-    const pending=run.skillPending
-    const layer=element('div','',document.body)
-    layer.className='hex-layer skill-layer'
-    layer.setAttribute('role','dialog')
-    layer.setAttribute('aria-modal','true')
-    layer.setAttribute('aria-labelledby','skill-title')
-    const panel=element('section','',layer)
-    panel.className='hex-panel skill-panel'
-    element('p','升级奖励 · 选择一项技能强化',panel).className='hex-eyebrow'
-    const title=element('h1','技能升级',panel)
-    title.id='skill-title'
-    element('p','数值强化立即生效，并随本轮冒险保留。海克斯仍单独掉落和结算。',panel).className='hex-copy'
-    const grid=element('div','',panel)
-    grid.className='hex-grid'
-    for(const [index,id] of pending.offer.entries()){
-      const info=Adventure.skillInfo(run,id)
-      const choice=button('',()=>takeSkill(id),grid)
-      choice.className='hex-choice skill-choice'
-      choice.dataset.hexId=id
-      choice.setAttribute('aria-label',info.name+'：'+info.effect)
-      element('span',(index+1)+' · Lv.'+info.level+' → Lv.'+(info.level+1),choice).className='hex-tier'
-      element('strong',info.name,choice)
-      element('small',info.effect+' / 级',choice)
-    }
-    element('p','键盘按 1 / 2 / 3，也可点击或触摸选择',panel).className='hex-hint'
-    const onKey=event=>{
-      if(event.repeat||event.metaKey||event.ctrlKey||event.altKey)return
-      const index=['Digit1','Digit2','Digit3'].indexOf(event.code)
-      if(index<0||!pending.offer[index])return
-      event.preventDefault()
-      event.stopPropagation()
-      takeSkill(pending.offer[index])
-    }
-    document.addEventListener('keydown',onKey,true)
-    skillOpen={layer,onKey}
-    grid.firstChild.focus()
-  }
-  async function takeSkill(id){
-    if(!skillOpen||skillBusy)return
-    skillBusy=true
-    try{
-      const overlay=skillOpen
-      const pending=run.skillPending
-      const picked=Adventure.pickSkill(run,id)
-      if(!picked)return
-      const next=Training?Adventure.offerSkill(picked,pending.level):null
-      markChoice(overlay,id,'升级！')
-      if(next){
-        const [saved]=await Promise.all([persist(next,true),beat(430)])
-        if(!saved){
-          closeSkill()
-          frame?.contentWindow?.postMessage({type:'skill-cancel'},'*')
-          return
-        }
-        await dismissSkill()
-        pumpReward()
-        return
-      }
-      const [saved]=await Promise.all([persist(picked,true),beat(430)])
-      if(!saved){
-        closeSkill()
-        frame?.contentWindow?.postMessage({type:'skill-cancel'},'*')
-        return
-      }
-      await dismissSkill()
-      announceSkill(id,'技能升级！')
-      frame?.contentWindow?.postMessage({type:'skill-apply',skills:picked.skillLevels,id},'*')
-      pumpReward()
-    }finally{
-      skillBusy=false
-    }
-  }
+  // 升级不弹窗：直接随机强化一项还没满级的技能，存档后把新等级发回关卡刷新属性。
   async function requestSkill(level){
-    if(skillOpen)return
-    if(run?.skillPending)return showSkill()
-    const next=run?Adventure.offerSkill(run,level):null
+    const owner=frame
+    const next=run?Adventure.autoSkill(run,level):null
     if(!next){
-      frame?.contentWindow?.postMessage({type:'skill-cancel'},'*')
+      owner?.contentWindow?.postMessage({type:'skill-cancel'},'*')
       return
     }
-    if(!await persist(next,true)){
-      frame?.contentWindow?.postMessage({type:'skill-cancel'},'*')
+    if(!await persist(next.run,true)){
+      owner?.contentWindow?.postMessage({type:'skill-cancel'},'*')
       return
     }
+    if(frame!==owner)return
+    const names=next.ids.map(id=>Adventure.skillInfo(next.run,id)).filter(Boolean).map(info=>info.name+' Lv.'+info.level)
+    if(names.length)toast('技能升级！',names.join(' · '),'skill-toast')
+    owner.contentWindow?.postMessage({type:'skill-apply',skills:next.run.skillLevels,id:next.ids.at(-1)||null},'*')
     pumpReward()
   }
   function closeHex(){
@@ -597,22 +504,22 @@
     document.removeEventListener('keydown',hexOpen.onKey,true)
     hexOpen.layer.remove()
     hexOpen=null
-    if(!skillOpen&&!skillOpening)sealGame(false)
+    if(!hexOpening)sealGame(false)
   }
   async function showHex(){
-    if(hexOpen||skillOpen||hexOpening||skillOpening||!run?.hex?.pending)return
+    if(hexOpen||hexOpening||!run?.hex?.pending)return
     hexOpening=true
     const owner=frame,epoch=screenEpoch
     let again=false
     try{
       sealGame(true)
       await sealedPaint()
-      if(hexOpen||skillOpen||frame!==owner||screenEpoch!==epoch)return
+      if(hexOpen||frame!==owner||screenEpoch!==epoch)return
       if(!run?.hex?.pending){again=true;return}
       mountHex()
     }finally{
       hexOpening=false
-      if(again&&!rewardOpening()){
+      if(again&&!hexOpening){
         sealGame(false)
         pumpReward()
       }
@@ -666,7 +573,7 @@
     }else{
       const grid=element('div','',panel)
       grid.className='hex-grid'
-      for(const id of pending.offer)hexChoice(id,()=>takeHex(id),grid)
+      for(const id of pending.offer)hexChoice(id,()=>takeHex(id),grid,true)
       if(run.hex.dice>0){
         const again=button('重抽三张 · 消耗 1 颗重抽骰（剩 '+run.hex.dice+'）',()=>rerollHex(),panel)
         again.className='hex-reroll'
@@ -692,10 +599,15 @@
     hexOpen={layer,onKey}
     focusTarget.focus()
   }
+  function hexStage(){
+    // 单关预览的列表只有一项，按正式路线应用后两关的抽卡权重。
+    if(list.length===1&&run?.stage==='next-stop')return 3
+    if(list.length===1&&run?.stage==='gold-coast')return 4
+    return Math.max(1,list.findIndex(item=>item.id===run?.stage)+1)
+  }
   async function rerollHex(){
     if(!hexOpen||hexBusy||run?.hex?.pending?.pick||!run?.hex?.pending||run.hex.dice<=0)return
-    const stage=Math.max(1,list.findIndex(item=>item.id===run.stage)+1)
-    const next=Adventure.rerollHex(run,stage,undefined,HEX_BAN[run.stage])
+    const next=Adventure.rerollHex(run,hexStage(),undefined,HEX_BAN[run.stage])
     if(!next)return
     hexBusy=true
     try{
@@ -714,8 +626,11 @@
   }
   async function takeHex(id){
     if(!hexOpen||hexBusy||run?.hex?.pending?.pick)return
+    const beforeBonds=Hex.bondHexes(run.hex,run.hero)
     const next=Adventure.pickHex(run,id)
     if(!next)return
+    const freshBonds=Hex.bondHexes(next.hex,next.hero)
+      .filter(bond=>!beforeBonds.some(old=>old.id===bond.id))
     hexBusy=true
     try{
       markChoice(hexOpen,id,next.hex.pending?.pick?'到手！':'拿下！')
@@ -730,7 +645,7 @@
         return
       }
       await dismissHex()
-      announceHex(id,'海克斯生效')
+      announceHex(id,'海克斯生效',freshBonds)
       if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-apply',hex:next.hex,cardId:id},'*')
       pumpReward()
     }finally{
@@ -740,8 +655,11 @@
   async function replaceHex(removeId){
     if(!hexOpen||hexBusy||!run?.hex?.pending?.pick)return
     const cardId=run.hex.pending.pick
+    const beforeBonds=Hex.bondHexes(run.hex,run.hero)
     const next=Adventure.replaceHex(run,removeId)
     if(!next)return
+    const freshBonds=Hex.bondHexes(next.hex,next.hero)
+      .filter(bond=>!beforeBonds.some(old=>old.id===bond.id))
     hexBusy=true
     try{
       markChoice(hexOpen,removeId,'换掉！')
@@ -751,7 +669,7 @@
         return
       }
       await dismissHex()
-      announceHex(cardId,'海克斯生效')
+      announceHex(cardId,'海克斯生效',freshBonds)
       if(frame?.contentWindow)frame.contentWindow.postMessage({type:'hex-apply',hex:next.hex,cardId},'*')
       pumpReward()
     }finally{
@@ -779,10 +697,10 @@
     pumpReward()
   }
   async function requestHex(){
+    closeHexGuide()
     if(hexOpen)return
     if(run?.hex?.pending)return showHex()
-    const stage=Math.max(1,list.findIndex(item=>item.id===run?.stage)+1)
-    const next=run?Adventure.offerHex(run,stage,undefined,HEX_BAN[run.stage]):null
+    const next=run?Adventure.offerHex(run,hexStage(),undefined,HEX_BAN[run.stage]):null
     if(!next)return cancelHex()
     if(!await persist(next,true))return closeHex()
     showHex()
@@ -793,6 +711,24 @@
     if(!next)return
     if(!await persist(next,true))return
     frame?.contentWindow?.postMessage({type:'hex-sync',hex:next.hex},'*')
+  }
+  function closeHexGuide(){
+    root.querySelector('.hex-pickup-guide-wrap')?.remove()
+  }
+  async function firstHexDrop(owner){
+    if(preview||practice||owner!==frame||!owner)return
+    const next=Adventure.markHexGuide(run)
+    if(!next)return
+    // Keep the iframe and input focus; this is a transient hint, never a reward overlay.
+    if(!await persist(next,true)||owner!==frame)return
+    const wrap=element('div','',root)
+    wrap.className='hex-pickup-guide-wrap'
+    const tip=element('div','',wrap)
+    tip.className='hex-pickup-guide'
+    tip.setAttribute('role','status')
+    element('span','首次掉落海克斯',tip)
+    element('strong','靠近法球，长按普攻拾取海克斯',tip)
+    setTimeout(()=>wrap.remove(),6500)
   }
   function failure(title,followCanvas=true){
     screen(title,followCanvas)
@@ -870,7 +806,7 @@
       home()
     },()=>{
       if(active!==session||!frame)return
-      if(hexOpen||skillOpen||rewardOpening())return
+      if(hexOpen||hexOpening)return
       sealGame(false)
     },()=>{
       if(active!==session||!frame)return
@@ -1012,6 +948,10 @@
     if(msg?.type==='error')return failure('关卡运行出错')
     if(msg?.type==='lose'){miniChance=!practice;return failRun('挑战失败')}
     if(msg?.type==='restart')return restartStage()
+    if(msg?.type==='hex-drop'){
+      const owner=frame
+      return serializeReward(()=>firstHexDrop(owner))
+    }
     if(msg?.type==='hex-open')return serializeReward(requestHex)
     if(msg?.type==='skill-open')return serializeReward(()=>requestSkill(msg.level))
     if(msg?.type==='hex-pickup')return pickupHex(msg)

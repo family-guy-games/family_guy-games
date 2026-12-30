@@ -55,7 +55,7 @@ const cases=[
  ['shield-medic',f=>{f.hurt(4,'melee',8);return f.p.hp},73,66],
  ['low-station',f=>{f.p.hp=30;f.hurt(4);f.tick(2.5,true);return f.p.shield},12,0],
  ['field-carry',f=>{f.field();f.hurt(8,'melee',0,true);f.tick(.5,false,true);f.tick(.5,false,false);f.kill();return [f.p.hp,f.p.shield]},[68,6],[62,0]],
- ['shield-sacrifice',f=>{f.p.shield=24;const a=f.field(),b=f.field();return [a,b,f.p.shield]},[9,0,12],[0,0,24]],
+ ['shield-sacrifice',f=>{f.p.shield=24;const a=f.field(),b=f.field();return [a,b,f.p.shield]},[12,0,24],[0,0,24]],
  ['counter-three',f=>{f.hurt(0,'melee',5);f.hit('hit',f.t[0]);f.hit('hit',f.t[1]);f.hit('hit',f.t[0]);return f.p.shield},10,0],
  ['critical-coupon',f=>{f.p.hp=25;f.hurt(7);f.hit();f.hit();return [f.p.energy,R(f.p.cd.step)]},[30,.35],[20,1]],
  ['retreat-restore',f=>{f.p.hp=42;f.hurt(4);f.tick(4);f.hit();return f.p.hp},46,38],
@@ -79,9 +79,9 @@ for(const [name,act,expected,off] of cases){
 // Fixed/time conditions and resource floors, no effect while card absent.
 {
   const f=fixture('universal-b-retreat-restore');f.p.hp=45;f.hurt(4);f.hit();f.tick(4);f.hit();assert.equal(f.p.hp,41)
-  const g=fixture('universal-b-shield-sacrifice');g.p.shield=11;assert.equal(g.field(),0);assert.equal(g.p.shield,11)
+  const g=fixture('universal-b-shield-sacrifice');g.p.shield=11;assert.equal(g.field(),5);assert.equal(g.p.shield,11)
   const h=fixture('universal-b-impact-spring');h.p.cd.step=.1;h.hurt(12);assert.equal(h.p.cd.step,.1)
-  const j=fixture('universal-b-counter-three');j.hurt(0,'ranged',5);j.hit('hit',j.t[0]);j.hit('hit',j.t[0]);j.hit('hit',j.t[0]);assert.equal(j.p.shield,0)
+  const j=fixture('universal-b-counter-three');j.hurt(0,'ranged',5);j.hit('hit',j.t[0]);j.hit('hit',j.t[0]);j.hit('hit',j.t[0]);assert.equal(j.p.shield,10)
   const k=fixture('universal-b-shield-medic');k.p.hp=4;k.hurt(5,'melee',7);assert.equal(k.p.hp,-1)
   const l=fixture('universal-b-same-kind-guard');l.p.hp=52;l.hurt(7);l.tick(4);l.hurt(7);assert.equal(l.p.shield,0)
 }

@@ -18,6 +18,57 @@ function attack(){
   action('hit',[8,9,10,9,10][n],n===4?.32:.19,n===4?46:22,n===4?155:122,kit.jab.damage[n],n===4?280:0)
   p.chain+=p.act.hexChainBonus;p.act.combo=n;p.act.last=n===4;p.act.heavy=false
 }
+// 站在已落地的海克斯发球旁按住普攻是长按拾取：期间不出招，到确认时间才拾起。
+// 走动中或普攻范围内还有活着的敌人时以战斗为先，路过发球、贴身打怪都不会被禁止攻击。
+function clearHexHold(){
+  if(typeof hexOrbs==='undefined')return
+  for(const orb of hexOrbs)orb.hold=0
+}
+function basicProfile(p){
+  if(sword()&&blade){
+    const info=blade.normalInfo()
+    return {range:info.reach,rear:info.rear===128?128:0,dir:blade.aimDir(),advance:info.advance}
+  }
+  const hit=p.chain>0?p.combo:0
+  const last=hit===4,travel=last?46:22
+  const range=(last?155:122)*(typeof Hex!=='undefined'?Hex.rangeScale('hit'):1)
+  return {range,rear:0,dir:p.dir,advance:travel,backLoss:travel*.13}
+}
+function basicHits(p,basic,e,reach=0,rear=32){
+  if(!e||!(e.hp>0)||e.spawn>0)return false
+  const d=(e.x-p.x)*basic.dir
+  const back=Math.max(0,(basic.rear||rear)-(basic.backLoss||0))
+  if(d>basic.range+reach+(basic.advance||0)||d<-back)return false
+  return e.y>=p.y-161&&e.y-e.h<=p.y+8
+}
+function foeInReach(p){
+  const basic=basicProfile(p)
+  if(side.foeInReach)return side.foeInReach(p,basic)
+  return Boolean(boss&&basicHits(p,basic,boss))||
+    (typeof enemies!=='undefined'&&enemies.some(e=>basicHits(p,basic,e)))
+}
+function canPickupOrb(p){
+  if(mode!=='play'||hexPaused||Training.paused())return false
+  if(deck?.book)return false
+  if(!p.ground||p.vy!==0||p.stun>0||p.act||p.charge||walk())return false
+  return !(sword()&&(blade?.move||blade?.charge))
+}
+// 旧关卡分支的预览会混用最新引擎，可能没有 side.nearOrb：沿用它原本固定的发球位置判定，
+// 不随「外卖送到」等拾取加成变化，保证和旧关卡自己的拾取循环一致。
+function defaultNearOrb(orb,p){
+  return Math.abs(orb.x-p.x)<56&&Math.abs(orb.y-p.y+66)<92
+}
+function pickupOrb(){
+  if(typeof hexOrbs==='undefined')return null
+  const p=hero
+  const near=typeof side.nearOrb==='function'?side.nearOrb:defaultNearOrb
+  if(!canPickupOrb(p)||foeInReach(p))return null
+  for(const orb of hexOrbs){
+    if(orb.used||orb.y<orb.floor)continue
+    if(near(orb,p))return orb
+  }
+  return null
+}
 function finishCharge(punch){
   if(sword()){blade.release();syncBlade();return}
   const p=hero,q=p.charge
@@ -42,16 +93,23 @@ function press(k){
   if(k==='field'&&(field||p.energy<100))return
   started=true
   if(side.feed?.(k))return
+  if(k==='attack'){
+    if(pickupOrb())return
+    clearHexHold()
+  }
   if(sword())engaged=true
   if(sword())return bladeInput(({attack:'jab',back:'lasso'})[k]||k)
-  if(k==='back'&&(teeth||(Hex.has('huimaqiang')&&(p.toothAgain||0)>0))){
+  if(k==='back'&&Hex.canTooth(p,teeth)){
+    p.toothFollowup=!teeth
+    p.toothAgain=0
     if(teeth){
       p.x=teeth.x;p.y=teeth.y;p.dir=teeth.dir;p.stun=0;p.inv=.45
       p.charge=0;p.vy=-440;p.ground=false;teeth=null
-    }else p.toothAgain=0
+    }
     action('upper',...kit.scroll.tooth);label(p.x,p.y-140,'回牙！',yellow)
     return
   }
+  if(k==='attack')recoverAttack(p)
   if(p.stun>0)return
   if(p.charge){
     if(k==='punch'&&!p.cd.punch)finishCharge(true)
@@ -121,6 +179,8 @@ function damage(d,dir,fall=false,source=null,kind='melee'){
     if(hurt.absorbed)label(p.x,p.y-150,'护盾 -'+hurt.absorbed,'#9fe8ff',24)
   }
   sfx('hit',.68)
+  p.toothAgain=0
+  p.canRestart=!fall&&d>0
   if(!fall&&kit.counter==='tooth')teeth={x:p.x,y:p.y,dir:-dir,life:Hex.toothWindow(2)}
   p.hp=max(0,p.hp-d);p.inv=1.12;p.stun=.24;p.knock=dir*420
   if(saved){
@@ -204,7 +264,8 @@ function hexAuto(){
   target.hp=max(0,target.hp-amount)
   target.flash=.12
   label(target.x,target.y-(target.h||110)*.6-26,'自动 '+amount,mint,24)
-  Hex.hit(p,{type:'auto',target,heavy:true,inField:field>0,amount})
+  const ev=Hex.hit(p,{type:'auto',target,heavy:true,inField:field>0,amount})
+  if(ev.signature)side.hexSignature?.(ev.signature,target,a,ev.bondHexes)
   Combat.sync(p,kills)
   if(target.hp<=0){
     defeated();burst(target.x,target.y-56,'#ff7359',80)
@@ -224,6 +285,7 @@ function hexStep(dt){
     label(p.x,p.y-230,'自动力场！',yellow,30)
   }
   if(hx.auto)hexAuto()
+  if(p.hexFieldPlus){field+=p.hexFieldPlus;p.hexFieldPlus=0}
   if(hx.echoes.length){
     const dead=new Set()
     const live=typeof enemies!=='undefined'&&Array.isArray(enemies)?enemies:null
@@ -256,7 +318,13 @@ function deckKey(e){
   frame()
   return true
 }
+function resetTooth(){
+  teeth=null
+  hero.toothAgain=0
+  hero.toothFollowup=false
+}
 function resetSkills(){
+  resetTooth()
   if(!sword())return
   if(!deck){
     engaged=false
@@ -280,12 +348,14 @@ function resetSkills(){
       e.hp=max(0,e.hp-a.amount)
       const ev=Hex.hit(p,{type,target:e,inField:!!field||!!blocked,heavy:a.damage>=22,amount:a.amount,last:!!a.last,full:!!a.full,combo:a.combo,bossEcho:e===boss})
       Combat.sync(p,kills)
+      if(ev.signature)side.hexSignature?.(ev.signature,e,a,ev.bondHexes)
       if(ev.detonate)label(e.x,e.y-180,'万牙归宗 '+ev.detonate,yellow,30)
       return true
     }}
   const contact=a=>strike(sideAction(a))
   blade=Skills.realtime({
     level,me,has:deck.has,axis:walk,held:k=>held.has(k==='jab'?'attack':k),
+    pickupBlocking:()=>!!pickupOrb(),
     get foes(){return targets()},get boss(){return boss},
     killConfirmed:e=>e!==boss||(e.bar?e.bar===2&&e.phase==='dive':e.rage===true),
     eligible:e=>e!==boss||(!side.air()&&!['reveal','defeated'].includes(e.phase)),
@@ -361,6 +431,9 @@ function bladeStatus(){
   if(s.boost)text('攻防 +30% '+s.boost.toFixed(1)+'s',190,183,20,mint,5)
 }
 
+function recoverAttack(p){
+  if(p.stun>0&&p.canRestart&&Hex.canRecover(p))p.stun=p.knock=0
+}
 function stepSkills(dt){
   const p=hero
   if(sword()){stepBlade(dt);hexStep(dt);return}
@@ -371,9 +444,10 @@ function stepSkills(dt){
   p.stun=max(0,p.stun-dt);p.inv=max(0,p.inv-dt);p.chain-=dt
   const dir=walk(),speed=field?2:1
   p.move=false
+  if(held.has('attack'))recoverAttack(p)
   if(p.stun)p.x+=p.knock*dt
   else{
-    if(!p.act&&!p.charge&&held.has('attack'))attack()
+    if(!p.act&&!p.charge&&held.has('attack')&&!pickupOrb())attack()
     if(p.act){
       const a=p.act,delta=min(a.left,dt*speed)
       if(a.type==='hit'&&dir)p.x+=dir*dt*105*speed

@@ -14,7 +14,7 @@ document.head.append(style)
 level.root.append(canvas)
 const ctx=canvas.getContext('2d'),art={}
 const appearance={'lengmian-junman':'hero','qiao-bu-re':'qiao','xiao-cheng-xu':'xiao'}[run.hero]
-const sheets=['gilded','deck','pool','champion','run','dive','crew','supplies','jackpot','loot']
+const sheets=['gilded','deck','pool','champion','run','dive','crew','supplies','jackpot','loot','spikes']
 if(appearance)sheets.push(appearance)
 const sources=Object.entries({
   portrait:fighter.image,...skillArt,
@@ -72,21 +72,48 @@ const sign=x=>x<0?-1:1
 const chapter=4
 // 左界、右界、地面、悬台 [x, y, 宽]、对手 [类型, x, 可选落脚点]。
 const roads=[
-  [0,1180,554,[[866,391,242]],[[1,744],[0,1055]]],
-  [1360,2530,535,[[1460,369,222],[2040,381,249]],[[2,1970],[1,2302]]],
-  [2710,3920,550,[[2900,390,248],[3450,381,270]],[[0,3205],[1,3590,381]]],
-  [4100,5500,535,[[4240,370,244],[4880,363,218]],[[2,4825],[0,5165]]]
+  [0,1180,554,[[866,391,242]],[[1,744],[0,1055],[0,542]]],
+  [1360,2530,535,[[1460,369,222],[2040,381,249]],[[2,1970],[1,2302],[0,1735]]],
+  [2710,3920,550,[[2900,390,248],[3450,381,270]],[[0,3205],[1,3590,381],[1,3030],[2,3750]]],
+  [4100,5500,535,[[4240,370,244],[4880,363,218]],[[2,4825],[0,5165],[0,4520],[1,5330]]]
 ]
 const districts=['金冠球场','飞金跑道','云端擂台','冠军码头']
 const floors=roads.flatMap(([a,b,y,ledges],i)=>[[a,y,b-a,i],...ledges.map(l=>[...l,i])])
+// 主路内部的暗板，未触发时整张路面照常绘制。段与段之间仍是原有的明坑。
+const panels=[560,1868,3190].map(x=>({x,end:x+148}))
+function overPanel(panel,x){
+  return panel&&x>=panel.x&&x<panel.end
+}
+const hazards=[
+  [['drop',822]],
+  [['spike',2220]],
+  [['spike',2960],['drop',3400]],
+  []
+]
+let traps
 const stats=[
   {name:'金币拳手',hp:76,h:122,reach:114,wind:.48,rest:1.08,power:8,speed:139},
   {name:'钞票球童',hp:56,h:114,reach:655,wind:.61,rest:1.94,power:7,speed:132},
   {name:'金条飞人',hp:92,h:116,reach:428,wind:.74,rest:1.27,power:12,speed:192}
 ]
 const arenaLeft=roads[3][1]-1280,arenaY=roads[3][2]
-const mainHP=1200,poolHP=Math.round(mainHP*1.1),segments=10,limit=3.6
-const side={floor:()=>roads[stage][2],width:roads[3][1],air:airborne}
+const [mainHP,poolHP]=Difficulty.bars([1320,1452]),segments=10,limit=3.6
+// Historical mixed previews may use the pre-#49 shared compiler.
+const bossPower=base=>typeof Difficulty.bossHit==='function'?Difficulty.bossHit(base):Math.round(base*1.5)
+const side={floor:()=>roads[stage][2],width:roads[3][1],air:airborne,
+  // 站在这个范围内长按普攻才是拾取海克斯，而不是出拳；「外卖送到」同样扩大这里。
+  nearOrb:(orb,p)=>abs(orb.x-p.x)<Hex.pickupRadius(56)&&abs(orb.y-p.y+66)<Hex.pickupRadius(92),
+  foeInReach(p,basic){
+    if(boss){
+      if(boss.hp<=0||boss.spawn>0||airborne())return false
+      return basicHits(p,basic,boss,53,73)
+    }
+    return enemies.some(e=>basicHits(p,basic,e))
+  },
+  hexSignature(signature,target,a,bonds){
+    const dir=sign(target.x-hero.x||1)
+    showHexSignature(signature,target.x-dir*29,target.y-target.h*.53,a.damage>=22,bonds)
+  }}
 let hero,boss,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
 let cooldown,checkpoint=0,hexOrbs,hexPaused,bossEscaped
 const held=new Set()
@@ -99,29 +126,35 @@ function applyHex(event){
   hero.hp=min(hero.maxHp,hero.hp+(event.card?.heal||0))
   hexPaused=false
   clearInput()
+  if(event.card)showHexSignature(Hex.signatureProfile(event.card),hero.x,hero.y-105,true)
   label(hero.x,hero.y-176,event.card?.name||'海克斯生效',mint,32)
   frame()
 }
 Hex.onChange(applyHex)
 Training.onChange(event=>{
-  if(event.cancelled){clearInput();frame();return}
+  clearHexHold()
+  if(event.cancelled){frame();return}
   Object.assign(hero,Adventure.stats(run,kills))
   cooldown=Combat.cooldown(hero)
-  clearInput()
   label(hero.x,hero.y-176,'技能升级',mint,32)
   frame()
 })
 
 function enter(n){
+  clearHexHold()
   if(n&&sword())blade?.startWave()
   stage=n;cleared=false
   const [a,,y,,team]=roads[n]
+  traps=hazards[n].map(([kind,x])=>({kind,x,y,t:0,hit:false}))
   enemies=team.map(([type,x,floor=y],i)=>({
-    ...stats[type],type,x,y:floor,floor,max:stats[type].hp,dir:-1,vy:0,push:0,flash:0,
+    ...stats[type],type,x,y:floor,floor,
+    hp:Difficulty.health(stats[type].hp,type===2||n===2&&type===0),
+    max:Difficulty.health(stats[type].hp,type===2||n===2&&type===0),
+    power:Difficulty.hit(stats[type].power),rest:Difficulty.recovery(stats[type].rest,type===2||n===2&&type===0),dir:-1,vy:0,push:0,flash:0,
     elite:type===2||n===2&&type===0, // 金条飞人和云端擂台的金币拳手
     delay:.55,prep:0,swing:0,stun:0,spawn:SPAWN_TIME+i*.09
   }))
-  deaths=[];shots=[];teeth=null
+  deaths=[];shots=[];resetTooth()
   if(n)label(a+220,y-206,districts[n],yellow)
 }
 function reset(duel=false){
@@ -129,10 +162,12 @@ function reset(duel=false){
   clock=elapsed=cam=freeze=shake=field=0
   held.clear();fx=[];ghosts=[];deaths=[];hexOrbs=[];hexPaused=!!Hex.pending()
   if(!duel)checkpoint=0
+  for(const panel of panels)panel.gone=false
   kills=checkpoint
   hero=Object.assign(level.player,Combat.player(),{
     x:210,y:roads[0][2],dir:1,vy:0,ground:true,jumps:0,move:false,act:null,knock:0,
-    inv:0,stun:0,combo:0,chain:0,steps:2,charge:0,haste:0,edge:0
+    inv:0,stun:0,combo:0,chain:0,steps:2,charge:0,haste:0,edge:0,
+    bondCounts:{},fistProgress:0,hexFieldPlus:0
   })
   if(duel){
     Object.assign(hero,Adventure.stats(run,kills))
@@ -159,6 +194,15 @@ function label(x,y,text,color,size=28){
 }
 function burst(x,y,color,r=42){
   fx.push({x,y,color,r,age:0,end:.24})
+}
+function showHexSignature(signature,x,y,power=false,bonds=[]){
+  if(!signature)return
+  fx.push({x,y,signature,power,age:0,end:.44+signature.tier*.05})
+  if(signature.lead)label(x,y-74,signature.name,signature.accent,26)
+  for(const bond of bonds){
+    fx.push({x,y,bond,power,age:0,end:.86})
+    label(x,y-110,bond.name+' · 羁绊',bond.accent||'#ffe36d',30)
+  }
 }
 
 // 横版执行器唯一的碰撞入口。原地反击、普通连招和回球都只在确实接触时结算。
@@ -206,6 +250,7 @@ function contact(a,e){
     e.hp=max(0,e.hp-amount)
     const hx=Hex.hit(hero,{...ctx,amount})
     Combat.sync(hero,kills)
+    showHexSignature(hx.signature,e.x-sign(e.x-hero.x)*29,e.y-e.h*.53,a.damage>=22,hx.bondHexes)
     if(hx.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
   }
   const hard=a.damage>=22,dir=sign(e.x-hero.x)
@@ -235,21 +280,28 @@ function contact(a,e){
   }
   defeated()
   deaths.push({type:e.type,idx:e.type+(e.swing>0?3:0),x:e.x,y:e.y,floor:e.floor,h:e.h,dir,hard,age:0,end:DEATH_TIME})
+  // 暗板尚未打开时也把奖励放到实地，避免走近拾取才连人带球一起掉下。
+  const panel=panels[stage]
+  let x=e.x
+  if(e.floor===side.floor()&&panel&&x>panel.x-42&&x<panel.end+42)
+    x=x<(panel.x+panel.end)/2?panel.x-54:panel.end+54
   // contact 在死亡后拒绝后续命中。满四张时也能拾取第五个发球进行替换。
-  if(Hex.shouldDrop(e.elite))
-    hexOrbs.push({x:e.x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013,hold:0})
+  if(Hex.shouldDrop(e.elite)){
+    hexOrbs.push({x,y:e.y-e.h*.55,vy:-250,floor:e.floor-43,phase:e.x*.013,hold:0})
+    Hex.notifyDrop()
+  }
   if(e.elite){
-    fruit.push({x:e.x,y:e.floor-49,kind:'heal'})
-    if(Hex.rollsDrop('dice'))fruit.push({x:e.x+22,y:e.floor-49,kind:'dice'})
+    fruit.push({x,y:e.floor-49,kind:'heal'})
+    if(Hex.rollsDrop('dice'))fruit.push({x:x+22,y:e.floor-49,kind:'dice'})
   }else if(e.type===1&&Hex.rollsDrop('energy')){
-    fruit.push({x:e.x,y:e.floor-49,kind:'energy'})
+    fruit.push({x,y:e.floor-49,kind:'energy'})
   }
 }
 function clearWave(){
   if(boss||cleared)return
   enemies=enemies.filter(e=>e.hp>0)
   if(!enemies.length){
-    cleared=true;shots=[]
+    cleared=true;shots=[];traps=[]
     label(hero.x,hero.y-190,'清场！',mint,36)
   }
 }
@@ -260,7 +312,7 @@ function serve(e){
   const distance=min(senior?111:60,gap*.64,max(0,gap-67))
   const y=e.y-(senior?119:53)
   shots.push({source:e,x:e.x+e.dir*distance,y,startY:y,age:0,
-    vx:e.dir*(senior?568:407),power:senior?10:e.power})
+    vx:e.dir*(senior?568:407),power:senior?bossPower(10):e.power})
   sfx('serve',1+shots.length*.06)
 }
 // 大撒币每波覆盖整张场地，留两列连续的空位。第二波只移动两列，步行也能赶到。
@@ -285,7 +337,7 @@ function fallCoin(s){
   if(!t)return
   s.y=-30+(arenaY+30)*t*(.58+.42*t)
   if(!s.wave.hit&&abs(hero.x-s.x)<=column/2&&hero.y>s.y-14&&hero.y<s.y+137)
-    s.wave.hit=damage(13,sign(hero.x-s.x),false,s.source,'ranged')
+    s.wave.hit=damage(bossPower(13),sign(hero.x-s.x),false,s.source,'ranged')
   if(t===1){
     s.used=true
     fx.push({loot:5,x:s.x,y:arenaY-14,r:54,age:0,end:.24})
@@ -313,7 +365,7 @@ function floatBubble(s,dt){
   s.y=s.base+clamp(t*4)*(38+34*sin(t*5.7+s.drift*2))
   if(abs(s.x-hero.x)<49&&abs(s.y-hero.y+66)<78){
     popBubble(s)
-    damage(s.gold?12:9,-1,false,s.source,'ranged')
+    damage(bossPower(s.gold?12:9),-1,false,s.source,'ranged')
   }
 }
 function throwFan(b){
@@ -335,7 +387,7 @@ function spinFan(s){
   s.x=s.from+(s.to-s.from)*x
   s.y=arenaY-104+67*clamp((s.age-s.flight)/.29)
   if(!s.hit&&abs(s.x-hero.x)<52&&abs(s.y-hero.y+62)<79)
-    s.hit=damage(12,(s.back?-1:1)*sign(s.to-s.from),false,s.source,'ranged')
+    s.hit=damage(bossPower(12),(s.back?-1:1)*sign(s.to-s.from),false,s.source,'ranged')
   if(s.back&&progress===1)s.used=true
 }
 function projectiles(dt){
@@ -353,7 +405,7 @@ function projectiles(dt){
       if(s.y>=arenaY){
         s.used=true;shake=7;sfx('smash')
         burst(s.x,arenaY-14,yellow,93)
-        if(abs(hero.x-s.x)<104&&hero.y>arenaY-86)damage(17,sign(hero.x-s.x),false,e,'ranged')
+        if(abs(hero.x-s.x)<104&&hero.y>arenaY-86)damage(bossPower(17),sign(hero.x-s.x),false,e,'ranged')
       }
     }else if(s.returned){
       s.y+=(e.y-e.h*.52-s.y)*clamp(dt*14)
@@ -380,9 +432,17 @@ function projectiles(dt){
 }
 function enemyTick(dt){
   const [left,right,floor,platforms]=roads[stage]
+  const panel=panels[stage]
   for(const e of enemies){
     if(e.spawn>0)continue
     e.flash=max(0,e.flash-dt);e.stun=max(0,e.stun-dt);e.delay-=dt
+    if(e.leap){
+      const jump=e.leap,u=clamp(jump.t+=dt/.48)
+      e.x=jump.from+(jump.to-jump.from)*u
+      e.y=floor-384*u*(1-u)
+      if(u===1)e.leap=null
+      continue
+    }
     e.x+=e.push*dt;e.push*=Math.exp(-10*dt)
     e.vy+=1850*dt;e.y=min(e.floor,e.y+e.vy*dt)
     if(e.y===e.floor)e.vy=0
@@ -411,7 +471,14 @@ function enemyTick(dt){
     if(e.floor!==floor){
       const [x,,w]=platforms.at(-1)
       e.x=clamp(e.x,x+48,x+w-48)
-    }else e.x=clamp(e.x,left+57,right-57)
+    }else{
+      e.x=clamp(e.x,left+57,right-57)
+      if(panel?.gone&&overPanel(panel,e.x)&&e.y===floor){
+        // 地面小怪跨越缺口，不悬空，也不靠跌落白送击杀。
+        e.leap={from:e.x,to:hero.x<e.x?panel.x-36:panel.end+36,t:0}
+        e.prep=e.swing=e.push=0
+      }
+    }
   }
 }
 
@@ -432,7 +499,7 @@ function startBoss(){
   Object.assign(hero,{x:cam+180,y:arenaY,dir:1,vy:0,move:false,ground:true,jumps:0,
     act:null,charge:0,stun:0,inv:0,chain:0,steps:2,cd:{punch:0,kick:0,step:0}})
   boss={x:laneRight,y:arenaY,dir:-1,hp:mainHP,max:mainHP,bar:1,h:206,stun:0,
-    defense:0,phase:'intro',t:0,index:0,flash:0,volley:0}
+    defense:0,phase:'intro',t:0,index:0,flash:0,volley:0,closeIndex:0}
   resetSkills()
 }
 function changeSuit(){
@@ -461,7 +528,7 @@ function settle(escaped){
   shots=[];fruit=[];freeze=0;shake=escaped?0:11;field=0
   clearInput()
   if(sword())blade.interrupt()
-  hero.act=null;hero.move=false;teeth=null
+  hero.act=null;hero.move=false;resetTooth()
   boss.finishX=hero.x
   phase(escaped?'escape':'defeated')
   if(!escaped){burst(boss.x,boss.y-94,yellow,126);sfx('boom')}
@@ -469,6 +536,8 @@ function settle(escaped){
 // 运动装与潜水服各自有一组招式。连招内部不掷喘气概率，每一击重新瞄准。
 const rallies=['volley','smash','sprint','rain','fan','smash','rain','sprint','fan']
 const poolPlays=['bubble','rain']
+const windup=.5,closeMoves=['sweep','doubleTap']
+const racketReach={sweep:186,doubleTap:164}
 function beginMove(name){
   const b=boss
   b.volley=0;b.from=b.x;b.target=hero.x;b.dir=sign(hero.x-b.x)
@@ -476,6 +545,9 @@ function beginMove(name){
   if(name==='sprint'){
     b.dir=sign(b.endX-b.x)
     b.ramHit=false
+  }else if(name==='doubleTap'&&b.chain===2){
+    // 第一拍会击退，第二拍向锁定位置垫步，起手后不再追踪。
+    b.endX=clamp(b.x+b.dir*clamp(abs(b.target-b.x)-100,0,108),cam+60,shore-12)
   }
   phase(name)
   if(name==='rain'){
@@ -486,9 +558,12 @@ function beginMove(name){
 }
 function nextPlay(){
   const b=boss,list=b.bar===1?rallies:poolPlays
-  const next=list[b.index++%list.length]
+  // 贴身时交替插入两种拍击，至少隔一组常规招式，不挤掉原有轮转。
+  const close=b.bar===1&&!b.lastClose&&abs(hero.x-b.x)<=racketReach.doubleTap
+  const next=close?closeMoves[b.closeIndex++%closeMoves.length]:list[b.index++%list.length]
+  b.lastClose=close
   b.rain=null;b.chain=1
-  b.count=next==='sprint'||next==='smash'?(b.hp<mainHP*.6&&Math.random()<.35?3:2):1
+  b.count=next==='doubleTap'?2:next==='sprint'||next==='smash'?(b.hp<mainHP*.6&&Math.random()<.35?3:2):1
   beginMove(next)
 }
 function finishMove(){
@@ -517,6 +592,21 @@ function tickBoss(dt){
       if(b.bar===1&&abs(hero.x-b.x)>245)b.x+=b.dir*dt*176
       if(t>(b.index===0?.57:.32))nextPlay()
       break
+    case 'sweep':
+    case 'doubleTap': {
+      const low=b.phase==='sweep'
+      if(!low&&b.chain===2)b.x=b.from+(b.endX-b.from)*easeOutCubic(t/windup)
+      if(!b.volley&&t>=windup){
+        b.volley=1
+        sfx(low?'smash':'swing')
+        const ahead=(hero.x-b.x)*b.dir
+        if(ahead>=0&&ahead<=racketReach[b.phase]&&hero.y>=arenaY-(low?78:153))
+          damage(bossPower(13),b.dir,false,b)
+      }
+      // 两拍相隔 1.2 秒，保留公共受击保护和第二次闪避窗口。
+      if(t>=(b.chain<b.count?1.2:.91)&&mode==='play')finishMove()
+      break
+    }
     case 'volley':
       if(b.volley<3&&t>=.68+.36*b.volley){serve(b);b.volley++}
       if(t>=1.71&&(!shots.length||t>=2.72))finishMove()
@@ -540,7 +630,7 @@ function tickBoss(dt){
         const u=clamp((t-.73)/.58)
         b.x=b.from+(b.endX-b.from)*u
         if(!b.ramHit&&abs(hero.x-b.x)<85&&hero.y>arenaY-133)
-          b.ramHit=damage(14,b.dir,false,b)
+          b.ramHit=damage(bossPower(14),b.dir,false,b)
         if(u===1&&mode==='play')finishMove()
       }
       break
@@ -605,6 +695,36 @@ function arenaBounds(p,dt){
   const retreat=b.bar===1?0:b.phase==='reveal'?clamp(b.t/.86):1
   p.x=clamp(p.x,cam+48,shore-(shore-lip+98)*retreat)
 }
+const dropWarn=.64,dropEnd=1.12,spikeWarn=.48,spikeEnd=1.44
+function shuttleY({t,y}){
+  return -36+(y+12)*clamp((t-dropWarn)/(dropEnd-dropWarn))**1.5
+}
+function spikeHeight(t){
+  return 38*clamp(min(t-spikeWarn,spikeEnd-t)/.09)
+}
+function trapTick(dt){
+  for(const trap of traps){
+    const dx=hero.x-trap.x
+    if(!trap.t&&abs(dx)>220)continue
+    const prev=trap.t
+    trap.t+=dt
+    if(trap.t>=3.6){trap.t=0;trap.hit=false;continue}
+    if(trap.hit)continue
+    if(trap.kind==='spike'){
+      const height=spikeHeight(trap.t)
+      if(height>0&&abs(dx)<57&&hero.y>trap.y-height)
+        trap.hit=damage(10,sign(dx))
+    }else if(prev<dropEnd&&trap.t>=dropWarn){
+      const y=shuttleY(trap)
+      if(abs(dx)<49&&y+24>=hero.y-128&&y-24<=hero.y)
+        trap.hit=damage(12,sign(dx),false,null,'ranged')
+      if(trap.hit||trap.t>=dropEnd){
+        sfx('smash');burst(trap.x,y,yellow,58)
+      }
+    }
+    if(mode!=='play'||Training.paused())return
+  }
+}
 function step(dt){
   if(mode!=='play'||hexPaused||Training.paused()||deck?.book)return
   clock+=dt
@@ -620,16 +740,29 @@ function step(dt){
   for(const d of deaths)d.age+=dt
   deaths=deaths.filter(d=>d.age<d.end)
   ghosts=ghosts.filter(g=>clock-g.t<.17)
-  const prevY=p.y
+  const prevY=p.y,prevX=p.x
   if(bossEscaped===undefined)stepSkills(dt)
+  if(!boss&&!cleared&&!enemies.length)clearWave()
   if(mode!=='play'||hexPaused||Training.paused())return
   const [a,b,y]=roads[stage]
   if(boss)arenaBounds(p,dt)
   else p.x=clamp(p.x,a+32,cleared?side.width:b-46)
+  const panel=panels[stage]
+  if(panel&&max(prevX,p.x)>=panel.x&&min(prevX,p.x)<panel.end){
+    if(!overPanel(panel,prevX))panel.fromRight=prevX>=panel.end
+    if(!panel.gone){
+      panel.gone=true
+      sfx('clink',.72)
+      for(let x=panel.x+24;x<panel.end;x+=50)burst(x,y,mint,28)
+    }
+    // 掉进暗坑后不能沿地板下方穿行，仍可二段跳自救。
+    if(prevY>y&&overPanel(panel,prevX))p.x=clamp(p.x,panel.x,panel.end-1)
+  }
   if(p.act?.type!=='dragon'){p.vy+=1860*dt;p.y+=p.vy*dt}
   p.ground=false
   for(const [x,top,w,i] of floors){
     if(boss&&(i!==3||top!==arenaY))continue
+    if(top===roads[i][2]&&panels[i]?.gone&&overPanel(panels[i],p.x))continue
     if(p.x>=x-6&&p.x<=x+w+6&&prevY<=top&&p.y>=top&&p.vy>=0){
       p.y=top;p.vy=0;p.ground=true;p.jumps=0
     }
@@ -637,7 +770,9 @@ function step(dt){
   if(p.y<106){p.y=106;p.vy=max(0,p.vy)}
   if(p.y>800){
     damage(12,1,true);teeth=null
-    p.x=b-136;p.y=y;p.stun=0;p.vy=0;p.jumps=0
+    // 原路返回入坑一侧。只有原本的关间断桥才回到路段末端。
+    p.x=overPanel(panel,p.x)?(panel.fromRight?panel.end+112:panel.x-112):b-136
+    p.y=y;p.stun=0;p.vy=0;p.jumps=0
     if(mode==='lost')return
   }
   if(cleared){
@@ -669,12 +804,11 @@ function step(dt){
   for(const orb of hexOrbs){
     if(orb.used)continue
     orb.vy+=1350*dt;orb.y=min(orb.floor,orb.y+orb.vy*dt)
-    // 发球落地前只下坠，不累计长按进度。
-    const landed=orb.y>=orb.floor
-    const near=abs(orb.x-p.x)<Hex.pickupRadius(56)&&abs(orb.y-p.y+66)<Hex.pickupRadius(92)
-    if(landed&&near&&held.has('attack')&&!hexPaused)orb.hold=(orb.hold||0)+dt
+    // 发球落地后，只有站立且普攻范围内没有敌人时，按住普攻才累计拾取进度。
+    const near=pickupOrb()===orb
+    if(near&&held.has('attack'))orb.hold=(orb.hold||0)+dt
     else orb.hold=0
-    if(landed&&near&&orb.hold>=Hex.HOLD_TIME&&!hexPaused&&Hex.open()){
+    if(near&&orb.hold>=Hex.HOLD_TIME&&Hex.open()){
       orb.used=true;hexPaused=true;clearInput();syncSound()
     }
   }
@@ -683,6 +817,8 @@ function step(dt){
   const pace=field?.2:1
   if(boss)tickBoss(dt*(unscaledPhase()?1:pace))
   else{
+    trapTick(dt*pace)
+    if(mode!=='play'||Training.paused())return
     enemyTick(dt*pace)
     cam+=(clamp(p.x-450,0,arenaLeft)-cam)*(1-Math.exp(-dt*8))
   }
@@ -834,7 +970,13 @@ function landscape(){
   for(const [x,y,w,i] of floors){
     if(x>cam+1290||x+w<cam-10)continue
     if(y===roads[i][2]){
-      c.drawImage(i%2?art.pool:art.deck,0,150,1774,315,x,y-28,w,194)
+      const road=i%2?art.pool:art.deck,panel=panels[i]
+      if(panel?.gone){
+        // 只裁去塌陷的部分，其余纹理、边缘及安全标志不移位。
+        const left=panel.x-x,right=x+w-panel.end
+        c.drawImage(road,0,150,1774*left/w,315,x,y-28,left,194)
+        c.drawImage(road,1774*(1-right/w),150,1774*right/w,315,panel.end,y-28,right,194)
+      }else c.drawImage(road,0,150,1774,315,x,y-28,w,194)
       // High contrast safety sign at each broken edge.
       if(i<3){
         const X=x+w-56
@@ -1041,11 +1183,34 @@ function drawDeaths(){
   }
 }
 
-function targetRing(x,r,f){
-  oval(x,arenaY-2,r,16,'#ff184b60',ink,6)
-  oval(x,arenaY-2,r,16,null,'#ff365c',4)
-  oval(x,arenaY-2,r*(1-f),16*(1-f),null,white,3)
-  for(const i of [-1,1])line([x+i*r,arenaY-6,x+i*r,arenaY-31],red,5)
+function targetRing(x,r,f,y=arenaY){
+  oval(x,y-2,r,16,'#ff184b60',ink,6)
+  oval(x,y-2,r,16,null,'#ff365c',4)
+  oval(x,y-2,r*(1-f),16*(1-f),null,white,3)
+  for(const i of [-1,1])line([x+i*r,y-6,x+i*r,y-31],red,5)
+}
+function drawTraps(){
+  for(const trap of traps){
+    const {kind,x,y,t,hit}=trap
+    if(kind==='spike'){
+      if(t>0&&t<spikeWarn)targetRing(x,57,t/spikeWarn,y)
+      const h=spikeHeight(t)
+      // 只露出底座和已伸出的部分，尖端的高度与伤害范围一致。
+      const height=h+8,src=art.spikes.height*height/46
+      c.drawImage(art.spikes,0,art.spikes.height-src,art.spikes.width,src,x-60,y-h,120,height)
+    }else if(!hit&&t>0&&t<dropEnd){
+      targetRing(x,49,t/dropEnd,y)
+      if(t<dropWarn){
+        move(x,y-180+sin(t*15)*7,PI/2)
+        chevron(0,0,red,1.3);end()
+      }else{
+        move(x,shuttleY(trap),PI/2)
+        poly([-112,0,-2,-18,-2,18],'#ff2549cd',ink,2)
+        prop(1,0,0,64)
+        end()
+      }
+    }
+  }
 }
 
 // [图集左、上、宽、高、支点 x、支点 y]。在同一动画里，人物按统一比例显示。
@@ -1078,6 +1243,7 @@ function drawBoss(){
   const sprint=q==='sprint',running=sprint&&t>.73||q==='rally'&&abs(hero.x-x)>245
   const runFrame=Math.floor(t*(sprint?17:12))%4
   if(q==='rain')rainWarning(b)
+  if(racketReach[q]&&t<windup)warnRun(x,y,dir,racketReach[q],t/windup)
   if(q==='smash'&&t<1.29)targetRing(b.target,104,clamp(t/1.29))
   if(sprint&&t<.73)warnRun(x,y,dir,abs(b.endX-x),t/.73)
   if(q!=='escape')oval(x,arenaY,74,9,'#170c3255')
@@ -1132,6 +1298,20 @@ function drawBoss(){
   }else if(b.bar===2){
     if(q==='rest')champion('jackpot',5,x,y,-1,sin(clock*10)*.024,.55)
     else champion('dive',0,x,y)
+  }else if(racketReach[q]){
+    const low=q==='sweep',swing=t>=windup&&t<windup+.26
+    if(t>=windup+.26)champion('champion',0,x,y,dir)
+    else{
+      champion('champion',(low?3:1)+(swing?1:0),x,y,dir)
+      if(swing){
+        const u=(t-windup)/.26
+        move(x,y,0,dir,1)
+        c.globalAlpha=1-u
+        const tip=racketReach[q],h=low?-40:-107
+        poly([50,h-(low?170:18),tip-36,h-54,tip,h,tip-47,h-28],yellow,white,3)
+        end()
+      }
+    }
   }else if(q==='fan'){
     if(!b.volley)champion('jackpot',2,x,y,dir,.045*sin(t*7),.51)
     else champion('champion',5,x,y,dir)
@@ -1204,6 +1384,7 @@ function scene(){
   city()
   move(-cam+shake*sin(clock*177),shake*cos(clock*212))
   landscape()
+  if(!boss)drawTraps()
   drawFruit()
   for(const orb of hexOrbs){
     move(orb.x,orb.y+sin(clock*5+orb.phase)*7)
@@ -1213,10 +1394,9 @@ function scene(){
     poly([-20,-10,-5,-22,14,-16,21,3,5,20,-14,14],'#fff6dc',ink,3)
     star(0,0,13,6,orb.x>hero.x?yellow:mint,ink,2)
     text('?',0,1,18,ink)
-    if(orb.y>=orb.floor&&abs(orb.x-hero.x)<Hex.pickupRadius(56)&&abs(orb.y-hero.y+66)<Hex.pickupRadius(92)){
+    // 拾取提示与进度改画在右下角普攻键上，球体旁只保留可拾取范围的淡圈，避免被人挡住。
+    if(orb.y>=orb.floor&&side.nearOrb(orb,hero)){
       c.beginPath();c.arc(0,0,46,0,PI*2);paint(null,'#fff6df66',4)
-      if(orb.hold>0){c.beginPath();c.arc(0,0,46,-PI/2,PI*2*min(1,orb.hold/Hex.HOLD_TIME)-PI/2);paint(null,yellow,6)}
-      text('长按普攻拾取',0,-74,20,white,5)
     }
     end()
   }
@@ -1231,6 +1411,8 @@ function scene(){
       loot(f.loot,f.x,f.y,f.r*(.55+.72*v))
       c.restore();continue
     }
+    if(f.bond){Hex.drawBondHex(c,f.bond,v,f.x,f.y,f.power);continue}
+    if(f.signature){Hex.drawSignature(c,f.signature,v,f.x,f.y,f.power);continue}
     if(f.kind){bladeView.bladeEffect(f,1-v);continue}
     move(f.x,f.y-(f.text?67*v:0),-.11)
     c.globalAlpha=min(1,(1-v)*3)
@@ -1267,6 +1449,7 @@ function bossStatus(){
     intro:'俱乐部主席登场！',rally:b.bar===1?'小心追击！':'小心下一招！',rest:'力竭  ·  反击！',
     volley:'乒乓三连发  ·  普攻把球打回去',smash:'连环扣杀 '+chain+'  ·  空中无敌，躲红圈',
     sprint:'折返冲刺 '+chain+'  ·  起跳躲开',reveal:'换上潜水服  ·  当心气泡！',
+    sweep:'羽拍低扫  ·  跳过拍面',doubleTap:'快拍二连 '+chain+'  ·  拉开距离',
     rain:'大撒币 '+b.volley+' / 2  ·  躲进绿色空隙',fan:'回旋钞  ·  飞出和折返都要躲',
     bubble:'财富泡沫  ·  普攻戳破，金币反弹',
     dive:'他要逃跑！快阻止他',defeated:'击败金满贯！  ·  通关成功',escape:'金满贯潜逃！  ·  通关成功'
@@ -1299,6 +1482,7 @@ const pointers=new Map(),down=new Map()
 let buttons=[]
 function clearInput(){
   cancelCharge()
+  clearHexHold()
   pointers.clear();down.clear();held.clear()
 }
 function activate(k){
@@ -1310,7 +1494,7 @@ function activate(k){
     const duel=!!boss
     openMini(art.gilded,()=>{
       if(duel){
-        // Preserve the eight defeated opponents and all earned upgrades.
+        // 保留小怪击杀和已获强化。
         reset(true)
         started=true
       }
@@ -1347,6 +1531,7 @@ function release(k){
   if(!k)return
   if([...pointers.values(),...down.values()].includes(k))return
   held.delete(k)
+  if(k==='attack')clearHexHold()
   if(k==='kick'&&hero.charge&&mode==='play')finishCharge(false)
 }
 function point(e){
@@ -1465,15 +1650,21 @@ function status(){
 function skill(key,x,y,w,binding,name,col){
   if(key==='back'&&canEquip()){key='book';binding='H';name='海克斯'}
   const pressed=held.has(key),cd=hero.cd[key==='back'&&sword()?'lasso':key]
-  const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:teeth)||key==='field'&&(field||hero.energy<100||sword()&&blade.sword.boost)
+  const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:Hex.canTooth(hero,teeth))||key==='field'&&(field||hero.energy<100||sword()&&blade.sword.boost)
+  // 靠近发球并按住普攻 0.8 秒后，普攻键显示「拾取」和到 1.5 秒确认的进度条。
+  const pick=key==='attack'?Hex.holdUi(pickupOrb()?.hold):0
   hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
   move(x,y+(pressed?4:0),0,1,touch?1.32:1)
   ribbon(-w/2+3,-29,w-7,70,ink)
   ribbon(-w/2+3,-36,w-7,70,off?'#5b536c':col)
   const t=key==='field'?(sword()?blade.sword.boost:field):cd
   if(key==='field')name=sword()?kit.ultimate.name:hero.energy===100?'力场就绪':'力场 '+hero.energy+'%'
-  const desc=off&&t?t.toFixed(1):name
-  text(desc,0,touch?0:8,touch?23:21,off?white:ink,0,w-26)
+  const desc=pick?'拾取':off&&t?t.toFixed(1):name
+  text(desc,0,touch?pick?-9:0:pick?-2:8,pick?22:touch?23:21,off&&!pick?white:ink,0,w-26)
+  if(pick){
+    rect(-w/2+20,touch?9:13,w-40,10,ink)
+    rect(-w/2+23,touch?11:15,(w-46)*pick,6,yellow)
+  }
   if(!touch){
     ribbon(-26,-46,52,26,ink)
     text(key==='back'&&!sword()&&run.hero!=='lengmian-junman'?'被动':binding,0,-33,16,white)
@@ -1497,7 +1688,7 @@ function controls(){
     skill('kick',790,638,127,'',kit.kick.name,'#ffc06a')
     skill('punch',660,638,127,'',kit.punch.name,'#ffe191')
     skill('field',530,638,127,'','力场','#ff86b4')
-    if(sword()?canEquip()||blade.anger:teeth)skill('back',400,638,127,'',sword()?'捆绑':'回牙',mint)
+    if(sword()?canEquip()||blade.anger:Hex.canTooth(hero,teeth))skill('back',400,638,127,'',sword()?'捆绑':'回牙',mint)
   }else{
     const opts=[['left','A','←',white],['right','D','→',white],['jump','空格','跳跃',white],['attack','J','普攻',yellow],['punch','U',kit.punch.name,'#ffdd90'],['kick','I',kit.kick.name,'#ffbf69'],['step','O',kit.step.name,'#85edff']]
     if(kit.counter)opts.push(['back','F',sword()?'捆绑':'回牙',mint])

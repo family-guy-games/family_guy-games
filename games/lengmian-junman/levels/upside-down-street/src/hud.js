@@ -28,6 +28,12 @@ function status(){
     ribbon(61,224,242*p.poison/berryPoison,10,'#9be15d',null)
     text('中毒  '+p.poison.toFixed(1)+'s',72,213,20,'#9be15d',0,210,'left')
   }
+  if(p.eggPoison){
+    const y=p.poison?248:196
+    ribbon(61,y,242,44,ink)
+    ribbon(61,y+28,242*min(1,p.eggPoison/stinkDuration),10,'#b7e36b',null)
+    text('臭蛋中毒  '+p.eggPoison.toFixed(1)+'s',72,y+17,20,'#b7e36b',0,220,'left')
+  }
   if(boss)bossStatus()
   else{
     move(928,24)
@@ -50,7 +56,7 @@ function status(){
   for(const x of [1209,1223])rect(x,44,7,22,white)
   hit(1179,16,82,82,'pause')
   if(started&&!boss){
-    const msg=cleared?(stage===3?'挑战首领  ›':'跳过断桥  ›'):enemies.some(e=>e.buff)?'摇旗鼓舞  伤害 +50%':'清除小怪  '+(roads[stage][4].length-enemies.length)+' / '+roads[stage][4].length
+    const msg=cleared?(stage===3?'挑战首领  ›':'跳过断桥  ›'):enemies.some(e=>e.buff)?'纯爱鼓舞  伤害 +50%':'清除小怪  '+(roads[stage][4].length-enemies.length)+' / '+roads[stage][4].length
     text(msg,1045,111,20,cleared?mint:yellow,6)
   }
   if(started)text('海克斯 '+Hex.activeCount()+
@@ -61,15 +67,21 @@ function status(){
 function skill(key,x,y,w,binding,name,col){
   if(key==='back'&&canEquip()){key='book';binding='H';name='海克斯'}
   const pressed=held.has(key),cd=hero.cd[key==='back'&&sword()?'lasso':key]
-  const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:teeth)||key==='field'&&(field||hero.energy<100||sword()&&blade.sword.boost)
+  const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:Hex.canTooth(hero,teeth))||key==='field'&&(field||hero.energy<100||sword()&&blade.sword.boost)
+  // 靠近发球并按住普攻 0.8 秒后，普攻键显示「拾取」和到 1.5 秒确认的进度条。
+  const pick=key==='attack'?Hex.holdUi(pickupOrb()?.hold):0
   hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
   move(x,y+(pressed?4:0),0,1,touch?1.32:1)
   ribbon(-w/2+3,-29,w-7,70,ink)
   ribbon(-w/2+3,-36,w-7,70,off?'#5b536c':col)
   const t=key==='field'?(sword()?blade.sword.boost:field):cd
   if(key==='field')name=sword()?kit.ultimate.name:hero.energy===100?'力场就绪':'力场 '+hero.energy+'%'
-  const desc=off&&t?t.toFixed(1):name
-  text(desc,0,touch?0:8,touch?23:21,off?white:ink,0,w-26)
+  const desc=pick?'拾取':off&&t?t.toFixed(1):name
+  text(desc,0,touch?pick?-9:0:pick?-2:8,pick?22:touch?23:21,off&&!pick?white:ink,0,w-26)
+  if(pick){
+    rect(-w/2+20,touch?9:13,w-40,10,ink)
+    rect(-w/2+23,touch?11:15,(w-46)*pick,6,yellow)
+  }
   if(!touch){
     ribbon(-26,-46,52,26,ink)
     text(key==='back'&&!sword()&&run.hero!=='lengmian-junman'?'被动':binding,0,-33,16,white)
@@ -93,7 +105,7 @@ function controls(){
     skill('kick',790,638,127,'',kit.kick.name,'#ffc06a')
     skill('punch',660,638,127,'',kit.punch.name,'#ffe191')
     skill('field',530,638,127,'','力场','#ff86b4')
-    if(sword()?canEquip()||blade.anger:teeth)skill('back',400,638,127,'',sword()?'捆绑':'回牙',mint)
+    if(sword()?canEquip()||blade.anger:Hex.canTooth(hero,teeth))skill('back',400,638,127,'',sword()?'捆绑':'回牙',mint)
   }else{
     const opts=[['left','A','←',white],['right','D','→',white],['jump','空格','跳跃',white],['attack','J','普攻',yellow],['punch','U',kit.punch.name,'#ffdd90'],['kick','I',kit.kick.name,'#ffbf69'],['step','O',kit.step.name,'#85edff']]
     if(kit.counter)opts.push(['back','F',sword()?'捆绑':'回牙',mint])
@@ -129,7 +141,7 @@ function modal(){
       '冲拳起跳 → 接蓄踢，打出凌空飞踢',
       '按住蓄踢加速 → 按冲拳，打出范围冲击波',
       '命中攒能，轻击 +5，重击 +10，满 100 可开力场',
-      boss?'躲过俯冲，落地反击。跳过激光或绕到背后。':'优先打倒摇旗手，可以解除敌人的攻击加成'
+      boss?'躲过俯冲，落地反击。跳过激光或绕到背后。':'纯爱雏鸡摇旗时强化同伴，蓄力后直线冲锋；跳跃躲避'
     ]
     if(sword()){
       lines[0]=touch?'左侧移动，点两次跳跃可二段跳，按住普攻连斩':'A / D 移动　空格二段跳　按住 J 三段剑斩'

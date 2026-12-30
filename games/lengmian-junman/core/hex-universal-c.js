@@ -16,7 +16,7 @@ function createUniversalCCards(){
     [1,'cast-sweep','轮转','奔袭换挡','施放 O 后 1.6 秒内首次施放 I 时，U 剩余冷却缩短 0.55 秒，并额外获得 2 能量（大招外，间隔 4 秒）。'],
     [1,'counter-return','轮转','反招归步','U/I/O 命中后 2 秒内首次 F 命中，使 O 剩余冷却缩短 0.65 秒，间隔 4 秒。'],
     [1,'field-exit-reserve','资源','谢幕余电','大招结束时能量低于 20，返还 9 能量。'],
-    [1,'field-dual','大招','双轮预热','开启大招时若 U、I 均还需冷却超过 3 秒，各缩短剩余冷却 0.55 秒，间隔 8 秒。'],
+    [1,'field-dual','大招','双轮预热','开启大招时若 U、I 剩余冷却均至少 1.2 秒，各缩短剩余冷却 0.55 秒，间隔 8 秒。'],
     [1,'field-twin','轮转','力场双轴','大招期间 1.8 秒内命中两种不同的 U/I/O 技能，使剩余冷却最长的技能缩短 0.65 秒，间隔 3 秒。'],
     [1,'triple-debt','轮转','三班倒','普攻命中时若 U/I/O 剩余冷却均超过 0.5 秒，缩短其中最长者 0.5 秒，间隔 4 秒。'],
     [1,'quiet-recovery','轮转','停手换气','连续 3 秒不施放 U/I/O 后，再施放任一该技能时，使另一个剩余冷却最长的技能缩短 0.6 秒，间隔 5 秒。'],
@@ -274,7 +274,7 @@ function createUniversalC({has,healPlayer}){
           if(cut(p,['punch'],.35))done(c,t,8)
           break
         case 'field-dual':
-          if(cd(p,'punch')>3&&cd(p,'kick')>3){cut(p,['punch','kick'],.55);done(c,t,8)}
+          if(cd(p,'punch')>=1.2&&cd(p,'kick')>=1.2){cut(p,['punch','kick'],.55);done(c,t,8)}
           break
         case 'field-fund':
           if(slots.every(x=>cd(p,x)>0)){out+=10;cut(p,[longest(p)],.5);done(c,t,8)}

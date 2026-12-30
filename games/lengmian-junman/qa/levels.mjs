@@ -14,7 +14,7 @@ assert(entry.file&&online.includes(entry.file))
 const levels=catalog()
 // Published order is intentional; draft levels must stay out of the main run.
 assert.deepEqual([entryId,...levels.filter(l=>l.published).map(l=>l.id)],
-  ['upside-down-street','carrot-rescue','next-stop','gold-coast'])
+  ['upside-down-street','carrot-rescue','next-stop','gold-coast','mushroom-street'])
 assert.equal(online,launcher([entry,...levels.filter(l=>l.published)],false))
 for(const item of levels){
   assert.equal(online.includes(item.file),item.published)
@@ -183,7 +183,7 @@ try{
         max:boss?.max,rage:boss?.rage,phase:boss?.phase,finale:boss?.finale,death:boss?.death,
         heroHp:hero.hp,heroMax:hero.maxHp}))
       assert.deepEqual([restarted.stage,restarted.kills,restarted.foes,restarted.hp,restarted.max,restarted.rage],
-        [3,4,0,520,520,false])
+        [3,4,0,440,440,false])
       assert(restarted.phase!=='fallen'&&!restarted.finale&&!restarted.death)
       assert.equal(restarted.heroHp,restarted.heroMax)
     }else assert.deepEqual(await progress(),atDeath)
@@ -329,9 +329,9 @@ try{
     hero.hp=50
     for(let i=0;i<4;i++)defeated()
   })
-  // Main now pauses combat for the level-up choice; finish it before the finale.
-  await page.locator('.skill-choice').first().tap()
+  // Main grants level-up training automatically; wait for its state sync.
   await child().waitForFunction(()=>!Training.paused())
+  assert.equal(await page.locator('.skill-choice').count(),0,'automatic training has no choice modal')
   await child().evaluate(()=>{
     startBoss();started=true;boss.phase='rest';boss.rage=true;boss.hp=1
     hero.x=boss.x-85;attack();strike(hero.act)

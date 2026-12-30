@@ -26,6 +26,7 @@ function createRealtimeSkills(io){
     return true
   }
   function remember(dir){
+    p.toothAgain=0
     if(kit.counter==='tooth')tooth={x:me.x,z:me.z,dir:-dir,life:typeof Hex!=='undefined'?(Hex.toothWindow?.(2)??2):2}
   }
   function connect(a,e){
@@ -116,7 +117,8 @@ function createRealtimeSkills(io){
     if(a.type==='jab'&&combo===2){
       sword.ji=1.5
       if(first&&has('jStep'))reduceCD('step',.22)
-      if(defeated&&has('jKill')&&!a.healed){a.healed=true;restore(4)}
+      if(first&&has('jKill'))restore(1)
+      if(defeated&&has('jKill')&&!a.healed){a.healed=true;restore(3)}
     }
     if(a.type==='thrust'){
       if(first)restore(kit.punch.healPerThrust)
@@ -124,7 +126,13 @@ function createRealtimeSkills(io){
       if(a.index===a.count){
         sword.ui=1.05+(has('uiTime') ? .5:0)
         if(first&&has('uI'))reduceCD('kick',.42)
-        if(defeated&&has('uHeal')&&!a.healed){a.healed=true;restore(5)}
+        if(has('uHeal')){
+          const heal=defeated?5:e===io.boss?3:0
+          if(heal>(a.endHeal||0)){
+            restore(heal-(a.endHeal||0))
+            a.endHeal=heal
+          }
+        }
       }
     }
     if(a.type==='draw'&&first){
@@ -287,7 +295,7 @@ function createRealtimeSkills(io){
     if(has('kStep'))reduceCD('step',.75)
     if(has('kHeart'))chargedSword=true
     if(has('kCycle')&&hits){reduceCD('punch',1);reduceCD('kick',1)}
-    if(has('kHeal'))restore(Math.min(3,hits)*3)
+    if(has('kHeal')&&hits)restore(8+Math.min(2,hits-1)*3)
     const center=me.x+a.dir*a.reach/2
     burst(center,floor-20,mint,31)
     ripple(center,floor-34,gold,a.reach/2)
@@ -366,7 +374,7 @@ function createRealtimeSkills(io){
     else stagger(target,kit.lasso.end)
     if(!io.pull&&!io.turnBased)target.dx=target.vz=0
     swordMove('lasso',kit.lasso.end,0,0,{target,from:target.x,height:target.z??0,to:me.x+me.dir*distance,
-      base:kit.lasso.damage,heavy:true,attack:level.attack(kit.lasso.damage)})
+      base:kit.lasso.damage,heavy:true,attack:{...level.attack(kit.lasso.damage),type:'lasso'}})
     sound(210,740,.19,'triangle')
   }
   function updateLasso(a){
@@ -425,7 +433,7 @@ function createRealtimeSkills(io){
     if(key==='step')beginFlash()
     else if(key==='punch')beginThrust()
     else if(key==='kick')beginDraw()
-    else if(key==='jab'&&!move&&!charge)normal()
+    else if(key==='jab'&&!move&&!charge&&!io.pickupBlocking?.())normal()
     else if(key==='jump'&&!charge&&me.jumps<2){
       me.jumps++
       me.vz=io.jumpSpeed??730
@@ -452,6 +460,22 @@ function createRealtimeSkills(io){
     const near=alive().sort((a,b)=>Math.abs(me.x-a.x)-Math.abs(me.x-b.x))[0]
     if(axis())me.dir=axis()
     else if(near)me.dir=sign(near.x-me.x)
+  }
+  function aimDir(){
+    const near=alive().sort((a,b)=>Math.abs(me.x-a.x)-Math.abs(me.x-b.x))[0]
+    return axis()||(near?sign(near.x-me.x):me.dir)
+  }
+  function normalInfo(){
+    const damage=kit.jab.damage
+    let next=chain>0?(combo+1)%damage.length:0
+    if(sword.oj&&has('ojEnd'))next=2
+    const last=next===damage.length-1
+    const air=me.z>0
+    const reach=knight ? 151+(has('longJ')?18:0)+(last&&has('jReach')?44:0)+
+      (has('highJ')&&air?30:0)+(has('edgeJ')&&chargedSword?32:0)+(sword.boost&&has('kJab')?42:0) : 130
+    const life=last?.35:has('swiftJ')?.192:.218
+    const speed=last?145:has('hop')?150:94
+    return {reach:reach*rangeScale('jab'),rear:last&&has('backJ')?128:47,last,advance:speed*life*.77}
   }
   function normal(){
     aim()
@@ -491,13 +515,15 @@ function createRealtimeSkills(io){
       pop(me.x,floor-me.z-190,'动漫力场',mint)
       return
     }
-    if(key==='tooth'&&(tooth||(hex('huimaqiang')&&(p.toothAgain||0)>0))){
+    if(key==='tooth'&&(tooth||typeof Hex!=='undefined'&&Hex.canTooth(p,tooth))){
+      p.toothFollowup=!tooth
+      p.toothAgain=0
       if(tooth)Object.assign(me,{x:tooth.x,z:tooth.z,dir:tooth.dir,vz:364,dx:0,immune:.45,stun:0})
-      else p.toothAgain=0
       tooth=charge=null
       strike('counter',...kit.arena.tooth,{radial:true,launch:true})
       return
     }
+    if(key==='jab')recoverJab()
     if(me.stun>0)return
     if(key==='jump'&&me.jumps<2&&move?.type!=='step'){
       me.jumps++
@@ -535,7 +561,7 @@ function createRealtimeSkills(io){
         charge={time:0}
       }
     }
-    if(key==='jab'&&!move&&!charge)normal()
+    if(key==='jab'&&!move&&!charge&&!io.pickupBlocking?.())normal()
   }
   function recoverStep(){
     const max=stepMax()
@@ -544,6 +570,9 @@ function createRealtimeSkills(io){
       steps++
       if(steps<max)p.cd.step=flashCooldown()
     }
+  }
+  function recoverJab(){
+    if(me.stun>0&&me.canRestart&&typeof Hex!=='undefined'&&Hex.canRecover(p))me.stun=me.dx=0
   }
   function updateHero(dt){
     for(const key of Object.keys(p.cd))p.cd[key]=Math.max(0,p.cd[key]-dt)
@@ -567,7 +596,10 @@ function createRealtimeSkills(io){
       }
     }
     const dir=axis()
-    if(!me.stun&&!move&&!charge&&held('jab'))normal()
+    if(!move&&!charge&&held('jab')&&!io.pickupBlocking?.()){
+      recoverJab()
+      if(!me.stun)normal()
+    }
     if(charge){
       charge.time+=dt*chargeScale()
       if(dir)me.dir=dir
@@ -623,6 +655,7 @@ function createRealtimeSkills(io){
     turn,press:action,tick:updateHero,release(){if(charge)knight?releaseDraw():finishCharge(false)},
     defend:damage=>knight?defendSword(damage):damage,connect,provoke,remember,
     sword,clearLinks,startWave,drawRadius,flashCooldown,rearReach,interrupt,
+    normalInfo,aimDir,
     get move(){return move},set move(value){move=value},
     get charge(){return charge},set charge(value){charge=value},
     get chain(){return chain},set chain(value){chain=value},

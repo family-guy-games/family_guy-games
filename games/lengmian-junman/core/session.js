@@ -19,7 +19,7 @@ function freezeRun(state){
   return Object.freeze(state)
 }
 let run=freezeRun(initialRun)
-Hex.attach(run.hex)
+Hex.attach(run.hex,run.hero)
 Training.attach(run.skillLevels,!!run.skillPending,run.skillBase)
 let resumeLevel=null
 const canRevive=()=>canPlayMini&&run.revivesLeft>0

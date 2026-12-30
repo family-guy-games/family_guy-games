@@ -12,8 +12,8 @@ import {screenshotDir} from '../platform/output.mjs'
 const {meta,offline}=buildEntry()
 const scenes=[wrap(meta,offline),...catalog().filter(x=>x.published)]
 for(const scene of scenes){
-  if(scene.id==='next-stop'){
-    scene.bundle=scene.bundle.replace('// 热量城 · 夜市码头',
+  if(scene.id==='next-stop'||scene.id==='mushroom-street'){
+    scene.bundle=scene.bundle.replace(scene.id==='next-stop'?'// 热量城 · 夜市码头':'// 菌街：复用公共实时战斗，独立善良值与两阶段菌菇审判者。',
       'window.coldQA=()=>({ready,range(){skills.interrupt();skills.press(\'jab\');const range=skills.move?.reach;skills.interrupt();return range},finish(){return send(\'win\',0,100)}});')
   }else{
     const needle='function strike(a){'
@@ -21,7 +21,7 @@ for(const scene of scenes){
     scene.bundle=scene.bundle.replace(needle,`window.coldQA=()=>({ready:playable,range(){hero.chain=0;hero.act=null;attack();const range=hero.act.range;hero.act=null;return range},finish(){return send('win',0,100)},fieldCheck(){hero.energy=100;field=0;hero.act=null;hero.stun=0;press('field');const value=field;field=0;return value},fifth(){const p=hero,e=enemies[0];Object.assign(e,{hp:9000,spawn:0,x:p.x+45,y:p.y,stun:0,delay:90});e.marks=0;p.dir=1;p.combo=4;p.chain=.4;p.act=null;attack();const a=p.act;strike(a);strike(a);p.act=null;return {marks:e.marks,last:a.last}}});`+needle)
   }
 }
-assert.equal(scenes.length,4)
+assert.equal(scenes.length,5)
 mkdirSync(screenshotDir,{recursive:true})
 const file=screenshotDir+'/cold-hex-formal.html'
 writeFileSync(file,launcher(scenes,true,false,false))
@@ -45,7 +45,7 @@ const close=()=>page.locator('.hex-layer').waitFor({state:'detached'})
 async function seedCard(id){
   return page.evaluate(id=>{
     const run=JSON.parse(localStorage.getItem('junman.v1:'+location.pathname))
-    const stage=['upside-down-street','carrot-rescue','next-stop','gold-coast'].indexOf(run.stage)+1
+    const stage=['upside-down-street','carrot-rescue','next-stop','gold-coast','mushroom-street'].indexOf(run.stage)+1
     const rng=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
     for(let seed=1;seed<200000;seed++){
       if(Adventure.hex.draw(run.hex,run.hero,stage,rng(seed),run.stage==='next-stop'?['sugar']:[]).some(c=>c.id===id)){
@@ -77,7 +77,8 @@ async function pick(frame,id,first=false){
       assert(await frame.evaluate(()=>held.has('attack')))
       await frame.evaluate(()=>{
         const o=hexOrbs[0]
-        for(let i=0;i<Math.ceil(Hex.HOLD_TIME*120)+4&&!hexPaused;i++){hero.x=o.x;step(1/120)}
+        // 击杀后的收招与顿帧期间不算站立，长按要从收招结束重新累计完整的 HOLD_TIME。
+        for(let i=0;i<Math.ceil(Hex.HOLD_TIME*120)+60&&!hexPaused;i++){hero.x=o.x;step(1/120)}
       })
     }finally{await page.keyboard.up('KeyJ')}
   }else await frame.evaluate(()=>{if(Hex.open())hexPaused=true})
@@ -90,7 +91,7 @@ async function after(frame,id){
   assert((await save()).hex.active.includes(id))
 }
 async function checkRange(frame,stage,factor){
-  const expected=(stage==='next-stop'?130:122)*factor
+  const expected=(['next-stop','mushroom-street'].includes(stage)?130:122)*factor
   const actual=await frame.evaluate(()=>coldQA().range())
   assert(Math.abs(actual-expected)<1e-7,stage+' range '+actual+' expected '+expected)
 }
@@ -136,5 +137,5 @@ try{
     if(scene!==scenes.at(-1))await settle(frame,false)
   }
   assert.deepEqual(errors,[])
-  console.log('Cold formal: true drop/J pickup, skill range, field duration, marked fifth strike, 5th-slot replacement, reload, kept range in all four levels.')
+  console.log('Cold formal: true drop/J pickup, skill range, field duration, marked fifth strike, 5th-slot replacement, reload, kept range in all five levels.')
 }finally{await browser.close()}

@@ -1,0 +1,81 @@
+{
+  "title": "菌街",
+  "characters": [
+    "lengmian-junman",
+    "qiao-bu-re",
+    "xiao-cheng-xu",
+    "maigei"
+  ],
+  "published": true,
+  "order": 4,
+  "maxKills": 18,
+  "difficulty": {
+    "version": 1,
+    "coefficient": 1.75,
+    "entryXp": 460,
+    "adjust": {
+      "normalHp": 1,
+      "eliteHp": 1,
+      "damage": 1,
+      "bossDamage": 1,
+      "normalRest": 1
+    },
+    "encounter": {
+      "normal": [
+        [
+          260,
+          5
+        ],
+        [
+          210,
+          4
+        ],
+        [
+          225,
+          2
+        ],
+        [
+          235,
+          1
+        ],
+        [
+          54,
+          3
+        ]
+      ],
+      "elite": [
+        [
+          650,
+          1
+        ],
+        [
+          570,
+          1
+        ]
+      ],
+      "bossBars": [
+        760,
+        1260
+      ],
+      "maxHit": 12,
+      "bossMaxHit": 26,
+      "fixedMaxHit": 0,
+      "peakMultiplier": 1.85,
+      "peakEnemies": 6,
+      "mechanics": [
+        "分组潜伏出土、金针菇三只分裂",
+        "致幻五秒左右倒置、菌汤减速",
+        "善良每100点循环罪孽、菌毒每层2HP/s与固定攻击−15%",
+        "哭泣强制近身、有效命中每秒40点善良",
+        "锁链三发各当前最大生命10%、常规减伤护盾生效",
+        "二阶段长刀/戳刺每层永久罪孽+7%（×0–4，最高23/26；锁链固定比例）",
+        "罪孽≥5强制处决（不是普通单击）"
+      ]
+    },
+    "exceptions": {
+      "boss": "保留用户已审阅两阶段760/1260固定血量及善良与菌毒/处决机制；不在系数之外重复乘血量。",
+      "peakRatio": "锁链为固定比例，三次分时伤害；处决为明确机制，不作为普通单击预算。",
+      "bossMaxHit": "二阶段冲刺基础20，罪孽×4最多26；挥砍基础18最高23。按最坏的非处决条件计入预算；三发10%弹幕在标准155HP参考值下合计48，峰值约31%而非一次普通单击。"
+    }
+  }
+}

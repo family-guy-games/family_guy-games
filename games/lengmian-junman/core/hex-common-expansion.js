@@ -21,8 +21,8 @@ function createCommonExpansionCards(){
     [2,'common-reserve','资源','隐藏备用电源','开启大招时返还 12 点能量，生命低于 35% 时另回复 12 点生命，触发间隔 8 秒。'],
     [2,'common-rotation','循环','高效轮转','命中时若有正在冷却的主动技能，三个主动技能冷却各缩短 1.2 秒，触发间隔 8 秒。'],
     [2,'common-low-charge','资源','见底充电','攻击命中后若能量不足 25，额外获得 9 点能量，触发间隔 6 秒。'],
-    [2,'common-finisher','战斗','点到即止','攻击生命低于 20% 的目标时，追加 15% 伤害，单次额外伤害最多 12 点。'],
-    [2,'common-respite','恢复','一口仙气','受伤后生命低于 25% 且存活，持续 5 秒不再受伤时若仍低于 25%，回复 10 点生命，本次挑战仅成功一次。'],
+    [2,'common-finisher','战斗','点到即止','攻击生命低于 30% 的目标时，追加 30% 伤害，单次额外伤害最多 25 点。'],
+    [2,'common-respite','恢复','一口仙气','受伤后生命低于 25% 且存活，持续 3 秒不再受伤时若仍低于 25%，回复 20 生命并获得 8 护盾（上限 25），本次挑战仅成功一次。'],
     [2,'common-kill-shield','防御','以战护战','击杀获得 8 点护盾（上限 20），触发间隔 3 秒。'],
     [2,'common-scars','战斗','伤痕勋章','每累计 3 次实际扣血充能，下一次有效命中额外造成 20 点伤害，最多储存一次。'],
     [2,'common-cd-pressure','战斗','忙里偷闲','命中时若至少两个主动技能正在冷却，额外造成 12% 伤害（单次额外伤害最多 10 点）。']
@@ -115,8 +115,8 @@ function createCommonExpansion({has,healPlayer}){
       c.hitAt=s.now
       if(c.count>=6){extra+=12;c.count=0}
     }
-    if(has('common-finisher')&&target?.max>0&&target.hp<target.max*.2)
-      extra+=Math.min(12,Math.round(amount*.15))
+    if(has('common-finisher')&&target?.max>0&&target.hp<target.max*.3)
+      extra+=Math.min(25,Math.round(amount*.30))
     if(has('common-scars')){
       const c=cardState(s,'common-scars')
       if(c.count>=3){extra+=20;c.count=0}
@@ -189,7 +189,7 @@ function createCommonExpansion({has,healPlayer}){
     if(ready('common-retort',s,3))cardState(s,'common-retort').until=s.now+2
     if(has('common-respite')){
       const c=cardState(s,'common-respite')
-      if(!c.used)c.at=(p.hp-d)<.25*p.maxHp?s.now+5:undefined
+      if(!c.used)c.at=(p.hp-d)<.25*p.maxHp?s.now+3:undefined
     }
     if(has('common-scars')){
       const c=cardState(s,'common-scars')
@@ -209,7 +209,7 @@ function createCommonExpansion({has,healPlayer}){
       const c=cardState(s,'common-respite')
       if(c.at!==undefined&&s.now>=c.at){
         c.at=undefined
-        if(!c.used&&p.hp>0&&fraction(p)<.25){c.used=true;heal(p,10,ev)}
+        if(!c.used&&p.hp>0&&fraction(p)<.25){c.used=true;heal(p,20,ev);shield(p,8,25)}
       }
     }
     // 不让已经过期的目标集合长期持有已消失的怪物。

@@ -1,3 +1,4 @@
+import {checkLoveChick} from '../levels/upside-down-street/check-love-chick.mjs'
 import {offlineFile,screenshotDir} from '../platform/output.mjs'
 import {pack,launcher} from '../platform/levels.mjs'
 import {writeFileSync,mkdirSync} from 'node:fs'
@@ -37,6 +38,7 @@ try{
   const url=pathToFileURL(offlineFile).href
   await p.addInitScript(()=>{window.requestAnimationFrame=()=>0})
   let levelPage=await enterScene(p,url+'?practice=1')
+  await checkLoveChick(levelPage)
   console.log(await levelPage.evaluate(()=>{
     function check(test,key){if(!test)throw Error(key)}
     function advance(time){
@@ -59,8 +61,9 @@ try{
     check(hero.x===x&&hero.act.type==='upper'&&!teeth,'return')
     const random=Math.random
     Math.random=()=>.99
-    reset();enter(2);started=true;enemyTick(0);check(enemies[0].buff&&enemies[1].buff,'buff')
-    enemies.forEach(e=>e.spawn=0)
+    reset();enter(2);started=true;enemies.forEach(e=>e.spawn=0)
+    const cheer=enemies.find(e=>e.type===3);cheer.lovePhase='wave';cheer.loveTime=1
+    enemyTick(0);check(enemies[0].buff&&enemies[1].buff,'buff')
     const flag=enemies[2];hero.x=flag.x-16;flag.hp=1;attack();advance(.07)
     check(enemies.length===3&&enemies.every(e=>!e.buff),'buff cleared')
     check(deaths.length===1&&deaths[0].type===3,'death anim plays')
@@ -88,7 +91,7 @@ try{
     activate('accept');check(hero.hp===100&&mode==='play'&&!started,'reset')
     reset(true);started=true
     hero.x=boss.x;hero.y=boss.y
-    attack();strike(hero.act);check(boss.hp===520,'immune on entry')
+    attack();strike(hero.act);check(boss.hp===440,'immune on entry')
     for(const phase of ['fly','aim','dive','burrow','tunnel','lock','burst','land','escape']){
       boss.phase=phase;attack();strike(hero.act)
       check(boss.hp===boss.max&&hero.energy===0,'immune in '+phase)
@@ -104,25 +107,25 @@ try{
       frame();check(boss.phase===phase,'reach '+phase+' from '+boss.phase)
     }
     const near=(spans,base,rate)=>spans.every((s,i)=>abs(s-base[i]/rate)<.02)
-    boss.phase='rest';boss.hp=280
+    boss.phase='rest';boss.hp=240
     action('hit',8,.2,0,122,25);strike(hero.act)
-    check(boss.hp===260&&!boss.rage,'first phase continues at half hp')
+    check(boss.hp===220&&!boss.rage,'first phase continues at half hp')
     boss.hp=1
     action('hit',8,.2,0,122,25);strike(hero.act);strike(hero.act)
     check(boss.hp===0&&!boss.rage&&boss.phase==='burrow','first bar starts the burrow')
     check(!kills&&mode==='play','first bar does not count as a kill')
     // The killing blow's hit-stop pauses the fight. Clear it so the spans time the burrow alone.
     freeze=0;const firstSpans=['burrow','tunnel','lock','burst','land'].map(span)
-    check(boss.hp===520&&boss.rage&&boss.rate>1&&boss.speed>1,'full second bar underground without overkill')
+    check(boss.hp===440&&boss.rage&&boss.rate>1&&boss.speed>1,'full second bar underground without overkill')
     check(near(firstSpans,[.6,1.4,.75,.35,.4],1),'first burrow timing '+firstSpans)
-    check(hero.hp===82&&fx.some(f=>f.text==='正中屁股！')&&!kills,'burrow pecks a hero who stands still')
+    check(hero.hp===86&&fx.some(f=>f.text==='正中屁股！')&&!kills,'burrow pecks a hero who stands still')
     check(boss.phase==='needles','lands into the opening needles')
     hero.x=boss.x-100;hero.dir=1
     action('hit',8,.2,0,122,25);strike(hero.act);strike(hero.act)
-    check(boss.hp===495,'defense and single hit after landing')
+    check(boss.hp===415,'defense and single hit after landing')
     const locked=boss.lane
     hero.x=locked-102;hero.inv=0;until('stalk')
-    check(hero.hp===82&&boss.lane===locked,'dodge the opening needles between lanes')
+    check(hero.hp===86&&boss.lane===locked,'dodge the opening needles between lanes')
     function duel(phase,offset){
       reset(true);started=true;boss.phase=phase;hero.x=boss.x-offset
     }
@@ -172,7 +175,7 @@ try{
     function revived(label){
       check(mode==='play'&&started,label+' resumes the fight')
       check(hero.hp===hero.maxHp&&hero.x===cam+200&&hero.y===arenaY,label+' hero is full at the arena start')
-      check(boss.hp===520&&boss.max===520&&boss.phase==='intro'&&!boss.rage&&!boss.finale&&!boss.death,
+      check(boss.hp===roosterBars[0]&&boss.max===roosterBars[0]&&boss.phase==='intro'&&!boss.rage&&!boss.finale&&!boss.death,
         label+' rooster restarts at full health in the first phase')
       check(kills===0,label+' does not keep the previous boss kill')
     }
@@ -187,14 +190,14 @@ try{
     check(boss.hp===20&&!boss.rage,'no healing before rage')
     action('hit',8,.2,0,122,25);strike(hero.act)
     check(boss.phase==='burrow'&&boss.hp===0&&!boss.rage,'exact lethal hit starts the burrow')
-    until('tunnel');check(boss.rage&&boss.hp===520,'second bar fills underground')
+    until('tunnel');check(boss.rage&&boss.hp===440,'second bar fills underground')
     until('needles')
     // The hero was pecked underground. Refill so the boss loop below cannot end the fight.
-    hero.hp=hero.maxHp;hero.x=boss.lane-102;boss.hp=260;advance(2.05)
-    check(boss.rage&&boss.hp===265,'regenerate past half without reverting')
-    activate('pause');advance(1);check(boss.hp===265,'pause stops healing')
+    hero.hp=hero.maxHp;hero.x=boss.lane-102;boss.hp=220;advance(2.05)
+    check(boss.rage&&boss.hp===224,'regenerate past half without reverting')
+    activate('pause');advance(1);check(boss.hp===224,'pause stops healing')
     activate('accept');hero.energy=100;activate('field');advance(2)
-    check(boss.hp===266,'field slows regeneration')
+    check(boss.hp===225,'field slows regeneration')
     boss.hp=boss.max-1;advance(3)
     check(boss.hp===boss.max,'healing capped at max')
     field=0;Object.assign(boss,{phase:'rest',t:0,y:arenaY,bombs:[]})
@@ -212,39 +215,39 @@ try{
     check(abs(escaped-dig.escape)<.02&&mode==='won'&&hero.hp>0&&hero.hp<30&&kills===1,'boss flies out, then the hero wins '+escaped)
     duel('needles',200);boss.lane=hero.x;advance(1.34)
     check(hero.hp===100,'needle warning')
-    advance(.18);check(hero.hp===86,'needle hit')
+    advance(.18);check(hero.hp===89,'needle hit')
     duel('stalk',135);advance(.47)
     check(boss.phase==='peck'&&hero.hp===100,'point blank windup')
-    advance(.23);check(hero.hp===91,'peck hit')
+    advance(.23);check(hero.hp===93,'peck hit')
     duel('peck',110);activate('jump');advance(.78);check(hero.hp===100,'hop over first peck')
-    advance(.31);check(hero.hp===91,'second peck hit')
+    advance(.31);check(hero.hp===93,'second peck hit')
     duel('stalk',653);advance(1.5)
     check(boss.phase==='kick'&&hero.hp===100,'long range kick warning')
-    advance(.49);check(hero.hp===85,'kick hit')
+    advance(.49);check(hero.hp===88,'kick hit')
     duel('kick',300);advance(.59);activate('jump');advance(.61)
     check(hero.hp===100,'jump kick dodge')
     duel('sweep',-136);advance(1.07)
     check(hero.hp===100,'back sweep warning')
-    advance(.21);check(hero.hp===87,'hair sweeps behind')
+    advance(.21);check(hero.hp===90,'hair sweeps behind')
     duel('sweep',175);boss.rage=true;boss.rate=1.4
     advance(.61);activate('jump');advance(.67)
     check(hero.hp===100,'first wave jump')
-    advance(.64);check(hero.hp===87,'second rage wave')
+    advance(.64);check(hero.hp===90,'second rage wave')
     reset(true);started=true;advance(1.68)
     check(boss.bombs.length===1&&hero.hp===100,'bomb warning')
     const age=boss.bombs[0].age;activate('pause');advance(1)
     check(age===boss.bombs[0].age,'boss pause')
-    activate('accept');advance(1);check(hero.hp===88,'bomb impact')
+    activate('accept');advance(1);check(hero.hp===90,'bomb impact')
     reset(true);started=true;advance(1.68);activate('right');advance(1)
     check(hero.hp===100,'bomb dodge')
     reset(true);started=true;boss.phase='charge'
-    advance(1.18);check(hero.hp===100,'beam warning');advance(.24);check(hero.hp===79,'beam hit')
+    advance(1.18);check(hero.hp===100,'beam warning');advance(.24);check(hero.hp===83,'beam hit')
     reset(true);started=true;boss.phase='charge';advance(1.12);activate('jump');advance(.34);held.delete('jump');activate('jump');advance(.57)
     check(hero.hp===100,'jump laser')
     reset(true);started=true;boss.phase='charge';hero.x=boss.x+110;advance(2)
     check(hero.hp===100,'behind laser')
     reset(true);started=true;boss.phase='aim';boss.sx=boss.x;boss.tx=hero.x
-    advance(1.32);check(hero.hp===83&&boss.phase==='rest','dive impact')
+    advance(1.32);check(hero.hp===86&&boss.phase==='rest','dive impact')
     hero.hp=1;hero.inv=0;damage(10,1);activate('accept')
     check(mode==='play'&&boss.hp===boss.max&&hero.hp===100&&hero.energy===0,'rematch')
     return 'Mechanics and boss thresholds OK'
@@ -283,9 +286,9 @@ try{
     }
     check(berryPoop({form:1,dying:0})&&!berryPoop({form:1,dying:1}),'poop look only while alive')
     e=lone()
-    check(e.hp===50&&e.power===8&&e.wind===.8&&e.speed===90&&e.blast===14&&e.radius===120,'berry stats')
+    check(e.hp===Difficulty.health(50)&&e.power===Difficulty.hit(8)&&e.wind===.8&&e.speed===90&&e.blast===Difficulty.hit(14)&&e.radius===120,'berry stats')
     hero.x=e.x-330;e.delay=0;advance(1.7)
-    check(hero.hp===92,'lob hits a player who stands still')
+    check(hero.hp===100-e.power,'lob hits a player who stands still')
     e=lone();hero.x=e.x-330;e.delay=0;advance(.82)
     check(shots.length===1&&shots[0].g&&!e.prep,'lob released')
     hero.x-=150;advance(1.2)
@@ -313,7 +316,7 @@ try{
     hero.x=e.x-80;advance(.3)
     check(e.x===x&&e.dying>0&&!kills,'berry stands still while the ring shows')
     advance(.3)
-    check(!enemies.length&&kills===1&&hero.hp===86&&cleared,'burst hurts nearby player and counts once')
+    check(!enemies.length&&kills===1&&hero.hp===100-e.blast&&cleared,'burst hurts nearby player and counts once')
     advance(1);check(kills===1,'no double count')
     e=lone();e.hp=0;e.dying=.1;hero.x=e.x-200;advance(.2)
     check(kills===1&&hero.hp===100,'burst misses players outside the radius')
@@ -321,7 +324,7 @@ try{
       for(let j=0;j<Math.round(time*hz);j++)step(1/hz)
       frame()
     }
-    function startPoison(blast=14,hz=120){
+    function startPoison(blast=11,hz=120){
       const b=lone();b.form=1;b.blast=blast;b.hp=0;b.dying=.1;hero.x=b.x-80;advanceAt(.2,hz)
       return b
     }
@@ -333,21 +336,21 @@ try{
       check(hero.hp===100-Math.round(e.blast*i/berryPoisonTicks),'poison tick '+i+' hp '+hero.hp)
       if(i<berryPoisonTicks)check(hero.poison>0&&hero.poisonLeft===berryPoisonTicks-i,'poison lasts until the final tick')
     }
-    check(hero.hp===86&&!hero.poison&&!hero.poisonLeft,'poison ends after the final tick')
+    check(hero.hp===89&&!hero.poison&&!hero.poisonLeft,'poison ends after the final tick')
     // High refresh rates must not lose the last tick to a second duration timer.
-    e=startPoison(14,240)
+    e=startPoison(11,240)
     for(let i=1;i<=berryPoisonTicks;i++){
       advanceAt(berryPoisonTick,240)
       check(hero.hp===100-Math.round(e.blast*i/berryPoisonTicks),'240Hz poison tick '+i+' hp '+hero.hp)
     }
-    check(hero.hp===86&&!hero.poison&&!hero.poisonLeft,'240Hz poison completes all seven ticks')
+    check(hero.hp===89&&!hero.poison&&!hero.poisonLeft,'240Hz poison completes all seven ticks')
     // The poison total scales with the same chapter-scaled blast as the regular form.
-    e=startPoison(19)
+    e=startPoison(15)
     for(let i=1;i<=berryPoisonTicks;i++){
       advance(berryPoisonTick)
-      check(hero.hp===100-Math.round(19*i/berryPoisonTicks),'scaled poison tick '+i+' hp '+hero.hp)
+      check(hero.hp===100-Math.round(15*i/berryPoisonTicks),'scaled poison tick '+i+' hp '+hero.hp)
     }
-    check(hero.hp===81&&!hero.poison,'scaled poison total is 19')
+    check(hero.hp===85&&!hero.poison,'scaled poison total is 15')
     // Invulnerability skips poison damage without stopping the effect.
     e=startPoison()
     hero.inv=99
@@ -355,7 +358,7 @@ try{
     check(hero.hp===100&&hero.poisonLeft===berryPoisonTicks-1,'invulnerable hero takes no poison damage')
     hero.inv=0
     advance(berryPoisonTick)
-    check(hero.hp===98,'poison damage resumes after invulnerability')
+    check(hero.hp===99,'poison damage resumes after invulnerability')
     // Existing damage reduction applies to each tick.
     const taken=Hex.taken
     Hex.taken=d=>Math.max(1,Math.round(d*.5))
@@ -380,7 +383,7 @@ try{
     advance(2.5)
     check(kills===1&&cleared,'field does not stall the burst')
     reset();enter(1)
-    check(enemies.some(m=>m.type===berryType&&!m.dying&&m.hp===50)&&!kills&&!hero.poison,'retry restores berries')
+    check(enemies.some(m=>m.type===berryType&&!m.dying&&m.hp===Difficulty.health(50))&&!kills&&!hero.poison,'retry restores berries')
     return 'Blueberry states OK'
   }))
   const run=await levelPage.evaluate(()=>{
@@ -403,7 +406,8 @@ try{
         }else if(boss.phase==='aim'||boss.phase==='dive'){
           if(abs(hero.x-boss.tx)<200)keysAt(boss.tx>cam+640?'left':'right')
           else keysAt()
-        }else if(boss.phase==='charge'&&boss.t>.68&&hero.ground)keysAt('jump')
+        }else if(boss.phase==='charge'&&!phases.has('beam'))keysAt(...(hero.ground&&boss.t>.68?['jump']:[]))
+        else if(boss.phase==='charge'&&boss.t>.68&&hero.ground)keysAt('jump')
         else if(boss.phase==='lock'&&boss.t*boss.dig>.2&&hero.ground)keysAt('jump')
         else if(boss.phase==='beam'||!hero.ground)keysAt()
         else if(!airborne()&&abs(dx)>152)keysAt(forward)
@@ -419,11 +423,12 @@ try{
       else{
         const nearest=enemies.filter(e=>!e.dying).sort((a,b)=>abs(a.x-hero.x)-abs(b.x-hero.x))[0]
         const d=nearest.x-hero.x,toward=d>0?'right':'left'
+        const below=nearest.y>hero.y+120
         if(stage>=2&&fieldUsed!==stage&&hero.energy>=100){keysAt('field');fieldUsed=stage}
         else if(teeth&&abs(teeth.x-nearest.x)<122)keysAt('back')
         else if(abs(d)>99)keysAt(toward)
         else if(nearest.y<hero.y-120&&hero.ground)keysAt('jump')
-        else if(hero.dir===sign(d)||abs(d)<26)keysAt('attack')
+        else if(!below&&(hero.dir===sign(d)||abs(d)<26))keysAt('attack')
         else keysAt(toward)
       }
       for(let k=0;k<10;k++)step(1/120)
@@ -447,7 +452,7 @@ try{
     const last=first()
     reset()
     return [start,elite,flag,last,first()]
-  }),[[135,14],[330,23],0,[135,14],[135,14]])
+  }),[[122,11],[314,18],14,[122,11],[122,11]])
   const failedAssets=[]
   p.on('requestfailed',request=>failedAssets.push(request.url()))
   await p.goto(pathToFileURL('playground/海克斯试抽.html').href)
@@ -472,11 +477,31 @@ try{
   phone.setDefaultTimeout(20000);phone.setDefaultNavigationTimeout(20000)
   phone.on('pageerror',e=>errors.push(e.stack))
   let mobile=await enterScene(phone,url+'?practice=1')
+  assert(await mobile.evaluate(()=>touch&&navigator.maxTouchPoints===1),'portrait touch device initialized')
+  await phone.bringToFront()
   const tap=(x,y)=>phone.touchscreen.tap(390-y*390/720,422+(x-640)*390/720)
   await tap(1220,55);assert.equal(await mobile.evaluate(()=>mode),'pause')
   await tap(775,526);assert.equal(await mobile.evaluate(()=>mode),'play')
+  // Use the real rotated touch input, then advance physics deterministically.
+  // A loaded runner must not sample after the jump has already landed.
+  await mobile.evaluate(()=>{
+    window.__qaJumpStep=step
+    step=()=>{}
+  })
   await tap(1197,638)
-  await mobile.waitForFunction(()=>hero.y<530,null,{polling:30,timeout:2000})
+  // Wait for the real touch to take effect while physics is frozen.
+  await mobile.waitForFunction(()=>hero.vy<0&&!hero.ground&&hero.jumps===1,null,{polling:30,timeout:2000})
+  assert(await mobile.evaluate(()=>{
+    const update=window.__qaJumpStep
+    try{
+      if(hero.vy>=0||hero.ground||hero.jumps!==1){
+        throw Error('portrait jump input: '+JSON.stringify({mode,playable,hexPaused,
+          training:Training.paused(),vy:hero.vy,ground:hero.ground,jumps:hero.jumps}))
+      }
+      for(let i=0;i<20;i++)update(1/120)
+      return hero.y<530
+    }finally{step=update;delete window.__qaJumpStep}
+  }),'portrait touch starts a jump and moves the hero upward')
   await mobile.waitForFunction(()=>ambient?.loop&&soundCtx.state==='running')
   assert(await mobile.evaluate(()=>ambient.buffer.duration>=ambient.loopEnd-.01))
   await tap(416,55)
@@ -484,11 +509,25 @@ try{
   await tap(416,55)
   await mobile.waitForFunction(()=>!muted&&soundCtx.state==='running')
   await phone.setViewportSize({width:844,height:390});mobile=await enterScene(phone,url+'?practice=1')
+  assert(await mobile.evaluate(()=>touch&&navigator.maxTouchPoints===1),'landscape touch device initialized')
+  const tapMobile=async key=>{
+    const {x,y}=await mobile.evaluate(key=>{
+      const b=buttons.find(b=>b.key===key)
+      if(!b)throw Error('Missing touch button: '+key)
+      return {x:(b.x+b.w/2)/1280,y:(b.y+b.h/2)/720}
+    },key)
+    const r=await phone.frameLocator('iframe').locator('canvas').boundingBox()
+    const rotated=r.height>r.width
+    await phone.touchscreen.tap(r.x+r.width*(rotated?1-y:x),r.y+r.height*(rotated?x:y))
+  }
   await phone.screenshot({path:screenshotDir+'/mobile.png'})
-  await phone.touchscreen.tap(422+(530-640)*390/720,638*390/720)
-  assert(await mobile.evaluate(()=>!field&&!started&&hero.energy===0))
+  // Read the live canvas bounds after rotation; mobile viewport settling can
+  // temporarily differ from the fixed 844x390 coordinate assumption.
+  await tapMobile('field')
+  const emptyField=await mobile.evaluate(()=>({field,started,energy:hero.energy}))
+  assert.deepEqual(emptyField,{field:0,started:false,energy:0})
   await mobile.evaluate(()=>{hero.energy=100;frame()})
-  await phone.touchscreen.tap(422+(530-640)*390/720,638*390/720)
+  await tapMobile('field')
   assert(await mobile.evaluate(()=>field>0&&hero.energy===0))
   mobile=await enterScene(phone,url+'?practice=boss')
   assert.equal(await mobile.evaluate(()=>boss.phase),'intro')
@@ -524,16 +563,16 @@ try{
     hero.energy=100;press('field')
     check(hero.act.type==='dragon'&&hero.energy===0&&!field,'no old field')
     blade.tick(.70)
-    check(boss.hp===480&&!boss.stun,'no damage before landing')
+    check(boss.hp===560&&!boss.stun,'no damage before landing')
     blade.tick(.011)
-    check(boss.hp===335&&!boss.rage&&boss.stun===1.5,'dragon 145 and stun on surviving rabbit')
+    check(boss.hp===415&&!boss.rage&&boss.stun===1.5,'dragon 145 and stun on surviving rabbit')
     check(blade.sword.boost===5&&blade.defend(20)===14,'five seconds of defense')
     tickRabbit(1.49)
     check(boss.t===0&&boss.stun>0,'boss clock stopped')
     tickRabbit(.02);tickRabbit(.01)
     check(boss.t>0,'stun expires')
     blade.tick(.23);attack();blade.tick(.02)
-    check(boss.hp===321&&hero.energy===0,'boosted sword does not gain energy')
+    check(boss.hp===401&&hero.energy===0,'boosted sword does not gain energy')
     blade.tick(4.75)
     check(blade.sword.boost===0&&blade.defend(20)===20,'boost expires')
     startCarrot();land()
@@ -557,7 +596,7 @@ try{
     hero.hp=70;hero.x=enemies[0].x-72
     press('punch')
     for(let i=0;i<59;i++)blade.tick(.008)
-    check(hero.hp===78&&hero.energy===20&&enemies[0].hp===37,'four thrusts, heal and charge')
+    check(hero.hp===78&&hero.energy===20&&enemies[0].hp===51,'four thrusts, heal and charge')
     press('kick')
     check(Math.abs(hero.charge-.35)<.001,'preloaded draw')
     press('step')
@@ -807,12 +846,12 @@ try{
   })
   const basket=chapterStats.zone1.find(e=>e.type===5)
   const flag=chapterStats.zone2.find(e=>e.type===7)
-  assert.equal(basket.hp,70)
-  assert.equal(basket.power,10)
+  assert.equal(basket.hp,84)
+  assert.equal(basket.power,12)
   assert.equal(flag.power,0)
   assert.deepEqual(chapterStats.retry,chapterStats.zone1)
-  assert(chapterStats.zone2.every(e=>e.hp===Math.round({5:58,6:46,7:50,8:148,9:228}[e.type]*1.2)))
-  assert(chapterStats.zone2.filter(e=>e.type!==7).every(e=>e.power==={6:8,8:17,9:16}[e.type]+1))
+  assert(chapterStats.zone2.every(e=>e.hp===Math.round(Math.round({5:58,6:46,7:50,8:148,9:228}[e.type]*1.2)*1.2)))
+  assert(chapterStats.zone2.filter(e=>e.type!==7).every(e=>e.power===Math.round(({6:8,8:17,9:16}[e.type]+1)*1.18)))
 
   await farm.evaluate(()=>{startCarrot();enter(2);frame()})
   await p.keyboard.down('j')
@@ -1216,6 +1255,7 @@ assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,h
     await again.evaluate(()=>{startRabbit();activate('pause');frame()})
     const resume=await canvasPoint(page,775,526)
     await page.touchscreen.tap(resume.x,resume.y)
+    await again.waitForFunction(()=>mode==='play',null,{polling:30,timeout:2000})
     assert.equal(await again.evaluate(()=>mode),'play')
     await again.evaluate(()=>{hero.inv=0;hero.hp=1;damage(30,1);frame()})
     assert.equal(await again.evaluate(()=>mode),'lost')
@@ -1254,4 +1294,8 @@ assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,h
   assert.equal(bugHit.fieldEnergy,0)
   assert.equal(bugHit.fieldLeft,0)
   assert.deepEqual(errors,[]);console.log('Touch, rotation and direct boss launch OK')
+}catch(error){
+  // Preserve the assertion when browser cleanup itself also times out.
+  console.error('[qa/check] original failure',error)
+  throw error
 }finally{await checkedStep('browser close',()=>b.close(),10000)}
