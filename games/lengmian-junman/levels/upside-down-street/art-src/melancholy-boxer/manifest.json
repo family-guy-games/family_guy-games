@@ -27,11 +27,11 @@
     "bodyHeightReference": 540,
     "faceSpan": 164,
     "faceLandmarks": "nose tip to outer ear rim; source coordinates in build-atlas.py",
-    "runtimeDrawScale": 1.1,
+    "runtimeDrawScale": 1.2,
     "defeatAlphaFloor": 24
   },
   "files": {
-    "README.md": "943a0ba64b991ca88b2ab097ad324f7c9207fcadaaa69f77bb902ab4842e9d2b",
+    "README.md": "ad4603fd842b55db9c969aac8b581a2e833a10ecc2533b94af9e0dee1a6dcd9d",
     "attack-generated.png": "5b522af85cc0aad5eb39295b21e19371de358f048645b05305d1b6b6f9e7153a",
     "attack-mask.png": "f53fbe1e748577d969b84330f72a7a4425732ae28021f084ba8b9c0a94fe8b3f",
     "attack-prompt.txt": "e6bfe5c41e903200c5a107354f1eb2827c73a5a0e81f4ba9f26c048f333b1aec",

@@ -1302,4 +1302,4 @@ assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,h
   // Preserve the assertion when browser cleanup itself also times out.
   console.error('[qa/check] original failure',error)
   throw error
-}finally{await checkedStep('browser close',()=>b.close(),10000)}
+}finally{await checkedStep('browser close',()=>b.close(),30000)}
