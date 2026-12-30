@@ -116,7 +116,6 @@ try{
     assert.equal(opened.balls.length,count-1,l.id+' quick input consumes exactly one orb')
 
     await page.locator('.hex-layer').waitFor({timeout:8000})
-    await up(attack)
     const pending=await run()
     assert.equal(pending.zone,initial.zone,l.id+' selection blocks district exit')
     await page.locator('.hex-choice').first().click()
