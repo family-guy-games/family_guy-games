@@ -1,0 +1,118 @@
+{
+  "issue": "XIONGJI-139",
+  "stage": "style-review-sample-not-integrated",
+  "generation": {
+    "model": "gpt-image-2",
+    "tool": "imagegen CLI image_gen.py edit",
+    "endpoint": "/v1/images/edits",
+    "purpose": "New character generated from a style-reference image",
+    "quality": "medium",
+    "size": "1536x1024",
+    "background": "opaque, prompt specifies #00ff00",
+    "output_format": "png",
+    "prompt_file": "prompt-v1.txt",
+    "reference_source": "games/lengmian-junman/levels/upside-down-street/art/boss.png",
+    "reference_copy": "reference-boss.png",
+    "reference_sha256": "a25c6962ef951b49d270daff262a0a4cc234ae24c0c2a37ae26bdd765d0fd03b",
+    "cli_completion_seconds": 33.6,
+    "dry_run": "passed; did not make a network request"
+  },
+  "postprocess": {
+    "method": "local chroma-key removal; alpha is not native model transparency",
+    "tool": "imagegen remove_chroma_key.py",
+    "key_color": "#00ff00",
+    "soft_matte": true,
+    "transparent_threshold": 24,
+    "opaque_threshold": 180,
+    "despill": true,
+    "edge_contract": 0,
+    "edge_feather": 0,
+    "other": "Only crop, resize and background/text preview composition; no procedural character art"
+  },
+  "validation": {
+    "dimensions": [
+      1536,
+      1024
+    ],
+    "mode": "RGBA",
+    "transparent_pixels": 1102285,
+    "opaque_pixels": 462911,
+    "partially_transparent_pixels": 7668,
+    "visible_green_dominance_pixels_over_32": 0,
+    "center_gap_clear": true,
+    "both_frames_have_clear_margins": true,
+    "game_build_and_tests": "not run: sample art only; no game or shared asset changes"
+  },
+  "frames": [
+    {
+      "name": "idle",
+      "label": "待机",
+      "crop_xyxy": [
+        0,
+        0,
+        768,
+        1024
+      ],
+      "visible_bbox": [
+        150,
+        89,
+        667,
+        893
+      ]
+    },
+    {
+      "name": "wave",
+      "label": "挥旗",
+      "crop_xyxy": [
+        768,
+        0,
+        1536,
+        1024
+      ],
+      "visible_bbox": [
+        53,
+        76,
+        657,
+        893
+      ]
+    }
+  ],
+  "files": {
+    "build-review.py": {
+      "bytes": 4998,
+      "sha256": "1238ba29ee8680d3b8c350c43a891ed6d164224929bd762b19bbb85a8dc1fdb9"
+    },
+    "command-flag-chick-v1-generated.png": {
+      "bytes": 1449043,
+      "sha256": "17cd6a3b656478928f41422ad262ddeebcd3da9a03088551d77e216530c07a4c"
+    },
+    "command-flag-chick-v1-idle.png": {
+      "bytes": 493870,
+      "sha256": "3d5c98080b99253907a7255915f98dd866a3853ac43692d6a9dc26dbf1954ed2"
+    },
+    "command-flag-chick-v1-transparent.png": {
+      "bytes": 1049334,
+      "sha256": "acc0ad5be146dec81c4863d828fc379646e965955218b2b5a50af96df1bb330a"
+    },
+    "command-flag-chick-v1-wave.png": {
+      "bytes": 551487,
+      "sha256": "7324f287b5dfd479e7876c1dbd2b4c3ff90b1871acad78f455f868342cb2f79a"
+    },
+    "preview-dark.png": {
+      "bytes": 1012444,
+      "sha256": "2d6986ac512a692983074ae1d9081ae12b4a91330092f9366c69074a020534c9"
+    },
+    "preview-light.png": {
+      "bytes": 1028990,
+      "sha256": "8113600249e85654b67488fd442d6173734b9497836404ad32c97e218a0d80c8"
+    },
+    "prompt-v1.txt": {
+      "bytes": 3918,
+      "sha256": "826488b2684c4e371ad01d90144ce7b4825a4b8760b93964fe53733f02898009"
+    },
+    "reference-boss.png": {
+      "bytes": 2217296,
+      "sha256": "a25c6962ef951b49d270daff262a0a4cc234ae24c0c2a37ae26bdd765d0fd03b"
+    }
+  }
+}

@@ -11,12 +11,14 @@ const roads=[
 const floors=roads.flatMap(([a,b,y,ledges],i)=>[[a,y,b-a,i],...ledges.map(l=>[...l,i])])
 let cooldown,checkpoint=0
 const side={floor:()=>roads[stage][2],width:5550,air:airborne,
-  // Keep the level revive hook alongside main's pickup targeting rules.
+  // Mini-game revive restarts the whole rooster fight: both combatants start full.
   revive:()=>{
     if(!boss)return false
     reset(true);started=true
     return true
   },
+
+  // 站在这个范围内长按普攻才是拾取海克斯，而不是出拳。
   nearOrb:(orb,p)=>abs(orb.x-p.x)<56&&abs(orb.y-p.y+66)<92,
   foeInReach(p,basic){
     if(boss){
@@ -172,13 +174,15 @@ function strike(a){
       if(e.type===2||e.type===4)fruit.push({x:e.x,y:e.floor-49,kind:'heal'})
       maybeDropLoot(e)
       maybeDropHex(e)
-      if(e.type===3)label(e.x,e.y-157,'鼓舞解除！','#81ffd9')
+      if(e.type===3)label(e.x,e.y-157,'纯爱雏鸡倒下！','#81ffd9')
     }
   }
+  for(const e of enemies)if(e.type===3&&e.stun>0)restLoveChick(e)
   sweep()
 }
 function sweep(){
   enemies=enemies.filter(e=>e.hp>0||e.dying>0)
+  refreshLoveBuffs()
   if(!enemies.length&&!cleared){
     cleared=true;shots=[]
     label(hero.x,hero.y-190,'清场！','#75ffcf',36)
@@ -287,10 +291,8 @@ function tickRoachFlight(e,dt){
 }
 function enemyTick(dt){
   const p=hero,road=roads[stage]
-  const flag=enemies.find(e=>e.type===3)
   let popped=false
   for(const e of enemies){
-    e.buff=!!flag&&e!==flag&&Math.hypot(e.x-flag.x,e.y-flag.y)<480
     if(e.spawn>0)continue
     e.flash=max(0,e.flash-dt);e.stun=max(0,e.stun-dt)
     e.flightDelay=max(0,(e.flightDelay||0)-dt)
@@ -299,6 +301,12 @@ function enemyTick(dt){
     e.x+=e.push*dt;e.push*=Math.exp(-10*dt)
     e.vy+=1850*dt;e.y=min(e.floor,e.y+e.vy*dt)
     if(e.y===e.floor)e.vy=0
+    if(e.type===3)tickLoveChick(e,dt,road)
+  }
+  refreshLoveBuffs()
+  for(const e of enemies){
+    if(e.spawn>0)continue
+    if(e.type===3){hitLoveRush(e);continue}
     const dx=p.x-e.x,dist=abs(dx)
     if(e.dying){
       // Rush the player, then stand still under the warning ring until the burst.
@@ -317,8 +325,8 @@ function enemyTick(dt){
         const d=Math.round(e.power*(e.buff?1.5:1))
         if(e.type===1){
           const angle=Math.atan2(p.y-61-(e.y-50),dx)
-          shots.push({source:e,kind:e.weak?'stinkEgg':'egg',x:e.x,y:e.y-50,vx:cos(angle)*375,vy:sin(angle)*375,d:e.weak?0:d})
-        }else if(e.type===berryType)lob(e,d)
+          shots.push({source:e,kind:e.weak?'stinkEgg':'egg',x:e.x,y:e.y-50,vx:cos(angle)*375,vy:sin(angle)*375,d:e.weak?0:e.power})
+        }else if(e.type===berryType)lob(e,e.power)
         else{
           if(e.type===4)e.x=clamp(e.x+e.dir*min(dist,148),road[0]+50,road[1]-50)
           const range=e.type===4?115:e.reach
@@ -342,11 +350,12 @@ function enemyTick(dt){
   }
   if(popped)sweep()
   for(const s of shots){
+    if(s.source&&!enemies.includes(s.source))s.source.buff=false
     const top=s.y
     s.x+=s.vx*dt;s.y+=s.vy*dt
     if(abs(s.x-p.x)<36&&abs(s.y-p.y+62)<58){
       if(s.kind==='stinkEgg')stinkEggHit()
-      else damage(s.d,sign(s.vx),false,s.source,'ranged')
+      else damage(Math.round(s.d*(s.source?.buff?1.5:1)),sign(s.vx),false,s.source,'ranged')
       s.used=true
     }
     else if(s.g){
