@@ -12,6 +12,4 @@ assert bounds == (119, 267, 1243, 834)
 crop = image.crop(bounds)
 result = Image.new('RGBA', (crop.width + 48, crop.height + 48))
 result.alpha_composite(crop, (24, 24))
-out = ROOT.parents[3] / 'art/monsters/love-chick/rush.png'
-out.parent.mkdir(parents=True, exist_ok=True)
-result.save(out)
+# build-atlas.py consumes result directly; no second runtime texture is emitted.

@@ -11,7 +11,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 for script in ['pack-approved.py', 'monsters/melancholy-boxer/build-atlas.py',
-               'monsters/love-chick/build-atlas.py', 'monsters/love-chick/rush/prepare.py']:
+               'monsters/love-chick/build-atlas.py']:
     subprocess.run([sys.executable, str(ROOT / script)], check=True)
 
 for path in sorted((ROOT / 'monsters').glob('*/manifest.json')):

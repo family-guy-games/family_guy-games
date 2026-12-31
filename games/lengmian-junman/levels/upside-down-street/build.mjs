@@ -23,7 +23,7 @@ export function buildEntry({release=false}={}){
   const assets={sky:'sky',hero:'hero',foes:'foes',road:'road',boss:'boss',fringe:'fringe',fury:'fury',
     gunner:'monsters/egg-gunner/atlas',roach:'monsters/hammer-roach/atlas',
     hen:'monsters/yingji-lieutenant/atlas',berry:'monsters/mahjong-berry/atlas',
-    boxer:'monsters/melancholy-boxer/atlas',loveChick:'monsters/love-chick/atlas',loveChickRush:'monsters/love-chick/rush'}
+    boxer:'monsters/melancholy-boxer/atlas',loveChick:'monsters/love-chick/atlas'}
   for(const [key,source] of Object.entries(assets)){
     const data=execFileSync('cwebp',['-quiet','-q','91',path('art/'+source+'.png'),'-o','-'],{maxBuffer:8e6})
     // Preserve asset keys and source paths; release names match the strict ZIP gate.

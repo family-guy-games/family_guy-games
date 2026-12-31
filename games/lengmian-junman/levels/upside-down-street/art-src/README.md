@@ -23,7 +23,7 @@ python3 art-src/rebuild.py
 
 - `pack-approved.py` 为炮手、大力螂、副官、麻将莓各生成独立 `atlas.png`，更新 `src/monster-atlas.js` 与对应清单。共 26 个姿态、2 个鸡蛋弹丸；不再打包重复的雏鸡三态。保持原来的缩放、脚底、牌面坐标与大力螂后脚局部修正。
 - 拳手的 `build-atlas.py` 保持 1024×704 三格、同一面部尺度与脚点。`prepare-attack.py` 可用保留的 `attack-base.png`、抠图结果和蒙版复现 V7 腹部合成。
-- 雏鸡的 `build-atlas.py` 保持 512×512 三格；`rush/prepare.py` 从最终色键图重建同目录的宽幅 `rush.png`。左右朝向共用一张图，由运行时镜像。
+- 雏鸡的 `build-atlas.py` 将上排 512×512 三格与下排原尺寸 1172×615 冲锋合为一张 1536×1127 图集；`rush/prepare.py` 只提供原尺寸裁切，不再输出第二张正式纹理。左右朝向由运行时镜像，四态像素和脚点不变。
 - 大力螂 `leap/prepare.py` 可从最终 V6 原始生成图重新抠出 `leap.png`；常规打包直接使用获批透明源图。
 
 每怪清单中的路径均相对于清单所在目录，`frames` 的图集坐标以像素计。`files` 记录重建输入的 SHA-256，`atlas` 指向正式图集；版本、原任务与批准记录随清单保留。不同 Pillow 版本可能改变 PNG 编码，核对最终图像时同时比较 RGBA、尺寸和绘制参数。

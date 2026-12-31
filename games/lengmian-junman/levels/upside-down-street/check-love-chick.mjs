@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 export async function checkLoveChick(frame){
   const result=await frame.evaluate(()=>{
     const check=(v,name)=>{if(!v)throw Error('纯爱雏鸡: '+name)}
+    const random=Math.random;Math.random=()=>.99
     const fixture=()=>{
       reset();enter(1);started=true;hero.x=1750;hero.y=hero.floor=roads[1][2]
       enemies.forEach(e=>{e.spawn=0;e.delay=99;if(e.type!==3)e.stun=99})
@@ -19,7 +20,7 @@ export async function checkLoveChick(frame){
     friend.spawn=0;friend.hp=0;friend.dying=1;refreshLoveBuffs();check(!friend.buff,'濒死小怪不获得鼓舞')
     friend.hp=friend.max;friend.dying=0
     const dir=f.dir;hero.x=f.x+100
-    advance(1.42)
+    advance(.74)
     check(f.lovePhase==='rush'&&f.dir===dir&&enemies.every(e=>!e.buff),'起冲帧撤销鼓舞且方向锁定')
     hero.x=f.x-180;hero.inv=0;const hp=hero.hp
     advance(.4)
@@ -29,7 +30,7 @@ export async function checkLoveChick(frame){
     advance(.5);check(f.lovePhase==='rest'&&!loveWaving(f),'收招阶段没有加成')
     advance(1);check(loveWaving(f),'收招后再次摇旗')
     for(const hz of [30,60,120]){
-      f=fixture();hero.x=f.x-200;enemyTick(.02);advance(1.42,hz)
+      f=fixture();hero.x=f.x-200;enemyTick(.02);advance(.74,hz)
       const hp=hero.hp;hero.y=f.y-120
       advance(.6,hz);check(hero.hp===hp,'跳跃躲避 '+hz+'Hz')
       f=fixture();hero.x=f.x-200;hero.inv=999;enemyTick(.02);advance(2,hz)
@@ -64,25 +65,25 @@ export async function checkLoveChick(frame){
     restLoveChick(second);refreshLoveBuffs();check(enemies.every(e=>!e.buff),'最后一个来源结束后解除全部鼓舞')
     f=fixture();hero.x=roadEnd();
     function roadEnd(){return roads[stage][1]-44}
-    f.x=roadEnd()-10;enemyTick(.02);advance(2)
+    f.x=roadEnd()-10;enemyTick(.02);advance(1.2)
     check(f.x<=roadEnd()&&f.lovePhase==='rest','冲锋不会越过路段边界')
     reset();check(enemies.every(e=>!e.buff&&!e.lovePhase),'重开清理技能和增益')
-    check(species[3][0]==='纯爱雏鸡'&&species[3][1]===48,'正式名称与基础生命')
+    check(species[3][0]==='纯爱雏鸡'&&species[3][1]===78,'正式名称与基础生命')
     check(art.loveChick.complete&&art.loveChick.naturalWidth===1536,'V4图集解码')
-    check(art.loveChickRush.complete&&art.loveChickRush.naturalWidth===1172&&art.loveChickRush.naturalHeight===615,'V5独立宽幅图解码')
+    check(art.loveChick.naturalHeight===1127&&!art.loveChickRush,'V4/V5合并图集解码')
     f=fixture()
     const drawImage=c.drawImage,calls=[]
     c.save();c.setTransform(1,0,0,1,0,0)
     c.drawImage=function(image,...args){
-      if(image===art.loveChick||image===art.loveChickRush)calls.push({image,args,m:c.getTransform()})
+      if(image===art.loveChick)calls.push({image,args,m:c.getTransform()})
       return drawImage.call(this,image,...args)
     }
     try{
       for(const dir of [-1,1]){
         f.dir=dir;f.lovePhase='rush';calls.length=0;drawLoveChick(f)
-        check(calls.length===1&&calls[0].image===art.loveChickRush,'冲锋使用V5专用姿态 '+dir)
-        const {args,m}=calls[0],[x,y,w,h]=args
-        check(args.length===4&&abs(w/1172-h/615)<.002,'宽幅图完整等比绘制')
+        check(calls.length===1&&calls[0].image===art.loveChick&&calls[0].args[1]===512,'冲锋使用V5专用姿态 '+dir)
+        const {args,m}=calls[0],[sx,sy,sw,sh,x,y,w,h]=args
+        check(args.length===8&&sw===1172&&sh===615&&abs(w/1172-h/615)<.002,'宽幅图完整等比绘制')
         check(m.a*dir<0&&abs(m.b)<.001&&abs(m.c)<.001,'旗杆沿冲锋方向而非旋转直立图 '+dir)
         const footY=m.b*(x+w*656/1172)+m.d*(y+h*512/615)+m.f
         check(abs(footY-f.floor)<1,'冲锋前脚贴地而非按旗布底边悬空 '+dir)
@@ -95,7 +96,7 @@ export async function checkLoveChick(frame){
       deaths=[{...f,age:.2,end:.7,hard:false}];calls.length=0;drawDeaths()
       check(calls.length===1&&calls[0].image===art.loveChick&&calls[0].args[0]===1024,'共用死亡绘制保留V4击败姿态')
     }finally{c.drawImage=drawImage;c.restore()}
-    reset()
+    Math.random=random;reset()
     return 'wave/rush/recovery, aura, hit, dodge, stun, death, pause, field, restart, V4/V5 OK'
   })
   assert.match(result,/V4\/V5 OK$/)

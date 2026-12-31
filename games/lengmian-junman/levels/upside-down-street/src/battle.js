@@ -91,7 +91,7 @@ function enter(n){
   enemies=team.map(([type,x,level=y],i)=>{
     return {type,x,y:level,floor:level,...enemyStats(type,chapter),
       dir:-1,vy:0,push:0,flash:0,delay:.45+type*.18,prep:0,swing:0,stun:0,buff:false,
-      dying:0,weak:false,flight:null,flightDelay:1.2,tile:type===berryType?Math.floor(Math.random()*mahjongTiles):-1,
+      dying:0,weak:false,flight:null,flightDelay:1.2,rain:null,rainDelay:1.5,volley:null,critical:false,tile:type===berryType?Math.floor(Math.random()*mahjongTiles):-1,
       throwTile:type===berryType?Math.floor(Math.random()*mahjongTiles):-1,
       form:type===berryType?+(Math.random()<.5):0,spawn:SPAWN_TIME+i*.09}
   })
@@ -367,6 +367,80 @@ function tickRoachFlight(e,dt){
   }
   return true
 }
+function tickGunnerWalk(e,dt,road){
+  if(e.stun||e.hp<=0||e.y<e.floor-1)return
+  const dx=hero.x-e.x,dist=abs(dx)
+  e.dir=sign(dx)
+  // Locomotion never resets prep, swing or delay: retreating can still release eggs.
+  if(dist<300)e.x-=e.dir*e.speed*dt
+  else if(dist>460)e.x+=e.dir*e.speed*dt
+  e.x=clamp(e.x,road[0]+44,road[1]-44)
+}
+function tickHenRain(e,dt){
+  if(!e.rain)return false
+  if(e.stun||e.hp<=0||e.y<e.floor-1){e.rain=null;e.rainDelay=henRainRest;return true}
+  e.rain.t-=dt
+  if(e.rain.t<=0){
+    const {x,y}=e.rain,hit=new Set()
+    for(const offset of [-136,-68,0,68,136])shots.push({source:e,kind:'swordRain',x:x+offset,
+      y:max(65,y-340),vx:0,vy:800,d:e.power,hit})
+    e.rain=null;e.rainDelay=henRainRest;e.delay=e.rest;e.swing=.3
+    label(e.x,e.y-e.h-60,'剑气雨！','#c1eaff',30);sfx('dash',1.1)
+  }
+  return true
+}
+function tickMahjongVolley(e,dt){
+  if(!e.volley)return false
+  if(e.stun||e.hp<=0||e.dying){e.volley=null;return false}
+  e.volley.t-=dt
+  while(e.volley&&e.volley.t<=0){
+    const v=e.volley
+    lob(e,v.d,v.tile,v.hit,true);e.swing=.3
+    if(--v.left===0)e.volley=null
+    else v.t+=mahjongVolleyGap
+  }
+  return true
+}
+// Swept collisions avoid skipped impacts at low frame rates; surfaces win if
+// they lie in front of the player. Ground/platform tops are the solid objects.
+function shotPlayerTime(x,y,nx,ny){
+  let first=0,last=1
+  for(const [start,delta,lo,hi] of [[x,nx-x,hero.x-36,hero.x+36],[y,ny-y,hero.y-120,hero.y-4]]){
+    if(!delta){if(start<lo||start>hi)return Infinity;continue}
+    const a=(lo-start)/delta,b=(hi-start)/delta
+    first=max(first,min(a,b));last=min(last,max(a,b))
+    if(first>last)return Infinity
+  }
+  return first
+}
+function eggImpact(s){
+  fx.push({eggBurst:true,x:s.x,y:s.y,stink:s.kind==='stinkEgg',age:0,end:.42})
+  sfx('pop',.7)
+}
+function tickEnemyShots(dt){
+  for(const s of shots){
+    if(s.source&&!enemies.includes(s.source))s.source.buff=false
+    const x=s.x,y=s.y,nx=x+s.vx*dt,ny=y+s.vy*dt
+    let terrain=Infinity
+    if(ny>y)for(const [left,top,w,i] of floors){
+      if(i!==stage||y>top||ny<top)continue
+      const t=(top-y)/(ny-y),ix=x+(nx-x)*t
+      if(ix>=left&&ix<=left+w)terrain=min(terrain,t)
+    }
+    const player=shotPlayerTime(x,y,nx,ny),impact=min(player,terrain)
+    if(impact<=1){
+      s.x=x+(nx-x)*impact;s.y=y+(ny-y)*impact;s.used=true
+      if(s.kind==='egg'||s.kind==='stinkEgg')eggImpact(s)
+      else burst(s.x,s.y,s.kind==='swordRain'?'#b9e9ff':'#59e37f',s.critical?40:24)
+      if(player<terrain&&(!s.hit||!s.hit.has(hero))){
+        if(s.kind==='stinkEgg')stinkEggHit()
+        else if(damage(Math.round(s.d*(s.source?.buff?1.5:1)),sign(s.vx||hero.x-(s.source?.x??hero.x)),false,s.source,'ranged'))s.hit?.add(hero)
+      }
+    }else{s.x=nx;s.y=ny}
+    if(s.g){s.vy+=s.g*dt;s.spin+=dt*11}
+  }
+  shots=shots.filter(s=>!s.used&&s.y<740&&abs(s.x-hero.x)<1050)
+}
 function enemyTick(dt){
   const p=hero,road=roads[stage]
   let popped=false
@@ -375,16 +449,18 @@ function enemyTick(dt){
     if(e.spawn>0||e.hp<=0&&!e.dying)continue
     e.flash=max(0,e.flash-dt);e.stun=max(0,e.stun-dt)
     e.flightDelay=max(0,(e.flightDelay||0)-dt)
+    e.rainDelay=max(0,(e.rainDelay||0)-dt)
     if(gunnerWeak(e))e.weak=true
     e.delay-=dt;e.swing=max(0,e.swing-dt)
     if(JunmanImpact.tickField(e,dt,stun=>{shake=max(shake,8);burst(e.x,e.y-13,'#c8ffff',75);label(e.x,e.y-e.h-30,'眩晕 '+stun.toFixed(1)+'s',yellow,29)}))continue
     e.x+=e.push*dt;e.push*=Math.exp(-10*dt)
-    if(e.type===2)roachGravity(e,dt)
+    if(e.type===2||e.type===1)roachGravity(e,dt)
     else{
       e.vy+=1850*dt;e.y=min(e.floor,e.y+e.vy*dt)
-      if(e.y===e.floor){
-        e.vy=0
-        JunmanImpact.landed(e,(kind,amount)=>{
+      if(e.y===e.floor)e.vy=0
+    }
+    if(e.type!==2&&e.y===e.floor){
+      JunmanImpact.landed(e,(kind,amount)=>{
           const slam=kind==='slam';burst(e.x,e.y-7,'#fff1c7',slam?100:42);sfx(slam?'heavy':'pop',.85)
           fx.push({x:e.x,y:e.y-5,junmanRing:slam?1:.55,age:0,end:.36})
           if(slam){
@@ -396,8 +472,7 @@ function enemyTick(dt){
               if(!t.hp){settleJunmanEnemy(t,sign(t.x-e.x),true);popped=true}
             })
           }
-        })
-      }
+      })
     }
     if(e.type===3)tickLoveChick(e,dt,road)
   }
@@ -408,6 +483,7 @@ function enemyTick(dt){
     if(e.junmanFieldFlight||e.junmanPull)continue
     if(e.type===3){hitLoveRush(e);continue}
     const dx=p.x-e.x,dist=abs(dx)
+    if(e.type===1)tickGunnerWalk(e,dt,road)
     if(e.dying){
       // Rush the player, then stand still under the warning ring until the burst.
       e.dying=max(0,e.dying-dt)
@@ -418,15 +494,26 @@ function enemyTick(dt){
       }
     }else if(e.type===2&&tickRoachFlight(e,dt)){
       // Navigation leaps are harmless; offensive leaps resolve once on landing.
+    }else if(e.type===4&&tickHenRain(e,dt)){
+      // Locked landing lanes remain dodgeable; stun cancels the raised sword.
+    }else if(e.type===berryType&&tickMahjongVolley(e,dt)){
+      // Four separate throws keep the same tile and a shared successful-hit set.
     }else if(e.prep>0){
+      if(e.stun){e.prep=0;continue}
       e.prep=max(0,e.prep-dt)
       if(!e.prep){
         e.swing=.3;e.delay=e.rest
-        const d=Math.round(e.power*(e.buff?1.5:1))
+        if(e.type===1&&e.weak)e.critical=false
+        const power=enemyPower(e),d=Math.round(power*(e.buff?1.5:1))
+        announceEnemyCrit(e)
         if(e.type===1){
-          const angle=Math.atan2(p.y-61-(e.y-50),dx)
-          shots.push({source:e,kind:e.weak?'stinkEgg':'egg',x:e.x,y:e.y-50,vx:cos(angle)*375,vy:sin(angle)*375,d:e.weak?0:e.power})
-        }else if(e.type===berryType)lob(e,e.power)
+          const angle=Math.atan2(p.y-61-(e.y-50),p.x-e.x)
+          shots.push({source:e,kind:e.weak?'stinkEgg':'egg',x:e.x,y:e.y-50,vx:cos(angle)*375,vy:sin(angle)*375,d:e.weak?0:power,critical:e.critical})
+        }else if(e.type===berryType){
+          const hit=e.critical?new Set():null
+          lob(e,power,e.throwTile,hit,e.critical)
+          if(e.critical)e.volley={left:3,t:mahjongVolleyGap,tile:e.throwTile,d:power,hit}
+        }
         else{
           if(e.type===4)e.x=clamp(e.x+e.dir*min(dist,148),road[0]+50,road[1]-50)
           const range=e.type===4?115:e.reach
@@ -437,42 +524,28 @@ function enemyTick(dt){
     }else if(e.type!==3&&!e.stun&&!e.swing){
       e.dir=sign(dx)
       const level=e.type!==2||p.y>e.y-64&&p.y<e.y+106
-      if(e.type===2&&startRoachFlight(e,p)){
+      if(e.type===4&&!e.rainDelay&&dist<henRainRange&&e.y===e.floor){
+        e.rain={t:henRainWind,x:clamp(p.x,road[0]+150,road[1]-150),y:p.y};e.critical=false
+      }else if(e.type===2&&startRoachFlight(e,p)){
         // Target and intent were locked by startRoachFlight.
       }else if(level&&dist<e.reach-9&&e.delay<=0){
         e.prep=e.wind
+        rollEnemyCrit(e)
         if(e.type===berryType)e.throwTile=Math.floor(Math.random()*mahjongTiles)
       }
-      else if(dist>(level?e.reach*.66:8))e.x+=e.speed*e.dir*dt
+      else if(e.type!==1&&dist>(level?e.reach*.66:8))e.x+=e.speed*e.dir*dt
     }
     const pad=e.type===1?68:44
     e.x=clamp(e.x,road[0]+pad,road[1]-pad)
-    if(e.type===1)e.x=clamp(e.x,road[3].at(-1)[0]+42,road[3].at(-1)[0]+road[3].at(-1)[2]-42)
   }
   if(popped)sweep()
-  for(const s of shots){
-    if(s.source&&!enemies.includes(s.source))s.source.buff=false
-    const top=s.y
-    s.x+=s.vx*dt;s.y+=s.vy*dt
-    if(abs(s.x-p.x)<36&&abs(s.y-p.y+62)<58){
-      if(s.kind==='stinkEgg')stinkEggHit()
-      else damage(Math.round(s.d*(s.source?.buff?1.5:1)),sign(s.vx),false,s.source,'ranged')
-      s.used=true
-    }
-    else if(s.g){
-      s.vy+=s.g*dt;s.spin+=dt*11
-      if(s.vy>0&&floors.some(([x,y,w,i])=>i===stage&&s.x>=x&&s.x<=x+w&&top<=y&&s.y>=y)){
-        s.used=true;burst(s.x,s.y-8,'#59e37f',24)
-      }
-    }
-  }
-  shots=shots.filter(s=>!s.used&&s.y<740&&abs(s.x-p.x)<1050)
+  tickEnemyShots(dt)
 }
-function lob(e,d){
+function lob(e,d,tile=e.throwTile,hit=null,critical=false){
   // Aim at where the player stands on release. Walking or jumping away makes it miss.
   const p=hero,x=e.x+e.dir*24,y=e.y-78,tx=p.x,ty=p.y-50
   const t=clamp(abs(tx-x)/480,.55,1.1),g=1500
-  shots.push({source:e,tile:e.throwTile,x,y,vx:(tx-x)/t,vy:(ty-y)/t-g*t/2,g,d,spin:0})
+  shots.push({source:e,tile,x,y,vx:(tx-x)/t,vy:(ty-y)/t-g*t/2,g,d,spin:0,hit,critical})
 }
 function step(dt){
   if((mode!=='play'&&mode!=='dying')||hexPaused||Training.paused())return

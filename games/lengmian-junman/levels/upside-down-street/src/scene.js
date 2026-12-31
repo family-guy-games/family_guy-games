@@ -287,6 +287,27 @@ function monsterSprite(key,h,dir=-1,tile=0){
   if(f.face)spriteTileFace(tile,f.face,dir)
   c.restore()
 }
+function henRaisedSword(h,dir){
+  const f=monsterFrames['hen-attack'],[x,y,w,l]=f.rect,[ax,ay]=f.anchor,s=h/f.body
+  c.save();c.scale(-dir*s,s);c.translate(-ax,-ay)
+  // Rotate the accepted hand/sword about the shoulder; keep the body planted.
+  c.drawImage(art.hen,x+142,y,w-142,l,142,0,w-142,l)
+  c.translate(145,90);c.rotate(PI/2)
+  c.drawImage(art.hen,x,y,142,l,-145,-90,142,l)
+  c.restore()
+}
+function drawEggBurst(f){
+  const t=f.age/f.end,color=f.stink?'#a6cd58':'#ffd24c'
+  c.save();c.globalAlpha=1-t
+  oval(f.x,f.y,12+42*t,7+15*t,color)
+  for(let i=0;i<8;i++){
+    const angle=i*PI/4+.3,r=12+55*t,x=f.x+cos(angle)*r,y=f.y+sin(angle)*r+36*t*t
+    move(x,y,angle+t*3)
+    poly([-6,-4,5,-6,8,3,0,6,-6,2],i%2?'#fff7d8':color,'#9b7955',1.5)
+    end()
+  }
+  c.restore()
+}
 function roachFootShadow(key,h,dir){
   const f=monsterFrames[key]
   if(!f?.feet)return
@@ -326,6 +347,13 @@ function berry(e){
 function monsters(){
   for(const e of enemies){
     const ready=spawnPose(e.spawn).t>=1
+    if(e.rain&&ready){
+      const power=1-e.rain.t/henRainWind
+      for(const dx of [-136,-68,0,68,136]){
+        targetRing(e.rain.x+dx,25,power,e.rain.y)
+        line([e.rain.x+dx,e.rain.y-300,e.rain.x+dx,e.rain.y-14],'#b7e7ff66',2)
+      }
+    }
     if(loveWaving(e)&&ready){
       const x=e.x,y=e.y-44
       c.save()
@@ -369,11 +397,13 @@ function monsters(){
     const sp=spawnPose(e.spawn)
     oval(x,e.floor,(type===2?66:48)*sp.sh,7*sp.sh,'#100d316b')
     spawnBurst(x,e.floor,sp,type===3?yellow:mint)
-    // Planted roach/hen feet stay grounded; physical y handles flight/knockback.
-    const bob=type===2||type===4?0:sin(clock*(field&&run.hero!=='lengmian-junman'?1:6)+type)
+    const grounded=y===e.floor&&!e.flight&&!e.prep&&!e.swing&&!e.rain&&!e.stun
+    const bob=sin(clock*(field&&run.hero!=='lengmian-junman'?1:6)+type)
+    // Breathing squash keeps both feet on the floor while the head gently bobs.
+    const breathe=grounded&&(type===2||type===4)?1-abs(bob)*.018:1
     const xDraw=x-e.dir*90*(1-sp.drop),yDraw=y-(1-sp.drop)*(y+h+30)
     c.save()
-    move(xDraw,yDraw-abs(bob)*3,e.dir*.16*sp.st+JunmanImpact.tilt(e),sp.sx,sp.sy)
+    move(xDraw,yDraw-(type===2||type===4?0:abs(bob)*3),e.dir*.16*sp.st+JunmanImpact.tilt(e),sp.sx/breathe,sp.sy*breathe)
     const key=monsterPose(e)
     if(key){
       const squash=e.flight?.phase==='takeoff'?.88:e.flight?.phase==='land'?.92:1
@@ -384,7 +414,8 @@ function monsters(){
     if(e.buff){c.shadowColor=yellow;c.shadowBlur=15}
     if(key){
       // Entry animation and foot anchors apply equally to every approved pose.
-      monsterSprite(key,h,e.dir)
+      if(e.rain)henRaisedSword(h,e.dir)
+      else monsterSprite(key,h,e.dir)
     }else{
     c.scale(-e.dir*s,s)
     // Keep weapons in their cells where the flag and hammer interlock.
@@ -406,6 +437,7 @@ function monsters(){
     rect(x-bar/2,top,bar*e.hp/e.max,5,type===3?yellow:red)
     text(e.name+(gunnerWeak(e)?' · 虚弱':'')+(e.buff?' ↑':''),x,top-19,17,e.buff||type===3?yellow:white,5)
     if(e.prep)text('!',x,top-52,38,yellow,6)
+    if(e.rain)text('剑气雨',x,top-52,25,'#bfeaff',5)
     if(e.buff){
       for(let i=0;i<3;i++){
         const py=y-(clock*68+i*34)%105
@@ -414,8 +446,16 @@ function monsters(){
     }
   }
   for(const s of shots){
+    if(s.kind==='swordRain'){
+      move(s.x,s.y)
+      c.shadowColor='#bfeaff';c.shadowBlur=12
+      poly([0,20,-7,-8,-3,-55,3,-55,7,-8],'#e9faff','#8acfff',2)
+      line([-12,-38,12,-38],'#ffde83',3);end();continue
+    }
     if(s.g){
-      move(s.x,s.y,s.spin);mahjong(s.tile??0,23,31);end()
+      move(s.x,s.y,s.spin)
+      if(s.critical){c.shadowColor='#ffb653';c.shadowBlur=12}
+      mahjong(s.tile??0,23,31);end()
       continue
     }
     move(s.x,s.y,Math.atan2(s.vy,s.vx))
@@ -554,6 +594,7 @@ function scene(){
   drawFighter()
   for(const f of fx){
     const v=f.age/f.end
+    if(f.eggBurst){drawEggBurst(f);continue}
     if(f.junmanCrack||f.junmanFoot){JunmanImpact.drawCrack(c,f.x,f.y,v,!!f.junmanCrack);continue}
     if(f.junmanRing){JunmanImpact.drawGroundRing(c,f.x,f.y,v,f.junmanRing);continue}
     if(f.bond){Hex.drawBondHex(c,f.bond,v,f.x,f.y,f.power);continue}

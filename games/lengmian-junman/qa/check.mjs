@@ -289,6 +289,7 @@ try{
       frame()
     }
     Math.random=random
+    Math.random=()=>.99 // Ordinary-hit fixture; critical paths have their own regression.
     check(mahjongTiles===34,'34 tiles without flowers')
     let e=lone()
     for(const form of [0,1]){
@@ -299,14 +300,14 @@ try{
     }
     check(berryPoop({form:1,dying:0})&&!berryPoop({form:1,dying:1}),'poop look only while alive')
     e=lone()
-    check(e.hp===Difficulty.health(50)&&e.power===Difficulty.hit(8)&&e.wind===.8&&e.speed===90&&e.blast===Difficulty.hit(14)&&e.radius===120,'berry stats')
+    check(e.hp===Difficulty.health(50)&&e.power===Difficulty.hit(16)&&e.wind===.48&&e.speed===148&&e.blast===Difficulty.hit(14)&&e.radius===180,'berry stats')
     hero.x=e.x-330;e.delay=0;advance(1.7)
     check(hero.hp===100-e.power,'lob hits a player who stands still')
-    e=lone();hero.x=e.x-330;e.delay=0;advance(.82)
+    e=lone();hero.x=e.x-330;e.delay=0;advance(e.wind+.02)
     check(shots.length===1&&shots[0].g&&!e.prep,'lob released')
     hero.x-=150;advance(1.2)
     check(!shots.length&&hero.hp===100,'walking away dodges the lob')
-    e=lone();hero.x=e.x-330;e.delay=0;advance(.82)
+    e=lone();hero.x=e.x-330;e.delay=0;advance(e.wind+.02)
     const flight=(hero.x-shots[0].x)/shots[0].vx
     advance(flight-.3);activate('jump');advance(.75)
     check(!shots.length&&hero.hp===100,'jumping dodges the lob')
@@ -317,16 +318,16 @@ try{
     action('hit',8,.2,0,122,25);strike(hero.act)
     check(hero.energy===energy&&!e.push&&!e.hp,'dying berry ignores hits and knockback')
     hero.act=null;hero.x=e.x-400
-    let x=e.x;advance(1)
+    let x=e.x;advance(.5)
     // Hit stop from the killing blow pauses the countdown too, so measure speed against it.
     check(abs((x-e.x)/(berryDying-e.dying)-e.speed*berryRush)<.5&&berryRush>1&&!shots.length&&hero.hp===100,
       'dying berry rushes faster without attacking')
     activate('pause');x=e.dying;advance(4);check(e.dying===x,'pause holds the countdown');activate('accept')
-    hero.x=e.x;advance(.5)
+    hero.x=e.x;advance(.2)
     check(hero.hp===100,'touching a dying berry is harmless')
-    hero.x=e.x-200;advance(.96);x=e.x;frame()
-    check(e.dying<berryWarn&&e.dying>.5,'warning ring window')
-    hero.x=e.x-80;advance(.3)
+    hero.x=e.x-240;advance(e.dying-berryWarn+.03);x=e.x;frame()
+    check(e.dying<berryWarn&&e.dying>berryWarn-.05,'warning ring window')
+    hero.x=e.x-80;advance(.2)
     check(e.x===x&&e.dying>0&&!kills,'berry stands still while the ring shows')
     advance(.3)
     check(!enemies.length&&kills===1&&hero.hp===100-e.blast&&cleared,'burst hurts nearby player and counts once')
@@ -397,6 +398,7 @@ try{
     check(kills===1&&cleared,'field does not stall the burst')
     reset();enter(1)
     check(enemies.some(m=>m.type===berryType&&!m.dying&&m.hp===Difficulty.health(50))&&!kills&&!hero.poison,'retry restores berries')
+    Math.random=random
     return 'Blueberry states OK'
   }))
   const run=await levelPage.evaluate(()=>{
@@ -470,7 +472,7 @@ try{
     const last=first()
     reset()
     return [start,elite,flag,last,first()]
-  }),[[122,11],[314,18],14,[122,11],[122,11]])
+  }),[[122,18],[314,18],15,[122,18],[122,18]])
   const failedAssets=[]
   p.on('requestfailed',request=>failedAssets.push(request.url()))
   await p.goto(pathToFileURL('playground/海克斯试抽.html').href)

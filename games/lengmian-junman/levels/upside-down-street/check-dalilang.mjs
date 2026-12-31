@@ -27,7 +27,7 @@ try{
     return {name:e.name,hp:e.hp,power:e.power,wind:e.wind,speed:e.speed,reach:e.reach,x:e.x,floor:e.floor,
       image:art.roach.complete&&art.roach.naturalWidth>0}
   })
-  assert.deepEqual(await setup(),{name:'大力螂',hp:125,power:14,wind:.9,speed:88,reach:192,x:3210,floor:555,image:true})
+  assert.deepEqual(await setup(),{name:'大力螂',hp:125,power:14,wind:.56,speed:120,reach:192,x:3210,floor:555,image:true})
   await game.evaluate(()=>frame())
   await page.screenshot({path:out+'/idle.png'})
 
@@ -80,14 +80,14 @@ try{
     const e=enemies[0];e.flightDelay=99
     hero.x=e.x-100;hero.inv=0;e.prep=e.wind;e.dir=-1
     const hp=hero.hp
-    enemyTick(.89)
+    enemyTick(.55)
     if(hero.hp!==hp)return false
     enemyTick(.02)
     if(hero.hp!==hp-14||e.swing<=0)return false
     const once=hero.hp
     enemyTick(.1);frame()
     return hero.hp===once&&fx.some(f=>f.color==='#ff8b35')
-  }),true,'original .9s windup, calibrated 14 damage, one hit and orange shock')
+  }),true,'faster .56s windup, calibrated 14 damage, one hit and orange shock')
   await page.screenshot({path:out+'/slam.png'})
 
   // Actual navigation: both authored ledges, a vertical jump, walking off an
@@ -132,10 +132,10 @@ try{
   assert.equal(await game.evaluate(()=>{
     const e=enemies[0],x=e.x;e.flightDelay=99
     enemyTick(.25)
-    if(e.flight||abs(e.x-(x-22))>.01||e.y!==e.floor)return false
+    if(e.flight||abs(e.x-(x-30))>.01||e.y!==e.floor)return false
     // The ordinary attack cooldown also prevents an offensive leap.
     e.flightDelay=0;e.delay=2;enemyTick(.01)
-    return !e.flight&&e.x<x-22
+    return !e.flight&&e.x<x-30
   }),true,'normal walking remains available during cooldowns')
 
   for(const direction of [-1,1])for(const condition of ['hit','left','right','jump','above','below','invulnerable','interrupted']){

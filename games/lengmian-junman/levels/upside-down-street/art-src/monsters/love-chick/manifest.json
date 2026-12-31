@@ -10,7 +10,7 @@
     "../../../art/fringe.png",
     "../../../art/fury.png"
   ],
-  "processing": "alpha bounding box crop, proportional resize, pack into three 512x512 cells; no repainting",
+  "processing": "V4 three 512x512 cells at top; original V5 1172x615 crop at (0,512); unchanged pixels, proportions and ground contacts",
   "frames": [
     {
       "pose": 0,
@@ -69,8 +69,7 @@
     "approvalComment": "01a2c56c-be7d-7cc1-bdb4-7eb987b6a0c0",
     "model": "gpt-image-2",
     "quality": "high",
-    "source": "../../../art/monsters/love-chick/rush.png",
-    "sha256": "700323a346b5091e2793ef5e991643a16df6ae2aea8f088edbf51c052524ac37",
+    "source": "rush/keyed.png",
     "references": [
       "idle.png",
       "wave.png",
@@ -105,7 +104,14 @@
       512
     ],
     "alignment": "front toe anchored to floor; rear foot raised, flag hem hangs lower than feet; body centered on enemy x",
-    "rebuild": "rush/prepare.py"
+    "rebuild": "build-atlas.py (imports rush/prepare.py)",
+    "cropSha256": "700323a346b5091e2793ef5e991643a16df6ae2aea8f088edbf51c052524ac37",
+    "rect": [
+      0,
+      512,
+      1172,
+      615
+    ]
   },
   "id": "love-chick",
   "rebuild": "python3 art-src/rebuild.py (from level directory)",
@@ -113,9 +119,9 @@
     "path": "../../../art/monsters/love-chick/atlas.png",
     "size": [
       1536,
-      512
+      1127
     ],
-    "sha256": "466a6647d75996e22e9f063a1848ec68788fce3bafd1b3fc224df5eaef28bddc"
+    "sha256": "02dd1bb2e6469230e103446a9721955823d9756b5ba09472839cf0162f133c9f"
   },
   "poses": [
     {
@@ -140,17 +146,23 @@
       "action": "rush",
       "source": "rush/keyed.png",
       "version": "V5",
-      "runtime": "../../../art/monsters/love-chick/rush.png"
+      "runtime": "../../../art/monsters/love-chick/atlas.png",
+      "rect": [
+        0,
+        512,
+        1172,
+        615
+      ]
     }
   ],
   "files": {
-    "build-atlas.py": "5b25d00db18ae6c4f867052baa195bb5f188faadd74af7b1369f3f484afb1b7e",
+    "build-atlas.py": "ab08a706a9c47db3619c30c1b16b6d9c74f038d39f11db2eb14fd96697e6a1df",
     "defeated.png": "1bf445d511f020dea5f154b63889864e9d058bf77bd5eef6fa5f7fb800ce9107",
     "idle.png": "642908a78895ab539218ddd009c7401ba61f11f05d1593c16f208ab131c19b2e",
     "prompt.txt": "02f88a2bfeb3243416583c7635308fd65d9030445ce49c2fc8032f1043f9202e",
     "rush/generated.png": "62af8347ea057652ca1c137d2d086efd18587e5949d504854d94c7976b270b46",
     "rush/keyed.png": "41f8f77deef3c6d98b03b5f33061f10a1406d70ea9f898afec7d9c11e9d8eebe",
-    "rush/prepare.py": "bf625301734c97dd90acf687d3bdf9d3356f1a4dddfa35f3c6951654a4c5c2aa",
+    "rush/prepare.py": "edb850f8ba81dc4f1eccba4f654dfc234450455d4ffa379f51051b4d003cadb0",
     "rush/prompt-initial.txt": "9d1244d7ea935588cae55bf72fa686edd8aed60e28440d246379b4f1a33e1fb8",
     "rush/prompt.txt": "9e0c392159d578b83ed52b97357bfe0ab8540591c42a944fb3de0af4e16a97e0",
     "wave.png": "70b72632c66440ab5044e51b2c9d239233406dca4f9f6e41f9ff25e5e381c05d"
