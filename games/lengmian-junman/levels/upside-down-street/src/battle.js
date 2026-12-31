@@ -91,7 +91,7 @@ function enter(n){
   enemies=team.map(([type,x,level=y,form],i)=>{
     return {type,x,y:level,floor:level,...enemyStats(type,chapter),
       dir:-1,vy:0,push:0,flash:0,delay:.45+type*.18,prep:0,swing:0,stun:0,buff:false,
-      dying:0,weak:false,flight:null,flightDelay:1.2,rain:null,rainDelay:1.5,volley:null,critical:false,tile:type===berryType?Math.floor(Math.random()*mahjongTiles):-1,
+      dying:0,weak:false,bloodRage:0,flight:null,flightDelay:1.2,rain:null,rainDelay:1.5,volley:null,critical:false,tile:type===berryType?Math.floor(Math.random()*mahjongTiles):-1,
       throwTile:type===berryType?Math.floor(Math.random()*mahjongTiles):-1,
       form:type===berryType?(form??+(Math.random()<.5)):0,spawn:SPAWN_TIME+i*.09}
   })
@@ -221,7 +221,8 @@ function sweep(){
 }
 function recordDefeat(e,dir,hard=false){
   if(e.defeatShown)return
-  e.defeatShown=true;e.flight=null
+  e.defeatShown=true;e.flight=null;e.bloodRage=0
+  witnessLoveDefeat(e)
   deaths.push({type:e.type,form:e.form,idx:e.type+(e.swing>0?5:0),
     x:e.x,y:e.y,floor:e.floor,h:e.h,dir,hard,age:0,end:hard?DEATH_TIME:DEATH_TIME-.08})
 }
@@ -441,17 +442,25 @@ function tickEnemyShots(dt){
   }
   shots=shots.filter(s=>!s.used&&s.y<740&&abs(s.x-hero.x)<1050)
 }
-function enemyTick(dt){
+function enemyTick(dt,real=dt){
   const p=hero,road=roads[stage]
+  // Five active game seconds, including stun and field slow; pause/hit-stop
+  // already stop step(). Only voluntary movement and attack clocks accelerate.
+  const henTime=new Map()
+  for(const e of enemies)if(e.type===4){
+    henTime.set(e,dt+(real>0?min(e.bloodRage||0,real)*dt/real:0))
+    e.bloodRage=max(0,(e.bloodRage||0)-real)
+  }
   let popped=false
   for(const e of enemies){
     if(e.junmanPull)continue
     if(e.spawn>0||e.hp<=0&&!e.dying)continue
     e.flash=max(0,e.flash-dt);e.stun=max(0,e.stun-dt)
     e.flightDelay=max(0,(e.flightDelay||0)-dt)
-    e.rainDelay=max(0,(e.rainDelay||0)-dt)
+    const actionDt=henTime.get(e)??dt
+    e.rainDelay=max(0,(e.rainDelay||0)-actionDt)
     if(gunnerWeak(e))e.weak=true
-    e.delay-=dt;e.swing=max(0,e.swing-dt)
+    e.delay-=actionDt;e.swing=max(0,e.swing-actionDt)
     if(JunmanImpact.tickField(e,dt,stun=>{shake=max(shake,8);burst(e.x,e.y-13,'#c8ffff',75);label(e.x,e.y-e.h-30,'眩晕 '+stun.toFixed(1)+'s',yellow,29)}))continue
     e.x+=e.push*dt;e.push*=Math.exp(-10*dt)
     if(e.type===2||e.type===1)roachGravity(e,dt)
@@ -482,6 +491,7 @@ function enemyTick(dt){
     if(e.spawn>0||e.hp<=0&&!e.dying)continue
     if(e.junmanFieldFlight||e.junmanPull)continue
     if(e.type===3){hitLoveRush(e);continue}
+    const actionDt=henTime.get(e)??dt
     const dx=p.x-e.x,dist=abs(dx)
     if(e.type===1)tickGunnerWalk(e,dt,road)
     if(e.dying){
@@ -494,13 +504,13 @@ function enemyTick(dt){
       }
     }else if(e.type===2&&tickRoachFlight(e,dt)){
       // Navigation leaps are harmless; offensive leaps resolve once on landing.
-    }else if(e.type===4&&tickHenRain(e,dt)){
+    }else if(e.type===4&&tickHenRain(e,actionDt)){
       // Locked landing lanes remain dodgeable; stun cancels the raised sword.
     }else if(e.type===berryType&&tickMahjongVolley(e,dt)){
       // Four separate throws keep the same tile and a shared successful-hit set.
     }else if(e.prep>0){
       if(e.stun){e.prep=0;continue}
-      e.prep=max(0,e.prep-dt)
+      e.prep=max(0,e.prep-actionDt)
       if(!e.prep){
         e.swing=.3;e.delay=e.rest
         if(e.type===1&&e.weak)e.critical=false
@@ -533,7 +543,7 @@ function enemyTick(dt){
         rollEnemyCrit(e)
         if(e.type===berryType)e.throwTile=Math.floor(Math.random()*mahjongTiles)
       }
-      else if(e.type!==1&&dist>(level?e.reach*.66:8))e.x+=e.speed*e.dir*dt
+      else if(e.type!==1&&dist>(level?e.reach*.66:8))e.x+=e.speed*e.dir*actionDt
     }
     const pad=e.type===1?68:44
     e.x=clamp(e.x,road[0]+pad,road[1]-pad)
@@ -630,6 +640,6 @@ function step(dt){
     tickBoss(dt*(field&&run.hero!=='lengmian-junman'&&boss.phase!=='escape'?.2:1),dt)
     return
   }
-  enemyTick(dt*(field&&run.hero!=='lengmian-junman'?.2:1))
+  enemyTick(dt*(field&&run.hero!=='lengmian-junman'?.2:1),dt)
   cam+=(clamp(p.x-450,0,4270)-cam)*(1-Math.exp(-dt*8))
 }

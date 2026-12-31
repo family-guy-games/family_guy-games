@@ -296,6 +296,29 @@ function henRaisedSword(h,dir){
   c.drawImage(art.hen,x,y,142,l,-145,-90,142,l)
   c.restore()
 }
+function henBloodAura(e){
+  const {x,y,dir}=e,pulse=.7+.3*sin(clock*18)
+  c.save()
+  oval(x,e.floor-2,65,12,'#ff254936','#ff4566',3)
+  // Flame ribbons behind the existing silhouette; keep the white body readable.
+  for(let i=0;i<7;i++){
+    const dx=(i-3)*19,lift=80+55*(.5+.5*sin(clock*13+i*2))
+    poly([x+dx-13,y-8,x+dx-25-dir*18,y-lift*.5,x+dx-8-dir*25,y-lift,
+      x+dx+7,y-lift*.44,x+dx+14,y-8],i%2?'#ff315455':'#ff774e66')
+  }
+  if(!e.stun)for(let i=0;i<3;i++){
+    const sy=y-50-i*23
+    line([x-dir*(58+i*13),sy,x-dir*(96+i*17),sy-5],'#ffb0bd99',3)
+  }
+  c.globalAlpha=pulse
+  // A small anger mark above the brow, mirrored with the pose.
+  move(x+dir*27,y-e.h+30,0,dir,1)
+  for(const side of [-1,1]){
+    line([side*3,-13,side*3,-5,side*11,-5],'#fff0df',6)
+    line([side*3,-13,side*3,-5,side*11,-5],'#ff234a',3)
+  }
+  end();c.restore()
+}
 function drawEggBurst(f){
   const t=f.age/f.end,color=f.stink?'#a6cd58':'#ffd24c'
   c.save();c.globalAlpha=1-t
@@ -389,8 +412,10 @@ function monsters(){
     const idx=type+(attacking?5:0),[a,b,w,l]=enemyFrames[idx]
     const s=h/enemyFrames[type][3]
     const sp=spawnPose(e.spawn)
+    const raging=type===4&&e.hp>0&&e.bloodRage>0&&sp.t>=1
     oval(x,e.floor,(type===2?66:48)*sp.sh,7*sp.sh,'#100d316b')
     spawnBurst(x,e.floor,sp,type===3?yellow:mint)
+    if(raging)henBloodAura(e)
     const grounded=y===e.floor&&!e.flight&&!e.prep&&!e.swing&&!e.rain&&!e.stun
     const bob=sin(clock*(field&&run.hero!=='lengmian-junman'?1:6)+type)
     // Breathing squash keeps both feet on the floor while the head gently bobs.
@@ -398,6 +423,11 @@ function monsters(){
     const xDraw=x-e.dir*90*(1-sp.drop),yDraw=y-(1-sp.drop)*(y+h+30)
     c.save()
     move(xDraw,yDraw-(type===2||type===4?0:abs(bob)*3),e.dir*.16*sp.st+JunmanImpact.tilt(e),sp.sx/breathe,sp.sy*breathe)
+    if(raging){
+      // Lean from the planted feet and lower the body without moving hit boxes.
+      c.transform(1,0,-e.dir*.14,.94,0,0)
+      c.shadowColor='#ff234a';c.shadowBlur=18+4*sin(clock*18)
+    }
     const key=monsterPose(e)
     if(key){
       const squash=e.flight?.phase==='takeoff'?.88:e.flight?.phase==='land'?.92:1
@@ -405,11 +435,17 @@ function monsters(){
       if(type===2&&y===e.floor&&sp.t>=1)roachFootShadow(key,h,e.dir)
     }
     if(e.flash)c.filter='brightness(3)'
-    if(e.buff){c.shadowColor=yellow;c.shadowBlur=15}
+    if(e.buff&&!raging){c.shadowColor=yellow;c.shadowBlur=15}
     if(key){
       // Entry animation and foot anchors apply equally to every approved pose.
       if(e.rain)henRaisedSword(h,e.dir)
-      else monsterSprite(key,h,e.dir)
+      else {
+        if(raging&&e.swing){
+          c.save();c.globalAlpha=.22;c.translate(-e.dir*22,-4)
+          monsterSprite(key,h,e.dir);c.restore()
+        }
+        monsterSprite(key,h,e.dir)
+      }
     }else{
     c.scale(-e.dir*s,s)
     // Keep weapons in their cells where the flag and hammer interlock.
@@ -427,11 +463,16 @@ function monsters(){
     const flying=type===2&&e.flight?.phase==='air'?monsterFrames['roach-fly']:null
     const visibleHeight=flying?h*flying.rect[3]/flying.body:h*(type===0?boxerDrawScale*1.04:1)
     const top=y-visibleHeight-21
+    if(raging){
+      text('血怒 '+e.bloodRage.toFixed(1)+'s',x,top-49,23,'#ff7894',5)
+      rect(x-bar/2,top+12,bar,5,ink)
+      rect(x-bar/2,top+12,bar*e.bloodRage/henBloodRageDuration,5,'#ff3454')
+    }
     rect(x-bar/2-2,top-3,bar+4,11,ink)
     rect(x-bar/2,top,bar*e.hp/e.max,5,type===3?yellow:red)
     text(e.name+(gunnerWeak(e)?' · 虚弱':'')+(e.buff?' ↑':''),x,top-19,17,e.buff||type===3?yellow:white,5)
-    if(e.prep)text('!',x,top-52,38,yellow,6)
-    if(e.rain)text('剑气雨',x,top-52,25,'#bfeaff',5)
+    if(e.prep)text('!',x,top-(raging?85:52),38,yellow,6)
+    if(e.rain)text('剑气雨',x,top-(raging?83:52),25,'#bfeaff',5)
     if(e.buff){
       for(let i=0;i<3;i++){
         const py=y-(clock*68+i*34)%105

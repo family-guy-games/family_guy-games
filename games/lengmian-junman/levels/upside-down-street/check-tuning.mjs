@@ -5,6 +5,7 @@ import {mkdirSync,writeFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
 import {enter} from '../../qa/scene.mjs'
 import {offlineFile,screenshotDir} from '../../platform/output.mjs'
+import {checkHenRage} from './check-hen-rage.mjs'
 
 const out=screenshotDir+'/monster-tuning'
 mkdirSync(out,{recursive:true})
@@ -14,6 +15,7 @@ try{
   page.on('pageerror',e=>errors.push(e.message))
   await page.addInitScript(()=>{window.requestAnimationFrame=()=>0})
   const game=await enter(page,pathToFileURL(offlineFile).href+'?practice=1')
+  await checkHenRage(game)
   const result=await game.evaluate(()=>{
     let checks=0
     const check=(v,name)=>{if(!v)throw Error(name);checks++}

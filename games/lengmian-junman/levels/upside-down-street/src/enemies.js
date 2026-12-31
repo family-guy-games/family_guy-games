@@ -16,6 +16,18 @@ const species=[
 const berryType=10,berryDying=1.6,berryWarn=.4,berryRush=1.15,mahjongTiles=34
 const enemyCritChance=.2,critBase={0:20,1:18,2:24,3:22,4:29,10:26},berrySickCrit=28
 const henRainWind=.42,henRainRest=4.8,henRainRange=720,mahjongVolleyGap=.12
+const henBloodRageDuration=5,henWitnessRange=720
+function witnessLoveDefeat(chick){
+  // A witnessed defeat means nearby and on the current screen, in either facing.
+  // recordDefeat owns deduplication, including skill and delayed hex kills.
+  if(chick.type!==3||chick.hp>0||chick.spawn>0||chick.x<cam||chick.x>cam+1280)return
+  for(const e of enemies){
+    if(e.type!==4||e.hp<=0||e.dying||e.spawn>0||e.x<cam||e.x>cam+1280||abs(e.x-chick.x)>henWitnessRange)continue
+    e.bloodRage=henBloodRageDuration
+    label(e.x,e.y-e.h-75,'血怒！','#ff4566',35)
+    burst(e.x,e.y-e.h*.55,'#ff3454',90)
+  }
+}
 function rollEnemyCrit(e){
   // One roll per attack, never per frame or target. Stink eggs keep poison-only hits.
   e.critical=!(e.type===1&&gunnerWeak(e))&&Math.random()<enemyCritChance
