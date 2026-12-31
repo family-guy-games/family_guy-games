@@ -472,7 +472,6 @@ function monsters(){
     rect(x-bar/2-2,top-3,bar+4,11,ink)
     rect(x-bar/2,top,bar*e.hp/e.max,5,type===3?yellow:red)
     text(e.name+(gunnerWeak(e)?' · 虚弱':'')+(e.buff?' ↑':''),x,top-19,17,e.buff||type===3?yellow:white,5)
-    if(e.prep&&type!==1)text('!',x,top-(raging?85:52),38,yellow,6)
     if(e.rain)text('剑气雨',x,top-(raging?83:52),25,'#bfeaff',5)
     if(e.buff){
       for(let i=0;i<3;i++){
