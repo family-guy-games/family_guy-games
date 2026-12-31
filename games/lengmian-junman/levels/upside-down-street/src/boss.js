@@ -2,8 +2,11 @@ const arenaLeft=roads[3][1]-1280,arenaY=roads[3][2]
 const blastRadius=101,impactRadius=132
 // Base seconds before rate/speed scaling. Share windups with drawing so the
 // remaining rings, poses and charge effects reach impact on the same frame.
-const roosterTiming={airDelay:.4,bomb:.72,flyWindow:2.1,aim:.6,rest:1.25,stalk:.65,
-  peck:.4,kick:.55,sweep:.72,sweepGap:1.2,charge:.98,needles:.88,recover:.95}
+const roosterTiming={airDelay:.4,bomb:.72,flyWindow:2.1,aim:.42,rest:.12,
+  peck:.4,kick:0,kickEnd:.62,sweep:.72,sweepGap:1.2,charge:.68,needles:.88,recover:.12,
+  windRise:.28,windEnd:.85}
+const roosterCombat={critical:.25,pressureWindow:2,pressureRatio:.15,windCooldown:7,
+  windRange:430,windSpeed:900,windPush:950,windStun:.32}
 // 我们的羁绊在背后: first-use durations in seconds. The second use divides them by boss.dig.
 const dig={burrow:.6,tunnel:1.4,lock:.55,burst:.35,land:.4,escape:1.15}
 const digging=Object.keys(dig)
@@ -28,7 +31,59 @@ function startBoss(){
   boss={x:cam+995,y:arenaY,dir:-1,hp:roosterBars[0],max:roosterBars[0],phase:'intro',t:0,lastSpecial:'',
     rage:false,regen:0,flash:0,bombs:[],speed:1,rate:1,defense:.2,
     finale:false,dig:1,cut:1,hole:0,lx:0,k:-1,sx:0,sy:0,tx:0,rumble:0,cracked:false,pecked:false,
-    death:false,deathWait:0,killSettled:false,killReward:null}
+    death:false,deathWait:0,killSettled:false,killReward:null,
+    specialBag:['fly','sweep','charge'],cycles:0,basicTime:0,gapRoll:1,basicHit:0,
+    combatTime:0,observedHp:roosterBars[0],damageLog:[],windPending:false,windCooldown:0,gust:null,windReleased:false}
+}
+function roosterPool(){return boss.rage?['fly','sweep','charge','needles']:['fly','sweep','charge']}
+function roosterPressure(){
+  const b=boss,loss=max(0,b.observedHp-b.hp)
+  b.observedHp=b.hp
+  if(loss>0&&b.hp>0&&!b.finale&&!digging.includes(b.phase))b.damageLog.push({at:b.combatTime,amount:loss})
+  b.damageLog=b.damageLog.filter(h=>b.combatTime-h.at<=6)
+  const recent=b.damageLog.filter(h=>b.combatTime-h.at<=roosterCombat.pressureWindow).reduce((n,h)=>n+h.amount,0)
+  if(loss>0&&recent>=b.max*roosterCombat.pressureRatio&&b.windCooldown<=0&&b.phase!=='wind')b.windPending=true
+}
+function clearRoosterPressure(){
+  const b=boss
+  b.observedHp=b.hp;b.damageLog=[];b.windPending=false;b.windCooldown=0;b.gust=null
+}
+// Budget only the gaps, never HP or the player's damage. A lethal hit still wins
+// the bar immediately, even if the remaining moves could not all be shown.
+function roosterGap(){
+  const b=boss,ratio=clamp(b.hp/b.max,0,1)
+  let gap=(.8+2.4*ratio)*b.gapRoll/b.rate
+  const damage=b.damageLog.reduce((n,h)=>n+h.amount,0)
+  const dps=damage/max(1,min(6,b.combatTime))-(b.rage?b.max*.005:0)
+  if(dps>0){
+    const pending=b.specialBag.length?b.specialBag:roosterPool()
+    const cost={fly:4.2/b.rate+.4,sweep:(b.rage?3.45:2.27)/b.rate,charge:1.16/b.rate,needles:1.83/b.rate}
+    const remaining=pending.reduce((n,k)=>n+cost[k],0)
+    gap=min(gap,(b.hp/dps-remaining)/pending.length)
+  }
+  return max(.35/b.rate,gap)
+}
+function roosterOpen(b){
+  return ['rest','recover','stalk'].includes(b.phase)||b.phase==='peck'&&b.t>=roosterTiming.peck+.6||
+    b.phase==='kick'&&b.t>=.38
+}
+function tickRoosterGust(dt){
+  const b=boss,g=b.gust,p=hero
+  if(!g)return
+  const previous=g.reach
+  g.reach=min(roosterCombat.windRange,g.reach+roosterCombat.windSpeed*dt*b.rate)
+  const front=(p.x-g.x)*g.dir
+  if(!g.hit&&front>=max(0,previous-54)&&front<=g.reach+54&&p.y>arenaY-235&&p.y-124<arenaY-25){
+    g.hit=true
+    if(p.inv<=0&&!debug?.invincible&&mode==='play'){
+      cancelFieldCharge();resetTooth()
+      Object.assign(p,{act:null,charge:0,chain:0,canRestart:false,junmanLanding:false,
+        stun:roosterCombat.windStun,knock:g.dir*roosterCombat.windPush,inv:.45,vy:-260,ground:false})
+      if(sword()){blade.interrupt();syncBlade()}
+      sfx('swing',.65);shake=max(shake,5)
+    }
+  }
+  if(g.reach>=roosterCombat.windRange)b.gust=null
 }
 function airborne(){
   // Immune in the air and for the whole burrow skill.
@@ -64,6 +119,7 @@ function peck(){
 function hitBoss(a){
   const b=boss,p=hero
   if(airborne()||b.phase==='fallen'||b.hp<=0||a.hit.has(b)||a.junmanFieldBurst&&!JunmanImpact.fieldFront(a,b))return
+  if(b.phase==='wind'&&(p.y<b.y-212||p.y-124>b.y))return
   const d=(b.x-p.x)*p.dir
   if(d>a.range+70||d<-(a.area?a.range+70:a.rear||78)||p.y<arenaY-212)return
   if(!connect(a,b))return
@@ -82,9 +138,10 @@ function hitBoss(a){
   Combat.sync(p,kills)
   if(hx?.signature)showHexSignature(hx.signature,b.x-sign(b.x-p.x)*65,b.y-97,heavy,hx.bondHexes)
   if(hx?.detonate)label(b.x,b.y-270,'万牙归宗 '+hx.detonate,yellow,32)
+  roosterPressure()
   if(b.hp>0){
     stunSurvivor(a,b)
-    if(!b.rage&&!b.finale&&!b.death&&['rest','recover'].includes(b.phase)&&
+    if(!b.rage&&!b.finale&&!b.death&&roosterOpen(b)&&
       JunmanImpact.bossLaunch(b,a,p.dir,arenaLeft+140,arenaLeft+1140)){
       shake=max(shake,10);burst(b.x,b.y-112,'#fff0a4',105);label(b.x,b.y-260,'击飞！',yellow,35)
     }
@@ -94,6 +151,7 @@ function hitBoss(a){
   // Both empty bars start the burrow, which also ends any pending attack or stun. The first bar
   // refills underground and drops the big fruit. The second must finish its counter before any kill reward.
   b.finale=b.rage;b.dig=b.rate;b.bombs=[];b.stun=0
+  clearRoosterPressure();b.y=arenaY
   b.hole=b.x;b.dir=sign(p.x-b.x);b.cracked=b.pecked=false
   b.phase='burrow';b.t=0
   if(b.finale){
@@ -108,6 +166,9 @@ function hitBoss(a){
 }
 function tickBoss(dt,real=dt){
   const b=boss,p=hero
+  b.combatTime+=real
+  b.windCooldown=max(0,b.windCooldown-real)
+  roosterPressure()
   if(JunmanImpact.tickBoss(b,dt,()=>{burst(b.x,b.y-8,'#fff1c7',85);sfx('heavy',.9)}))return
   if(b.stun>0){b.stun=max(0,b.stun-dt);return}
   const next=phase=>{
@@ -115,6 +176,18 @@ function tickBoss(dt,real=dt){
     if(phase==='charge')sfx('charge',b.rate/1.22)
     if(phase==='beam')sfx('laser',.74)
     if(phase==='dive'||phase==='kick')sfx('swing',.77)
+  }
+  const basics=phase=>{b.basicTime=0;b.gapRoll=.85+Math.random()*.3;next(phase)}
+  const special=forced=>{
+    if(!b.specialBag.length){b.specialBag=roosterPool();b.cycles++}
+    const choices=b.specialBag.filter(k=>k!==b.lastSpecial)
+    const options=choices.length?choices:b.specialBag
+    const phase=forced||options[Math.floor(Math.random()*options.length)]
+    b.specialBag=b.specialBag.filter(k=>k!==phase);b.lastSpecial=phase
+    b.dir=sign(p.x-b.x)
+    if(phase==='fly'){b.dir=b.x<cam+640?1:-1;b.dropAt=0}
+    if(phase==='needles')b.lane=clamp(p.x,cam+62,cam+1218)
+    next(phase)
   }
   const target=()=>clamp(p.x,cam+119,cam+1161)
   b.t+=dt*(airborne()?1:b.rate)
@@ -126,6 +199,7 @@ function tickBoss(dt,real=dt){
     const heal=Math.floor(b.regen)
     b.hp=min(b.max,b.hp+heal)
     b.regen-=heal
+    b.observedHp=b.hp
   }
   for(const egg of b.bombs){
     egg.age+=dt
@@ -140,15 +214,16 @@ function tickBoss(dt,real=dt){
   const distance=abs(p.x-b.x)
   const face=()=>{b.dir=sign(p.x-b.x)}
   const front=()=>(p.x-b.x)*b.dir
-  function special(){
-    // A sweep punishes hugging the boss or hiding behind it. Never repeat a finisher.
-    const sweep=b.lastSpecial==='charge'||(!b.lastSpecial&&(front()<0||distance<164))
-    b.lastSpecial=sweep?'sweep':'charge'
-    face();next(b.lastSpecial)
+  const filling=['rest','recover','stalk','peck','kick'].includes(b.phase)
+  if(filling)b.basicTime+=dt
+  if(b.windPending&&filling&&b.hp>0&&!b.finale){
+    b.windPending=false;b.windCooldown=roosterCombat.windCooldown;b.windReleased=false
+    face();next('wind')
   }
+  tickRoosterGust(dt)
   switch(b.phase){
     case 'intro':
-      if(b.t>=1.05)next('fly')
+      if(b.t>=1.05)special('fly')
       break
     case 'fly': {
       b.y=max(310,b.y-dt*540*b.speed)
@@ -175,7 +250,7 @@ function tickBoss(dt,real=dt){
         sfx('heavy',.69)
         if(abs(p.x-b.x)<impactRadius&&p.y>arenaY-75)damage(Difficulty.hit(17),sign(p.x-b.x),false,b)
         shake=11;burst(b.x,b.y-16,yellow,105)
-        next('rest')
+        basics('rest')
       }
       break
     }
@@ -184,8 +259,8 @@ function tickBoss(dt,real=dt){
       break
     case 'stalk':
       face()
-      if(distance<=174)next('peck')
-      else if(b.t>roosterTiming.stalk)next('kick')
+      if(b.basicTime>=roosterGap())special()
+      else if(distance<=155){b.basicHit=0;next(Math.random()<roosterCombat.critical?'kick':'peck')}
       else b.x+=b.dir*225*dt*b.speed
       break
     case 'peck': {
@@ -193,27 +268,42 @@ function tickBoss(dt,real=dt){
       const jab=pecking(b.t)
       if(jab){
         b.x=clamp(b.x+b.dir*220*dt*b.speed,cam+118,cam+1162)
-        if(front()>=-24&&front()<178&&p.y>arenaY-83)damage(Difficulty.hit(9),b.dir,false,b)
+        const hit=b.t<roosterTiming.peck+.42?1:2
+        if(!(b.basicHit&hit)&&front()>=-24&&front()<178&&p.y>arenaY-83){
+          if(damage(Difficulty.hit(9),b.dir,false,b))b.basicHit|=hit
+        }
       }
       if(b.t>=roosterTiming.peck+.83){
-        if(front()<0||distance<118)special()
-        else{face();next('kick')}
+        if(b.basicTime>=roosterGap())special()
+        else next('stalk')
       }
       break
     }
     case 'kick':
       if(b.t>=roosterTiming.kick&&b.t<roosterTiming.kick+.38){
-        b.x=clamp(b.x+b.dir*1050*dt*b.speed,cam+118,cam+1162)
-        if(front()>=-23&&front()<155&&p.y>arenaY-127)damage(Difficulty.hit(15),b.dir,false,b)
+        if(!b.basicHit&&front()>=-23&&front()<155&&p.y>arenaY-127){
+          if(damage(Difficulty.hit(9)*2,b.dir,false,b))b.basicHit=1
+        }
       }
-      if(b.t>=roosterTiming.kick+.81)special()
+      if(b.t>=roosterTiming.kickEnd){
+        if(b.basicTime>=roosterGap())special()
+        else next('stalk')
+      }
       break
     case 'sweep': {
       // Hair blades travel in both directions. The second set has its own tell.
       for(const wave of waves()){
         if(abs(distance-wave)<46&&p.y>arenaY-78)damage(Difficulty.hit(13),sign(p.x-b.x),false,b,'ranged')
       }
-      if(b.t>roosterTiming.sweep+(b.rage?roosterTiming.sweepGap+1.53:1.55))next('recover')
+      if(b.t>roosterTiming.sweep+(b.rage?roosterTiming.sweepGap+1.53:1.55))basics('recover')
+      break
+    }
+    case 'wind':{
+      b.y=arenaY-145*sin(PI*min(1,b.t/roosterTiming.windEnd))
+      if(!b.windReleased&&b.t>=roosterTiming.windRise){
+        b.windReleased=true;b.gust={x:b.x,dir:b.dir,reach:0,hit:false};sfx('swing',.55)
+      }
+      if(b.t>=roosterTiming.windEnd){b.y=arenaY;next('stalk')}
       break
     }
     case 'burrow': {
@@ -227,6 +317,7 @@ function tickBoss(dt,real=dt){
         if(!b.finale){
           // Underground: the second bar fills and the rage cut-in plays during the chase.
           b.hp=b.max=roosterBars[1];b.rage=true;b.rate=1.4;b.speed=1.35;b.defense=0
+          b.specialBag=roosterPool();b.lastSpecial='';b.cycles=0;b.combatTime=0;clearRoosterPressure()
           b.cut=0;shake=9;sfx('crow')
           burst(b.hole,arenaY-40,red,88)
         }
@@ -275,8 +366,7 @@ function tickBoss(dt,real=dt){
           break
         }
         // The needle volley still opens the second phase, then the usual loop resumes at stalk.
-        face();b.lane=clamp(p.x,cam+62,cam+1218)
-        next('needles')
+        special('needles')
       }
       break
     }
@@ -303,7 +393,7 @@ function tickBoss(dt,real=dt){
       for(const x of needles()){
         if(abs(x-p.x)<52&&tip>=p.y-128&&tip-176<p.y)damage(Difficulty.hit(14),sign(p.x-x),false,b,'ranged')
       }
-      if(b.t>roosterTiming.needles+.95)next('stalk')
+      if(b.t>roosterTiming.needles+.95)basics('stalk')
       break
     }
     case 'charge':
@@ -311,11 +401,11 @@ function tickBoss(dt,real=dt){
       break
     case 'beam':
       if((p.x-b.x)*b.dir>40&&p.y>arenaY-142)damage(Difficulty.hit(21),b.dir,false,b,'ranged')
-      if(b.t>.48)next('recover')
+      if(b.t>.48)basics('recover')
       break
     case 'recover':
       if(b.t>roosterTiming.recover){
-        b.dir=b.x<cam+640?1:-1;next('fly')
+        next('stalk')
       }
       break
   }
@@ -384,18 +474,20 @@ function bossFrame(i,x,y,size,dir,turn=0){
 }
 function hairStrike(b){
   const t=b.t
-  if(b.phase==='peck'||b.phase==='kick'){
-    const kick=b.phase==='kick',wind=kick?roosterTiming.kick:roosterTiming.peck
-    const reach=kick?min(554,(b.dir===1?cam+1280-b.x:b.x-cam)):178
+  if(b.phase==='kick'&&t<.38){
     move(b.x,arenaY-5,0,b.dir,1)
-    if(t<wind){
-      poly([0,0,reach,0,reach-24,-18,0,-18],'#ff334b77',red,2)
-      rect(0,-11,reach*t/wind,5,yellow)
-    }else if(kick&&t<roosterTiming.kick+.38){
-      for(let j=0;j<6;j++){
-        const y=-52-j*20
-        line([-140-65*cos(clock*24+j),y,28,y],j%2?white:yellow,4)
-      }
+    // A short impact arc at the foot, not a dash trail or a wind-up bar.
+    c.beginPath();c.ellipse(84,-66,62,40,-.3,-1.1,1.1);c.strokeStyle=yellow;c.lineWidth=5;c.stroke()
+    end()
+  }
+  if(b.gust){
+    const g=b.gust,fade=1-g.reach/roosterCombat.windRange
+    move(g.x+g.dir*g.reach,arenaY-124,0,g.dir,1)
+    c.globalAlpha=.45+.5*fade
+    for(let i=0;i<4;i++){
+      const offset=i*22
+      c.beginPath();c.ellipse(-offset,0,35+i*9,70+i*9,0,-1.35,1.35)
+      c.strokeStyle=i%2?white:'#9aeaff';c.lineWidth=4;c.stroke()
     }
     end()
   }
@@ -434,7 +526,7 @@ function hairStrike(b){
 function drawBoss(){
   const b=boss,phase=b.phase
   const tremble=b.rage?sin(clock*93)*5:0
-  const x=b.x+tremble,air=airborne()
+  const x=b.x+tremble,air=airborne()||phase==='wind'
   const y=b.y-(air&&phase!=='intro'?83:110)+(air?sin(clock*7)*6:0)
   const laser=phase==='charge'||phase==='beam'
   if(phase==='intro'){
@@ -478,6 +570,7 @@ function drawBoss(){
   const sweep=phase==='sweep'&&waves().some(d=>d<400)
   let pose=3
   if(phase==='fly')pose=Math.floor(clock*9*b.rate)%2
+  if(phase==='wind')pose=b.t<roosterTiming.windRise?0:1
   if(phase==='dive'||phase==='aim')pose=2
   if(laser)pose=4
   if(jab)pose=5

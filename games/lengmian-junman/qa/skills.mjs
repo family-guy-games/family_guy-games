@@ -35,14 +35,22 @@ for(const scene of scenes.slice(0,2)){
   const hook=JSON.stringify('window.hudQA=('+captureHud.toString()+');').slice(1,-1)
   scene.bundle=scene.bundle.replace(anchor,()=>hook+anchor)
 }
+function deviceScene(scene,touch){
+  // srcdoc can run before Chrome installs touch emulation. Declare the device
+  // before input captures it, as qa/check.mjs does; taps still use real events.
+  const anchor='const touch=navigator.maxTouchPoints>0'
+  assert(scene.bundle.includes(anchor),'device fixture anchor: '+scene.id)
+  return {...scene,bundle:scene.bundle.replaceAll(anchor,
+    "Object.defineProperty(navigator,'maxTouchPoints',{value:"+(touch?1:0)+",configurable:true});"+anchor)}
+}
 mkdirSync(screenshotDir,{recursive:true})
 const browser=await chromium.launch({channel:'chrome'})
 try{
   for(const level of scenes){
     const file=screenshotDir+'/skills-'+level.id+'.html'
-    writeFileSync(file,launcher([level],true,true))
     for(const [width,height] of [[1280,720],[844,390],[390,844]]){
       const touch=width!==1280
+      writeFileSync(file,launcher([deviceScene(level,touch)],true,true))
       const page=await browser.newPage({viewport:{width,height},hasTouch:touch})
       const errors=[]
       page.on('pageerror',err=>{errors.push(err.message);console.error(err.message)})
@@ -56,6 +64,7 @@ try{
       else await frame.evaluate(()=>Promise.all(assets))
       await page.locator('.loading').waitFor({state:'detached',timeout:8000})
       await frame.waitForFunction(()=>{try{return playable}catch{return true}},null,{polling:30,timeout:6000})
+      assert.equal(await frame.evaluate(()=>navigator.maxTouchPoints),touch?1:0)
       await frame.evaluate(()=>{
         const city=window.arenaQA?.()
         const s=city?.skills||blade,player=city?.p||hero,body=city?.me||hero
@@ -198,6 +207,7 @@ try{
       assert.deepEqual(errors,[])
       await page.close()
     }
+    writeFileSync(file,launcher([deviceScene(level,false)],true,true))
     for(const [name,passive,heavy,heal] of [['冷面俊男','回牙',10,0],['翘不惹','花愈',10,4],['萧承煦','蓄压',15,0]]){
       const page=await browser.newPage()
       await page.addInitScript(()=>{window.requestAnimationFrame=()=>0})

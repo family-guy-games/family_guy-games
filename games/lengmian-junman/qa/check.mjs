@@ -104,6 +104,7 @@ try{
     check(field>5.4&&hero.energy===0,'consume energy and block recharge')
     reset();started=true;hero.hp=1;damage(12,1);check(mode==='lost','death')
     activate('accept');check(hero.hp===100&&mode==='play'&&!started,'reset')
+    Math.random=()=>.99 // Noncritical fixture; random selection boundaries are checked separately.
     reset(true);started=true
     hero.x=boss.x;hero.y=boss.y
     attack();strike(hero.act);check(boss.hp===440,'immune on entry')
@@ -201,7 +202,7 @@ try{
     check(mode==='lost'&&boss.hp===123,'first-phase residual boss HP before revive')
     revive()
     revived('first-phase revive')
-    duel('rest',100);boss.hp=20;advance(.5)
+    duel('rest',100);boss.hp=20;clearRoosterPressure();advance(.5)
     check(boss.hp===20&&!boss.rage,'no healing before rage')
     action('hit',8,.2,0,122,25);strike(hero.act)
     check(boss.phase==='burrow'&&boss.hp===0&&!boss.rage,'exact lethal hit starts the burrow')
@@ -237,9 +238,9 @@ try{
     duel('peck',110);activate('jump');advance(.63);check(hero.hp===100,'hop over first peck')
     advance(.31);check(hero.hp===93,'second peck hit')
     duel('stalk',653);advance(1.12)
-    check(boss.phase==='kick'&&hero.hp===100,'long range kick warning')
-    advance(.49);check(hero.hp===88,'kick hit')
-    duel('kick',300);advance(.4);activate('jump');advance(.61)
+    check(boss.phase==='stalk'&&hero.hp===100,'far player is approached without a flying kick')
+    duel('kick',100);advance(.02);check(hero.hp===86,'stationary critical hits immediately')
+    duel('kick',100);hero.y=arenaY-180;hero.vy=-350;hero.ground=false;advance(.3)
     check(hero.hp===100,'jump kick dodge')
     duel('sweep',-136);advance(.79)
     check(hero.hp===100,'back sweep warning')
@@ -256,15 +257,16 @@ try{
     reset(true);started=true;advance(1.68);activate('right');advance(1)
     check(hero.hp===100,'bomb dodge')
     reset(true);started=true;boss.phase='charge'
-    advance(.8);check(hero.hp===100,'beam warning');advance(.24);check(hero.hp===83,'beam hit')
-    reset(true);started=true;boss.phase='charge';advance(.74);activate('jump');advance(.34);held.delete('jump');activate('jump');advance(.57)
+    advance(.55);check(hero.hp===100,'beam warning');advance(.2);check(hero.hp===83,'beam hit')
+    reset(true);started=true;boss.phase='charge';advance(.4);activate('jump');advance(.34);held.delete('jump');activate('jump');advance(.57)
     check(hero.hp===100,'jump laser')
-    reset(true);started=true;boss.phase='charge';hero.x=boss.x+110;advance(2)
+    reset(true);started=true;boss.phase='charge';hero.x=boss.x+110;advance(1.05)
     check(hero.hp===100,'behind laser')
     reset(true);started=true;boss.phase='aim';boss.sx=boss.x;boss.tx=hero.x
-    advance(1.32);check(hero.hp===86&&boss.phase==='rest','dive impact')
+    advance(.92);check(hero.hp===86&&boss.phase==='rest','dive impact')
     hero.hp=1;hero.inv=0;damage(10,1);activate('accept')
     check(mode==='play'&&boss.hp===boss.max&&hero.hp===100&&hero.energy===0,'rematch')
+    Math.random=random
     return 'Mechanics and boss thresholds OK'
   }))
   console.log(await levelPage.evaluate(()=>{
@@ -409,30 +411,48 @@ try{
     // The real drop/pick/replace/exit route is exercised in hex-exit-guide.mjs.
     Hex.open=()=>false
     const dropHex=maybeDropHex;maybeDropHex=()=>{}
+    const bossRandom=Math.random
+    Math.random=()=>.99 // Stable ordinary-mob route; variant/critical cases have dedicated regressions.
     reset()
     const keysAt=(...ks)=>{
       for(const k of [...held])if(!ks.includes(k)){held.delete(k);release(k)}
       for(const k of ks)if(!held.has(k)){held.add(k);press(k)}
     }
     const progress=[],phases=new Set()
-    let fieldUsed=-1
+    let fieldUsed=-1,bossSeed=0
     for(let j=0;j<1500&&mode==='play';j++){
       if(boss){
+        if(!bossSeed){bossSeed=1984;Math.random=()=>{bossSeed=(Math.imul(bossSeed,1664525)+1013904223)>>>0;return bossSeed/4294967296}}
         phases.add(boss.phase)
         const dx=boss.x-hero.x,forward=dx>0?'right':'left'
-        if(boss.phase==='fly'){
+        const heal=fruit.find(f=>!f.used&&f.kind==='big')
+        if(heal&&['burrow','tunnel'].includes(boss.phase))keysAt(...(abs(heal.x-hero.x)>25?[heal.x>hero.x?'right':'left']:[]))
+        else if(boss.phase==='fly'){
           const egg=boss.bombs.find(e=>abs(e.x-hero.x)<150)
           if(egg)keysAt(egg.x>cam+640?'left':'right')
           else keysAt()
         }else if(boss.phase==='aim'||boss.phase==='dive'){
           if(abs(hero.x-boss.tx)<200)keysAt(boss.tx>cam+640?'left':'right')
           else keysAt()
-        }else if(boss.phase==='charge'&&!phases.has('beam'))keysAt(...(hero.ground&&boss.t>.68?['jump']:[]))
-        else if(boss.phase==='charge'&&boss.t>.68&&hero.ground)keysAt('jump')
+        }else if(boss.phase==='charge')keysAt(...(hero.ground&&boss.t>.3?['jump']:[]))
+        else if(boss.phase==='beam')keysAt(...(hero.jumps<2&&hero.y>arenaY-220?['jump']:[]))
+        else if(boss.phase==='needles'){
+          const lane=needles().find(x=>abs(x-hero.x)<85)
+          keysAt(...(lane!==undefined?[lane>cam+640?'left':'right']:[]))
+        }else if(boss.phase==='sweep'){
+          const impact=[roosterTiming.sweep,...(boss.rage?[roosterTiming.sweep+roosterTiming.sweepGap]:[])]
+            .some(t=>{const left=(t+abs(dx)/818-boss.t)/boss.rate;return left>0&&left<.35})
+          keysAt(...(hero.ground&&impact?['jump']:[]))
+        }
         else if(boss.phase==='lock'&&boss.t*boss.dig>.2&&hero.ground)keysAt('jump')
-        else if(boss.phase==='beam'||!hero.ground)keysAt()
-        else if(!airborne()&&abs(dx)>152)keysAt(forward)
-        else if(!airborne())keysAt(forward,'attack')
+        else if(!hero.ground)keysAt(...(!airborne()&&abs(dx)<190?['attack']:[]))
+        else if(!airborne()&&hero.energy>=100&&!field)keysAt('field')
+        else if(!airborne()&&teeth&&abs(teeth.x-boss.x)<160)keysAt('back')
+        else if(boss.phase==='stalk'&&abs(dx)<220&&hero.inv<.2&&hero.steps>0)keysAt(forward,'step')
+        else if(boss.phase==='peck'&&boss.t>.16&&boss.t<.34&&abs(dx)<210)keysAt('jump','attack')
+        else if(!airborne()&&abs(dx)>180)keysAt(forward)
+        else if(!airborne()&&hero.dir!==sign(dx)&&abs(dx)>16)keysAt(forward)
+        else if(!airborne())keysAt('attack')
         else keysAt()
       }else if(cleared){
         const edge=roads[stage][1]
@@ -460,6 +480,7 @@ try{
     }
     frame()
     maybeDropHex=dropHex
+    Math.random=bossRandom
     return {mode,kills,hp:hero.hp,elapsed,phases:[...phases],log:progress.slice(-4)}
   })
   console.log(run);assert.equal(run.mode,'won');assert.equal(run.kills,21)
