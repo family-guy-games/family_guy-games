@@ -1,10 +1,10 @@
 const species=[
 // name, health, height, attack reach, damage, windup, speed, recovery, blast damage, blast radius
-  ['忧郁拳手',54,103,101,18,.26,176,.62],
+  ['忧郁拳手',54,103,120,18,.24,176,.54],
   ['呕蛋炮手',43,97,760,8,.42,120,1.05],
-  ['大力螂',132,154,192,18,.56,120,.95],
+  ['大力螂',132,154,192,18,.52,120,.86],
   ['纯爱雏鸡',78,122,520,14,.72,680,.65],
-  ['赢叽副官',216,164,247,20,.38,176,.78],
+  ['赢叽副官',216,164,247,20,.35,176,.70],
   ['菜篮喽啰',58,108,108,9,.48,128,1.05],
   ['弹弓菜贩',46,100,760,8,.8,0,1.9],
   ['萝卜旗手',50,124,0,0,0,0,0],
@@ -25,7 +25,8 @@ function enemyPower(e){return e.critical?(e.type===berryType&&e.form?e.sickCrit:
 function announceEnemyCrit(e){
   if(e.critical)label(e.x,e.y-e.h-55,e.type===berryType?'杠上开花':'暴击！','#ffb653',29)
 }
-// Half the berries are the poopy form. Its burst applies seven poison ticks instead.
+// Authored forms are fixed per road; unspecified berries roll 50% poopy on entry.
+// The poopy burst applies seven poison ticks instead.
 const berryPoison=3.5,berryPoisonTicks=7,berryPoisonTick=.5,berryPoisonDamage=2,berrySlow=.8
 // Restore the previously defined gunner rules (development commit 11e5310).
 const weakRatio=.35,stinkDuration=4,stinkTick=.5,stinkDamage=2

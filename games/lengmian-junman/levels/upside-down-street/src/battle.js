@@ -2,11 +2,11 @@ const {abs,min,max,cos,sin,PI}=Math
 const clamp=(x,a,b)=>max(a,min(x,b))
 const sign=x=>x<0?-1:1
 const roads=[
-// left, right, floor, elevated platforms (x,y,width), enemies (type,x,optional floor)
-  [0,1180,554,[[894,391,242]],[[0,720],[1,1020,391]]],
-  [1370,2500,530,[[1435,366,260],[2170,359,226]],[[0,1770],[0,2020],[3,2220],[berryType,2420]]],
-  [2690,3890,555,[[2910,390,235],[3420,368,253]],[[2,3210],[1,3540,368],[3,3680],[berryType,3800]]],
-  [4080,5550,535,[[4120,380,220],[4800,349,232]],[[0,4530],[4,4780],[3,5140],[1,4940,349]]]
+// left, right, floor, elevated platforms (x,y,width), enemies (type,x,optional floor,optional form)
+  [0,1180,554,[[894,391,242]],[[0,720],[0,870],[1,1020,391]]],
+  [1370,2500,530,[[1435,366,260],[2170,359,226]],[[0,1770],[0,2020],[3,2220],[berryType,2420,530,0],[1,1570,366]]],
+  [2690,3890,555,[[2910,390,235],[3420,368,253]],[[2,3210],[0,3020],[1,3540,368],[1,3320],[3,3680],[berryType,3800,555,1]]],
+  [4080,5550,535,[[4120,380,220],[4800,349,232]],[[0,4530],[4,4780],[0,4380],[3,5140],[1,4940,349],[berryType,5360]]]
 ]
 const floors=roads.flatMap(([a,b,y,ledges],i)=>[[a,y,b-a,i],...ledges.map(l=>[...l,i])])
 let cooldown,checkpoint=0
@@ -88,12 +88,12 @@ function enter(n){
   stage=n
   cleared=false
   const [a,b,y,,team]=roads[n]
-  enemies=team.map(([type,x,level=y],i)=>{
+  enemies=team.map(([type,x,level=y,form],i)=>{
     return {type,x,y:level,floor:level,...enemyStats(type,chapter),
       dir:-1,vy:0,push:0,flash:0,delay:.45+type*.18,prep:0,swing:0,stun:0,buff:false,
       dying:0,weak:false,flight:null,flightDelay:1.2,rain:null,rainDelay:1.5,volley:null,critical:false,tile:type===berryType?Math.floor(Math.random()*mahjongTiles):-1,
       throwTile:type===berryType?Math.floor(Math.random()*mahjongTiles):-1,
-      form:type===berryType?+(Math.random()<.5):0,spawn:SPAWN_TIME+i*.09}
+      form:type===berryType?(form??+(Math.random()<.5)):0,spawn:SPAWN_TIME+i*.09}
   })
   deaths=[]
   shots=[]

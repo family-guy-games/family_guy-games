@@ -11,7 +11,7 @@ import {once} from 'node:events'
 const out='output/monster-videos',fps=30
 mkdirSync(out,{recursive:true})
 const cast=[
-  [0,'忧郁拳手',[['idle',3],['walk',4],['attack',5],['critical',5],['death',2]]],
+  [0,'忧郁拳手',[['idle',3],['walk',4],['attack',5],['reach',4],['critical',5],['death',2]]],
   [1,'呕蛋炮手',[['idle',3],['retreat',6],['egg-floor',4],['critical',4],['weak',6],['death',2]]],
   [2,'大力螂',[['idle',3],['walk',4],['attack',4],['critical',4],['leap',4],['platform',4],['death',2]]],
   [3,'纯爱雏鸡',[['idle',3],['attack',6],['critical',6],['death',2]]],
@@ -29,6 +29,7 @@ try{
     window.captureCtx=captureCanvas.getContext('2d')
     window.captureLabels={idle:'站立 · 轻微呼吸起伏',walk:'走动 · 追近玩家',attack:'普通攻击 · 正常频率',
       critical:'暴击演示 · 固定随机数触发',retreat:'主动退避 · 移动中持续吐蛋',
+      reach:'加长拳距 · 110px处起手命中',
       'egg-floor':'鸡蛋命中平台 · 蛋壳与蛋液炸开',weak:'虚弱姿态 · 臭蛋与中毒',
       leap:'飞跃砸地 · 锁定落点',platform:'登台飞跃 · 实际平台着陆',rain:'举剑朝天 · 五道剑气雨',
       death:'受击倒地 · 死亡结算',sick:'想拉屎形态 · 普通投牌',
@@ -59,6 +60,8 @@ try{
           e.delay=99;e.lovePhase='rest';e.loveTime=99;hero.x=e.x-([1,10].includes(type)?380:60)
         }else if(segment==='walk'){
           hero.x=160;e.x=900;e.delay=99
+        }else if(segment==='reach'){
+          hero.x=e.x-110;e.delay=0
         }else if(segment==='retreat'){
           hero.x=650;e.x=770;held.add('right')
         }else if(segment==='egg-floor'){
@@ -92,6 +95,7 @@ try{
           if(shots.some(s=>s.kind==='swordRain'))captureEvents.add('sword rain')
           if(fx.some(f=>f.eggBurst))captureEvents.add('egg burst')
           if(fx.some(f=>f.text==='杠上开花'))captureEvents.add('four-tile critical')
+          if(segment==='reach'&&hero.hp<hero.maxHp)captureEvents.add('extended punch hit')
           cam=0;frame()
           const g=captureCtx
           g.drawImage(canvas,0,0)

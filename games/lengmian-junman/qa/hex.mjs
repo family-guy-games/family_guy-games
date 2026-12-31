@@ -1065,6 +1065,9 @@ try{
   const hexDrops=await dropFrame.evaluate(()=>{
     reset();started=true;enter(2)
     let elite=enemies.find(e=>e.type===2)
+    // Test the elite's automatic-kill drop; the expanded wave now has a closer boxer.
+    // Keep the real nearest-target attack and drop path, with one eligible victim.
+    enemies=[elite]
     elite.hp=5;hero.x=elite.x-100;hero.y=elite.y;hero.dir=1;hero.ground=true
     hexOrbs=[]
     for(let i=0;i<720;i++)step(1/120)

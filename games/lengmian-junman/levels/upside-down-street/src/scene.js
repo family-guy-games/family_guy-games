@@ -272,7 +272,7 @@ const boxerDrawScale=1.2
 function monsterSprite(key,h,dir=-1,tile=0){
   const boxerPose={'boxer-idle':0,'boxer-attack':1,'boxer-defeated':2}[key]
   if(boxerPose!==undefined){
-    // V6 shares anatomical scale across poses; enlargement is visual only.
+    // V6 shares anatomical scale across poses; combat reach is authored in species.
     const s=h/540*boxerDrawScale
     c.save();c.scale(-dir*s,s)
     c.drawImage(art.boxer,boxerPose*1024,0,1024,704,-512,-656,1024,704)
@@ -370,20 +370,14 @@ function monsters(){
       targetRing(flight.impactX,roachSlamRadius,flight.phase==='takeoff'?1-flight.t/roachSlamWind:1,flight.y)
       text('飞跃砸地',flight.impactX,flight.y-28,21,'#ffad48',5)
     }
-    if(!e.prep||!ready||e.type===1)continue
+    // Ranged throws use their pose as the tell, without an aim line or target marker.
+    if(!e.prep||!ready||e.type===1||e.type===berryType)continue
     const power=1-e.prep/e.wind
     c.save()
-    if(e.type===berryType){
-      const sx=e.x+e.dir*24,sy=e.y-78,tx=hero.x,ty=hero.y-50
-      c.setLineDash([8,8]);c.beginPath();c.moveTo(sx,sy)
-      c.quadraticCurveTo((sx+tx)/2,min(sy,ty)-150,tx,ty);paint(null,'#3ee07acc',2+power*3);c.setLineDash([])
-      oval(hero.x,hero.y-1,30,6,null,'#3ee07a',3)
-    }else{
-      move(e.x,e.y,0,e.dir,1)
-      const l=e.reach
-      poly([-15,0,l,0,l-7,-19,-9,-19],'#ff0a414d',red,2)
-      rect(0,-13,l*power,9,'#ff2245');end()
-    }
+    move(e.x,e.y,0,e.dir,1)
+    const l=e.reach
+    poly([-15,0,l,0,l-7,-19,-9,-19],'#ff0a414d',red,2)
+    rect(0,-13,l*power,9,'#ff2245');end()
     c.restore()
   }
   for(const e of enemies){

@@ -8,7 +8,7 @@
   ],
   "published": true,
   "order": 0,
-  "maxKills": 15,
+  "maxKills": 21,
   "difficulty": {
     "version": 1,
     "coefficient": 1,
@@ -22,11 +22,11 @@
       "normal": [
         [
           54,
-          4
+          7
         ],
         [
           43,
-          3
+          5
         ],
         [
           78,
@@ -34,7 +34,7 @@
         ],
         [
           50,
-          2
+          3
         ]
       ],
       "elite": [
@@ -53,7 +53,7 @@
       ],
       "maxHit": 29,
       "peakMultiplier": 1.5,
-      "peakEnemies": 4,
+      "peakEnemies": 6,
       "mechanics": [
         "多层平台",
         "纯爱雏鸡摇旗全场鼓舞×1.5，停旗冲锋",

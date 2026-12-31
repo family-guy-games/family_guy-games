@@ -9,7 +9,7 @@ import {pack,launcher,catalog,miniCatalog,entryId} from '../platform/levels.mjs'
 const template=pack('qa-sample','platform/template')
 const online=readFileSync(webDir+'/index.html','utf8')
 const offline=readFileSync(offlineFile,'utf8')
-const entry={id:entryId,title:'倒悬街区',maxKills:15,file:readdirSync(webDir).find(f=>f.startsWith('level-'+entryId+'.'))}
+const entry={id:entryId,title:'倒悬街区',maxKills:21,file:readdirSync(webDir).find(f=>f.startsWith('level-'+entryId+'.'))}
 assert(entry.file&&online.includes(entry.file))
 const levels=catalog()
 // Published order is intentional; draft levels must stay out of the main run.

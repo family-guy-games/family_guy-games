@@ -77,8 +77,8 @@ try{
     reset();enter(2);started=true;enemies.forEach(e=>e.spawn=0)
     const cheer=enemies.find(e=>e.type===3);cheer.lovePhase='wave';cheer.loveTime=1
     enemyTick(0);check(enemies[0].buff&&enemies[1].buff,'buff')
-    const flag=enemies[2];hero.x=flag.x-16;flag.hp=1;attack();advance(.07)
-    check(enemies.length===3&&enemies.every(e=>!e.buff),'buff cleared')
+    const flag=enemies.find(e=>e.type===3);hero.x=flag.x-16;flag.hp=1;attack();advance(.07)
+    check(enemies.length===5&&enemies.every(e=>!e.buff),'buff cleared')
     check(deaths.length===1&&deaths[0].type===3,'death anim plays')
     const deathAge=deaths[0].age
     advance(.3);check(deaths.length===1&&deaths[0].age>deathAge,'death anim advances')
@@ -278,14 +278,14 @@ try{
       Object.assign(enemies[0],{form:0,spawn:0})
       return enemies[0]
     }
-    check(roads.map(r=>r[4].filter(([t])=>t===berryType).length).join()==='0,1,1,0','berry placement')
+    check(roads.map(r=>r[4].filter(([t])=>t===berryType).length).join()==='0,1,1,1','berry placement')
     const random=Math.random
-    Math.random=()=>.49;enter(1);check(enemies.at(-1).form===1,'poopy form below half')
-    Math.random=()=>.5;enter(1);check(enemies.at(-1).form===0,'regular form at and above half')
+    Math.random=()=>.49;enter(3);check(enemies.at(-1).form===1,'poopy form below half')
+    Math.random=()=>.5;enter(3);check(enemies.at(-1).form===0,'regular form at and above half')
     Math.random=random
     for(let n=0;n<mahjongTiles;n++){
       Math.random=()=>(n+.5)/mahjongTiles
-      enter(1);check(enemies.at(-1).tile===n,'tile '+n)
+      enter(1);check(enemies.find(e=>e.type===berryType).tile===n,'tile '+n)
       frame()
     }
     Math.random=random
@@ -460,14 +460,14 @@ try{
     maybeDropHex=dropHex
     return {mode,kills,hp:hero.hp,elapsed,phases:[...phases],log:progress.slice(-4)}
   })
-  console.log(run);assert.equal(run.mode,'won');assert.equal(run.kills,15)
+  console.log(run);assert.equal(run.mode,'won');assert.equal(run.kills,21)
   for(const phase of ['beam','lock','burst','land','escape'])assert(run.phases.includes(phase),phase)
   levelPage=await enterScene(p,url+'?practice=6')
   assert.deepEqual(await levelPage.evaluate(()=>{
     const first=()=>[enemies[0].hp,enemies[0].power]
     const start=first()
     enter(2)
-    const elite=first(),flag=enemies[2].power
+    const elite=first(),flag=enemies.find(e=>e.type===3).power
     enter(3)
     const last=first()
     reset()
