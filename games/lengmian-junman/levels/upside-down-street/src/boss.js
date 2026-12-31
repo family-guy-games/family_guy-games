@@ -1,7 +1,11 @@
 const arenaLeft=roads[3][1]-1280,arenaY=roads[3][2]
 const blastRadius=101,impactRadius=132
+// Base seconds before rate/speed scaling. Share windups with drawing so the
+// remaining rings, poses and charge effects reach impact on the same frame.
+const roosterTiming={airDelay:.4,bomb:.72,flyWindow:2.1,aim:.6,rest:1.25,stalk:.65,
+  peck:.4,kick:.55,sweep:.72,sweepGap:1.2,charge:.98,needles:.88,recover:.95}
 // 我们的羁绊在背后: first-use durations in seconds. The second use divides them by boss.dig.
-const dig={burrow:.6,tunnel:1.4,lock:.75,burst:.35,land:.4,escape:1.15}
+const dig={burrow:.6,tunnel:1.4,lock:.55,burst:.35,land:.4,escape:1.15}
 const digging=Object.keys(dig)
 // The mound moves at 70% of the hero's 365 walk speed. The burst rises butt pixels for every
 // behind pixels forward, so a hero standing behind px ahead of the mound is pecked at butt height.
@@ -150,18 +154,18 @@ function tickBoss(dt,real=dt){
       b.y=max(310,b.y-dt*540*b.speed)
       b.x+=b.dir*372*b.speed*dt
       if(b.x<=cam+128||b.x>=cam+1152)b.dir*=-1
-      if(b.t>=.54&&b.t>=(b.dropAt||0)&&b.t<2.86/b.rate+.4){
+      if(b.t>=roosterTiming.airDelay&&b.t>=(b.dropAt||0)&&b.t<roosterTiming.airDelay+roosterTiming.flyWindow/b.rate){
         b.bombs.push({x:p.x,from:b.x,y:b.y-20,age:0})
-        b.dropAt=b.t+.93/b.rate
+        b.dropAt=b.t+roosterTiming.bomb/b.rate
       }
-      if(b.t>=.54+2.8/b.rate&&!b.bombs.length){
+      if(b.t>=roosterTiming.airDelay+roosterTiming.flyWindow/b.rate&&!b.bombs.length){
         b.tx=target();b.sx=b.x;b.dir=sign(b.tx-b.x);b.dropAt=0
         next('aim')
       }
       break
     }
     case 'aim':
-      if(b.t>=.82/b.rate)next('dive')
+      if(b.t>=roosterTiming.aim/b.rate)next('dive')
       break
     case 'dive': {
       const f=min(1,b.t*b.speed/.48)
@@ -176,12 +180,12 @@ function tickBoss(dt,real=dt){
       break
     }
     case 'rest':
-      if(b.t>1.46)next('stalk')
+      if(b.t>roosterTiming.rest)next('stalk')
       break
     case 'stalk':
       face()
       if(distance<=174)next('peck')
-      else if(b.t>.84)next('kick')
+      else if(b.t>roosterTiming.stalk)next('kick')
       else b.x+=b.dir*225*dt*b.speed
       break
     case 'peck': {
@@ -191,25 +195,25 @@ function tickBoss(dt,real=dt){
         b.x=clamp(b.x+b.dir*220*dt*b.speed,cam+118,cam+1162)
         if(front()>=-24&&front()<178&&p.y>arenaY-83)damage(Difficulty.hit(9),b.dir,false,b)
       }
-      if(b.t>=1.38){
+      if(b.t>=roosterTiming.peck+.83){
         if(front()<0||distance<118)special()
         else{face();next('kick')}
       }
       break
     }
     case 'kick':
-      if(b.t>=.74&&b.t<1.12){
+      if(b.t>=roosterTiming.kick&&b.t<roosterTiming.kick+.38){
         b.x=clamp(b.x+b.dir*1050*dt*b.speed,cam+118,cam+1162)
         if(front()>=-23&&front()<155&&p.y>arenaY-127)damage(Difficulty.hit(15),b.dir,false,b)
       }
-      if(b.t>=1.55)special()
+      if(b.t>=roosterTiming.kick+.81)special()
       break
     case 'sweep': {
       // Hair blades travel in both directions. The second set has its own tell.
       for(const wave of waves()){
         if(abs(distance-wave)<46&&p.y>arenaY-78)damage(Difficulty.hit(13),sign(p.x-b.x),false,b,'ranged')
       }
-      if(b.t>(b.rage?3.95:2.55))next('recover')
+      if(b.t>roosterTiming.sweep+(b.rage?roosterTiming.sweepGap+1.53:1.55))next('recover')
       break
     }
     case 'burrow': {
@@ -299,32 +303,32 @@ function tickBoss(dt,real=dt){
       for(const x of needles()){
         if(abs(x-p.x)<52&&tip>=p.y-128&&tip-176<p.y)damage(Difficulty.hit(14),sign(p.x-x),false,b,'ranged')
       }
-      if(b.t>2.13)next('stalk')
+      if(b.t>roosterTiming.needles+.95)next('stalk')
       break
     }
     case 'charge':
-      if(b.t>1.36){next('beam');shake=6}
+      if(b.t>roosterTiming.charge){next('beam');shake=6}
       break
     case 'beam':
       if((p.x-b.x)*b.dir>40&&p.y>arenaY-142)damage(Difficulty.hit(21),b.dir,false,b,'ranged')
       if(b.t>.48)next('recover')
       break
     case 'recover':
-      if(b.t>1.12){
+      if(b.t>roosterTiming.recover){
         b.dir=b.x<cam+640?1:-1;next('fly')
       }
       break
   }
 }
 
-function pecking(t){return t>=.55&&t<.73||t>=.97&&t<1.15}
+function pecking(t){const wind=roosterTiming.peck;return t>=wind&&t<wind+.18||t>=wind+.42&&t<wind+.60}
 function waves(){
-  return (boss.rage?[1,2.42]:[1]).filter(t=>boss.t>=t).map(t=>(boss.t-t)*818)
+  return (boss.rage?[roosterTiming.sweep,roosterTiming.sweep+roosterTiming.sweepGap]:[roosterTiming.sweep]).filter(t=>boss.t>=t).map(t=>(boss.t-t)*818)
 }
 function needles(){
   return Array.from({length:13},(_,i)=>boss.lane+(i-6)*210).filter(x=>x>=cam&&x<=cam+1280)
 }
-function needleTip(t){return min(arenaY+16,(t-1.18)*1120+100)}
+function needleTip(t){return min(arenaY+16,(t-roosterTiming.needles)*1120+100)}
 function bossStatus(){
   if(boss.kind==='rabbit')return rabbitStatus()
   const b=boss
@@ -343,22 +347,6 @@ function bossStatus(){
   rect(24,46,621*b.hp/b.max,5,'#ffffff69')
   for(let i=1;i<10;i++)rect(24+62.1*i,46,2,18,ink)
   end()
-  const hint={
-    intro:'空中无敌，等它落地！',fly:'空中无敌  ·  躲开巧克力炸弹',
-    aim:'俯冲锁定  ·  离开红圈',dive:'俯冲！',rest:'落地了  ·  趁现在反击！',
-    stalk:'小心追击！',peck:'小鸡啄米  ·  连啄两下，跳起或绕后',
-    kick:'鸡爪飞踹  ·  起跳躲开',sweep:b.rage?'双重甩发  ·  连躲两道发刃':'中分大回旋  ·  跳过发刃',
-    needles:'天降发针  ·  走到红线之间',
-    charge:'激光蓄力  ·  跳起或绕后',beam:'灼热激光！',recover:'力竭  ·  反击！',
-    burrow:b.finale?'最后的反扑  ·  它钻进地里了':'钻进地里了  ·  地下无敌',
-    tunnel:'地底有动静  ·  别站着不动',lock:'我们的羁绊在背后  ·  离开红圈或跳起',
-    burst:'我们的羁绊在背后！',
-    land:b.death?'致命一击！它也落到了地面':'暴走落地  ·  准备躲发针',
-    fallen:'凶鸡只剩 1 点生命，战斗结束',
-    escape:b.hp?'凶鸡带着 1 点生命逃跑了':'击败抖动的凶鸡！它落荒而逃'
-  }
-  const safe=['rest','recover','escape','fallen'].includes(b.phase)
-  text(hint[b.phase],806,123,23,safe?mint:yellow,6)
   if(b.cut<.95){
     const offset=1-min(1,b.cut*9,(.95-b.cut)*9)
     move(640-1280*offset*offset,235,-.045)
@@ -397,15 +385,13 @@ function bossFrame(i,x,y,size,dir,turn=0){
 function hairStrike(b){
   const t=b.t
   if(b.phase==='peck'||b.phase==='kick'){
-    const kick=b.phase==='kick',wind=kick?.74:.55
+    const kick=b.phase==='kick',wind=kick?roosterTiming.kick:roosterTiming.peck
     const reach=kick?min(554,(b.dir===1?cam+1280-b.x:b.x-cam)):178
     move(b.x,arenaY-5,0,b.dir,1)
     if(t<wind){
       poly([0,0,reach,0,reach-24,-18,0,-18],'#ff334b77',red,2)
       rect(0,-11,reach*t/wind,5,yellow)
-      for(let i=31;i<reach-9;i+=64)chevron(i,-18,yellow,.65)
-      text('!',42,-234,39,yellow,6)
-    }else if(kick&&t<1.12){
+    }else if(kick&&t<roosterTiming.kick+.38){
       for(let j=0;j<6;j++){
         const y=-52-j*20
         line([-140-65*cos(clock*24+j),y,28,y],j%2?white:yellow,4)
@@ -414,10 +400,10 @@ function hairStrike(b){
     end()
   }
   if(b.phase==='sweep'){
-    const countdown=t<1?1-t:b.rage&&t<2.42?2.42-t:0
-    if(countdown>0&&countdown<=1){
-      targetRing(b.x,156,1-countdown)
-      for(const side of [-1,1])chevron(b.x+side*150,arenaY-37,yellow,side)
+    const first=roosterTiming.sweep,second=first+roosterTiming.sweepGap
+    const countdown=t<first?first-t:b.rage&&t<second?second-t:0
+    if(countdown>0&&countdown<=roosterTiming.sweep){
+      targetRing(b.x,156,1-countdown/roosterTiming.sweep)
     }
     for(const reach of waves()){
       for(const side of [-1,1]){
@@ -432,11 +418,9 @@ function hairStrike(b){
   }
   if(b.phase==='needles'){
     for(const x of needles()){
-      if(t<1.18){
+      if(t<roosterTiming.needles){
         rect(x-52,151,104,arenaY-151,'#ed143943')
-        c.setLineDash([14,9]);line([x,155,x,arenaY],red,4);c.setLineDash([])
-        targetRing(x,52,t/1.18)
-        move(x,172,PI/2);chevron(0,0,yellow);end()
+        targetRing(x,52,t/roosterTiming.needles)
       }else{
         move(x,needleTip(t))
         poly([0,0,-21,-103,-3,-80,-22,-184,6,-143,24,-156,16,-36],ink,white,3)
@@ -462,12 +446,10 @@ function drawBoss(){
     end()
   }
   if(phase==='aim'||phase==='dive'){
-    const k=phase==='aim'?min(1,b.t*b.rate/.82):1
+    const k=phase==='aim'?min(1,b.t*b.rate/roosterTiming.aim):1
     const target=b.tx
     poly([b.sx,228,target-impactRadius,arenaY,target+impactRadius,arenaY],'#ff20553d')
-    c.setLineDash([12,10]);line([b.sx,228,target,arenaY],red,4);c.setLineDash([])
     targetRing(target,impactRadius,k)
-    text('!',target,arenaY-65,57,yellow,7)
   }
   for(const egg of b.bombs){
     const f=egg.age
@@ -477,7 +459,6 @@ function drawBoss(){
     move(ex,ey,.3*sin(8*f))
     c.drawImage(art.boss,1024,512,512,512,-42,-42,84,84)
     end()
-    if(f>.58)text('!',egg.x,arenaY-48,32,yellow,5)
   }
   if(digging.includes(phase))return drawDig(b)
   oval(b.x,arenaY,air?52:91,10,'#28102b70')
@@ -493,7 +474,7 @@ function drawBoss(){
   }
   if(b.flash>0)c.filter='brightness(2)'
   const jab=phase==='peck'&&pecking(b.t)
-  const kick=phase==='kick'&&b.t>=.74&&b.t<1.28
+  const kick=phase==='kick'&&b.t>=roosterTiming.kick&&b.t<roosterTiming.kick+.54
   const sweep=phase==='sweep'&&waves().some(d=>d<400)
   let pose=3
   if(phase==='fly')pose=Math.floor(clock*9*b.rate)%2
@@ -513,7 +494,7 @@ function drawBoss(){
     }
   }
   if(laser){
-    const beam=phase==='beam',f=beam?1:min(1,b.t/1.36)
+    const beam=phase==='beam',f=beam?1:min(1,b.t/roosterTiming.charge)
     const mouth=x+b.dir*39,level=arenaY-122,edge=b.dir>0?cam+1280:cam
     move(mouth,level)
     const ray=[0,0,edge-mouth,0]
@@ -521,7 +502,6 @@ function drawBoss(){
     if(beam){
       line(ray,'#fe1049',48);line(ray,'#ff9e2b',35);line(ray,white,19+sin(clock*50)*4)
     }else{
-      c.setLineDash([19,8]);line(ray,red,4);c.setLineDash([])
       line(ray,'#ffc955a8',f*14)
     }
     star(0,0,11+29*f,10,'#ff732b',yellow,3)
@@ -570,12 +550,9 @@ function drawDig(b){
   }
   if(phase==='tunnel'||phase==='lock')mound(b.x,phase==='tunnel')
   if(phase==='lock'){
-    const [cx]=beak(beakCap/2),[sx,sy]=beak(beakCap),[ex,ey]=beak(burstTop)
+    const [cx]=beak(beakCap/2),[sx,sy]=beak(beakCap)
     poly([b.lx-b.k*beakReach,arenaY,b.lx+b.k*beakReach,arenaY,sx+b.k*beakReach,sy,sx-b.k*beakReach,sy],'#ff20554a')
-    c.setLineDash([12,10]);line([b.lx,arenaY,ex,ey],red,4);c.setLineDash([])
-    chevron(ex,ey,yellow,b.k)
     targetRing(cx,digRadius,f)
-    text('!',cx,arenaY-150,57,yellow,7)
   }
   if(phase==='burst'){
     const [bx,by]=beak(f*burstTop),[ax,ay]=from(bx,by)

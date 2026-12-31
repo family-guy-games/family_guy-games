@@ -1,3 +1,4 @@
+import {checkBossTempo} from '../levels/upside-down-street/check-boss-tempo.mjs'
 import {checkLoveChick} from '../levels/upside-down-street/check-love-chick.mjs'
 import {offlineFile,screenshotDir} from '../platform/output.mjs'
 import {pack,launcher} from '../platform/levels.mjs'
@@ -47,6 +48,7 @@ try{
   await p.addInitScript(()=>{window.requestAnimationFrame=()=>0})
   let levelPage=await enterScene(p,url+'?practice=1')
   await checkLoveChick(levelPage)
+  await checkBossTempo(levelPage)
   console.log(await levelPage.evaluate(()=>{
     function check(test,key){if(!test)throw Error(key)}
     function advance(time){
@@ -130,7 +132,7 @@ try{
     // The killing blow's hit-stop pauses the fight. Clear it so the spans time the burrow alone.
     freeze=0;const firstSpans=['burrow','tunnel','lock','burst','land'].map(span)
     check(boss.hp===440&&boss.rage&&boss.rate>1&&boss.speed>1,'full second bar underground without overkill')
-    check(near(firstSpans,[.6,1.4,.75,.35,.4],1),'first burrow timing '+firstSpans)
+    check(near(firstSpans,[.6,1.4,.55,.35,.4],1),'first burrow timing '+firstSpans)
     check(hero.hp===86&&fx.some(f=>f.text==='正中屁股！')&&!kills,'burrow pecks a hero who stands still')
     check(boss.phase==='needles','lands into the opening needles')
     hero.x=boss.x-100;hero.dir=1
@@ -162,13 +164,13 @@ try{
     burrow(false);const lockAt=boss.t;activate('pause');advance(1)
     check(boss.t===lockAt&&boss.phase==='lock','pause holds the burrow')
     activate('accept');field=6
-    check(abs(span('lock')-.75)<.02,'Cold K does not slow the burrow')
+    check(abs(span('lock')-.55)<.02,'Cold K does not slow the burrow')
     duel('rest',100);hero.dir=1;hero.hp=5;hero.inv=0
     Object.assign(boss,{rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
     action('hit',8,.2,0,122,25);strike(hero.act)
     check(boss.finale&&boss.phase==='burrow'&&boss.hp===0&&kills===0,'second bar waits for the final counter')
     freeze=0;const rageSpans=['burrow','tunnel','lock'].map(span)
-    check(near(rageSpans,[.6,1.4,.75],1.4),'rage burrow timing '+rageSpans)
+    check(near(rageSpans,[.6,1.4,.55],1.4),'rage burrow timing '+rageSpans)
     // A lethal final peck starts the death sequence instead of opening the loss modal at once.
     // The boss lands, the hero's hit reaction finishes, then the loss is shown.
     step(1/120)
@@ -226,24 +228,24 @@ try{
     check(boss.hp===0&&kills===0,'boss flees at 0 hp before confirming the kill')
     const escaped=span('escape')
     check(abs(escaped-dig.escape)<.02&&mode==='won'&&hero.hp>0&&hero.hp<30&&kills===1,'boss flies out, then the hero wins '+escaped)
-    duel('needles',200);boss.lane=hero.x;advance(1.34)
+    duel('needles',200);boss.lane=hero.x;advance(1.04)
     check(hero.hp===100,'needle warning')
     advance(.18);check(hero.hp===89,'needle hit')
-    duel('stalk',135);advance(.47)
+    duel('stalk',135);advance(.32)
     check(boss.phase==='peck'&&hero.hp===100,'point blank windup')
     advance(.23);check(hero.hp===93,'peck hit')
-    duel('peck',110);activate('jump');advance(.78);check(hero.hp===100,'hop over first peck')
+    duel('peck',110);activate('jump');advance(.63);check(hero.hp===100,'hop over first peck')
     advance(.31);check(hero.hp===93,'second peck hit')
-    duel('stalk',653);advance(1.5)
+    duel('stalk',653);advance(1.12)
     check(boss.phase==='kick'&&hero.hp===100,'long range kick warning')
     advance(.49);check(hero.hp===88,'kick hit')
-    duel('kick',300);advance(.59);activate('jump');advance(.61)
+    duel('kick',300);advance(.4);activate('jump');advance(.61)
     check(hero.hp===100,'jump kick dodge')
-    duel('sweep',-136);advance(1.07)
+    duel('sweep',-136);advance(.79)
     check(hero.hp===100,'back sweep warning')
     advance(.21);check(hero.hp===90,'hair sweeps behind')
     duel('sweep',175);boss.rage=true;boss.rate=1.4
-    advance(.61);activate('jump');advance(.67)
+    advance(.41);activate('jump');advance(.67)
     check(hero.hp===100,'first wave jump')
     advance(.64);check(hero.hp===90,'second rage wave')
     reset(true);started=true;advance(1.68)
@@ -254,8 +256,8 @@ try{
     reset(true);started=true;advance(1.68);activate('right');advance(1)
     check(hero.hp===100,'bomb dodge')
     reset(true);started=true;boss.phase='charge'
-    advance(1.18);check(hero.hp===100,'beam warning');advance(.24);check(hero.hp===83,'beam hit')
-    reset(true);started=true;boss.phase='charge';advance(1.12);activate('jump');advance(.34);held.delete('jump');activate('jump');advance(.57)
+    advance(.8);check(hero.hp===100,'beam warning');advance(.24);check(hero.hp===83,'beam hit')
+    reset(true);started=true;boss.phase='charge';advance(.74);activate('jump');advance(.34);held.delete('jump');activate('jump');advance(.57)
     check(hero.hp===100,'jump laser')
     reset(true);started=true;boss.phase='charge';hero.x=boss.x+110;advance(2)
     check(hero.hp===100,'behind laser')
