@@ -26,9 +26,22 @@ export async function checkHenRage(game){
       for(const dir of [-1,1]){
         const {hen,chick}=setup();hen.dir=dir;kill(chick)
         check(hen.bloodRage===5&&kills===1&&deaths.length===1,'真实击败触发且去重 '+dir)
+        check(monsterPose(hen)==='hen-rage-idle','触发后换用专用血怒待战图 '+dir)
         check(!hen.buff&&fruit.filter(f=>f.kind==='speed').length===1,'停旗撤销伤害加成并保留掉落')
         enemyTick(1);recordDefeat(chick,dir)
         check(hen.bloodRage===4,'重复死亡通知不能刷新血怒')
+      }
+      {
+        const {hen,chick}=setup();kill(chick)
+        hen.swing=.15
+        check(monsterPose(hen)==='hen-rage-attack','血怒刺击保持怒目形象')
+        hen.swing=0;hen.rain={t:.1,x:hero.x}
+        check(monsterPose(hen)==='hen-rage-rain','血怒举剑使用完整专用姿态')
+        check(monsterPose(hen,true)==='hen-defeated','血怒中死亡仍使用原坐倒姿态')
+        hen.bloodRage=0;hen.rain=null
+        check(monsterPose(hen)==='hen-idle','血怒到期恢复原常态图')
+        hen.swing=.15
+        check(monsterPose(hen)==='hen-attack','到期后的刺击恢复原图')
       }
       for(const [name,change] of [
         ['未登场副官',({hen})=>hen.spawn=.1],['死亡副官',({hen})=>hen.hp=0],
@@ -168,16 +181,23 @@ if(process.argv[1]?.endsWith('/check-hen-rage.mjs')){
         const hen=enemies.find(e=>e.type===4),chick=enemies.find(e=>e.type===3)
         hen.x=4750;hen.dir=-1;chick.x=5000;chick.lovePhase='rest';chick.loveTime=99
         hero.x=4500;hero.y=535;frame()
-        const sheet=document.createElement('canvas');sheet.width=800;sheet.height=400
-        const g=sheet.getContext('2d');g.fillStyle='#17112a';g.fillRect(0,0,800,400)
-        g.font='bold 22px sans-serif';g.fillStyle='#ffedc9';g.fillText('常态',18,33)
-        g.fillText('血怒 · 前倾 / 红焰 / 倒计时',418,33)
-        g.drawImage(canvas,hen.x-cam-200,225,400,350,0,50,400,350)
+        const sheet=document.createElement('canvas');sheet.width=1600;sheet.height=450
+        const g=sheet.getContext('2d');g.fillStyle='#17112a';g.fillRect(0,0,1600,450)
+        const capture=(index,title)=>{
+          g.font='bold 22px sans-serif';g.fillStyle='#ffedc9';g.fillText(title,index*400+18,35)
+          g.drawImage(canvas,hen.x-cam-225,190,450,380,index*400,65,400,338)
+        }
+        capture(0,'原常态')
         chick.hp=1;hero.x=4960;hero.dir=1
         action('hit',8,.2,0,60,25);strike(hero.act)
         if(hen.bloodRage!==5||!art.hen.complete)throw Error('rage fixture or atlas not ready')
         hero.x=4500;hero.act=null;freeze=shake=0;fx=[];deaths=[];frame()
-        g.drawImage(canvas,hen.x-cam-200,225,400,350,400,50,400,350)
+        capture(1,'血怒 · 待战 / 红焰 / 倒计时')
+        hen.swing=.15;frame();capture(2,'血怒 · 刺击 / 双重剑影')
+        hen.swing=0;hen.rain={t:.14,x:hero.x};frame();capture(3,'血怒 · 举剑 / 剑气雨')
+        hen.rain=null
+        g.font='18px sans-serif';g.fillStyle='#c7bedb'
+        g.fillText('实际游戏渲染：专用血怒三态 + 动态红焰、剑影及倒计时；身体按比例绘制，脚点贴地。',20,420)
         // Sandboxed HTTP images taint Canvas exports; page screenshots still
         // verify the actual Toy rendering without weakening its sandbox.
         return online?null:sheet.toDataURL('image/png').split(',')[1]
@@ -185,13 +205,23 @@ if(process.argv[1]?.endsWith('/check-hen-rage.mjs')){
       if(!online)writeFileSync(out+'/血怒姿态对照.png',Buffer.from(png,'base64'))
       for(const [name,width,height] of [['desktop',1280,720],['landscape',844,390],['portrait',390,844]]){
         await page.setViewportSize({width,height})
-        for(const dir of [-1,1]){
-          await game.evaluate(dir=>{enemies.find(e=>e.type===4).dir=dir;resize();frame()},dir)
-          await page.screenshot({path:out+'/hen-'+(online?'toy':'offline')+'-'+name+'-'+dir+'.png'})
+        for(const dir of [-1,1])for(const pose of ['idle','attack','rain']){
+          await game.evaluate(({dir,pose})=>{
+            const hen=enemies.find(e=>e.type===4)
+            Object.assign(hen,{dir,swing:pose==='attack'?.15:0,rain:pose==='rain'?{t:.14,x:hero.x}:null})
+            const f=monsterFrames['hen-rage-'+pose],seen=[],draw=c.drawImage
+            c.drawImage=function(img,...args){
+              if(img===art.hen)seen.push(args.slice(0,4).join())
+              return draw.call(this,img,...args)
+            }
+            try{resize();frame()}finally{c.drawImage=draw}
+            if(!seen.includes(f.rect.join()))throw Error('rage sprite not actually drawn: '+pose)
+          },{dir,pose})
+          await page.screenshot({path:out+'/hen-'+(online?'toy':'offline')+'-'+name+'-'+dir+'-'+pose+'.png'})
         }
       }
       assert.deepEqual(errors,[])
-      console.log('Blood rage '+(online?'Toy subdirectory':'offline')+': atlas, actual trigger, two facings, desktop/landscape/portrait render OK')
+      console.log('Blood rage '+(online?'Toy subdirectory':'offline')+': actual trigger, all 3 new sprites drawn, two facings, desktop/landscape/portrait render OK')
       await page.close()
     }
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}

@@ -25,12 +25,12 @@ try{
       hero.x=e.x-80;hero.y=e.floor;hero.hp=hero.maxHp=1000;hero.inv=0
       return e
     }
-    for(const [key,width,height] of [['gunner',1536,768],['roach',1536,384],['hen',1152,384],['berry',1536,1536],
+    for(const [key,width,height] of [['gunner',1536,768],['roach',1536,384],['hen',1152,768],['berry',1536,1536],
       ['boxer',3072,704],['loveChick',1536,1127]]){
       check(art[key].complete&&art[key].naturalWidth===width&&art[key].naturalHeight===height,key+' atlas decoded')
     }
-    check(Object.keys(monsterFrames).length===28&&!Object.keys(monsterFrames).some(key=>key.startsWith('chick-')),
-      'four atlases contain 26 poses and two projectiles, without duplicated chick poses')
+    check(Object.keys(monsterFrames).length===31&&!Object.keys(monsterFrames).some(key=>key.startsWith('chick-')),
+      'four atlases contain 29 poses and two projectiles, including three blood-rage poses')
     check(species.slice(0,5).map(s=>s[0]).join('|')==='忧郁拳手|呕蛋炮手|大力螂|纯爱雏鸡|赢叽副官','names')
     check(species[10][0]==='爆浆麻将莓','berry name')
     check(species.slice(0,5).map(s=>s[1]).join()==='54,43,132,78,216','authored health with thicker chick')

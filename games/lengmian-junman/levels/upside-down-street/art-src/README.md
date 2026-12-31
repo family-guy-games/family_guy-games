@@ -8,7 +8,7 @@
 | 呕蛋炮手 | [egg-gunner/](monsters/egg-gunner/README.md) | XIONGJI-137；V4 五态与两种蛋弹丸 |
 | 大力螂 | [hammer-roach/](monsters/hammer-roach/README.md) | XIONGJI-138；V3 地面三态、V6 飞跃 |
 | 纯爱雏鸡 | [love-chick/](monsters/love-chick/README.md) | XIONGJI-139；V4 待机／摇旗／倒地，V5 冲锋 |
-| 赢叽副官 | [yingji-lieutenant/](monsters/yingji-lieutenant/README.md) | XIONGJI-140；V4 三态 |
+| 赢叽副官 | [yingji-lieutenant/](monsters/yingji-lieutenant/README.md) | XIONGJI-140；V4 三态＋2026-12-31 血怒 V1 三态 |
 | 爆浆麻将莓 | [mahjong-berry/](monsters/mahjong-berry/README.md) | XIONGJI-141；两形态各七态 V4，爆浆沿用 V3 |
 
 2026-12-29，发起人在 XIONGJI-135 对应聊天确认整体样稿并授权接入，后续修订的批准记录保存在对应怪物清单。主体由 imagegen CLI 的 `gpt-image-2`（high）生成／编辑，参考本关 `art/fringe.png`、`art/fury.png` 及对应角色已批准的稿件。透明度由本地色键取得，非模型原生透明；本次目录整理没有新增生成或重绘。
@@ -21,7 +21,8 @@
 python3 art-src/rebuild.py
 ```
 
-- `pack-approved.py` 为炮手、大力螂、副官、麻将莓各生成独立 `atlas.png`，更新 `src/monster-atlas.js` 与对应清单。共 26 个姿态、2 个鸡蛋弹丸；不再打包重复的雏鸡三态。保持原来的缩放、脚底、牌面坐标与大力螂后脚局部修正。
+- `pack-approved.py` 为炮手、大力螂、副官、麻将莓各生成独立 `atlas.png`，更新 `src/monster-atlas.js` 与对应清单。共 29 个姿态（含副官新增血怒三态）、2 个鸡蛋弹丸；不再打包重复的雏鸡三态。保持原姿态的缩放、脚底、牌面坐标与大力螂后脚局部修正。
+- 副官 `rage/prepare.py` 可从保留的模型原图复现本地去底与刺剑长度校准；新增三态在副官图集下排，原 V4 上排像素和锚点不变。来源及待验收状态单独记录在副官清单，未沿用 V4 的批准日期。
 - 拳手的 `build-atlas.py` 保持 1024×704 三格、同一面部尺度与脚点。`prepare-attack.py` 可用保留的 `attack-base.png`、抠图结果和蒙版复现 V7 腹部合成。
 - 雏鸡的 `build-atlas.py` 将上排 512×512 三格与下排原尺寸 1172×615 冲锋合为一张 1536×1127 图集；`rush/prepare.py` 只提供原尺寸裁切，不再输出第二张正式纹理。左右朝向由运行时镜像，四态像素和脚点不变。
 - 大力螂 `leap/prepare.py` 可从最终 V6 原始生成图重新抠出 `leap.png`；常规打包直接使用获批透明源图。

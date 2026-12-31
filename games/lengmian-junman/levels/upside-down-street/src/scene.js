@@ -254,6 +254,9 @@ function monsterPose(e,dead=false){
   const kind=monsterKinds[e.type]
   if(!kind)return null
   if(dead)return kind+'-defeated'
+  if(e.type===4&&e.hp>0&&e.bloodRage>0&&!(e.spawn>0)){
+    return 'hen-rage-'+(e.rain?'rain':e.swing>0?'attack':'idle')
+  }
   if(e.type===2&&e.flight?.phase==='air')return 'roach-fly'
   const attack=e.swing>0||e.type===3&&sin(clock*5)>0
   if(gunnerWeak(e))return attack?'gunner-weak-attack':'gunner-weak'
@@ -300,7 +303,7 @@ function henBloodAura(e){
   const {x,y,dir}=e,pulse=.7+.3*sin(clock*18)
   c.save()
   oval(x,e.floor-2,65,12,'#ff254936','#ff4566',3)
-  // Flame ribbons behind the existing silhouette; keep the white body readable.
+  // Flame ribbons behind the rage silhouette; keep the white body readable.
   for(let i=0;i<7;i++){
     const dx=(i-3)*19,lift=80+55*(.5+.5*sin(clock*13+i*2))
     poly([x+dx-13,y-8,x+dx-25-dir*18,y-lift*.5,x+dx-8-dir*25,y-lift,
@@ -310,14 +313,24 @@ function henBloodAura(e){
     const sy=y-50-i*23
     line([x-dir*(58+i*13),sy,x-dir*(96+i*17),sy-5],'#ffb0bd99',3)
   }
+  // The new artwork carries the angry expression; embers stay outside its face.
   c.globalAlpha=pulse
-  // A small anger mark above the brow, mirrored with the pose.
-  move(x+dir*27,y-e.h+30,0,dir,1)
-  for(const side of [-1,1]){
-    line([side*3,-13,side*3,-5,side*11,-5],'#fff0df',6)
-    line([side*3,-13,side*3,-5,side*11,-5],'#ff234a',3)
+  for(let i=0;i<5;i++){
+    const rise=(clock*72+i*31)%155,side=i%2?1:-1
+    oval(x+side*(53+8*sin(clock*6+i)),y-rise,2,4,'#ff9578')
   }
-  end();c.restore()
+  c.restore()
+}
+function henSwordTrail(key,h,dir){
+  const f=monsterFrames[key]
+  if(!f?.blade)return
+  const [x,y]=f.rect,[ax,ay]=f.anchor,[bx,by,bw,bh]=f.blade,s=h/f.body
+  for(let i=2;i>0;i--){
+    c.save();c.globalAlpha=.32/i;c.translate(-dir*i*13,-i*5)
+    c.scale(-dir*s,s);c.translate(-ax,-ay)
+    c.drawImage(art.hen,x+bx,y+by,bw,bh,bx,by,bw,bh)
+    c.restore()
+  }
 }
 function drawEggBurst(f){
   const t=f.age/f.end,color=f.stink?'#a6cd58':'#ffd24c'
@@ -424,9 +437,8 @@ function monsters(){
     c.save()
     move(xDraw,yDraw-(type===2||type===4?0:abs(bob)*3),e.dir*.16*sp.st+JunmanImpact.tilt(e),sp.sx/breathe,sp.sy*breathe)
     if(raging){
-      // Lean from the planted feet and lower the body without moving hit boxes.
-      c.transform(1,0,-e.dir*.14,.94,0,0)
-      c.shadowColor='#ff234a';c.shadowBlur=18+4*sin(clock*18)
+      // The authored rage poses already lean/crouch; keep their anatomy intact.
+      c.shadowColor='#ff234a';c.shadowBlur=9+2*sin(clock*18)
     }
     const key=monsterPose(e)
     if(key){
@@ -438,12 +450,9 @@ function monsters(){
     if(e.buff&&!raging){c.shadowColor=yellow;c.shadowBlur=15}
     if(key){
       // Entry animation and foot anchors apply equally to every approved pose.
-      if(e.rain)henRaisedSword(h,e.dir)
+      if(e.rain&&!raging)henRaisedSword(h,e.dir)
       else {
-        if(raging&&e.swing){
-          c.save();c.globalAlpha=.22;c.translate(-e.dir*22,-4)
-          monsterSprite(key,h,e.dir);c.restore()
-        }
+        if(raging&&e.swing)henSwordTrail(key,h,e.dir)
         monsterSprite(key,h,e.dir)
       }
     }else{
@@ -461,7 +470,7 @@ function monsters(){
     const bar=type===4?134:type===2?109:82
     // Leave headroom for the slightly taller normalized punching pose.
     const flying=type===2&&e.flight?.phase==='air'?monsterFrames['roach-fly']:null
-    const visibleHeight=flying?h*flying.rect[3]/flying.body:h*(type===0?boxerDrawScale*1.04:1)
+    const visibleHeight=flying?h*flying.rect[3]/flying.body:h*(type===0?boxerDrawScale*1.04:raging?1.26:1)
     const top=y-visibleHeight-21
     if(raging){
       text('血怒 '+e.bloodRage.toFixed(1)+'s',x,top-49,23,'#ff7894',5)

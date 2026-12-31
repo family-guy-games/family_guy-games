@@ -35,7 +35,7 @@ const movies=[
   {id:'hen',name:'赢叽副官 · 血怒实录',segments:[
     ['hen-normal',4,'01 常态 · 走近与出剑','基础移速 176；普攻周期约 1.05 秒。'],
     ['hen-rage',8,'02 目击雏鸡倒下 → 5 秒血怒 → 恢复','实打击败雏鸡触发；移速 352、出剑周期约 0.525 秒，伤害不增加。'],
-    ['hen-rain',8,'03 血怒剑气雨 · 红色气焰 / 前倾姿态 / 剑影','举剑前摇 0.21 秒、冷却 2.4 秒；固定落点、五剑共享一次命中。']
+    ['hen-rain',8,'03 血怒剑气雨 · 专用怒目三态 / 红焰 / 剑影','举剑前摇 0.21 秒、冷却 2.4 秒；固定落点、五剑共享一次命中。']
   ]}
 ]
 const selected=process.argv[2]||'all'
@@ -139,6 +139,16 @@ try{
       g.fillText(name+'  |  调试分段实录 · 正常速度 1× · 无音轨',22,63)
       g.textAlign='right';g.fillText(index+' / '+total+'  ·  '+reviewTime.toFixed(1)+'s',1257,63)
       g.drawImage(canvas,0,80)
+      if(!boss){
+        // Magnify the very same rendered frame so the new face, feathers and
+        // sword remain reviewable at normal speed, without altering gameplay.
+        g.fillStyle='#19162d';g.fillRect(756,102,504,584)
+        g.drawImage(canvas,reviewHen.x-cam-210,200,340,350,764,142,488,502)
+        g.textAlign='left';g.fillStyle='#ffe6ad';g.font='18px sans-serif'
+        g.fillText('姿态细节 · 当前帧放大',774,127)
+        g.fillStyle='#c5bfd9';g.font='16px sans-serif'
+        g.fillText('血怒本体 / 动态红焰 / 剑影 / 倒计时',774,671)
+      }
       g.fillStyle='#141126';g.fillRect(0,800,1280,80)
       g.textAlign='left';g.font='18px sans-serif';g.fillStyle='#f6eddb';g.fillText(note,22,828)
       const line=boss?'当前状态：'+(boss.junmanFlight?'受击腾空':reviewPhases[boss.phase])+'  |  '+
