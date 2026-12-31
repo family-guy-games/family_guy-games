@@ -378,7 +378,6 @@ function berry(e){
   const top=y-h-21
   rect(x-43,top-3,86,11,ink);rect(x-41,top,82*e.hp/e.max,5,red)
   text(e.name+(e.buff?' ↑':''),x,top-19,17,e.buff?yellow:white,5)
-  if(e.prep)text('!',x,top-52,38,yellow,6)
 }
 function monsters(){
   for(const e of enemies){
@@ -391,14 +390,7 @@ function monsters(){
       }
     }
     if(loveWaving(e)&&ready){
-      const x=e.x,y=e.y-44
-      c.save()
-      oval(x,y+36,60,12,'#ffde391c','#ffe57d99',2)
-      for(const m of enemies.filter(v=>v.buff&&v!==e)){
-        c.setLineDash([12,10]);c.lineDashOffset=-clock*43
-        line([x,y,m.x,m.y-m.h*.4],yellow,3);c.setLineDash([])
-      }
-      c.restore()
+      oval(e.x,e.y-8,60,12,'#ffde391c','#ffe57d99',2)
     }
     if(e.dying&&e.dying<=berryWarn)targetRing(e.x,e.radius,1-e.dying/berryWarn,e.floor)
     const flight=e.type===2&&e.flight
@@ -406,8 +398,8 @@ function monsters(){
       targetRing(flight.impactX,roachSlamRadius,flight.phase==='takeoff'?1-flight.t/roachSlamWind:1,flight.y)
       text('飞跃砸地',flight.impactX,flight.y-28,21,'#ffad48',5)
     }
-    // Ranged throws use their pose as the tell, without an aim line or target marker.
-    if(!e.prep||!ready||e.type===1||e.type===berryType)continue
+    // The current melee attacks and ranged throws have no ground range strip.
+    if(!e.prep||!ready||[0,1,2,4,berryType].includes(e.type))continue
     const power=1-e.prep/e.wind
     c.save()
     move(e.x,e.y,0,e.dir,1)
@@ -480,7 +472,7 @@ function monsters(){
     rect(x-bar/2-2,top-3,bar+4,11,ink)
     rect(x-bar/2,top,bar*e.hp/e.max,5,type===3?yellow:red)
     text(e.name+(gunnerWeak(e)?' · 虚弱':'')+(e.buff?' ↑':''),x,top-19,17,e.buff||type===3?yellow:white,5)
-    if(e.prep)text('!',x,top-(raging?85:52),38,yellow,6)
+    if(e.prep&&type!==1)text('!',x,top-(raging?85:52),38,yellow,6)
     if(e.rain)text('剑气雨',x,top-(raging?83:52),25,'#bfeaff',5)
     if(e.buff){
       for(let i=0;i<3;i++){

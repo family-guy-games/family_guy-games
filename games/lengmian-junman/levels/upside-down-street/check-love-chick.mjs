@@ -15,7 +15,7 @@ export async function checkLoveChick(frame){
     let f=fixture(),friend=enemies[0]
     friend.x=f.x-700
     enemyTick(.02)
-    check(loveWaving(f)&&friend.buff&&!f.buff,'摇旗覆盖超过原480范围的同伴且不强化自己')
+    check(loveWaving(f)&&enemies.every(e=>e.buff),'摇旗覆盖全部已登场存活怪物，包括自己及远处同伴')
     friend.spawn=.2;refreshLoveBuffs();check(!friend.buff,'未登场小怪不获得鼓舞')
     friend.spawn=0;friend.hp=0;friend.dying=1;refreshLoveBuffs();check(!friend.buff,'濒死小怪不获得鼓舞')
     friend.hp=friend.max;friend.dying=0
@@ -60,9 +60,17 @@ export async function checkLoveChick(frame){
     f=fixture();enemyTick(.02)
     const second={...f,x:f.x-200}
     enemies.push(second);refreshLoveBuffs()
-    check(f.buff&&second.buff,'多只雏鸡只强化对方')
+    check(f.buff&&second.buff,'多只雏鸡均受鼓舞')
     restLoveChick(f);refreshLoveBuffs();check(enemies[0].buff,'其他摇旗来源仍可提供鼓舞')
     restLoveChick(second);refreshLoveBuffs();check(enemies.every(e=>!e.buff),'最后一个来源结束后解除全部鼓舞')
+    f=fixture();enemyTick(.02)
+    for(const type of [0,1,2,3,4,berryType]){
+      const target={...enemies[0],type,...enemyStats(type,1),x:cam-1500,y:100,lovePhase:'rest'}
+      enemies.push(target);refreshLoveBuffs()
+      check(target.buff,'屏幕外、不同高度的已登场怪物也获得鼓舞 '+type)
+      target.hp=0;refreshLoveBuffs();check(!target.buff,'已被击败的怪物不获得鼓舞 '+type)
+      enemies.pop()
+    }
     f=fixture();hero.x=roadEnd();
     function roadEnd(){return roads[stage][1]-44}
     f.x=roadEnd()-10;enemyTick(.02);advance(1.2)
