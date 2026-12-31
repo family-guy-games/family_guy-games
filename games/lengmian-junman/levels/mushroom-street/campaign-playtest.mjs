@@ -97,7 +97,7 @@ function caSide(){
   if(boss.phase==='sweep'&&boss.t>.29&&boss.t<.72&&abs(dx)<230){caHold();if(hero.ground)caTap('jump');return}
   if(boss.phase==='doubleTap'&&boss.t>.25&&boss.t<.72&&abs(dx)<205){caHold(dx>0?'left':'right');if(hero.ground)caTap('jump');return}
   const land=boss.phase==='smash'?1.28:boss.phase==='sprint'?.73:0
-  if(land&&hero.ground&&(land-boss.t)/(field?.2:1)<.24&&(land-boss.t)>0){caHold('jump');return}
+  if(land&&hero.ground&&(land-boss.t)/(field&&run.hero!=='lengmian-junman'?.2:1)<.24&&(land-boss.t)>0){caHold('jump');return}
   `:''}
   if(${name==='carrot-rescue'?'rabbitAir()':'airborne()'}){caHold();return}
   if(abs(dx)>${name==='carrot-rescue'?190:152}${name==='carrot-rescue'?'':'||dx*hero.dir<0'}){caHold(forward);return}

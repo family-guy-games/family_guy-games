@@ -6,7 +6,7 @@ import {mkdirSync} from 'node:fs'
 mkdirSync(screenshotDir,{recursive:true})
 
 const url=pathToFileURL(offlineFile).href
-const text='靠近法球，长按普攻拾取海克斯'
+const text='靠近法球：清场后按普攻拾取，战斗中长按'
 const guide='.hex-pickup-guide-wrap'
 const browser=await chromium.launch({channel:'chrome'})
 const ready=async page=>{
@@ -45,9 +45,9 @@ async function killFixture(frame){
 async function pickKeyboard(page,frame){
   await frame.waitForFunction(()=>hexOrbs[0]&&hexOrbs[0].y>=hexOrbs[0].floor,null,{polling:30})
   await frame.evaluate(()=>{hero.x=hexOrbs[0].x-12;hero.act=null;hero.charge=0;hero.dir=1})
-  await page.keyboard.down('KeyJ')
+  assert.equal(await frame.evaluate(()=>pickupFeedback()?.instant),true)
+  await page.keyboard.press('KeyJ')
   await page.locator('.hex-layer').waitFor()
-  await page.keyboard.up('KeyJ')
   await page.locator('.hex-choice').first().click()
   await page.locator('.hex-layer').waitFor({state:'detached'})
 }
@@ -156,7 +156,8 @@ try {
   assert.equal((await saved(phone)).hexGuideSeen,true)
   await frame.waitForFunction(()=>hexOrbs[0]&&hexOrbs[0].y>=hexOrbs[0].floor,null,{polling:30})
   await frame.evaluate(()=>{hero.x=hexOrbs[0].x-12;hero.act=null;hero.charge=0;hero.dir=1;frame()})
-  await down();await phone.locator('.hex-layer').waitFor();await up()
+  assert.equal(await frame.evaluate(()=>pickupFeedback()?.instant),true)
+  await down();await up();await phone.locator('.hex-layer').waitFor()
   await phone.locator('.hex-choice').first().tap()
   await phone.locator('.hex-layer').waitFor({state:'detached'})
   assert.equal((await saved(phone)).hex.active.length,1)

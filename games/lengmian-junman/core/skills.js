@@ -12,6 +12,8 @@ function createRealtimeSkills(io){
   const chargeScale=()=>typeof Hex!=='undefined'?Hex.chargeSpeed('kick'):1
   const rangeScale=type=>typeof Hex!=='undefined'?Hex.rangeScale(type):1
   const hexFieldStart=player=>{if(typeof Hex!=='undefined'){Hex.cast?.(player,'field',{inField:true});Hex.fieldStart(player)}}
+  const cold=()=>((level.run?.hero??(typeof run!=='undefined'?run.hero:null))==='lengmian-junman')
+  let fieldSpent=false,fieldCharge=null
   let field=0,tooth=null,chargedSword=false,anger=null
   let move=null,charge=null,combo=0,chain=0,steps=stepMax(),running=false
   if(knight)p.cd.lasso=0
@@ -276,6 +278,8 @@ function createRealtimeSkills(io){
     return normal
   }
   function interrupt(){
+    cancelFieldCharge()
+    me.junmanUpperReady=false;me.junmanLanding=false
     chain=0
     if(has('iBrace')&&charge&&!charge.braced){
       charge.braced=true
@@ -456,6 +460,7 @@ function createRealtimeSkills(io){
 
   // Every swing, including a dash through a group, owns a single Combat hit set.
   function strike(type,damage,life,reach,speed,pose,options={}){
+    me.junmanUpperReady=cold()&&type==='punch'
     const tune=typeof Hex!=='undefined'?(Hex.cast?.(p,type,{inField:field>0||sword.boost>0,ground:me.z<=0})||{}):{}
     move={type,dir:me.dir,life,t:0,reach:reach*rangeScale(type),speed:speed*(tune.travelScale||1),pose,heavy:damage>=22,hexChainBonus:tune.chainBonus||0,...options}
     if(knight)blade(move,damage)
@@ -463,6 +468,7 @@ function createRealtimeSkills(io){
       move.attack=level.attack(damage,Combat.skillSlot(type))
       move.attack.type=type
       move.attack.heavy=damage>=22
+      if(move.junmanFieldBurst){move.attack.noEnergy=true;move.attack.fieldFull=move.fieldFull===true}
     }
     io.events.phase?.('start',move)
     if(type==='step')me.immune=Math.max(me.immune,.32+(tune.immuneBonus||0))
@@ -510,16 +516,55 @@ function createRealtimeSkills(io){
     if(blast)p.cd.punch=Combat.cooldown(p).punch
     const [base,bonus,...motion]=blast?kit.arena.blast:kit.arena.kick
     strike(blast?'blast':'kick',Math.round(base+power*bonus),...motion,{radial:blast})
-    if(move&&!knight){move.full=power>=.9;move.attack.last=false;move.attack.full=power>=.9;move.attack.heavy=true}
+    if(move&&!knight){move.full=power>=.9;move.attack.last=false;move.attack.full=power>=.9;move.attack.heavy=true
+      if((level.run?.hero??(typeof run!=='undefined'?run.hero:null))==='lengmian-junman')Object.assign(move,{junmanImpact:blast?'blast':power>=.9?'kick':'release',junmanCharge:power})}
     if(blast){
       ripple(me.x,floor-me.z-66,gold,237)
       quake(6)
     }
   }
+  function junmanSlam(target){
+    p.cd.kick=Combat.cooldown(p).kick;me.vz=target?-160:-520;if(target)me.dir=sign(target.x-me.x||me.dir)
+    strike('kick',...kit.arena.air,{junmanImpact:'slam',junmanTarget:target});me.junmanLanding=true
+    pop(me.x,floor-me.z-130,'下砸！',gold)
+  }
+  function cancelFieldCharge(){
+    if(fieldCharge){JunmanImpact.releasePull(fieldCharge);fieldCharge=null}
+  }
+  function finishFieldCharge(){
+    if(!fieldCharge)return false
+    if(me.stun||io.interrupted){cancelFieldCharge();return false}
+    const c=fieldCharge,power=JunmanImpact.fieldPower(c.time)
+    me.dir=c.dir;cancelFieldCharge()
+    const edge=me.dir>0?W-52:52,spec=JunmanImpact.fieldSpec(me.x,me.dir,edge)
+    strike('fieldblast',power.damage,.42,spec.reach,0,13,{...spec,fieldStun:power.stun,fieldPower:power.power,fieldFull:power.power===1})
+    move.reach=spec.reach;move.attack.noEnergy=true
+    pop(me.x,floor-me.z-175,'爆拳！',gold);sound(98,34,.22,'triangle',.20)
+    return true
+  }
+  function stepFieldCharge(dt){
+    const c=fieldCharge;if(!c)return false
+    if(me.stun||io.interrupted){cancelFieldCharge();return false}
+    c.time=Math.min(JunmanImpact.FIELD_CHARGE,c.time+dt*(typeof Hex==='undefined'?1:(Hex.fieldChargeSpeed?.()||1)))
+    if(me.z<=28)JunmanImpact.gather(c,io.foes,me.x,c.dir,dt,true,
+      e=>e!==io.boss&&e.z<=28&&!['roll','leap','rush','discard'].includes(e.state),
+      (e,x)=>clamp(x,61,W-61),e=>stagger(e,.24))
+    if(c.time>=JunmanImpact.FIELD_CHARGE){finishFieldCharge();return false}
+    return true
+  }
   function action(key){
     if(knight)return swordAction(key)
+    if(fieldCharge)return
+    if(key==='field'&&field&&cold()){
+      if(fieldSpent||me.stun||io.interrupted)return
+      fieldSpent=true;charge=null;move=null
+      if(axis())me.dir=axis()
+      fieldCharge=JunmanImpact.beginFieldCharge(me.x,me.dir)
+      pop(me.x,floor-me.z-175,'聚力爆拳！',gold);sound(120,310,.21,'triangle',.13)
+      return
+    }
     if(key==='field'&&!field&&level.ultimate()){
-      field=Combat.ultimateDuration(p,slash.arena)
+      field=Combat.ultimateDuration(p,slash.arena);fieldSpent=false
       hexFieldStart(p)
       io.events.field()
       sound(92,812,.48,'triangle',.16)
@@ -557,16 +602,25 @@ function createRealtimeSkills(io){
       if(charge)return finishCharge(true)
       aim()
       p.cd.punch=Combat.cooldown(p).punch
-      me.vz=483
+      me.vz=(level.run?.hero??(typeof run!=='undefined'?run.hero:null))==='lengmian-junman'?595:483
       me.jumps=Math.max(1,me.jumps)
       strike('punch',...kit.arena.punch,{launch:true})
+      if((level.run?.hero??(typeof run!=='undefined'?run.hero:null))==='lengmian-junman')move.junmanImpact='upper'
       return
     }
     if(key==='kick'&&!p.cd.kick&&!charge){
-      if(move?.type==='punch'&&move.attack.hit.size&&me.z>0){
+      const upper=move?.type==='punch'
+      if(cold()&&(me.z>0||me.vz>0)&&(upper||!move&&me.junmanUpperReady)){
+        const target=alive().find(e=>JunmanImpact.upperTarget(e,true)&&Math.abs(e.x-me.x)<=kit.arena.air[2]*rangeScale('kick')+35&&(upper?move.attack.hit.has(e):true))
+        if(target){junmanSlam(target);return}
+        if(upper&&!move.attack.hit.size&&move.t<.12){move.slamQueued=true;return}
+        junmanSlam(null);return
+      }
+      if(upper&&move.attack.hit.size&&me.z>0){
         p.cd.kick=Combat.cooldown(p).kick
         me.vz=40
         strike('kick',...kit.arena.air)
+        if(cold())move.junmanImpact='air'
       }else if(move?.type!=='punch'){
         aim()
         move=null
@@ -587,6 +641,7 @@ function createRealtimeSkills(io){
     if(me.stun>0&&me.canRestart&&typeof Hex!=='undefined'&&Hex.canRecover(p))me.stun=me.dx=0
   }
   function updateHero(dt){
+    const speed=field&&cold()?1.5:1,actionDt=dt*speed
     for(const key of Object.keys(p.cd))p.cd[key]=Math.max(0,p.cd[key]-dt)
     recoverStep()
     if(tooth&&(tooth.life-=dt)<=0)tooth=null
@@ -595,6 +650,8 @@ function createRealtimeSkills(io){
     if(anger&&!eligible(anger))anger=null
     chain-=dt
     running=false
+    if(me.z<=0&&me.vz<=0)me.junmanUpperReady=false
+    if(fieldCharge&&stepFieldCharge(dt)){lift(me,dt);return}
     if(knight){
       for(const key of swordTimers)sword[key]=sword[key]>dt+1e-9?sword[key]-dt:0
       if(move&&move.type!=='jab')return updateSword(move,dt)
@@ -615,28 +672,32 @@ function createRealtimeSkills(io){
     if(charge){
       charge.time+=dt*chargeScale()
       if(dir)me.dir=dir
-      me.x+=me.dir*(130+Math.min(1,charge.time)*255)*dt
+      me.x+=me.dir*(130+Math.min(1,charge.time)*255)*actionDt
       running=true
     }else if(!move&&!me.stun&&dir){
       running=true
       me.dir=dir
-      me.x+=dir*(io.walkSpeed?.()??368)*dt*(chargedSword&&has('edgeFoot')?1.08:1)
+      me.x+=dir*(io.walkSpeed?.()??368)*actionDt*(chargedSword&&has('edgeFoot')?1.08:1)
     }
     if(move){
       const close=move.type==='jab'&&io.foes.some(e=>Math.abs(e.x-me.x)<93&&(e.x-me.x)*move.dir>0)
-      if(!close)me.x+=(move.speed*move.dir+(move.type==='jab'?dir*190:0))*dt
+      if(!close)me.x+=(move.speed*move.dir+(move.type==='jab'?dir*190:0))*actionDt
     }
     lift(me,dt)
     if(!move)return
     const a=move
-    a.t+=dt
-    if(io.contact){if(a.t<a.life*.77)io.contact(a)}else for(const e of io.foes){
+    a.t+=actionDt
+    if(io.contact){if(a.t<a.life*.77)io.contact(a)}else for(const e of (a.junmanFieldBurst?io.foes.slice().sort((x,y)=>(y.x-x.x)*a.dir):io.foes)){
       const distance=(e.x-me.x)*a.dir,extra=e===io.boss&&io.boss.bar===2?99:e.elite?32:0
-      if(a.t<a.life*.77&&distance<=a.reach+extra&&distance>=-(a.radial?a.reach+extra:(a.rear||47)+extra)
+      if((a.junmanFieldBurst?a.t>=JunmanImpact.FIELD_WIND&&a.t<a.life*.77&&JunmanImpact.fieldFront(a,e):a.t<a.life*.77&&distance<=a.reach+extra&&distance>=-(a.radial?a.reach+extra:(a.rear||47)+extra))
           &&me.z<e.z+e.h+12&&e.z<me.z+155)hit(e,a)
       if(io.interrupted)return
     }
-    if(a.t>=a.life){io.events.phase?.('end',a);move=null}
+    if(a.slamQueued&&move===a&&!me.stun&&!p.cd.kick){
+      const target=[...a.attack.hit].find(e=>eligible(e)&&JunmanImpact.upperTarget(e,true))
+      if(target||a.attack.hit.size||a.t>=.12){junmanSlam(target||null);return}
+    }
+    if(a.t>=a.life&&move===a){io.events.phase?.('end',a);move=null}
   }
 
   // The turn adapter calls the same action and impact handlers. Only the
@@ -678,6 +739,7 @@ function createRealtimeSkills(io){
     get chargedSword(){return chargedSword},set chargedSword(value){chargedSword=value},
     get tooth(){return tooth},set tooth(value){tooth=value},
     get field(){return field},set field(value){field=value},
+    get fieldSpent(){return fieldSpent},get fieldCharge(){return fieldCharge},releaseField:finishFieldCharge,cancelFieldCharge,
   }
 }
 const Skills=Object.freeze({kit,realtime:createRealtimeSkills,turns:level=>turnSkills(level)})

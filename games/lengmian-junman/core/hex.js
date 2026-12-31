@@ -71,7 +71,7 @@ function createHex(){
       rule:{kinds:['tooth'],every:2,targetMarks:5,consumeMarks:5,damage:{base:12},heal:3,energy:3}},
     {id:'bond-cold-time',hero:'lengmian-junman',name:'时刃锋芒',style:'clock',
       pair:['shizhiren','gongji'],
-      effect:'处于力场时每第 3 次有效命中：追加 10 伤害、回复 4 能量，冲拳/蓄踢/顺身冷却各缩短 0.2 秒。',
+      effect:'处于力场时每第 3 次有效命中：追加 10 伤害、回复 4 能量，U/I/O 技能冷却各缩短 0.2 秒。',
       rule:{every:3,inField:true,damage:{base:10},energy:4,cd:{punch:.2,kick:.2,step:.2}}},
     {id:'bond-cold-rhythm',hero:'lengmian-junman',name:'拳意不息',style:'flurry',
       pair:['qishi','jianru'],
@@ -117,7 +117,7 @@ function createHex(){
       rule:{every:4,damage:{base:5},gain:{bud:2},heal:3}},
     {id:'bond-qiao-stand',hero:'qiao-bu-re',name:'生生不息',style:'petal',
       pair:['huaban','buqu'],
-      effect:'站立时每第 3 次有效命中：回复 4 生命、获得 8 点护盾，冲拳/蓄踢/顺身冷却各缩短 0.3 秒。',
+      effect:'站立时每第 3 次有效命中：回复 4 生命、获得 8 点护盾，U/I/O 技能冷却各缩短 0.3 秒。',
       rule:{every:3,standing:true,heal:4,shield:8,cd:{punch:.3,kick:.3,step:.3}}},
     {id:'bond-qiao-iron',hero:'qiao-bu-re',name:'铁骨长青',style:'thorn',
       pair:['buqu','tiegu'],
@@ -130,7 +130,7 @@ function createHex(){
       rule:{kinds:['heavy'],every:3,damage:{base:8,key:'pressure',div:2,mul:1,max:24},gain:{pressure:1},energy:4}},
     {id:'bond-xiao-field',hero:'xiao-cheng-xu',name:'永动力场',style:'clock',
       pair:['xunhuan','juneng'],
-      effect:'处于力场时每第 3 次有效命中：回复 8 能量、获得 5 点护盾，冲拳/蓄踢/顺身冷却各缩短 0.3 秒。',
+      effect:'处于力场时每第 3 次有效命中：回复 8 能量、获得 5 点护盾，U/I/O 技能冷却各缩短 0.3 秒。',
       rule:{every:3,inField:true,energy:8,shield:5,cd:{punch:.3,kick:.3,step:.3}}},
     {id:'bond-xiao-auto',hero:'xiao-cheng-xu',name:'全自动重拳',style:'gear',
       pair:['zidongquantao','heavy-fist'],
@@ -241,7 +241,7 @@ function createHex(){
     {id:'juneng',owner:'xiao-cheng-xu',tier:1,unlock:1,kind:'蓄压循环',name:'聚能',
       effect:'释放力场立刻返还 20 点能量。'},
     {id:'zhongquan',owner:'xiao-cheng-xu',tier:1,unlock:1,kind:'重击',name:'重拳',
-      effect:'冲拳 / 蓄踢伤害 +25%，重击命中额外回复 3 点能量。'},
+      effect:'U / I 技能伤害 +25%，重击命中额外回复 3 点能量。'},
     {id:'zidongquantao',owner:'xiao-cheng-xu',tier:1,unlock:1,kind:'自动化',name:'自动拳套',
       effect:'每 4 秒自动向最近敌人打出重拳（14 伤害，计入重击）。'},
     {id:'huiqi',owner:'xiao-cheng-xu',tier:1,unlock:1,kind:'闪身',name:'回气',
@@ -1333,6 +1333,8 @@ function createHex(){
     if(gain)p.energy=Math.min(100,(p.energy||0)+gain)
     return gain
   }
+  // This legacy card is broad; the active 蓄势 specifically describes I/old I→U.
+  function fieldChargeSpeed(){return has('cold-chargefast')?1.25:1}
   function chargeSpeed(type){
     return (has('xuli')?1.25:1)*(commonExpansion.chargeSpeed?.(type)||1)*(coldExpansion.chargeSpeed?.(type)||1)
   }
@@ -1373,6 +1375,7 @@ function createHex(){
   function attach(value,hero=null){
     currentHero=hero
     current=normalize(value)
+    clearExitGuide()
     signatureLead=null
     signatureCursor=0
     syncExpansionOwnership()
@@ -1416,14 +1419,52 @@ function createHex(){
     if(!(hold>=SHOW_TIME))return 0
     return Math.min(1,(hold-SHOW_TIME)/(HOLD_TIME-SHOW_TIME))
   }
+  // Quick pickup displays the action immediately; combat still uses the
+  // existing timed progress bar and confirmation.
+  function pickupUi(orb,cleared){
+    if(!orb)return null
+    if(cleared)return {instant:true,progress:1}
+    const progress=holdUi(orb.hold)
+    return progress>0?{instant:false,progress}:null
+  }
+  // Scene-exit guidance lives in the sandbox only. A dropped orb is never
+  // fabricated or auto-claimed; the original long-hold/host selection owns it.
+  let exitWarning=false
+  const unclaimed=orbs=>orbs.filter(o=>!o.used&&Number.isFinite(o.x))
+  function clearExitGuide(){exitWarning=false}
+  function exitGate(orbs,attempt=true){
+    const pending=unclaimed(orbs).length>0
+    if(!pending)exitWarning=false
+    else if(attempt)exitWarning=true
+    return pending
+  }
+  function exitGuideActive(orbs){return exitGate(orbs,false)&&exitWarning}
+  function drawExitGuide(ctx,orbs,playerX,cameraX,yOf,time=0){
+    if(!exitGuideActive(orbs))return false
+    const pending=unclaimed(orbs).sort((a,b)=>Math.abs(a.x-playerX)-Math.abs(b.x-playerX)),o=pending[0]
+    const x=o.x-cameraX,y=yOf(o),pulse=Math.sin(time*7)*.5+.5
+    ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 22px sans-serif';ctx.lineJoin='round'
+    ctx.fillStyle='#17213cee';ctx.strokeStyle='#f4d782';ctx.lineWidth=2.5
+    ctx.beginPath();if(ctx.roundRect)ctx.roundRect(310,136,660,45,13);else ctx.rect(310,136,660,45);ctx.fill();ctx.stroke()
+    ctx.fillStyle='#fff7d1';ctx.fillText('还有海克斯未拾取，靠近法球按普攻拾取（剩余 '+pending.length+'）',640,159,635)
+    const off=x<58||x>1222,ax=off?(x<58?42:1238):x,ay=off?Math.max(238,Math.min(470,y)):Math.max(222,Math.min(550,y-68-pulse*13))
+    ctx.translate(ax,ay)
+    if(off)ctx.rotate(x<58?Math.PI/2:-Math.PI/2)
+    ctx.scale(1+pulse*.13,1+pulse*.13)
+    ctx.shadowColor='#80fff4';ctx.shadowBlur=9+pulse*8
+    ctx.beginPath();ctx.moveTo(-13,-25);ctx.lineTo(13,-25);ctx.lineTo(13,-5);ctx.lineTo(28,-5);ctx.lineTo(0,25);ctx.lineTo(-28,-5);ctx.lineTo(-13,-5);ctx.closePath()
+    ctx.fillStyle='#80fff1';ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#132b38';ctx.lineWidth=5;ctx.stroke()
+    ctx.strokeStyle='#f1fffa';ctx.lineWidth=2;ctx.stroke()
+    ctx.restore();return true
+  }
   function onChange(listener){
     listeners.add(listener)
     return ()=>listeners.delete(listener)
   }
-  return {MAX_ACTIVE,MAX_LUCK,MAX_DICE,SHOW_TIME,HOLD_TIME,holdUi,tiers,owners:OWNERS,cards,card:id=>byId.get(id),valid,begin,normalize,normalizeStacks,
+  return {MAX_ACTIVE,MAX_LUCK,MAX_DICE,SHOW_TIME,HOLD_TIME,holdUi,pickupUi,exitGate,exitGuideActive,clearExitGuide,drawExitGuide,tiers,owners:OWNERS,cards,card:id=>byId.get(id),valid,begin,normalize,normalizeStacks,
     draw,offer,pick,replace,discard,keep,reroll,addDice,pruneStacks,availableTiers,tierChances,affinity,bondHexes,bondHexPreview,bondRecipes,rollsDrop,modifiers,taken,speed,pickupRadius,
     fruitHeal,speedFruit,shouldDrop,pool,poolFor,
-    has,cap,gain,stack,stacks,markCap,damage,hit,kill,hurt,tick,fieldBonus,fieldStart,chargeSpeed,rangeScale,
+    has,cap,gain,stack,stacks,markCap,damage,hit,kill,hurt,tick,fieldBonus,fieldStart,chargeSpeed,fieldChargeSpeed,rangeScale,
     stepCharges,stackList,stackText,cast,toothWindow,canTooth,canRecover,heal:healPlayer,signature:nextSignature,signatureProfile,
     drawSignature,drawBondHex,
     attach,notifyDrop,open,onChange,pending:()=>current.pending,activeCount:()=>current.active.length,

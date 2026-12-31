@@ -12,6 +12,8 @@ const roosterBars=Difficulty.bars([520,520])
 let boss
 
 function startBoss(){
+  Hex.clearExitGuide()
+  cancelFieldCharge()
   checkpoint=kills
   stage=3;cam=arenaLeft;cleared=false
   enemies=[];fruit=[];fx=[];deaths=[];shots=[];ghosts=[];teeth=null;hexOrbs=[]
@@ -57,7 +59,7 @@ function peck(){
 }
 function hitBoss(a){
   const b=boss,p=hero
-  if(airborne()||b.phase==='fallen'||b.hp<=0||a.hit.has(b))return
+  if(airborne()||b.phase==='fallen'||b.hp<=0||a.hit.has(b)||a.junmanFieldBurst&&!JunmanImpact.fieldFront(a,b))return
   const d=(b.x-p.x)*p.dir
   if(d>a.range+70||d<-(a.area?a.range+70:a.rear||78)||p.y<arenaY-212)return
   if(!connect(a,b))return
@@ -65,18 +67,26 @@ function hitBoss(a){
   let amount=a.amount??Combat.damage(a.damage,p.attack,b.defense,Combat.skillScale(p,a.slot))
   const heavy=a.damage>=22
   if(!a.skill){
-    amount=Hex.damage(p,amount,{type:a.type,target:b,inField:field>0,heavy,last:!!a.last,full:!!a.full,combo:a.combo})
+    amount=Hex.damage(p,amount,{type:a.type,target:b,inField:field>0,heavy,last:!!a.last,full:!!a.full,fieldFull:a.junmanFieldBurst===true&&a.fieldFull===true,combo:a.combo})
     b.hp=max(0,b.hp-amount)
   }
   b.flash=.115
   shake=a.damage>=22?7:3;freeze=a.damage>=22?.048:.02
   burst(b.x-sign(b.x-p.x)*65,b.y-97,yellow,44)
   label(b.x,b.y-230,String(amount),b.rage?yellow:white,32)
-  const hx=!a.skill&&Hex.hit(p,{type:a.type,target:b,inField:field>0,heavy,amount,last:!!a.last,full:!!a.full,combo:a.combo,bossEcho:true})
+  const hx=!a.skill&&Hex.hit(p,{type:a.type,target:b,inField:field>0,heavy,amount,last:!!a.last,full:!!a.full,fieldFull:a.junmanFieldBurst===true&&a.fieldFull===true,combo:a.combo,bossEcho:true})
   Combat.sync(p,kills)
   if(hx?.signature)showHexSignature(hx.signature,b.x-sign(b.x-p.x)*65,b.y-97,heavy,hx.bondHexes)
   if(hx?.detonate)label(b.x,b.y-270,'万牙归宗 '+hx.detonate,yellow,32)
-  if(b.hp>0){stunSurvivor(a,b);return}
+  if(b.hp>0){
+    stunSurvivor(a,b)
+    if(!b.rage&&!b.finale&&!b.death&&['rest','recover'].includes(b.phase)&&
+      JunmanImpact.bossLaunch(b,a,p.dir,arenaLeft+140,arenaLeft+1140)){
+      shake=max(shake,10);burst(b.x,b.y-112,'#fff0a4',105);label(b.x,b.y-260,'击飞！',yellow,35)
+    }
+    return
+  }
+  JunmanImpact.cancelBoss(b)
   // Both empty bars start the burrow, which also ends any pending attack or stun. The first bar
   // refills underground and drops the big fruit. The second must finish its counter before any kill reward.
   b.finale=b.rage;b.dig=b.rate;b.bombs=[];b.stun=0
@@ -94,6 +104,7 @@ function hitBoss(a){
 }
 function tickBoss(dt,real=dt){
   const b=boss,p=hero
+  if(JunmanImpact.tickBoss(b,dt,()=>{burst(b.x,b.y-8,'#fff1c7',85);sfx('heavy',.9)}))return
   if(b.stun>0){b.stun=max(0,b.stun-dt);return}
   const next=phase=>{
     b.phase=phase;b.t=0
@@ -104,7 +115,7 @@ function tickBoss(dt,real=dt){
   const target=()=>clamp(p.x,cam+119,cam+1161)
   b.t+=dt*(airborne()?1:b.rate)
   b.flash=max(0,b.flash-dt)
-  // The rage cut-in keeps real time while the force field slows the burrow.
+  // The rage cut-in keeps real time even for legacy non-Cold field slow effects.
   b.cut+=real
   if(!b.death&&b.rage&&b.hp>0&&b.hp<b.max){
     b.regen+=b.max*.005*dt
@@ -493,7 +504,7 @@ function drawBoss(){
   if(sweep)pose=7
   const angle=phase==='stalk'?.08*sin(clock*21):phase==='peck'&&!jab?-.11*b.dir:0
   const foot=pose<3?y:b.y-(phase==='stalk'?abs(sin(clock*14))*12:0)
-  bossFrame(pose,x,foot,kick||jab?304:sweep?338:272,b.dir,angle+tremble*.009)
+  bossFrame(pose,x,foot,kick||jab?304:sweep?338:272,b.dir,angle+tremble*.009+JunmanImpact.tilt(b))
   end()
   if(phase==='rest'){
     for(let i=0;i<3;i++){

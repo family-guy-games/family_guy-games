@@ -4,7 +4,7 @@ const cues={
   charge:[2.4,1.14,.25],laser:[3.7,.45,.35],boom:[4.3,1.51,.39],
   crow:[6,1.29,.32],spark:[7.4,.8,.23],pop:[8.3,.73,.36],wind:[9.2,22,.22]
 }
-let soundCtx,soundBank,ambient,muted=false
+let soundCtx,soundBank,ambient,muted=SceneMusic.sfxMuted
 function prepareSound(){
   if(soundBank)return soundBank
   if(!window.AudioContext)return Promise.resolve(null)
@@ -32,12 +32,7 @@ function sfx(name,rate=1,volume=1){
     node.playbackRate.value=rate
     gain.gain.value=level*volume
     node.connect(gain).connect(soundCtx.destination)
-    if(name==='wind'){
-      if(ambient||mode!=='play')return
-      ambient=node
-      node.loop=true;node.loopStart=offset;node.loopEnd=offset+duration
-      node.start(0,offset)
-    }else node.start(0,offset,duration)
+    if(name!=='wind')node.start(0,offset,duration)
   })
 }
 function syncSound(){
@@ -46,9 +41,5 @@ function syncSound(){
     soundCtx.suspend()
     return
   }
-  if(started&&mode==='play'){
-    if(!ambient)sfx('wind')
-  }else if(ambient){
-    ambient.stop();ambient=null
-  }
+  if(started&&mode==='play')unlockSound()
 }

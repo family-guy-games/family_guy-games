@@ -35,6 +35,15 @@ for(const file of readdirSync('characters/maigei/assets').filter(f=>f.endsWith('
   art[id]='./'+name
   embedded[id]='data:image/webp;base64,'+data.toString('base64')
 }
+const junmanArt={},junmanEmbedded={}
+const junmanPath='characters/lengmian-junman/assets/action-poses.webp'
+if(existsSync(junmanPath)){
+  const data=readFileSync(junmanPath)
+  const name='junmanposes.'+createHash('sha256').update(data).digest('hex').slice(0,10)+'.webp'
+  skillImages.set(name,data)
+  junmanArt['junman-poses']='./'+name
+  junmanEmbedded['junman-poses']='data:image/webp;base64,'+data.toString('base64')
+}
 const adventure=read('core/adventure.js').replace('/* roster */',()=>json(roster))
 const validId=id=>/^[a-z][a-z0-9-]{0,39}$/.test(id??'')
 const trainingCode=read('core/training.js')
@@ -104,12 +113,12 @@ export function catalog({release=false}={}){
 export function launcher(levels,offline,preview=false,single=false,minis=miniCatalog()){
   const list=levels.map(({id,title,file,maxKills})=>({id,title,file,maxKills}))
   const released=minis.filter(m=>m.published)
-  const runtime=read('core/session.js')+'\n'+read('core/combat.js')+'\n'+read('core/skills.js')+'\n'+read('core/turns.js')+
-    '\nconst skillArt=kit.style==="blade"?'+json(offline?embedded:art)+':{}\n'+
+  const runtime=read('core/session.js')+'\n'+read('core/scene-music.js')+'\n'+read('core/combat.js')+'\n'+read('core/skills.js')+'\n'+read('core/junman-impact.js')+'\n'+read('core/turns.js')+
+    '\nconst skillArt=kit.style==="blade"?'+json(offline?embedded:art)+':run.hero==="lengmian-junman"?'+json(offline?junmanEmbedded:junmanArt)+':{}\n'+
     read('characters/maigei/cards.js')+'\n'+read('characters/maigei/view.js')
   new Script(runtime.replace('/* session */','{}'),{filename:'shared-runtime.js'})
   const host=read('platform/host.js').replace('/* config */',()=>json({list,preview,single,runtime,stickers:released.length?stickers:{},minis:released.map(({id,title,file})=>({id,title,file}))}))
-  const source=[trainingCode,hexCode,adventure,host,...(offline?levels:[]).map(l=>l.bundle),...(offline?released:[]).map(m=>m.bundle)].join(';\n')
+  const source=[trainingCode,hexCode,adventure,read('core/music.js'),host,...(offline?levels:[]).map(l=>l.bundle),...(offline?released:[]).map(m=>m.bundle)].join(';\n')
   return read('platform/index.html').replace('/* source */',()=>source)
 }
 

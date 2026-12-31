@@ -169,11 +169,11 @@ try{
   assert.equal(await game.evaluate(()=>{
     enemyTick(.01);const e=enemies[0],before=e.flight.t
     field=2;freeze=0;step(.1)
-    if(abs(before-e.flight.t-.02)>.0001)return false
+    if(abs(before-e.flight.t-.1)>.0001)return false
     const locked=JSON.stringify(e.flight)
     hexPaused=true;step(.5);hexPaused=false
     return locked===JSON.stringify(e.flight)
-  }),true,'force field slows the telegraph and hex choice freezes it')
+  }),true,'Cold K preserves real telegraph timing and hex choice freezes it')
 
   for(const [distance,height] of [[200,0],[100,110]]){
     await setup()

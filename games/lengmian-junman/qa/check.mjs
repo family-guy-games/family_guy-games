@@ -61,7 +61,12 @@ try{
     advance(.6);check(enemies.every(e=>e.spawn===0),'spawn finishes')
     reset();activate('kick');advance(1.1);check(hero.charge===1,'full charge')
     activate('punch');held.clear();release('kick');check(hero.act.type==='blast'&&hero.act.damage===60,'2+1')
-    reset();activate('punch');advance(.2);activate('kick');check(hero.act.type==='air','1+2')
+    reset();started=true
+    const victim=enemies.find(e=>[0,1].includes(e.type))
+    Object.assign(victim,{spawn:0,x:hero.x+120,y:hero.y,floor:hero.y,hp:1000,max:1000,delay:99,prep:0,swing:0})
+    activate('punch');for(let i=0;i<40&&!victim.junmanAir;i++)advance(1/120)
+    check(victim.junmanAir==='upper','1+2 actual U hit')
+    activate('kick');check(hero.act.type==='air'&&hero.act.junmanImpact==='slam'&&hero.act.junmanTarget===victim&&hero.cd.kick>0,'1+2 immediate slam')
     reset();activate('step');advance(.28);held.clear();activate('step');advance(.25)
     check(hero.steps===0&&hero.x>650,'dash')
     reset();started=true;hero.x=410;advance(2.2);check(shots.length,'ranged')
@@ -157,7 +162,7 @@ try{
     burrow(false);const lockAt=boss.t;activate('pause');advance(1)
     check(boss.t===lockAt&&boss.phase==='lock','pause holds the burrow')
     activate('accept');field=6
-    check(abs(span('lock')-.75/.2)<.02,'force field slows the burrow')
+    check(abs(span('lock')-.75)<.02,'Cold K does not slow the burrow')
     duel('rest',100);hero.dir=1;hero.hp=5;hero.inv=0
     Object.assign(boss,{rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
     action('hit',8,.2,0,122,25);strike(hero.act)
@@ -204,8 +209,8 @@ try{
     hero.hp=hero.maxHp;hero.x=boss.lane-102;boss.hp=220;advance(2.05)
     check(boss.rage&&boss.hp===224,'regenerate past half without reverting')
     activate('pause');advance(1);check(boss.hp===224,'pause stops healing')
-    activate('accept');hero.energy=100;activate('field');advance(2)
-    check(boss.hp===225,'field slows regeneration')
+    activate('accept');hero.energy=100;activate('field');const expectedRegen=boss.hp+Math.floor(boss.regen+boss.max*.005*2);advance(2)
+    check(boss.hp===expectedRegen,'Cold K preserves normal regeneration clock')
     boss.hp=boss.max-1;advance(3)
     check(boss.hp===boss.max,'healing capped at max')
     field=0;Object.assign(boss,{phase:'rest',t:0,y:arenaY,bombs:[]})
@@ -386,16 +391,20 @@ try{
     enemies=[guard,enemies.find(m=>m.type===berryType)];e=enemies[1]
     guard.x=e.x-40;guard.delay=9;guard.spawn=e.spawn=0;e.hp=0;e.dying=.1;hero.x=e.x-500;advance(.2)
     check(guard.hp===guard.max&&enemies.length===1&&!cleared,'burst spares other enemies and waits for the zone')
-    e=lone();e.hp=0;e.dying=berryDying;hero.x=e.x-900;field=6;advance(5.9)
-    check(e.dying>1&&!kills,'field slows the countdown')
-    advance(2.5)
+    e=lone();e.hp=0;e.dying=berryDying;hero.x=e.x-900;field=6;advance(berryDying-.1)
+    check(e.dying>0&&e.dying<.2&&!kills,'Cold K preserves normal countdown')
+    advance(.2)
     check(kills===1&&cleared,'field does not stall the burst')
     reset();enter(1)
     check(enemies.some(m=>m.type===berryType&&!m.dying&&m.hp===Difficulty.health(50))&&!kills&&!hero.poison,'retry restores berries')
     return 'Blueberry states OK'
   }))
   const run=await levelPage.evaluate(()=>{
+    // This is the original no-Hex numerical combat route. Disable actual
+    // generation in this isolated fixture, not the mandatory exit gate.
+    // The real drop/pick/replace/exit route is exercised in hex-exit-guide.mjs.
     Hex.open=()=>false
+    const dropHex=maybeDropHex;maybeDropHex=()=>{}
     reset()
     const keysAt=(...ks)=>{
       for(const k of [...held])if(!ks.includes(k)){held.delete(k);release(k)}
@@ -446,6 +455,7 @@ try{
       }
     }
     frame()
+    maybeDropHex=dropHex
     return {mode,kills,hp:hero.hp,elapsed,phases:[...phases],log:progress.slice(-4)}
   })
   console.log(run);assert.equal(run.mode,'won');assert.equal(run.kills,15)
@@ -514,8 +524,8 @@ try{
       return hero.y<530
     }finally{step=update;delete window.__qaJumpStep}
   }),'portrait touch starts a jump and moves the hero upward')
-  await mobile.waitForFunction(()=>ambient?.loop&&soundCtx.state==='running')
-  assert(await mobile.evaluate(()=>ambient.buffer.duration>=ambient.loopEnd-.01))
+  await mobile.waitForFunction(()=>!ambient&&soundCtx?.state==='running')
+  assert(await mobile.evaluate(async()=>{const clips=await soundBank;return !!clips&&clips.duration>9.03}),'battle SFX bank is decoded; no old wind loop')
   await tap(416,55)
   await mobile.waitForFunction(()=>muted&&soundCtx.state==='suspended')
   await tap(416,55)
@@ -551,7 +561,7 @@ try{
   await mobile.waitForFunction(()=>soundCtx.state==='suspended')
   await phone.touchscreen.tap(422+(775-640)*390/720,526*390/720)
   assert.equal(await mobile.evaluate(()=>mode),'play')
-  await mobile.waitForFunction(()=>soundCtx.state==='running'&&ambient?.loop)
+  await mobile.waitForFunction(()=>soundCtx.state==='running'&&!ambient)
   mkdirSync(screenshotDir,{recursive:true})
   const carrotPage=pathToFileURL(screenshotDir+'/carrot-rescue.html').href
   writeFileSync(screenshotDir+'/carrot-rescue.html',launcher([pack('carrot-rescue')],true,true))
@@ -840,10 +850,12 @@ try{
   await assetsReady(farm)
   assert.equal(await farm.evaluate(()=>{
     startCarrot();started=true
-    activate('punch');for(let j=0;j<6;j++)step(1/120)
-    const punched=hero.act&&hero.act.type==='punch'
+    const victim=enemies.find(e=>[0,1,5,6].includes(e.slotType??e.type))||enemies[0]
+    Object.assign(victim,{spawn:0,x:hero.x+120,y:hero.y,floor:hero.y,hp:1000,max:1000,delay:99,prep:0,swing:0})
+    activate('punch');for(let j=0;j<40&&!victim.junmanAir;j++)step(1/120)
+    const punched=victim.junmanAir==='upper'&&hero.act?.type==='punch'
     activate('kick')
-    return punched&&hero.act&&hero.act.type==='air'
+    return punched&&hero.act?.type==='air'&&hero.act.junmanImpact==='slam'&&hero.act.junmanTarget===victim&&hero.cd.kick>0
   }),true)
   await p.goto(carrotPage)
   await p.getByText('麦给',{exact:true}).click()
@@ -986,17 +998,17 @@ try{
   await farm.evaluate(()=>{unlockSound();syncSound()})
   await farm.waitForFunction(()=>soundCtx&&soundCtx.state==='running',null,{polling:50})
   await farm.evaluate(()=>soundBank)
-  await farm.waitForFunction(()=>ambient&&ambient.loop,null,{polling:50})
+  assert.equal(await farm.evaluate(()=>ambient),undefined,'old wind ambience must not start')
   await farm.evaluate(()=>activate('pause'))
   await farm.waitForFunction(()=>soundCtx.state==='suspended',null,{polling:50})
   await farm.evaluate(()=>{activate('accept');unlockSound();syncSound()})
-  await farm.waitForFunction(()=>soundCtx.state==='running'&&ambient&&ambient.loop,null,{polling:50})
+  await farm.waitForFunction(()=>soundCtx.state==='running'&&!ambient,null,{polling:50})
   await farm.evaluate(()=>activate('mute'))
   assert.equal(await farm.evaluate(()=>muted),true)
   await farm.waitForFunction(()=>soundCtx.state==='suspended',null,{polling:50})
   await farm.evaluate(()=>{activate('mute');unlockSound();syncSound()})
   assert.equal(await farm.evaluate(()=>muted),false)
-  await farm.waitForFunction(()=>soundCtx.state==='running'&&ambient&&ambient.loop,null,{polling:50})
+  await farm.waitForFunction(()=>soundCtx.state==='running'&&!ambient,null,{polling:50})
 
   await phone.setViewportSize({width:390,height:844})
   await phone.goto(touchCarrotPage)

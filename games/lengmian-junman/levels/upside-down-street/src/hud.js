@@ -21,7 +21,7 @@ function status(){
   oval(56,47,50,50,'#ff9a33',ink,5);c.clip()
   const [x,y,w]=fighter.crop
   c.drawImage(art.portrait,x,y,w,w,5,-3,102,102);end()
-  if(field||p.haste)text(field?'力场  '+field.toFixed(1)+'s':'加速  '+hero.haste.toFixed(1)+'s',234,127,22,field?mint:yellow,6)
+  if(field||p.haste)text(field?(run.hero==='lengmian-junman'&&hero.fieldCharge?'蓄拳 '+hero.fieldCharge.time.toFixed(1)+' / 1.1s':(run.hero==='lengmian-junman'&&!hero.fieldBurstUsed?'按住K聚力 ':'力场 ')+field.toFixed(1)+'s'):'加速  '+hero.haste.toFixed(1)+'s',234,127,22,field?mint:yellow,6)
   if(p.poison){
     // Sit below bladeStatus()'s hints (y<=183) so the two never cover each other.
     ribbon(61,196,242,44,ink)
@@ -67,20 +67,20 @@ function status(){
 function skill(key,x,y,w,binding,name,col){
   if(key==='back'&&canEquip()){key='book';binding='H';name='海克斯'}
   const pressed=held.has(key),cd=hero.cd[key==='back'&&sword()?'lasso':key]
-  const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:Hex.canTooth(hero,teeth))||key==='field'&&(field||hero.energy<100||sword()&&blade.sword.boost)
+  const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:Hex.canTooth(hero,teeth))||key==='field'&&!(run.hero==='lengmian-junman'&&field&&!hero.fieldBurstUsed)&&(field||hero.energy<100||sword()&&blade.sword.boost)
   // 靠近发球并按住普攻 0.8 秒后，普攻键显示「拾取」和到 1.5 秒确认的进度条。
-  const pick=key==='attack'?Hex.holdUi(pickupOrb()?.hold):0
+  const pick=key==='attack'?pickupFeedback():null
   hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
   move(x,y+(pressed?4:0),0,1,touch?1.32:1)
   ribbon(-w/2+3,-29,w-7,70,ink)
   ribbon(-w/2+3,-36,w-7,70,off?'#5b536c':col)
   const t=key==='field'?(sword()?blade.sword.boost:field):cd
-  if(key==='field')name=sword()?kit.ultimate.name:hero.energy===100?'力场就绪':'力场 '+hero.energy+'%'
-  const desc=pick?'拾取':off&&t?t.toFixed(1):name
-  text(desc,0,touch?pick?-9:0:pick?-2:8,pick?22:touch?23:21,off&&!pick?white:ink,0,w-26)
-  if(pick){
+  if(key==='field')name=sword()?kit.ultimate.name:hero.fieldCharge?'蓄拳':run.hero==='lengmian-junman'&&field&&!hero.fieldBurstUsed?'爆拳':hero.energy===100?'力场就绪':'力场 '+hero.energy+'%'
+  const desc=pick?'拾取':key==='field'&&hero.fieldCharge?'蓄拳':off&&t?t.toFixed(1):name
+  text(desc,0,touch?pick&&!pick.instant?-9:0:pick&&!pick.instant?-2:8,pick?22:touch?23:21,off&&!pick?white:ink,0,w-26)
+  if(pick&&!pick.instant){
     rect(-w/2+20,touch?9:13,w-40,10,ink)
-    rect(-w/2+23,touch?11:15,(w-46)*pick,6,yellow)
+    rect(-w/2+23,touch?11:15,(w-46)*pick.progress,6,yellow)
   }
   if(!touch){
     ribbon(-26,-46,52,26,ink)
@@ -137,10 +137,10 @@ function modal(){
   if(pause){
     const lines=[
       touch?'左侧移动，点两次跳跃可二段跳，按住普攻连击':'A / D 移动　空格二段跳　按住 J 连击　F 回牙',
-      touch?'被击退时点回牙，瞬移回原地打出上勾拳':'U 冲拳　I 蓄踢　O 顺身两段　K 动漫力场',
-      '冲拳起跳 → 接蓄踢，打出凌空飞踢',
-      '按住蓄踢加速 → 按冲拳，打出范围冲击波',
-      '命中攒能，轻击 +5，重击 +10，满 100 可开力场',
+      touch?'被击退时点回牙，瞬移回原地打出上勾拳':(run.hero==='lengmian-junman'?'U 上勾拳　I 蓄踢　O 顺身两段　K 加速 / 爆拳':'U 冲拳　I 蓄踢　O 顺身两段　K 动漫力场'),
+      (run.hero==='lengmian-junman'?'U 上勾拳后按 I 直接下砸，不用蓄力':'冲拳起跳 → 接蓄踢，打出凌空飞踢'),
+      (run.hero==='lengmian-junman'?'独立长按 I 满蓄击飞，蓄力按 U 冲击波':'按住蓄踢加速 → 按冲拳，打出范围冲击波'),
+      run.hero==='lengmian-junman'?'K 满能攻移速+50%，再长按 K 吸怪，松手/满蓄爆拳':'命中攒能，轻击 +5，重击 +10，满 100 可开力场',
       boss?'躲过俯冲，落地反击。跳过激光或绕到背后。':'纯爱雏鸡摇旗时强化同伴，蓄力后直线冲锋；跳跃躲避'
     ]
     if(sword()){
@@ -175,14 +175,16 @@ function modal(){
   choice(pause||retry?775:640,'accept',pause?'继续战斗':retry?'重战凶鸡':'再来一局',mint)
 }
 function frame(){
+  SceneMusic.sync(mode!=='play'||hexPaused||Training.paused()||!!deck?.book,!!boss)
   c.setTransform(canvas.width/1280,0,0,canvas.height/720,0,0)
   c.lineJoin=c.lineCap='round'
   buttons=[]
   if(deck?.book)return bladeView.drawBook()
   scene();status()
-  if(mode==='play')controls()
+  if(mode==='play'){controls();Hex.drawExitGuide(c,hexOrbs,hero.x,cam,o=>o.y,clock)}
   else if(mode==='dying')buttons=[]
   else {buttons=[];modal()}
+  SceneMusic.draw(c);hit(377,92,78,66,'music')
 }
 const chapter=Number.isInteger(+practice)&&+practice>=1&&+practice<=healthPercent.length?+practice:1
 reset(practice==='boss')

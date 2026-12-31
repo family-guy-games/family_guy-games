@@ -7,6 +7,14 @@
   window.registerLevel=(id,page)=>pages.set(id,page)
   window.registerMiniGame=(id,page)=>miniPages.set(id,page)
   const root=document.querySelector('main')
+  const music=createGameMusic(),audioKey='junman.audio.v1'
+  let audioPrefs={music:true,sfx:true},sceneAudioState='stage'
+  try{const saved=JSON.parse(localStorage.getItem(audioKey));if(saved)audioPrefs={music:saved.music!==false,sfx:saved.sfx!==false}}catch{}
+  music.setEnabled(audioPrefs.music)
+  const saveAudio=()=>{try{localStorage.setItem(audioKey,JSON.stringify(audioPrefs))}catch{}}
+  addEventListener('pointerdown',()=>music.unlock(),{capture:true})
+  addEventListener('keydown',()=>music.unlock(),{capture:true})
+  function musicSetting(on){audioPrefs.music=!!on;music.setEnabled(on);saveAudio();try{frame?.contentWindow?.postMessage({type:'music-setting',enabled:on},'*')}catch{}}
   const param=new URL(location.href).searchParams.get('practice')
   const practice=!preview&&/^(boss|[1-6])$/.test(param)?param:null
   const key='junman.v1:'+location.pathname
@@ -65,6 +73,8 @@
     for(const node of [...root.children])if(node!==keep)node.remove()
   }
   function screen(title,followCanvas=false){
+    music.track('menu');music.resume()
+    sceneAudioState='stage'
     screenEpoch++
     closeLoader()
     closeHex()
@@ -224,6 +234,12 @@
     b.onclick=()=>{if(b.isConnected)fn()}
     return b
   }
+  // Append after the original menu actions so selection/continue keep the
+  // first focusable button and existing keyboard/DOM navigation.
+  function menuMusicButton(){
+    const musicButton=button(audioPrefs.music?'♪ 音乐开':'♪ 音乐关',()=>{musicSetting(!audioPrefs.music);musicButton.textContent=audioPrefs.music?'♪ 音乐开':'♪ 音乐关'})
+    musicButton.className='music-menu-button'
+  }
   function summary(hp=run.hp){
     const s=Adventure.stats(run)
     element('p',Adventure.roster[run.hero].name+' · Lv.'+s.level+' · 生命 '+hp+'/'+s.maxHp+' · 经验 '+run.xp)
@@ -289,6 +305,7 @@
       }
     }
     element('p','J 普攻　U / I / O 主动技能　F 回牙 / 捆绑　K 大招')
+    menuMusicButton()
     row.querySelector('button:not(:disabled)')?.focus({preventScroll:true})
   }
   function home(){
@@ -313,6 +330,7 @@
       button('重新选人',select)
       button('返回',home)
     })
+    menuMusicButton()
   }
   function pickUpgrade(title,note,done,hp,followCanvas=true){
     screen(title,followCanvas)
@@ -381,6 +399,7 @@
   // The iframe spans the viewport under each reward dialog. Seal both hit
   // testing and focus before waiting for a compositor frame to land.
   function sealGame(sealed){
+    if(sealed)music.pause();else if(sceneAudioState!=='pause')music.resume()
     if(!frame)return
     frame.inert=sealed
     frame.style.pointerEvents=sealed?'none':''
@@ -727,7 +746,7 @@
     tip.className='hex-pickup-guide'
     tip.setAttribute('role','status')
     element('span','首次掉落海克斯',tip)
-    element('strong','靠近法球，长按普攻拾取海克斯',tip)
+    element('strong','靠近法球：清场后按普攻拾取，战斗中长按',tip)
     setTimeout(()=>wrap.remove(),6500)
   }
   function failure(title,followCanvas=true){
@@ -797,6 +816,7 @@
     miniBackground=null
     const item=list.find(l=>l.id===run.stage)
     screen(item.title)
+    music.track(null)
     const session=active={}
     const abort=typeof AbortController==='function'?new AbortController():null
     const ui=loader=createLoader(item.title,()=>{
@@ -811,6 +831,8 @@
     },()=>{
       if(active!==session||!frame)return
       try{frame.contentWindow?.postMessage({type:'go'},'*')}catch{}
+      music.track(sceneAudioState==='boss'?'boss':item.id)
+      if(sceneAudioState==='pause')music.pause();else music.resume()
       pumpReward()
     })
     function start(){
@@ -822,7 +844,7 @@
       node.title=item.title
       node.sandbox='allow-scripts'
       node.inert=true
-      const init=JSON.stringify({run,debug,practice,canPlayMini:!practice&&minis.length>0,preview:preview&&!single}).replaceAll('<','\\u003c')
+      const init=JSON.stringify({run,debug,practice,canPlayMini:!practice&&minis.length>0,preview:preview&&!single,audioPrefs}).replaceAll('<','\\u003c')
       node.srcdoc=pages.get(item.id).replace('/* runtime */',()=>{
         const shared='const Training=('+createSkillTraining.toString()+')();\n'+
           'const createMaigeiCardGroups='+createMaigeiCardGroups.toString()+';\n'+
@@ -909,6 +931,17 @@
   addEventListener('message',e=>{
     if(!frame||e.source!==frame.contentWindow)return
     const msg=e.data
+    if(msg?.type==='music-gesture'&&!mini){music.unlock();return}
+    if(msg?.type==='music-toggle'&&!mini)return musicSetting(msg.enabled===true)
+    if(msg?.type==='sfx-setting'&&!mini){audioPrefs.sfx=msg.enabled===true;saveAudio();return}
+    if(msg?.type==='music-state'&&!mini){
+      if(!['pause','boss','stage'].includes(msg.state))return
+      sceneAudioState=msg.state
+      if(loader)return
+      if(frame?.inert||msg.state==='pause')music.pause()
+      else if(msg.state==='boss'||msg.state==='stage'){music.track(msg.state==='boss'?'boss':run?.stage);music.resume()}
+      return
+    }
     if(mini){
       if(msg?.type==='win')return miniReward()
       if(msg?.type==='lose'||msg?.type==='exit'||msg?.type==='error')return failure('挑战失败',false)

@@ -2,6 +2,7 @@ function hexFieldActive(){return field>0||!!(sword()&&(blade?.sword.boost>0||bla
 function walk(){return +held.has('right')-held.has('left')}
 function action(type,pose,time,travel,range,damage,lift=0,area=false){
   const p=hero
+  p.junmanUpperReady=run.hero==='lengmian-junman'&&type==='punch'
   const tune=Hex.cast(p,type,{inField:field>0,ground:!!p.ground})
   p.act={type,pose,time,left:time,travel:travel*(tune.travelScale||1),range:range*Hex.rangeScale(type),damage,lift,area,slot:Combat.skillSlot(type),hit:new Set(),hexChainBonus:tune.chainBonus||0}
   if(tune.immuneBonus)p.inv=Math.max(p.inv||0,.25+tune.immuneBonus)
@@ -50,7 +51,7 @@ function foeInReach(p){
 function canPickupOrb(p){
   if(mode!=='play'||hexPaused||Training.paused())return false
   if(deck?.book)return false
-  if(!p.ground||p.vy!==0||p.stun>0||p.act||p.charge||walk())return false
+  if(!p.ground||p.vy!==0||p.stun>0||p.act||p.charge||p.fieldCharge||walk())return false
   return !(sword()&&(blade?.move||blade?.charge))
 }
 // 旧关卡分支的预览会混用最新引擎，可能没有 side.nearOrb：沿用它原本固定的发球位置判定，
@@ -69,6 +70,33 @@ function pickupOrb(){
   }
   return null
 }
+// Quick pickup only in a fully cleared district, never during a boss or
+// special interaction. A fresh press opens one nearby orb; a held attack
+// crossing the clear boundary cannot silently open the reward picker.
+function quickPickupReady(){
+  return !boss&&cleared&&!enemies.length&&(side.quickPickupAllowed?.()??true)
+}
+function quickPickupOrb(){return quickPickupReady()?pickupOrb():null}
+function pickupFeedback(){
+  const orb=pickupOrb()
+  if(!orb)return null
+  return Hex.pickupUi(orb,quickPickupReady())
+}
+// A dead foe may have been knocked beyond its small platform; land the
+// orb on a real surface in its current district so the gate is never a trap.
+function safeHexOrb(e,road,x=e.x){
+  const [a,b,y,ledges]=road
+  x=Math.max(a+38,Math.min(b-38,x))
+  const same=ledges.find(([left,top,w])=>Math.abs(top-e.floor)<1&&x>=left+10&&x<=left+w-10)
+  const floor=(same?same[1]:y)-43
+  return {x,y:Math.min(e.y-e.h*.55,floor-8),vy:-250,floor,phase:e.x*.013,hold:0}
+}
+function blockHexExit(p,edge,orbs){
+  const attempt=p.x>=edge
+  if(!Hex.exitGate(orbs,attempt)||!attempt)return false
+  p.x=edge
+  return true
+}
 function finishCharge(punch){
   if(sword()){blade.release();syncBlade();return}
   const p=hero,q=p.charge
@@ -80,20 +108,27 @@ function finishCharge(punch){
     action('blast',13,.34,62,spec.range+q*spec.extra,damage,400,true)
     p.act.charged=true
     p.act.full=q>=.9;p.act.heavy=true
+    if(run.hero==='lengmian-junman')Object.assign(p.act,{junmanImpact:'blast',junmanCharge:q})
     label(p.x,p.y-150,'蓄力冲击拳！',yellow)
   }else{
     action('kick',12,.34,spec.travel+spec.extra*q,123,damage,310)
     p.act.charged=q>=.35
     p.act.full=q>=.9;p.act.heavy=true
+    if(run.hero==='lengmian-junman')Object.assign(p.act,{junmanImpact:q>=.9?'kick':'release',junmanCharge:q})
   }
 }
 function press(k){
   if(mode!=='play'||hexPaused||Training.paused())return
   const p=hero
-  if(k==='field'&&(field||p.energy<100))return
+  if(k==='field'&&(field?run.hero!=='lengmian-junman'||p.fieldBurstUsed:p.energy<100))return
   started=true
   if(side.feed?.(k))return
   if(k==='attack'){
+    const orb=quickPickupOrb()
+    if(orb){
+      if(Hex.open()){orb.used=true;hexOrbs=hexOrbs.filter(o=>!o.used);hexPaused=true;clearInput()}
+      return
+    }
     if(pickupOrb())return
     clearHexHold()
   }
@@ -110,7 +145,13 @@ function press(k){
     return
   }
   if(k==='attack')recoverAttack(p)
-  if(p.stun>0)return
+  if(p.stun>0||p.fieldCharge)return
+  if(k==='field'&&field&&run.hero==='lengmian-junman'){
+    if(walk())p.dir=walk()
+    p.fieldBurstUsed=true;cancelCharge();p.act=null
+    p.fieldCharge=JunmanImpact.beginFieldCharge(p.x,p.dir)
+    label(p.x,p.y-165,'聚力爆拳！',yellow,33);sfx('charge',1.1,.40);return
+  }
   if(p.charge){
     if(k==='punch'&&!p.cd.punch)finishCharge(true)
     return
@@ -118,16 +159,27 @@ function press(k){
   if(k==='field'){
     sfx('boom',.72);sfx('spark',.78)
     if(!Combat.ultimate(p))return
-    field=Combat.ultimateDuration(p,kit.ultimate.duration);shake=8
+    field=Combat.ultimateDuration(p,kit.ultimate.duration);p.fieldBurstUsed=false;shake=8
     Hex.cast(p,'field',{inField:true})
     Hex.fieldStart(p)
     label(p.x,p.y-235,'动漫力场！',yellow,37)
     return
   }
-  if(k==='kick'&&p.act?.type==='punch'&&!p.cd.kick){
-    p.cd.kick=cooldown.kick;p.vy=230
-    action('air',...kit.scroll.air);label(p.x,p.y-130,'凌空飞踢',yellow)
-    return
+  if(k==='kick'&&!p.cd.kick){
+    const cold=run.hero==='lengmian-junman',upper=p.act?.type==='punch'
+    if(cold&&!p.ground&&(upper||!p.act&&p.junmanUpperReady)){
+      const target=enemies.find(e=>JunmanImpact.upperTarget(e)&&Math.abs(e.x-p.x)<=kit.scroll.air[3]*Hex.rangeScale('air')+35&&(upper?p.act.hit.has(e):true))
+      if(target){junmanSlam(target);return}
+      // Buffer fast U+I only through the initial U strike. Even a missed U
+      // must follow with a visible empty slam rather than swallowing I.
+      if(upper&&!p.act.hit.size&&p.act.time-p.act.left<.12){p.act.slamQueued=true;return}
+      junmanSlam(null);return
+    }
+    if(upper){
+      p.cd.kick=cooldown.kick;p.vy=230
+      action('air',...kit.scroll.air);if(cold)p.act.junmanImpact='air';label(p.x,p.y-130,'凌空飞踢',yellow)
+      return
+    }
   }
   // A held basic attack must not lock out skills or platform jumps.
   if(p.act?.type==='hit'){
@@ -142,8 +194,9 @@ function press(k){
   if(k==='attack')attack()
   if(k==='punch'&&!p.cd.punch){
     p.cd.punch=cooldown.punch
-    p.vy=-515;p.ground=false;p.jumps=max(1,p.jumps)
+    p.vy=run.hero==='lengmian-junman'?-630:-515;p.ground=false;p.jumps=max(1,p.jumps)
     action('punch',...kit.scroll.punch)
+    if(run.hero==='lengmian-junman')p.act.junmanImpact='upper'
   }
   if(k==='kick'&&!p.cd.kick&&p.ground)p.charge=.001
   if(k==='step'&&p.steps>0){
@@ -159,7 +212,12 @@ function revive(){
   // at the exact spot where the hero fell. Other levels keep the shared revive.
   const restarted=side.revive?.()
   if(!restarted)Combat.revive(hero,kills)
-  Object.assign(hero,{stun:0,knock:0,vy:0,inv:2})
+  if(run.hero==='lengmian-junman'){
+    JunmanImpact.cancelPending(boss?[...enemies,boss]:enemies)
+    if(hero.act?.junmanImpact||hero.act?.junmanFieldBurst)hero.act=null
+    hero.fieldBurstUsed=true;field=0
+  }
+  Object.assign(hero,{stun:0,knock:0,vy:0,inv:2,junmanLanding:false})
   cooldown=Combat.cooldown(hero)
   mode='play'
   syncSound()
@@ -187,7 +245,7 @@ function damage(d,dir,fall=false,source=null,kind='melee'){
     p.hp=max(1,p.hp);p.inv=1.6
     label(p.x,p.y-176,'不屈！',yellow,32)
   }
-  p.vy=-230;p.ground=false;p.act=null;p.charge=p.chain=0
+  cancelFieldCharge();p.junmanLanding=false;p.vy=-230;p.ground=false;p.act=null;p.charge=p.chain=0
   if(sword()){
     engaged=true
     blade.interrupt()
@@ -279,7 +337,7 @@ function hexStep(dt){
   const hx=Hex.tick(p,dt,{inField:hexFieldActive(),canField:!hexFieldActive()&&p.energy>=100,
     standing:!!(p.ground&&!p.move&&!p.act&&!p.charge&&!p.stun&&!(held.has('attack')&&!sword()))})
   if(hx.openField&&!field&&p.energy>=100&&Combat.ultimate(p)){
-    field=Combat.ultimateDuration(p,kit.ultimate.duration);shake=8
+    field=Combat.ultimateDuration(p,kit.ultimate.duration);p.fieldBurstUsed=false;shake=8
     Hex.cast(p,'field',{inField:true})
     Hex.fieldStart(p)
     label(p.x,p.y-230,'自动力场！',yellow,30)
@@ -415,9 +473,46 @@ function stepBlade(dt){
   if(hero.act?.type==='flash'&&clock-(ghosts.at(-1)?.t||0)>.032)
     ghosts.push({x:hero.x,y:hero.y,t:clock,pose:hero.act.pose,dir:hero.dir})
 }
+function junmanSlam(target){
+  const p=hero
+  p.cd.kick=cooldown.kick;p.vy=target?230:520;if(target)p.dir=sign(target.x-p.x||p.dir)
+  action('air',...kit.scroll.air)
+  Object.assign(p.act,{junmanImpact:'slam',junmanTarget:target});p.junmanLanding=true
+  label(p.x,p.y-130,'下砸！',yellow)
+}
+function junmanHeroLand(p){
+  JunmanImpact.heroLanded(p,()=>{JunmanImpact.queueSlam(fx,p.x,p.y-5,false);shake=max(shake,7)})
+}
+function cancelFieldCharge(){
+  if(hero?.fieldCharge){JunmanImpact.releasePull(hero.fieldCharge);hero.fieldCharge=null}
+}
+function releaseFieldCharge(){
+  const p=hero,c=p.fieldCharge
+  if(!c)return false
+  if(p.stun||mode!=='play'||hexPaused||Training.paused()){cancelFieldCharge();return false}
+  const power=JunmanImpact.fieldPower(c.time);p.dir=c.dir
+  cancelFieldCharge()
+  const edge=p.dir>0?cam+1280-52:cam+52
+  action('fieldblast',13,.42,0,Math.max(0,(edge-p.x)*p.dir),power.damage)
+  Object.assign(p.act,JunmanImpact.fieldSpec(p.x,p.dir,edge),{fieldStun:power.stun,fieldPower:power.power,fieldFull:power.power===1});p.act.range=p.act.reach
+  label(p.x,p.y-165,'爆拳！',yellow,36);sfx('heavy',.8)
+  return true
+}
+function stepFieldCharge(dt){
+  const p=hero,c=p.fieldCharge
+  if(!c)return false
+  if(p.stun||mode!=='play'){cancelFieldCharge();return false}
+  c.time=Math.min(JunmanImpact.FIELD_CHARGE,c.time+dt*(Hex.fieldChargeSpeed?.()||1))
+  if(!boss&&p.ground)JunmanImpact.gather(c,enemies,p.x,c.dir,dt,false,
+    e=>fieldPullEligible(e,p), (e,x)=>fieldEdge(e,{fieldEdge:x}),
+    e=>{e.prep=e.swing=0;e.delay=Math.max(e.delay||0,.24);e.stun=Math.max(e.stun||0,.20);if(e.lovePhase){e.lovePhase='rest';e.loveTime=e.rest;e.rushFrom=null}})
+  if(c.time>=JunmanImpact.FIELD_CHARGE){releaseFieldCharge();return false}
+  return true
+}
 function cancelCharge(){
+  cancelFieldCharge()
   if(sword()&&blade)blade.charge=null
-  if(hero)hero.charge=0
+  if(hero){hero.charge=0;hero.junmanUpperReady=false;if(hero.act)delete hero.act.slamQueued}
 }
 function stunSurvivor(a,e){
   if(a.type!=='dragon'||e.hp<=0)return
@@ -437,14 +532,16 @@ function recoverAttack(p){
 }
 function stepSkills(dt){
   const p=hero
+  if(p.ground)p.junmanUpperReady=false
   if(sword()){stepBlade(dt);hexStep(dt);return}
   if(teeth&&(teeth.life-=dt)<=0)teeth=null
   for(const k in p.cd)p.cd[k]=max(0,p.cd[k]-dt)
   if(!p.cd.step)p.steps=Hex.stepCharges(2)
   else p.steps=Math.min(p.steps,Hex.stepCharges(2))
   p.stun=max(0,p.stun-dt);p.inv=max(0,p.inv-dt);p.chain-=dt
-  const dir=walk(),speed=field?2:1
+  const dir=walk(),speed=field?(run.hero==='lengmian-junman'?1.5:2):1
   p.move=false
+  if(p.fieldCharge&&stepFieldCharge(dt)){hexStep(dt);return}
   if(held.has('attack'))recoverAttack(p)
   if(p.stun)p.x+=p.knock*dt
   else{
@@ -455,8 +552,18 @@ function stepSkills(dt){
       if(a.travel>100&&clock-(ghosts.at(-1)?.t||0)>.032)ghosts.push({x:p.x,y:p.y,t:clock,pose:a.pose,dir:p.dir})
       p.x+=p.dir*a.travel*delta/a.time
       a.left-=delta
-      if(a.left<a.time*.87)strike(a)
-      if(a.left<=0)p.act=null
+      if(a.junmanFieldBurst?a.left<a.time-JunmanImpact.FIELD_WIND:a.left<a.time*.87){
+        if(a.junmanFieldBurst&&!a.fieldLocked){
+          const edge=a.dir>0?cam+1280-52:cam+52
+          Object.assign(a,JunmanImpact.fieldSpec(p.x,a.dir,edge),{fieldLocked:true});a.range=a.reach
+        }
+        strike(a)
+        if(a.slamQueued&&p.act===a&&!p.stun&&!p.cd.kick){
+          const target=[...a.hit].find(e=>enemies.includes(e)&&JunmanImpact.upperTarget(e))
+          if(target||a.hit.size||a.time-a.left>=.12){junmanSlam(target||null);hexStep(dt);return}
+        }
+      }
+      if(a.left<=0&&p.act===a)p.act=null
     }else{
       if(dir)p.dir=dir
       if(p.charge){

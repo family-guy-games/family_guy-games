@@ -716,7 +716,10 @@ try{
     return out
   })
   const setupOrb=air=>level.evaluate(air=>{
-    boss=null;enemies=[];shots=[];fruit=[];hexOrbs=[];hexPaused=false;started=true
+    boss=null;enter(0);shots=[];fruit=[];hexOrbs=[];hexPaused=false;started=true
+    // Keep a remote live enemy: this contract tests combat-time long hold,
+    // not the new quick-pickup action in a cleared district.
+    enemies=[enemies[0]];Object.assign(enemies[0],{hp:999,x:1000,spawn:0,stun:999,prep:0,delay:999,push:0})
     hero.x=300;hero.y=roads[0][2];hero.dir=1;hero.vy=0;hero.ground=true;hero.inv=999
     hero.act=null;hero.charge=0;hero.stun=0
     const floor=hero.y-66
@@ -1468,14 +1471,14 @@ try{
     for(let i=0;i<30;i++)api.update(1/120)
     api.release('KeyD')
     for(let i=0;i<200&&api.between>.15;i++)api.update(1/120)
-    const inReach=!!api.pickupOrb()
-    api.press('KeyJ','jab');api.update(.1);api.release('KeyJ')
-    const cancelled=api.hexOrbs[0].hold
+    const inReach=!!api.pickupOrb(),before=api.hexOrbs.length,wasPaused=api.hexPaused
     api.press('KeyJ','jab')
+    const immediate={paused:api.hexPaused,orbs:api.hexOrbs.length}
+    api.release('KeyJ');api.press('KeyJ','jab')
     for(let i=0;i<182;i++)api.update(1/120)
-    return {inReach,cancelled,paused:api.hexPaused,orbs:api.hexOrbs.length,safe:api.between>0}
+    return {inReach,before,wasPaused,immediate,paused:api.hexPaused,orbs:api.hexOrbs.length,safe:api.between>0}
   })
-  assert.deepEqual(intermission,{inReach:true,cancelled:0,paused:true,orbs:0,safe:true})
+  assert.deepEqual(intermission,{inReach:true,before:1,wasPaused:false,immediate:{paused:true,orbs:0},paused:true,orbs:0,safe:true})
   await heatRulePage.close()
   console.log('热量城实际普攻范围、上下层判定、跳跃/受击/冲刺/蓄力及松手暂停即时清零通过')
 
@@ -1490,7 +1493,10 @@ try{
   await phoneLevel.evaluate(()=>Promise.all(assets))
   await phoneLevel.waitForFunction(()=>playable,null,{timeout:4000})
   await phoneLevel.evaluate(()=>{
-    boss=null;enemies=[];shots=[];fruit=[];hexOrbs=[];hexPaused=false;started=true
+    boss=null;enter(0);shots=[];fruit=[];hexOrbs=[];hexPaused=false;started=true
+    // Keep a remote live enemy: this contract tests combat-time long hold,
+    // not the new quick-pickup action in a cleared district.
+    enemies=[enemies[0]];Object.assign(enemies[0],{hp:999,x:1000,spawn:0,stun:999,prep:0,delay:999,push:0})
     hero.x=300;hero.y=roads[0][2];hero.vy=0;hero.ground=true;hero.inv=999
     hero.act=null;hero.charge=0;hero.stun=0
     hexOrbs=[{x:hero.x,y:hero.y-66,vy:0,floor:hero.y-66,phase:0,hold:0}]
