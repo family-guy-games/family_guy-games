@@ -88,7 +88,6 @@ const Disc=(()=>{
       if(!off&&!solid)shape('M18 -32L23 -25L35 -29L29 -20L35 -15L23 -16Z',white,null)
     }
     c.restore()
-    if(caption){c.font='900 17px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillStyle=solid?dark:white;c.fillText(caption,0,H/2-17,W-14)}
     if(progress!=null){c.fillStyle=dark;c.fillRect(-W/2+9,H/2-9,W-18,5);c.fillStyle='#ffe047';c.fillRect(-W/2+9,H/2-9,(W-18)*Math.max(0,Math.min(1,progress)),5)}
     c.restore()
     target.save()
@@ -96,6 +95,15 @@ const Disc=(()=>{
     target.translate(cx,cy+(on?4:0))
     target.scale(.85,.85)
     target.drawImage(layer,-84,-72)
+    // Caption is painted on the real game canvas at the same transformed
+    // location as its key, not an invisible duplicate or a test-only label.
+    if(caption){
+      target.transform(1,0,-.07,1,0,0)
+      target.font='900 17px system-ui'
+      target.textAlign='center';target.textBaseline='middle'
+      target.fillStyle=solid?dark:white
+      target.fillText(caption,0,H/2-17,W-14)
+    }
     target.restore()
   }
   function pad(key,name,color){const [x,y,w]=slots[ids(key)];return [key,x,y,w,'',name,color]}

@@ -11,12 +11,16 @@ try{
   page.on('pageerror',error=>errors.push(error.stack))
   await page.goto(url)
   const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)))
-  async function ready(){
+  async function ready(expectFocus=true){
     await page.waitForSelector('iframe')
     const frame=page.frames()[1]
     await frame.waitForFunction(()=>typeof assets!=='undefined',null,{polling:20,timeout:6000})
     await frame.evaluate(()=>Promise.all(assets))
     await page.locator('.loading').waitFor({state:'detached',timeout:8000})
+    // The host sends the asynchronous 'go' message after removing the loader.
+    // Await the actual input gate and host focus before sending Escape.
+    await frame.waitForFunction(()=>typeof playable!=='undefined'&&playable,null,{polling:30,timeout:6000})
+    if(expectFocus)await page.waitForFunction(()=>document.activeElement===document.querySelector('iframe'),null,{polling:30,timeout:6000})
     return frame
   }
   for(const stage of ['upside-down-street','carrot-rescue']){
@@ -109,7 +113,7 @@ try{
   assert.equal(afterError.hex.stacks.dragon,7)
   rejectDecode=false
   await page.getByRole('button',{name:'重试本关'}).click()
-  let frame=await ready()
+  let frame=await ready(false)
   await page.waitForSelector('.hex-layer:not(.skill-layer)',{timeout:5000})
   assert.deepEqual(await page.locator('.hex-layer .hex-choice').evaluateAll(els=>els.map(el=>el.dataset.hexId)),offered,
     'retry reopens the same unopened hex offer')
