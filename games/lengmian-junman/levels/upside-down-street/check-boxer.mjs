@@ -34,17 +34,17 @@ try{
       return {name:e.name,hp:e.hp,power:e.power,wind:e.wind,speed:e.speed,reach:e.reach,
         count:roads.flatMap(r=>r[4]).filter(([type])=>type===0).length}
     })
-    assert.deepEqual(stats,{name:'忧郁拳手',hp:49,power:7,wind:.5,speed:116,reach:101,count:4})
+    assert.deepEqual(stats,{name:'忧郁拳手',hp:49,power:10,wind:.24,speed:176,reach:120,count:7})
     const combat=await level.evaluate(()=>{
       const e=enemies.find(e=>e.type===0)
       enemies=[e];e.spawn=0;e.delay=0;e.x=hero.x+70;e.y=e.floor
       hero.inv=0;const hp=hero.hp
-      enemyTick(0)
-      if(e.prep!==.5)throw Error('Windup changed')
-      enemyTick(.49)
+      enemyTick(0);e.critical=false
+      if(e.prep!==.24)throw Error('Windup changed')
+      enemyTick(.23)
       if(hero.hp!==hp)throw Error('Attack landed before windup')
       enemyTick(.02)
-      if(hp-hero.hp!==7||!e.swing)throw Error('Punch release or calibrated damage changed')
+      if(hp-hero.hp!==10||!e.swing)throw Error('Punch release or calibrated damage changed')
       const after=hero.hp;enemyTick(.1)
       if(hero.hp!==after)throw Error('One swing applied damage twice')
       reset();started=true;enemies.forEach(e=>e.spawn=0)
@@ -115,7 +115,7 @@ try{
     }
     assert.deepEqual(errors,[])
     await page.close()
-    console.log('Boxer '+(online?'Toy subdirectory':'offline')+': assets, four spawns, windup/damage, hit, death, pause, restart OK')
+    console.log('Boxer '+(online?'Toy subdirectory':'offline')+': assets, seven spawns, windup/damage, hit, death, pause, restart OK')
   }
 }finally{
   await browser.close()

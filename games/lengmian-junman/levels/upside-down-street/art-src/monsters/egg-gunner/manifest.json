@@ -1,0 +1,171 @@
+{
+  "id": "egg-gunner",
+  "name": "呕蛋炮手",
+  "issue": "XIONGJI-137",
+  "model": "gpt-image-2",
+  "quality": "high",
+  "approved": "2026-12-29",
+  "references": [
+    "../../../art/fringe.png",
+    "../../../art/fury.png"
+  ],
+  "transparency": "local chroma key",
+  "rebuild": "python3 art-src/rebuild.py (from level directory)",
+  "atlas": {
+    "path": "../../../art/monsters/egg-gunner/atlas.png",
+    "size": [
+      1536,
+      768
+    ],
+    "sha256": "ab15f8dfba2c8bc164d63781c60bb7e2adf29d3d00970615260e8cc4360d7dfb"
+  },
+  "poses": [
+    {
+      "action": "idle",
+      "frame": "gunner-idle",
+      "version": "V4",
+      "source": "idle.png",
+      "sha256": "7e041d60e6e1ec2e8598726431df3dbb9da2557ccc95a730ffa23abcb8525a7c"
+    },
+    {
+      "action": "attack",
+      "frame": "gunner-attack",
+      "version": "V4",
+      "source": "attack.png",
+      "sha256": "5576036fb8b8edd6aef02bea767dbe1b29a00d2ebca8c15439cb1fb7e85769e4"
+    },
+    {
+      "action": "weak-idle",
+      "frame": "gunner-weak",
+      "version": "V4",
+      "source": "weak-idle.png",
+      "sha256": "773788a6ada14af00f79bfc80e79e8a9c728ee23b70416681ceaff67f4d0e068"
+    },
+    {
+      "action": "weak-attack",
+      "frame": "gunner-weak-attack",
+      "version": "V4",
+      "source": "weak-attack.png",
+      "sha256": "9b790d2037e38bb932221493eed163ba8f6646ed14a2b71fdc15142040505e8a"
+    },
+    {
+      "action": "defeated",
+      "frame": "gunner-defeated",
+      "version": "V4",
+      "source": "defeated.png",
+      "sha256": "229e4a2778cd3ea1124bb35e73930f268eef65c6291e55f66d7ed89ead1b1b02"
+    }
+  ],
+  "frames": {
+    "gunner-idle": {
+      "atlas": "gunner",
+      "rect": [
+        8,
+        8,
+        346,
+        368
+      ],
+      "body": 368.0,
+      "anchor": [
+        175.024,
+        368
+      ]
+    },
+    "egg": {
+      "atlas": "gunner",
+      "rect": [
+        392,
+        8,
+        151,
+        123
+      ],
+      "body": 125,
+      "anchor": [
+        75.5,
+        123
+      ]
+    },
+    "gunner-attack": {
+      "atlas": "gunner",
+      "rect": [
+        776,
+        8,
+        368,
+        345
+      ],
+      "body": 345.301,
+      "anchor": [
+        180.217,
+        345
+      ]
+    },
+    "gunner-weak": {
+      "atlas": "gunner",
+      "rect": [
+        1160,
+        8,
+        368,
+        305
+      ],
+      "body": 305.273,
+      "anchor": [
+        203.864,
+        305
+      ]
+    },
+    "stink-egg": {
+      "atlas": "gunner",
+      "rect": [
+        8,
+        392,
+        157,
+        152
+      ],
+      "body": 152,
+      "anchor": [
+        78.5,
+        152
+      ]
+    },
+    "gunner-weak-attack": {
+      "atlas": "gunner",
+      "rect": [
+        392,
+        392,
+        368,
+        290
+      ],
+      "body": 290.462,
+      "anchor": [
+        212.923,
+        290
+      ]
+    },
+    "gunner-defeated": {
+      "atlas": "gunner",
+      "rect": [
+        776,
+        392,
+        368,
+        240
+      ],
+      "body": 339.332,
+      "anchor": [
+        184.0,
+        240
+      ]
+    }
+  },
+  "projectiles": {
+    "egg": "attack.png",
+    "stink-egg": "weak-attack.png"
+  },
+  "files": {
+    "attack.png": "5576036fb8b8edd6aef02bea767dbe1b29a00d2ebca8c15439cb1fb7e85769e4",
+    "defeated.png": "229e4a2778cd3ea1124bb35e73930f268eef65c6291e55f66d7ed89ead1b1b02",
+    "idle.png": "7e041d60e6e1ec2e8598726431df3dbb9da2557ccc95a730ffa23abcb8525a7c",
+    "revision-note.txt": "093cb9d093642bc2c370ae8a50f7cf1c3376402eeb998b080c1c40fcb3c5ce54",
+    "weak-attack.png": "9b790d2037e38bb932221493eed163ba8f6646ed14a2b71fdc15142040505e8a",
+    "weak-idle.png": "773788a6ada14af00f79bfc80e79e8a9c728ee23b70416681ceaff67f4d0e068"
+  }
+}

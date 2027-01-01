@@ -25,9 +25,9 @@ try{
     hero.x=e.x-400;hero.y=e.floor;hero.inv=999
     cam=e.x-660;clock=1;fx=[]
     return {name:e.name,hp:e.hp,power:e.power,wind:e.wind,speed:e.speed,reach:e.reach,x:e.x,floor:e.floor,
-      image:art.monsters.complete&&art.monsters.naturalWidth>0}
+      image:art.roach.complete&&art.roach.naturalWidth>0}
   })
-  assert.deepEqual(await setup(),{name:'大力螂',hp:125,power:14,wind:.9,speed:88,reach:192,x:3210,floor:555,image:true})
+  assert.deepEqual(await setup(),{name:'大力螂',hp:125,power:10,wind:.52,speed:120,reach:192,x:3210,floor:555,image:true})
   await game.evaluate(()=>frame())
   await page.screenshot({path:out+'/idle.png'})
 
@@ -80,14 +80,14 @@ try{
     const e=enemies[0];e.flightDelay=99
     hero.x=e.x-100;hero.inv=0;e.prep=e.wind;e.dir=-1
     const hp=hero.hp
-    enemyTick(.89)
+    enemyTick(.51)
     if(hero.hp!==hp)return false
     enemyTick(.02)
-    if(hero.hp!==hp-14||e.swing<=0)return false
+    if(hero.hp!==hp-10||e.swing<=0)return false
     const once=hero.hp
     enemyTick(.1);frame()
     return hero.hp===once&&fx.some(f=>f.color==='#ff8b35')
-  }),true,'original .9s windup, calibrated 14 damage, one hit and orange shock')
+  }),true,'faster .52s windup, calibrated 10 damage, one hit and orange shock')
   await page.screenshot({path:out+'/slam.png'})
 
   // Actual navigation: both authored ledges, a vertical jump, walking off an
@@ -132,10 +132,10 @@ try{
   assert.equal(await game.evaluate(()=>{
     const e=enemies[0],x=e.x;e.flightDelay=99
     enemyTick(.25)
-    if(e.flight||abs(e.x-(x-22))>.01||e.y!==e.floor)return false
+    if(e.flight||abs(e.x-(x-30))>.01||e.y!==e.floor)return false
     // The ordinary attack cooldown also prevents an offensive leap.
     e.flightDelay=0;e.delay=2;enemyTick(.01)
-    return !e.flight&&e.x<x-22
+    return !e.flight&&e.x<x-30
   }),true,'normal walking remains available during cooldowns')
 
   for(const direction of [-1,1])for(const condition of ['hit','left','right','jump','above','below','invulnerable','interrupted']){
@@ -162,7 +162,7 @@ try{
       for(let i=0;i<45;i++)enemyTick(1/120)
       return {lost,duplicate:hp-hero.hp!==lost,landed:f.phase==='land'}
     },{condition,direction})
-    assert.deepEqual(result,{lost:condition==='hit'?21:0,duplicate:false,landed:true},'leap slam '+[condition,direction])
+    assert.deepEqual(result,{lost:condition==='hit'?18:0,duplicate:false,landed:true},'leap slam '+[condition,direction])
   }
 
   await setup()
@@ -233,7 +233,7 @@ try{
     }
     let contact
     ctx.drawImage=function(image,...args){
-      if(image===art.monsters){
+      if(image===art.roach){
         const key=Object.keys(points).find(k=>monsterFrames[k].rect[0]===args[0]&&monsterFrames[k].rect[1]===args[1])
         if(key){
           const {crop,points:feet}=points[key],ratio=args[2]/crop[2]
@@ -321,7 +321,7 @@ try{
   web.on('pageerror',e=>errors.push(e.message))
   await web.addInitScript(()=>{window.requestAnimationFrame=()=>0})
   const loaded=await enter(web,`http://127.0.0.1:${server.address().port}/toy/nested/index.html?practice=1`)
-  assert.equal(await loaded.evaluate(()=>art.monsters.complete&&art.monsters.naturalWidth===2304),true)
+  assert.equal(await loaded.evaluate(()=>art.roach.complete&&art.roach.naturalWidth===1536),true)
   await loaded.evaluate(()=>{reset();enter(2);started=true;cam=2700;enemies.forEach(e=>e.spawn=0);frame()})
   await web.screenshot({path:out+'/landscape-touch.png'})
   await web.setViewportSize({width:390,height:844})
@@ -332,7 +332,7 @@ try{
   assert.equal(await loaded.evaluate(()=>mode),'pause')
   await web.screenshot({path:out+'/portrait-touch.png'})
   assert.deepEqual(errors,[])
-  console.log('大力螂: walking, both platforms/vertical ascent/descent, locked leap-slam warning/21 damage/dodge/invulnerability/interrupt/dedup, force field/pause, 48 grounded poses, death/drop/retry, offline + Toy subdirectory and portrait touch passed')
+  console.log('大力螂: walking, both platforms/vertical ascent/descent, locked leap-slam warning/18 damage/dodge/invulnerability/interrupt/dedup, force field/pause, 48 grounded poses, death/drop/retry, offline + Toy subdirectory and portrait touch passed')
 }finally{
   await browser.close()
   if(server)await new Promise(r=>server.close(r))

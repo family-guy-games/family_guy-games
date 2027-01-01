@@ -15,6 +15,7 @@ try{
   await page.addInitScript(()=>{window.requestAnimationFrame=()=>0})
   const level=await enter(page,pathToFileURL(offlineFile).href+'?practice=1')
   const result=await level.evaluate(()=>{
+    const originalRandom=Math.random;Math.random=()=>.99
     const check=(v,m)=>{if(!v)throw Error(m)}
     const advance=t=>{for(let i=0;i<Math.round(t*240);i++)step(1/240)}
     function one(type,zone=0){
@@ -24,12 +25,17 @@ try{
       hero.x=e.x-80;hero.y=e.floor;hero.hp=hero.maxHp=1000;hero.inv=0
       return e
     }
-    check(art.monsters.complete&&art.monsters.naturalWidth===2304,'packed monster atlas decoded')
+    for(const [key,width,height] of [['gunner',1536,768],['roach',1536,384],['hen',1152,768],['berry',1536,1536],
+      ['boxer',3072,704],['loveChick',1536,1127]]){
+      check(art[key].complete&&art[key].naturalWidth===width&&art[key].naturalHeight===height,key+' atlas decoded')
+    }
+    check(Object.keys(monsterFrames).length===31&&!Object.keys(monsterFrames).some(key=>key.startsWith('chick-')),
+      'four atlases contain 29 poses and two projectiles, including three blood-rage poses')
     check(species.slice(0,5).map(s=>s[0]).join('|')==='忧郁拳手|呕蛋炮手|大力螂|纯爱雏鸡|赢叽副官','names')
     check(species[10][0]==='爆浆麻将莓','berry name')
-    check(species.slice(0,5).map(s=>s[1]).join()==='54,43,132,48,216','authored health unchanged')
-    check([0,1,2,3,4,10].map(type=>enemyStats(type,1).hp).join()==='49,39,125,43,205,45','main calibrated health')
-    check(enemyStats(10,1).blast===11&&enemyStats(10,6).blast===15,'calibrated berry blast by chapter')
+    check(species.slice(0,5).map(s=>s[1]).join()==='54,43,132,78,216','authored health with thicker chick')
+    check([0,1,2,3,4,10].map(type=>enemyStats(type,1).hp).join()==='49,39,125,70,205,45','main calibrated health')
+    check(enemyStats(10,1).blast===16&&enemyStats(10,6).blast===20,'calibrated berry blast by chapter')
     reset(true);check(boss.hp===440&&boss.max===440,'calibrated boss first bar')
     let e=one(1)
     e.hp=e.max*.35+1;check(!gunnerWeak(e),'gunner above threshold')
@@ -81,10 +87,10 @@ try{
     for(const form of [0,1]){
       e=one(berryType,1);e.form=form;e.hp=0;e.dying=berryDying;hero.x=e.x-500
       check(berryPose(e)==='sweet','sweet phase '+form)
-      advance(2.5);check(berryPose(e)==='raise','raise within last .6 '+form)
-      const x=e.x;advance(.35)
+      advance(berryDying-berryWarn+.03);check(berryPose(e)==='raise','raise within last .4 '+form)
+      const x=e.x;advance(.23)
       check(berryPose(e)==='smash'&&e.x===x&&!kills,'self-smash before burst '+form)
-      advance(.16);check(kills===1&&!enemies.length&&deaths[0].type===berryType,'burst counts once '+form)
+      advance(.15);check(kills===1&&!enemies.length&&deaths[0].type===berryType,'burst counts once '+form)
       check(monsterPose(deaths[0],true)===(form?'berry-sick':'berry')+'-burst','approved explosion '+form)
       advance(1);check(kills===1&&!deaths.length,'burst fades without extra kill '+form)
     }
@@ -97,6 +103,7 @@ try{
       }
     }
     reset();check(!hero.eggPoison&&!deaths.length,'retry clears status and effects')
+    Math.random=originalRandom
     return {sprites:Object.keys(monsterFrames).length,tiles:34,forms:2,gunner:'threshold, normal/poison hits, stacking, pause, invulnerability, lethal normal-state defeat',roach:'takeoff, air, pause, stun, landing, airborne death, retry',berry:'sweet, raise, self-smash, preserved burst, single kill, projectile face',errors:0}
   })
   console.log(JSON.stringify(result,null,2))

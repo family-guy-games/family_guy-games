@@ -254,6 +254,9 @@ function monsterPose(e,dead=false){
   const kind=monsterKinds[e.type]
   if(!kind)return null
   if(dead)return kind+'-defeated'
+  if(e.type===4&&e.hp>0&&e.bloodRage>0&&!(e.spawn>0)){
+    return 'hen-rage-'+(e.rain?'rain':e.swing>0?'attack':'idle')
+  }
   if(e.type===2&&e.flight?.phase==='air')return 'roach-fly'
   const attack=e.swing>0||e.type===3&&sin(clock*5)>0
   if(gunnerWeak(e))return attack?'gunner-weak-attack':'gunner-weak'
@@ -272,7 +275,7 @@ const boxerDrawScale=1.2
 function monsterSprite(key,h,dir=-1,tile=0){
   const boxerPose={'boxer-idle':0,'boxer-attack':1,'boxer-defeated':2}[key]
   if(boxerPose!==undefined){
-    // V6 shares anatomical scale across poses; enlargement is visual only.
+    // V6 shares anatomical scale across poses; combat reach is authored in species.
     const s=h/540*boxerDrawScale
     c.save();c.scale(-dir*s,s)
     c.drawImage(art.boxer,boxerPose*1024,0,1024,704,-512,-656,1024,704)
@@ -283,8 +286,62 @@ function monsterSprite(key,h,dir=-1,tile=0){
   if(!f)return
   const [x,y,w,l]=f.rect,[ax,ay]=f.anchor,s=h/f.body
   c.save();c.scale(-dir*s,s);c.translate(-ax,-ay)
-  c.drawImage(art.monsters,x,y,w,l,0,0,w,l)
+  c.drawImage(art[f.atlas],x,y,w,l,0,0,w,l)
   if(f.face)spriteTileFace(tile,f.face,dir)
+  c.restore()
+}
+function henRaisedSword(h,dir){
+  const f=monsterFrames['hen-attack'],[x,y,w,l]=f.rect,[ax,ay]=f.anchor,s=h/f.body
+  c.save();c.scale(-dir*s,s);c.translate(-ax,-ay)
+  // Rotate the accepted hand/sword about the shoulder; keep the body planted.
+  c.drawImage(art.hen,x+142,y,w-142,l,142,0,w-142,l)
+  c.translate(145,90);c.rotate(PI/2)
+  c.drawImage(art.hen,x,y,142,l,-145,-90,142,l)
+  c.restore()
+}
+function henBloodAura(e){
+  const {x,y,dir}=e,pulse=.7+.3*sin(clock*18)
+  c.save()
+  oval(x,e.floor-2,65,12,'#ff254936','#ff4566',3)
+  // Flame ribbons behind the rage silhouette; keep the white body readable.
+  for(let i=0;i<7;i++){
+    const dx=(i-3)*19,lift=80+55*(.5+.5*sin(clock*13+i*2))
+    poly([x+dx-13,y-8,x+dx-25-dir*18,y-lift*.5,x+dx-8-dir*25,y-lift,
+      x+dx+7,y-lift*.44,x+dx+14,y-8],i%2?'#ff315455':'#ff774e66')
+  }
+  if(!e.stun)for(let i=0;i<3;i++){
+    const sy=y-50-i*23
+    line([x-dir*(58+i*13),sy,x-dir*(96+i*17),sy-5],'#ffb0bd99',3)
+  }
+  // The new artwork carries the angry expression; embers stay outside its face.
+  c.globalAlpha=pulse
+  for(let i=0;i<5;i++){
+    const rise=(clock*72+i*31)%155,side=i%2?1:-1
+    oval(x+side*(53+8*sin(clock*6+i)),y-rise,2,4,'#ff9578')
+  }
+  c.restore()
+}
+function henSwordTrail(key,h,dir){
+  const f=monsterFrames[key]
+  if(!f?.blade)return
+  const [x,y]=f.rect,[ax,ay]=f.anchor,[bx,by,bw,bh]=f.blade,s=h/f.body
+  for(let i=2;i>0;i--){
+    c.save();c.globalAlpha=.32/i;c.translate(-dir*i*13,-i*5)
+    c.scale(-dir*s,s);c.translate(-ax,-ay)
+    c.drawImage(art.hen,x+bx,y+by,bw,bh,bx,by,bw,bh)
+    c.restore()
+  }
+}
+function drawEggBurst(f){
+  const t=f.age/f.end,color=f.stink?'#a6cd58':'#ffd24c'
+  c.save();c.globalAlpha=1-t
+  oval(f.x,f.y,12+42*t,7+15*t,color)
+  for(let i=0;i<8;i++){
+    const angle=i*PI/4+.3,r=12+55*t,x=f.x+cos(angle)*r,y=f.y+sin(angle)*r+36*t*t
+    move(x,y,angle+t*3)
+    poly([-6,-4,5,-6,8,3,0,6,-6,2],i%2?'#fff7d8':color,'#9b7955',1.5)
+    end()
+  }
   c.restore()
 }
 function roachFootShadow(key,h,dir){
@@ -321,20 +378,19 @@ function berry(e){
   const top=y-h-21
   rect(x-43,top-3,86,11,ink);rect(x-41,top,82*e.hp/e.max,5,red)
   text(e.name+(e.buff?' ↑':''),x,top-19,17,e.buff?yellow:white,5)
-  if(e.prep)text('!',x,top-52,38,yellow,6)
 }
 function monsters(){
   for(const e of enemies){
     const ready=spawnPose(e.spawn).t>=1
-    if(loveWaving(e)&&ready){
-      const x=e.x,y=e.y-44
-      c.save()
-      oval(x,y+36,60,12,'#ffde391c','#ffe57d99',2)
-      for(const m of enemies.filter(v=>v.buff&&v!==e)){
-        c.setLineDash([12,10]);c.lineDashOffset=-clock*43
-        line([x,y,m.x,m.y-m.h*.4],yellow,3);c.setLineDash([])
+    if(e.rain&&ready){
+      const power=1-e.rain.t/henRainWind
+      for(const dx of [-136,-68,0,68,136]){
+        targetRing(e.rain.x+dx,25,power,e.rain.y)
+        line([e.rain.x+dx,e.rain.y-300,e.rain.x+dx,e.rain.y-14],'#b7e7ff66',2)
       }
-      c.restore()
+    }
+    if(loveWaving(e)&&ready){
+      oval(e.x,e.y-8,60,12,'#ffde391c','#ffe57d99',2)
     }
     if(e.dying&&e.dying<=berryWarn)targetRing(e.x,e.radius,1-e.dying/berryWarn,e.floor)
     const flight=e.type===2&&e.flight
@@ -342,20 +398,14 @@ function monsters(){
       targetRing(flight.impactX,roachSlamRadius,flight.phase==='takeoff'?1-flight.t/roachSlamWind:1,flight.y)
       text('飞跃砸地',flight.impactX,flight.y-28,21,'#ffad48',5)
     }
-    if(!e.prep||!ready||e.type===1)continue
+    // The current melee attacks and ranged throws have no ground range strip.
+    if(!e.prep||!ready||[0,1,2,4,berryType].includes(e.type))continue
     const power=1-e.prep/e.wind
     c.save()
-    if(e.type===berryType){
-      const sx=e.x+e.dir*24,sy=e.y-78,tx=hero.x,ty=hero.y-50
-      c.setLineDash([8,8]);c.beginPath();c.moveTo(sx,sy)
-      c.quadraticCurveTo((sx+tx)/2,min(sy,ty)-150,tx,ty);paint(null,'#3ee07acc',2+power*3);c.setLineDash([])
-      oval(hero.x,hero.y-1,30,6,null,'#3ee07a',3)
-    }else{
-      move(e.x,e.y,0,e.dir,1)
-      const l=e.reach
-      poly([-15,0,l,0,l-7,-19,-9,-19],'#ff0a414d',red,2)
-      rect(0,-13,l*power,9,'#ff2245');end()
-    }
+    move(e.x,e.y,0,e.dir,1)
+    const l=e.reach
+    poly([-15,0,l,0,l-7,-19,-9,-19],'#ff0a414d',red,2)
+    rect(0,-13,l*power,9,'#ff2245');end()
     c.restore()
   }
   for(const e of enemies){
@@ -367,13 +417,21 @@ function monsters(){
     const idx=type+(attacking?5:0),[a,b,w,l]=enemyFrames[idx]
     const s=h/enemyFrames[type][3]
     const sp=spawnPose(e.spawn)
+    const raging=type===4&&e.hp>0&&e.bloodRage>0&&sp.t>=1
     oval(x,e.floor,(type===2?66:48)*sp.sh,7*sp.sh,'#100d316b')
     spawnBurst(x,e.floor,sp,type===3?yellow:mint)
-    // Planted roach/hen feet stay grounded; physical y handles flight/knockback.
-    const bob=type===2||type===4?0:sin(clock*(field&&run.hero!=='lengmian-junman'?1:6)+type)
+    if(raging)henBloodAura(e)
+    const grounded=y===e.floor&&!e.flight&&!e.prep&&!e.swing&&!e.rain&&!e.stun
+    const bob=sin(clock*(field&&run.hero!=='lengmian-junman'?1:6)+type)
+    // Breathing squash keeps both feet on the floor while the head gently bobs.
+    const breathe=grounded&&(type===2||type===4)?1-abs(bob)*.018:1
     const xDraw=x-e.dir*90*(1-sp.drop),yDraw=y-(1-sp.drop)*(y+h+30)
     c.save()
-    move(xDraw,yDraw-abs(bob)*3,e.dir*.16*sp.st+JunmanImpact.tilt(e),sp.sx,sp.sy)
+    move(xDraw,yDraw-(type===2||type===4?0:abs(bob)*3),e.dir*.16*sp.st+JunmanImpact.tilt(e),sp.sx/breathe,sp.sy*breathe)
+    if(raging){
+      // The authored rage poses already lean/crouch; keep their anatomy intact.
+      c.shadowColor='#ff234a';c.shadowBlur=9+2*sin(clock*18)
+    }
     const key=monsterPose(e)
     if(key){
       const squash=e.flight?.phase==='takeoff'?.88:e.flight?.phase==='land'?.92:1
@@ -381,10 +439,14 @@ function monsters(){
       if(type===2&&y===e.floor&&sp.t>=1)roachFootShadow(key,h,e.dir)
     }
     if(e.flash)c.filter='brightness(3)'
-    if(e.buff){c.shadowColor=yellow;c.shadowBlur=15}
+    if(e.buff&&!raging){c.shadowColor=yellow;c.shadowBlur=15}
     if(key){
       // Entry animation and foot anchors apply equally to every approved pose.
-      monsterSprite(key,h,e.dir)
+      if(e.rain&&!raging)henRaisedSword(h,e.dir)
+      else {
+        if(raging&&e.swing)henSwordTrail(key,h,e.dir)
+        monsterSprite(key,h,e.dir)
+      }
     }else{
     c.scale(-e.dir*s,s)
     // Keep weapons in their cells where the flag and hammer interlock.
@@ -400,12 +462,17 @@ function monsters(){
     const bar=type===4?134:type===2?109:82
     // Leave headroom for the slightly taller normalized punching pose.
     const flying=type===2&&e.flight?.phase==='air'?monsterFrames['roach-fly']:null
-    const visibleHeight=flying?h*flying.rect[3]/flying.body:h*(type===0?boxerDrawScale*1.04:1)
+    const visibleHeight=flying?h*flying.rect[3]/flying.body:h*(type===0?boxerDrawScale*1.04:raging?1.26:1)
     const top=y-visibleHeight-21
+    if(raging){
+      text('血怒 '+e.bloodRage.toFixed(1)+'s',x,top-49,23,'#ff7894',5)
+      rect(x-bar/2,top+12,bar,5,ink)
+      rect(x-bar/2,top+12,bar*e.bloodRage/henBloodRageDuration,5,'#ff3454')
+    }
     rect(x-bar/2-2,top-3,bar+4,11,ink)
     rect(x-bar/2,top,bar*e.hp/e.max,5,type===3?yellow:red)
     text(e.name+(gunnerWeak(e)?' · 虚弱':'')+(e.buff?' ↑':''),x,top-19,17,e.buff||type===3?yellow:white,5)
-    if(e.prep)text('!',x,top-52,38,yellow,6)
+    if(e.rain)text('剑气雨',x,top-(raging?83:52),25,'#bfeaff',5)
     if(e.buff){
       for(let i=0;i<3;i++){
         const py=y-(clock*68+i*34)%105
@@ -414,8 +481,16 @@ function monsters(){
     }
   }
   for(const s of shots){
+    if(s.kind==='swordRain'){
+      move(s.x,s.y)
+      c.shadowColor='#bfeaff';c.shadowBlur=12
+      poly([0,20,-7,-8,-3,-55,3,-55,7,-8],'#e9faff','#8acfff',2)
+      line([-12,-38,12,-38],'#ffde83',3);end();continue
+    }
     if(s.g){
-      move(s.x,s.y,s.spin);mahjong(s.tile??0,23,31);end()
+      move(s.x,s.y,s.spin)
+      if(s.critical){c.shadowColor='#ffb653';c.shadowBlur=12}
+      mahjong(s.tile??0,23,31);end()
       continue
     }
     move(s.x,s.y,Math.atan2(s.vy,s.vx))
@@ -554,6 +629,7 @@ function scene(){
   drawFighter()
   for(const f of fx){
     const v=f.age/f.end
+    if(f.eggBurst){drawEggBurst(f);continue}
     if(f.junmanCrack||f.junmanFoot){JunmanImpact.drawCrack(c,f.x,f.y,v,!!f.junmanCrack);continue}
     if(f.junmanRing){JunmanImpact.drawGroundRing(c,f.x,f.y,v,f.junmanRing);continue}
     if(f.bond){Hex.drawBondHex(c,f.bond,v,f.x,f.y,f.power);continue}

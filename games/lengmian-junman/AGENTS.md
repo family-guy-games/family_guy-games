@@ -13,6 +13,7 @@
 | 查角色原图或新增角色 | [共享角色库](characters/README.md)。新增档案不会自动成为可玩角色 |
 | 了解游戏规则 | [游戏设计](docs/游戏设计.md) · [战斗设计](docs/战斗设计.md) · [成长与强化](docs/成长与强化设计.md) |
 | 找已有实现 | [倒悬街区](levels/upside-down-street/README.md)是第一关，新关从 [公共模板](platform/template/) 开始 |
+| 维护正式素材与源图 | [六怪正式图集](levels/upside-down-street/art/monsters/README.md)与[同名源图目录](levels/upside-down-street/art-src/README.md)按怪物归档，动作按名称查找；临时出图、旧稿和评审导出放仓库根目录 `tmp/imagegen/`，不提交 |
 | 了解小游戏如何接入主流程 | [小游戏插件说明](mini-games/README.md) |
 | 新增或修改失败后的小游戏 | [小游戏插件](docs/关卡协作.md#小游戏插件)，代码放在 `mini-games/<id>/` |
 
@@ -44,6 +45,8 @@ output/        自动生成的试玩文件、发布包和测试截图
 整关重开使用 `level.restart()`。宿主调用 `Adventure.retryHex()` 后重建关卡，保持存档与游戏中的临时卡一致。局部首领重战可保留本关进度。
 
 横版关卡可用 `side.revive()` 接管小游戏复活并返回 `true`，复用本关的首领重战；未接管时沿用原地满血复活。调用顺序与结算边界见[小游戏插件](docs/关卡协作.md#小游戏插件)，共享入口回归在 `qa/revive.mjs`，随 `npm test` 执行。开发预览使用 main 的共享引擎。
+
+六怪节奏、移速/伤害排序、暴击、移动吐蛋、剑气雨与麻将四连发由 `levels/upside-down-street/check-tuning.mjs` 回归，随 `npm test` 执行；出场组合与录屏入口见[第一关说明](levels/upside-down-street/README.md#2026-12-31-六怪调整)。
 
 凶鸡最后反击结束且玩家存活才结算击杀。`side.killConfirmed` / `side.deferKill` 将麦给技能击杀收益接入同一次确认；契约见[实时战斗](docs/战斗设计.md#实时战斗)，回归在 `levels/upside-down-street/check-finale.mjs`。第一条血归零和失败均不发击杀奖励，复活重战清除旧收益。
 

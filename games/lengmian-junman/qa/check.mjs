@@ -1,3 +1,4 @@
+import {checkBossTempo} from '../levels/upside-down-street/check-boss-tempo.mjs'
 import {checkLoveChick} from '../levels/upside-down-street/check-love-chick.mjs'
 import {offlineFile,screenshotDir} from '../platform/output.mjs'
 import {pack,launcher} from '../platform/levels.mjs'
@@ -47,6 +48,7 @@ try{
   await p.addInitScript(()=>{window.requestAnimationFrame=()=>0})
   let levelPage=await enterScene(p,url+'?practice=1')
   await checkLoveChick(levelPage)
+  await checkBossTempo(levelPage)
   console.log(await levelPage.evaluate(()=>{
     function check(test,key){if(!test)throw Error(key)}
     function advance(time){
@@ -77,8 +79,8 @@ try{
     reset();enter(2);started=true;enemies.forEach(e=>e.spawn=0)
     const cheer=enemies.find(e=>e.type===3);cheer.lovePhase='wave';cheer.loveTime=1
     enemyTick(0);check(enemies[0].buff&&enemies[1].buff,'buff')
-    const flag=enemies[2];hero.x=flag.x-16;flag.hp=1;attack();advance(.07)
-    check(enemies.length===3&&enemies.every(e=>!e.buff),'buff cleared')
+    const flag=enemies.find(e=>e.type===3);hero.x=flag.x-16;flag.hp=1;attack();advance(.07)
+    check(enemies.length===5&&enemies.every(e=>!e.buff),'buff cleared')
     check(deaths.length===1&&deaths[0].type===3,'death anim plays')
     const deathAge=deaths[0].age
     advance(.3);check(deaths.length===1&&deaths[0].age>deathAge,'death anim advances')
@@ -102,6 +104,7 @@ try{
     check(field>5.4&&hero.energy===0,'consume energy and block recharge')
     reset();started=true;hero.hp=1;damage(12,1);check(mode==='lost','death')
     activate('accept');check(hero.hp===100&&mode==='play'&&!started,'reset')
+    Math.random=()=>.99 // Noncritical fixture; random selection boundaries are checked separately.
     reset(true);started=true
     hero.x=boss.x;hero.y=boss.y
     attack();strike(hero.act);check(boss.hp===440,'immune on entry')
@@ -130,15 +133,15 @@ try{
     // The killing blow's hit-stop pauses the fight. Clear it so the spans time the burrow alone.
     freeze=0;const firstSpans=['burrow','tunnel','lock','burst','land'].map(span)
     check(boss.hp===440&&boss.rage&&boss.rate>1&&boss.speed>1,'full second bar underground without overkill')
-    check(near(firstSpans,[.6,1.4,.75,.35,.4],1),'first burrow timing '+firstSpans)
-    check(hero.hp===86&&fx.some(f=>f.text==='正中屁股！')&&!kills,'burrow pecks a hero who stands still')
+    check(near(firstSpans,[.6,1.4,.4,.35,.4],1),'first burrow timing '+firstSpans)
+    check(hero.hp===82&&fx.some(f=>f.text==='正中屁股！')&&!kills,'burrow pecks a hero who stands still')
     check(boss.phase==='needles','lands into the opening needles')
     hero.x=boss.x-100;hero.dir=1
     action('hit',8,.2,0,122,25);strike(hero.act);strike(hero.act)
     check(boss.hp===415,'defense and single hit after landing')
     const locked=boss.lane
     hero.x=locked-102;hero.inv=0;until('stalk')
-    check(hero.hp===86&&boss.lane===locked,'dodge the opening needles between lanes')
+    check(hero.hp===82&&boss.lane===locked,'dodge the opening needles between lanes')
     function duel(phase,offset){
       reset(true);started=true;boss.phase=phase;hero.x=boss.x-offset
     }
@@ -162,13 +165,13 @@ try{
     burrow(false);const lockAt=boss.t;activate('pause');advance(1)
     check(boss.t===lockAt&&boss.phase==='lock','pause holds the burrow')
     activate('accept');field=6
-    check(abs(span('lock')-.75)<.02,'Cold K does not slow the burrow')
+    check(abs(span('lock')-.4)<.02,'Cold K does not slow the burrow')
     duel('rest',100);hero.dir=1;hero.hp=5;hero.inv=0
     Object.assign(boss,{rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
     action('hit',8,.2,0,122,25);strike(hero.act)
     check(boss.finale&&boss.phase==='burrow'&&boss.hp===0&&kills===0,'second bar waits for the final counter')
     freeze=0;const rageSpans=['burrow','tunnel','lock'].map(span)
-    check(near(rageSpans,[.6,1.4,.75],1.4),'rage burrow timing '+rageSpans)
+    check(near(rageSpans,[.6,1.4,.4],1.4),'rage burrow timing '+rageSpans)
     // A lethal final peck starts the death sequence instead of opening the loss modal at once.
     // The boss lands, the hero's hit reaction finishes, then the loss is shown.
     step(1/120)
@@ -199,7 +202,7 @@ try{
     check(mode==='lost'&&boss.hp===123,'first-phase residual boss HP before revive')
     revive()
     revived('first-phase revive')
-    duel('rest',100);boss.hp=20;advance(.5)
+    duel('rest',100);boss.hp=20;clearRoosterPressure();advance(.5)
     check(boss.hp===20&&!boss.rage,'no healing before rage')
     action('hit',8,.2,0,122,25);strike(hero.act)
     check(boss.phase==='burrow'&&boss.hp===0&&!boss.rage,'exact lethal hit starts the burrow')
@@ -226,43 +229,44 @@ try{
     check(boss.hp===0&&kills===0,'boss flees at 0 hp before confirming the kill')
     const escaped=span('escape')
     check(abs(escaped-dig.escape)<.02&&mode==='won'&&hero.hp>0&&hero.hp<30&&kills===1,'boss flies out, then the hero wins '+escaped)
-    duel('needles',200);boss.lane=hero.x;advance(1.34)
+    duel('needles',200);boss.lane=hero.x;advance(1.04)
     check(hero.hp===100,'needle warning')
-    advance(.18);check(hero.hp===89,'needle hit')
-    duel('stalk',135);advance(.47)
+    advance(.18);check(hero.hp===84,'needle hit')
+    duel('stalk',135);advance(.32)
     check(boss.phase==='peck'&&hero.hp===100,'point blank windup')
-    advance(.23);check(hero.hp===93,'peck hit')
-    duel('peck',110);activate('jump');advance(.78);check(hero.hp===100,'hop over first peck')
-    advance(.31);check(hero.hp===93,'second peck hit')
-    duel('stalk',653);advance(1.5)
-    check(boss.phase==='kick'&&hero.hp===100,'long range kick warning')
-    advance(.49);check(hero.hp===88,'kick hit')
-    duel('kick',300);advance(.59);activate('jump');advance(.61)
+    advance(.23);check(hero.hp===90,'peck hit')
+    duel('peck',110);activate('jump');advance(.63);check(hero.hp===100,'hop over first peck')
+    advance(.31);check(hero.hp===90,'second peck hit')
+    duel('stalk',653);advance(1.12)
+    check(boss.phase==='stalk'&&hero.hp===100,'far player is approached without a flying kick')
+    duel('kick',100);advance(.02);check(hero.hp===84,'stationary critical hits immediately')
+    duel('kick',100);hero.y=arenaY-180;hero.vy=-350;hero.ground=false;advance(.3)
     check(hero.hp===100,'jump kick dodge')
-    duel('sweep',-136);advance(1.07)
+    duel('sweep',-136);advance(.79)
     check(hero.hp===100,'back sweep warning')
-    advance(.21);check(hero.hp===90,'hair sweeps behind')
+    advance(.21);check(hero.hp===86,'hair sweeps behind')
     duel('sweep',175);boss.rage=true;boss.rate=1.4
-    advance(.61);activate('jump');advance(.67)
+    advance(.41);activate('jump');advance(.67)
     check(hero.hp===100,'first wave jump')
-    advance(.64);check(hero.hp===90,'second rage wave')
+    advance(.64);check(hero.hp===86,'second rage wave')
     reset(true);started=true;advance(1.68)
     check(boss.bombs.length===1&&hero.hp===100,'bomb warning')
     const age=boss.bombs[0].age;activate('pause');advance(1)
     check(age===boss.bombs[0].age,'boss pause')
-    activate('accept');advance(1);check(hero.hp===90,'bomb impact')
+    activate('accept');advance(1);check(hero.hp===88,'bomb impact')
     reset(true);started=true;advance(1.68);activate('right');advance(1)
     check(hero.hp===100,'bomb dodge')
     reset(true);started=true;boss.phase='charge'
-    advance(1.18);check(hero.hp===100,'beam warning');advance(.24);check(hero.hp===83,'beam hit')
-    reset(true);started=true;boss.phase='charge';advance(1.12);activate('jump');advance(.34);held.delete('jump');activate('jump');advance(.57)
+    advance(.55);check(hero.hp===100,'beam warning');advance(.2);check(hero.hp===76,'beam hit')
+    reset(true);started=true;boss.phase='charge';advance(.4);activate('jump');advance(.34);held.delete('jump');activate('jump');advance(.57)
     check(hero.hp===100,'jump laser')
-    reset(true);started=true;boss.phase='charge';hero.x=boss.x+110;advance(2)
+    reset(true);started=true;boss.phase='charge';hero.x=boss.x+110;advance(1.05)
     check(hero.hp===100,'behind laser')
     reset(true);started=true;boss.phase='aim';boss.sx=boss.x;boss.tx=hero.x
-    advance(1.32);check(hero.hp===86&&boss.phase==='rest','dive impact')
+    advance(.92);check(hero.hp===78&&boss.phase==='rest','dive impact')
     hero.hp=1;hero.inv=0;damage(10,1);activate('accept')
     check(mode==='play'&&boss.hp===boss.max&&hero.hp===100&&hero.energy===0,'rematch')
+    Math.random=random
     return 'Mechanics and boss thresholds OK'
   }))
   console.log(await levelPage.evaluate(()=>{
@@ -278,17 +282,18 @@ try{
       Object.assign(enemies[0],{form:0,spawn:0})
       return enemies[0]
     }
-    check(roads.map(r=>r[4].filter(([t])=>t===berryType).length).join()==='0,1,1,0','berry placement')
+    check(roads.map(r=>r[4].filter(([t])=>t===berryType).length).join()==='0,1,1,1','berry placement')
     const random=Math.random
-    Math.random=()=>.49;enter(1);check(enemies.at(-1).form===1,'poopy form below half')
-    Math.random=()=>.5;enter(1);check(enemies.at(-1).form===0,'regular form at and above half')
+    Math.random=()=>.49;enter(3);check(enemies.at(-1).form===1,'poopy form below half')
+    Math.random=()=>.5;enter(3);check(enemies.at(-1).form===0,'regular form at and above half')
     Math.random=random
     for(let n=0;n<mahjongTiles;n++){
       Math.random=()=>(n+.5)/mahjongTiles
-      enter(1);check(enemies.at(-1).tile===n,'tile '+n)
+      enter(1);check(enemies.find(e=>e.type===berryType).tile===n,'tile '+n)
       frame()
     }
     Math.random=random
+    Math.random=()=>.99 // Ordinary-hit fixture; critical paths have their own regression.
     check(mahjongTiles===34,'34 tiles without flowers')
     let e=lone()
     for(const form of [0,1]){
@@ -299,14 +304,14 @@ try{
     }
     check(berryPoop({form:1,dying:0})&&!berryPoop({form:1,dying:1}),'poop look only while alive')
     e=lone()
-    check(e.hp===Difficulty.health(50)&&e.power===Difficulty.hit(8)&&e.wind===.8&&e.speed===90&&e.blast===Difficulty.hit(14)&&e.radius===120,'berry stats')
+    check(e.hp===Difficulty.health(50)&&e.power===9&&e.wind===.48&&e.speed===148&&e.blast===16&&e.poisonPower===12&&e.radius===180,'berry stats')
     hero.x=e.x-330;e.delay=0;advance(1.7)
     check(hero.hp===100-e.power,'lob hits a player who stands still')
-    e=lone();hero.x=e.x-330;e.delay=0;advance(.82)
+    e=lone();hero.x=e.x-330;e.delay=0;advance(e.wind+.02)
     check(shots.length===1&&shots[0].g&&!e.prep,'lob released')
     hero.x-=150;advance(1.2)
     check(!shots.length&&hero.hp===100,'walking away dodges the lob')
-    e=lone();hero.x=e.x-330;e.delay=0;advance(.82)
+    e=lone();hero.x=e.x-330;e.delay=0;advance(e.wind+.02)
     const flight=(hero.x-shots[0].x)/shots[0].vx
     advance(flight-.3);activate('jump');advance(.75)
     check(!shots.length&&hero.hp===100,'jumping dodges the lob')
@@ -317,16 +322,16 @@ try{
     action('hit',8,.2,0,122,25);strike(hero.act)
     check(hero.energy===energy&&!e.push&&!e.hp,'dying berry ignores hits and knockback')
     hero.act=null;hero.x=e.x-400
-    let x=e.x;advance(1)
+    let x=e.x;advance(.5)
     // Hit stop from the killing blow pauses the countdown too, so measure speed against it.
     check(abs((x-e.x)/(berryDying-e.dying)-e.speed*berryRush)<.5&&berryRush>1&&!shots.length&&hero.hp===100,
       'dying berry rushes faster without attacking')
     activate('pause');x=e.dying;advance(4);check(e.dying===x,'pause holds the countdown');activate('accept')
-    hero.x=e.x;advance(.5)
+    hero.x=e.x;advance(.2)
     check(hero.hp===100,'touching a dying berry is harmless')
-    hero.x=e.x-200;advance(.96);x=e.x;frame()
-    check(e.dying<berryWarn&&e.dying>.5,'warning ring window')
-    hero.x=e.x-80;advance(.3)
+    hero.x=e.x-240;advance(e.dying-berryWarn+.03);x=e.x;frame()
+    check(e.dying<berryWarn&&e.dying>berryWarn-.05,'warning ring window')
+    hero.x=e.x-80;advance(.2)
     check(e.x===x&&e.dying>0&&!kills,'berry stands still while the ring shows')
     advance(.3)
     check(!enemies.length&&kills===1&&hero.hp===100-e.blast&&cleared,'burst hurts nearby player and counts once')
@@ -337,8 +342,8 @@ try{
       for(let j=0;j<Math.round(time*hz);j++)step(1/hz)
       frame()
     }
-    function startPoison(blast=11,hz=120){
-      const b=lone();b.form=1;b.blast=blast;b.hp=0;b.dying=.1;hero.x=b.x-80;advanceAt(.2,hz)
+    function startPoison(poisonPower=12,hz=120){
+      const b=lone();b.form=1;b.poisonPower=poisonPower;b.hp=0;b.dying=.1;hero.x=b.x-80;advanceAt(.2,hz)
       return b
     }
     // Poopy form: no instant hit; seven visible poison ticks before the effect ends.
@@ -346,24 +351,24 @@ try{
     check(kills===1&&hero.hp===100&&hero.poison>0&&hero.poison<=berryPoison,'poison starts without an instant hit')
     for(let i=1;i<=berryPoisonTicks;i++){
       advance(berryPoisonTick)
-      check(hero.hp===100-Math.round(e.blast*i/berryPoisonTicks),'poison tick '+i+' hp '+hero.hp)
+      check(hero.hp===100-Math.round(e.poisonPower*i/berryPoisonTicks),'poison tick '+i+' hp '+hero.hp)
       if(i<berryPoisonTicks)check(hero.poison>0&&hero.poisonLeft===berryPoisonTicks-i,'poison lasts until the final tick')
     }
-    check(hero.hp===89&&!hero.poison&&!hero.poisonLeft,'poison ends after the final tick')
+    check(hero.hp===88&&!hero.poison&&!hero.poisonLeft,'poison ends after the final tick')
     // High refresh rates must not lose the last tick to a second duration timer.
-    e=startPoison(11,240)
+    e=startPoison(12,240)
     for(let i=1;i<=berryPoisonTicks;i++){
       advanceAt(berryPoisonTick,240)
-      check(hero.hp===100-Math.round(e.blast*i/berryPoisonTicks),'240Hz poison tick '+i+' hp '+hero.hp)
+      check(hero.hp===100-Math.round(e.poisonPower*i/berryPoisonTicks),'240Hz poison tick '+i+' hp '+hero.hp)
     }
-    check(hero.hp===89&&!hero.poison&&!hero.poisonLeft,'240Hz poison completes all seven ticks')
-    // The poison total scales with the same chapter-scaled blast as the regular form.
-    e=startPoison(15)
+    check(hero.hp===88&&!hero.poison&&!hero.poisonLeft,'240Hz poison completes all seven ticks')
+    // The poison total uses its own chapter-scaled budget, not the regular blast.
+    e=startPoison(enemyStats(berryType,6).poisonPower)
     for(let i=1;i<=berryPoisonTicks;i++){
       advance(berryPoisonTick)
-      check(hero.hp===100-Math.round(15*i/berryPoisonTicks),'scaled poison tick '+i+' hp '+hero.hp)
+      check(hero.hp===100-Math.round(16*i/berryPoisonTicks),'scaled poison tick '+i+' hp '+hero.hp)
     }
-    check(hero.hp===85&&!hero.poison,'scaled poison total is 15')
+    check(hero.hp===84&&!hero.poison,'chapter-six poison total is 16')
     // Invulnerability skips poison damage without stopping the effect.
     e=startPoison()
     hero.inv=99
@@ -397,6 +402,7 @@ try{
     check(kills===1&&cleared,'field does not stall the burst')
     reset();enter(1)
     check(enemies.some(m=>m.type===berryType&&!m.dying&&m.hp===Difficulty.health(50))&&!kills&&!hero.poison,'retry restores berries')
+    Math.random=random
     return 'Blueberry states OK'
   }))
   const run=await levelPage.evaluate(()=>{
@@ -405,30 +411,48 @@ try{
     // The real drop/pick/replace/exit route is exercised in hex-exit-guide.mjs.
     Hex.open=()=>false
     const dropHex=maybeDropHex;maybeDropHex=()=>{}
+    const bossRandom=Math.random
+    Math.random=()=>.99 // Stable ordinary-mob route; variant/critical cases have dedicated regressions.
     reset()
     const keysAt=(...ks)=>{
       for(const k of [...held])if(!ks.includes(k)){held.delete(k);release(k)}
       for(const k of ks)if(!held.has(k)){held.add(k);press(k)}
     }
     const progress=[],phases=new Set()
-    let fieldUsed=-1
+    let fieldUsed=-1,bossSeed=0
     for(let j=0;j<1500&&mode==='play';j++){
       if(boss){
+        if(!bossSeed){bossSeed=1984;Math.random=()=>{bossSeed=(Math.imul(bossSeed,1664525)+1013904223)>>>0;return bossSeed/4294967296}}
         phases.add(boss.phase)
         const dx=boss.x-hero.x,forward=dx>0?'right':'left'
-        if(boss.phase==='fly'){
+        const heal=fruit.find(f=>!f.used&&f.kind==='big')
+        if(heal&&['burrow','tunnel'].includes(boss.phase))keysAt(...(abs(heal.x-hero.x)>25?[heal.x>hero.x?'right':'left']:[]))
+        else if(boss.phase==='fly'){
           const egg=boss.bombs.find(e=>abs(e.x-hero.x)<150)
           if(egg)keysAt(egg.x>cam+640?'left':'right')
           else keysAt()
         }else if(boss.phase==='aim'||boss.phase==='dive'){
           if(abs(hero.x-boss.tx)<200)keysAt(boss.tx>cam+640?'left':'right')
           else keysAt()
-        }else if(boss.phase==='charge'&&!phases.has('beam'))keysAt(...(hero.ground&&boss.t>.68?['jump']:[]))
-        else if(boss.phase==='charge'&&boss.t>.68&&hero.ground)keysAt('jump')
+        }else if(boss.phase==='charge')keysAt(...(hero.ground&&boss.t>.3?['jump']:[]))
+        else if(boss.phase==='beam')keysAt(...(hero.jumps<2&&hero.y>arenaY-220?['jump']:[]))
+        else if(boss.phase==='needles'){
+          const lane=needles().find(x=>abs(x-hero.x)<85)
+          keysAt(...(lane!==undefined?[lane>cam+640?'left':'right']:[]))
+        }else if(boss.phase==='sweep'){
+          const impact=[roosterTiming.sweep,...(boss.rage?[roosterTiming.sweep+roosterTiming.sweepGap]:[])]
+            .some(t=>{const left=(t+abs(dx)/818-boss.t)/boss.rate;return left>0&&left<.35})
+          keysAt(...(hero.ground&&impact?['jump']:[]))
+        }
         else if(boss.phase==='lock'&&boss.t*boss.dig>.2&&hero.ground)keysAt('jump')
-        else if(boss.phase==='beam'||!hero.ground)keysAt()
-        else if(!airborne()&&abs(dx)>152)keysAt(forward)
-        else if(!airborne())keysAt(forward,'attack')
+        else if(!hero.ground)keysAt(...(!airborne()&&abs(dx)<190?['attack']:[]))
+        else if(!airborne()&&hero.energy>=100&&!field)keysAt('field')
+        else if(!airborne()&&teeth&&abs(teeth.x-boss.x)<160)keysAt('back')
+        else if(boss.phase==='stalk'&&abs(dx)<220&&hero.inv<.2&&hero.steps>0)keysAt(forward,'step')
+        else if(boss.phase==='peck'&&boss.t>.16&&boss.t<.34&&abs(dx)<210)keysAt('jump','attack')
+        else if(!airborne()&&abs(dx)>180)keysAt(forward)
+        else if(!airborne()&&hero.dir!==sign(dx)&&abs(dx)>16)keysAt(forward)
+        else if(!airborne())keysAt('attack')
         else keysAt()
       }else if(cleared){
         const edge=roads[stage][1]
@@ -456,21 +480,22 @@ try{
     }
     frame()
     maybeDropHex=dropHex
+    Math.random=bossRandom
     return {mode,kills,hp:hero.hp,elapsed,phases:[...phases],log:progress.slice(-4)}
   })
-  console.log(run);assert.equal(run.mode,'won');assert.equal(run.kills,15)
+  console.log(run);assert.equal(run.mode,'won');assert.equal(run.kills,21)
   for(const phase of ['beam','lock','burst','land','escape'])assert(run.phases.includes(phase),phase)
   levelPage=await enterScene(p,url+'?practice=6')
   assert.deepEqual(await levelPage.evaluate(()=>{
     const first=()=>[enemies[0].hp,enemies[0].power]
     const start=first()
     enter(2)
-    const elite=first(),flag=enemies[2].power
+    const elite=first(),flag=enemies.find(e=>e.type===3).power
     enter(3)
     const last=first()
     reset()
     return [start,elite,flag,last,first()]
-  }),[[122,11],[314,18],14,[122,11],[122,11]])
+  }),[[122,14],[314,14],12,[122,14],[122,14]])
   const failedAssets=[]
   p.on('requestfailed',request=>failedAssets.push(request.url()))
   await p.goto(pathToFileURL('playground/海克斯试抽.html').href)

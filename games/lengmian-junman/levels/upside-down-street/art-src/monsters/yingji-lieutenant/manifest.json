@@ -1,0 +1,204 @@
+{
+  "id": "yingji-lieutenant",
+  "name": "赢叽副官",
+  "issue": "XIONGJI-140",
+  "model": "gpt-image-2",
+  "quality": "high",
+  "approved": {
+    "normal_V4": "2026-12-29",
+    "blood_rage_V1": null
+  },
+  "references": [
+    "../../../art/fringe.png",
+    "../../../art/fury.png"
+  ],
+  "transparency": "local chroma key",
+  "rebuild": "python3 art-src/rebuild.py (from level directory)",
+  "atlas": {
+    "path": "../../../art/monsters/yingji-lieutenant/atlas.png",
+    "size": [
+      1152,
+      768
+    ],
+    "sha256": "1d943ec8d2c36bbbe21c25526a455665e8c1ad5318a4be41fa08617c2a5f7896"
+  },
+  "poses": [
+    {
+      "action": "idle",
+      "frame": "hen-idle",
+      "version": "V4",
+      "source": "idle.png",
+      "sha256": "202ce10f81e15da4b2e0250580ad90a3c2347e91dca3b1731b6d543e0c1b7794"
+    },
+    {
+      "action": "attack",
+      "frame": "hen-attack",
+      "version": "V4",
+      "source": "attack.png",
+      "sha256": "fca8db123441c43cf05879382ee9e37f675d6492d8f588bb8bacf1f41d2de288"
+    },
+    {
+      "action": "defeated",
+      "frame": "hen-defeated",
+      "version": "V4",
+      "source": "defeated.png",
+      "sha256": "bcf98055c5c6b0a6f43961769f39316d1cb34a53cfc1f18c5ee597ca84ae2a13"
+    },
+    {
+      "action": "idle",
+      "frame": "hen-rage-idle",
+      "version": "blood-rage V1",
+      "source": "rage/idle.png",
+      "sha256": "ff1ff64dcab746b3726c62a6f16bf80ce693ac002499e70d510dead0b1e4e2e3"
+    },
+    {
+      "action": "attack",
+      "frame": "hen-rage-attack",
+      "version": "blood-rage V1",
+      "source": "rage/attack.png",
+      "sha256": "b1548a7b3aa7f4ed9e0888c13fa7bd7a9db457c57aa66ff7471db9e9fc3db7ae"
+    },
+    {
+      "action": "rain",
+      "frame": "hen-rage-rain",
+      "version": "blood-rage V1",
+      "source": "rage/rain.png",
+      "sha256": "7a7f65303521835838f24b646b62ddad1b43307f3859bee82f26a6fa6958adc4"
+    }
+  ],
+  "frames": {
+    "hen-idle": {
+      "atlas": "hen",
+      "rect": [
+        8,
+        8,
+        368,
+        345
+      ],
+      "body": 331.028,
+      "anchor": [
+        236.449,
+        337.907
+      ]
+    },
+    "hen-attack": {
+      "atlas": "hen",
+      "rect": [
+        392,
+        8,
+        368,
+        202
+      ],
+      "body": 211.2,
+      "anchor": [
+        260.48,
+        202
+      ]
+    },
+    "hen-defeated": {
+      "atlas": "hen",
+      "rect": [
+        776,
+        8,
+        368,
+        315
+      ],
+      "body": 336.112,
+      "anchor": [
+        199.082,
+        280.956
+      ]
+    },
+    "hen-rage-idle": {
+      "atlas": "hen",
+      "rect": [
+        8,
+        392,
+        368,
+        300
+      ],
+      "body": 319.306,
+      "anchor": [
+        221.119,
+        296.555
+      ]
+    },
+    "hen-rage-attack": {
+      "atlas": "hen",
+      "rect": [
+        392,
+        392,
+        368,
+        178
+      ],
+      "body": 230.0,
+      "anchor": [
+        272.354,
+        177.829
+      ],
+      "blade": [
+        0.0,
+        72.366,
+        163.244,
+        9.817
+      ]
+    },
+    "hen-rage-rain": {
+      "atlas": "hen",
+      "rect": [
+        776,
+        392,
+        273,
+        368
+      ],
+      "body": 298.485,
+      "anchor": [
+        128.034,
+        368.0
+      ]
+    }
+  },
+  "blood_rage": {
+    "version": "V1",
+    "created": "2026-12-31",
+    "status": "generated for requested local preview",
+    "model": "gpt-image-2",
+    "quality": "high",
+    "method": "local-imagegen CLI edit",
+    "references": [
+      "idle.png",
+      "attack.png"
+    ],
+    "generated": "rage/generated.png",
+    "prompt": "rage/prompt.txt",
+    "prepare": "rage/prepare.py",
+    "size": [
+      3072,
+      1024
+    ],
+    "transparency": "local magenta chroma key; not native alpha",
+    "local_edits": "attack blade extended 320px; body, hand and guard unchanged",
+    "body_scale": {
+      "idle": 800,
+      "attack": 820,
+      "rain": 760
+    },
+    "ground_y": {
+      "idle": 911,
+      "attack": 906,
+      "rain": 961
+    }
+  },
+  "files": {
+    "attack.png": "fca8db123441c43cf05879382ee9e37f675d6492d8f588bb8bacf1f41d2de288",
+    "defeated.png": "bcf98055c5c6b0a6f43961769f39316d1cb34a53cfc1f18c5ee597ca84ae2a13",
+    "idle.png": "202ce10f81e15da4b2e0250580ad90a3c2347e91dca3b1731b6d543e0c1b7794",
+    "prompt.txt": "ac7608ca23bf341ccc6e96384f776242a5a85793860fd30439d4911737ecb464",
+    "rage/attack.png": "b1548a7b3aa7f4ed9e0888c13fa7bd7a9db457c57aa66ff7471db9e9fc3db7ae",
+    "rage/generated.png": "8604355ae89e8a334c8db99e344501049d8468dce2f67928c2448d69c7a9428d",
+    "rage/idle.png": "ff1ff64dcab746b3726c62a6f16bf80ce693ac002499e70d510dead0b1e4e2e3",
+    "rage/prepare.py": "2db119f3afa76cdb12529f63ae07f759af5bf4ff8ce822c4085ac9191b1db1e5",
+    "rage/prompt.txt": "621454e872041f16b526bf86a5ec7de845673706dfc06e17275f802be08955f8",
+    "rage/rain.png": "7a7f65303521835838f24b646b62ddad1b43307f3859bee82f26a6fa6958adc4"
+  }
+}

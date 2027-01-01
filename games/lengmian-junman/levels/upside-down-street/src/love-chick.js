@@ -4,8 +4,8 @@ function loveWaving(e){
     e.y>=e.floor-1&&e.vy>=0&&e.lovePhase==='wave'
 }
 function refreshLoveBuffs(){
-  const flags=enemies.filter(loveWaving)
-  for(const e of enemies)e.buff=e.hp>0&&!e.dying&&e.spawn<=0&&flags.some(flag=>flag!==e)
+  const waving=enemies.some(loveWaving)
+  for(const e of enemies)e.buff=waving&&e.hp>0&&!e.dying&&e.spawn<=0
 }
 function restLoveChick(e){
   e.lovePhase='rest';e.loveTime=e.rest
@@ -22,12 +22,14 @@ function tickLoveChick(e,dt,road){
     e.dir=sign(hero.x-e.x)
     if(!e.loveTime){
       e.lovePhase='wave';e.loveTime=e.wind
+      rollEnemyCrit(e)
       // Lock the lane for the whole tell: no homing through a dodge.
       e.rushEnd=clamp(e.x+e.dir*e.reach,road[0]+44,road[1]-44)
     }
   }else if(e.lovePhase==='wave'){
     if(!e.loveTime){
       e.lovePhase='rush';e.loveTime=e.reach/e.speed;e.rushHit=false
+      announceEnemyCrit(e)
       sfx('dash',.9)
     }
   }else if(e.lovePhase==='rush'){
@@ -44,7 +46,7 @@ function hitLoveRush(e){
   if(hero.x>=min(e.rushFrom,e.x)-42&&hero.x<=max(e.rushFrom,e.x)+42&&
      hero.y>e.y-88&&hero.y-122<e.y){
     e.rushHit=true
-    damage(Math.round(e.power*(e.buff?1.5:1)),e.dir,false,e)
+    damage(Math.round(enemyPower(e)*(e.buff?1.5:1)),e.dir,false,e)
   }
 }
 
@@ -61,7 +63,7 @@ function drawLoveChick(e){
   if(wave||e.buff){c.shadowColor=yellow;c.shadowBlur=wave?10:15}
   // The front toe ends at source y=512; anchor it to the floor, not the lower
   // flag hem. -dir mirrors the left-facing source into the charge direction.
-  if(rush)c.drawImage(art.loveChickRush,-175,-107,246,129)
+  if(rush)c.drawImage(art.loveChick,0,512,1172,615,-175,-107,246,129)
   else c.drawImage(art.loveChick,wave?512:0,0,512,512,-100,-200,200,200)
   end();c.restore()
   if(sp.t<.9)return
@@ -72,9 +74,6 @@ function drawLoveChick(e){
     const f=1-e.loveTime/e.wind
     rect(e.x-41,top+12,82,6,ink);rect(e.x-41,top+12,82*f,6,yellow)
     text('摇旗蓄力',e.x,top-43,16,yellow,4)
-    const end=e.rushEnd
-    line([e.x,e.floor-3,end,e.floor-3],'#ffcb6888',5)
-    chevron(end,e.floor-10,yellow,.6*e.dir)
   }else if(rush){
     text('为爱冲锋',e.x,top-43,16,'#ffacbd',4)
     for(let i=0;i<3;i++)line([e.x-e.dir*(55+i*13),e.y-30-i*18,

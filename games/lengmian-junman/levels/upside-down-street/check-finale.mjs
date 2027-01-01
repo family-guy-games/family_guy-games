@@ -59,6 +59,23 @@ try{
         check(kills===2&&rewards===0,'previous ordinary kills retained without boss reward')
       }
       try{
+        setup({rage:false,hp:100,hit:null,cards:[]})
+        boss.hp=boss.observedHp=boss.max;boss.phase='stalk'
+        // Real shared melee connections must contribute once to the counter,
+        // including the sword adapter which resolves HP inside connect().
+        for(let i=0;i<16&&!boss.windPending;i++){
+          hero.x=boss.x-80;hero.dir=1
+          if(sword()){
+            blade.press('jab');check(!!blade.move,'sword starts real jab')
+            const a=sideAction(blade.move);strike(a);strike(a);blade.interrupt()
+          }else{action('hit',8,.2,0,122,22);strike(hero.act);strike(hero.act)}
+        }
+        check(boss.windPending&&boss.damageLog.reduce((n,h)=>n+h.amount,0)===boss.max-boss.hp,'real damage counted once toward wind')
+        hero.act=null;freeze=0;hero.inv=0;const beforeWind=hero.x
+        advance(120)
+        check(hero.hp===100&&hero.x<beforeWind-150&&boss.windCooldown>5,'shared hero is pushed without losing HP')
+        reset(true)
+        check(!boss.windPending&&!boss.gust&&!boss.damageLog.length,'wind cannot leak into rematch')
         for(const hit of [null,18]){
           setup({hit});emptyBar()
           emptyBar() // A new attack during the counter is also ignored.

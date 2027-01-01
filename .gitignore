@@ -9,3 +9,5 @@ node_modules/
 /games/lengmian-junman/倒悬街区-离线试玩.html
 /games/lengmian-junman/preview.html
 /games/lengmian-junman/output/
+# Generated drafts and review exports; adopted sources belong in the game.
+/tmp/imagegen/
