@@ -1,20 +1,22 @@
 const species=[
 // name, health, height, attack reach, damage, windup, speed, recovery, blast damage, blast radius
-  ['忧郁拳手',54,103,120,18,.24,176,.54],
+  ['忧郁拳手',54,103,120,13,.24,176,.54],
   ['呕蛋炮手',43,97,760,8,.42,120,1.05],
-  ['大力螂',132,154,192,18,.52,120,.86],
-  ['纯爱雏鸡',78,122,520,14,.72,680,.65],
-  ['赢叽副官',216,164,247,20,.35,176,.70],
+  ['大力螂',132,154,192,13,.52,120,.86],
+  ['纯爱雏鸡',78,122,520,10,.72,680,.65],
+  ['赢叽副官',216,164,247,15,.35,176,.70],
   ['菜篮喽啰',58,108,108,9,.48,128,1.05],
   ['弹弓菜贩',46,100,760,8,.8,0,1.9],
   ['萝卜旗手',50,124,0,0,0,0,0],
   ['铁锅厨子',148,150,188,17,.86,84,1.5],
   ['笼车看守',228,168,236,16,.92,120,1.35],
-  ['爆浆麻将莓',50,118,560,16,.48,148,1.05,14,180]
+  ['爆浆麻将莓',50,118,560,11,.48,148,1.05,20,180]
 ]
 // The blueberry stays on the road for a fixed time after its health runs out, then bursts.
 const berryType=10,berryDying=1.6,berryWarn=.4,berryRush=1.15,mahjongTiles=34
-const enemyCritChance=.2,critBase={0:20,1:18,2:24,3:22,4:29,10:26},berrySickCrit=28
+const enemyCritChance=.2,critBase={0:16,1:11,2:19,3:18,4:23,10:20},berrySickCrit=21
+// Authored skill damage is independent of ordinary attacks; calibrate once.
+const enemySkillDamage={slam:23,swordRain:25,berryPoison:15}
 const henRainWind=.42,henRainRest=4.8,henRainRange=720,mahjongVolleyGap=.12
 const henBloodRageDuration=5,henWitnessRange=720
 function witnessLoveDefeat(chick){
@@ -39,11 +41,11 @@ function announceEnemyCrit(e){
 }
 // Authored forms are fixed per road; unspecified berries roll 50% poopy on entry.
 // The poopy burst applies seven poison ticks instead.
-const berryPoison=3.5,berryPoisonTicks=7,berryPoisonTick=.5,berryPoisonDamage=2,berrySlow=.8
+const berryPoison=3.5,berryPoisonTicks=7,berryPoisonTick=.5,berrySlow=.8
 // Restore the previously defined gunner rules (development commit 11e5310).
 const weakRatio=.35,stinkDuration=4,stinkTick=.5,stinkDamage=2
 const enemyTakeoff=.18,enemyLanding=.16,enemyJumpSpeed=940,enemyFlightRest=3.6
-const roachSlamWind=.6,roachSlamLanding=.55,roachSlamJump=680,roachSlamRadius=110,roachSlamPower=1.5
+const roachSlamWind=.6,roachSlamLanding=.55,roachSlamJump=680,roachSlamRadius=110
 function gunnerWeak(e){return e.type===1&&(e.weak||e.hp<=e.max*weakRatio)}
 
 // A chapter spans every district before its boss. Always scale from the base stats.
@@ -55,11 +57,14 @@ function enemyStats(type,chapter){
   // It previews the uncalibrated authored values; compiled games always receive Difficulty.
   const rawHP=Math.round(base*healthPercent[chapter-1]/100),rawPower=attack?attack+chapter-1:0
   const hp=typeof Difficulty==='undefined'?rawHP:Difficulty.health(rawHP,elite)
-  const power=typeof Difficulty==='undefined'?rawPower:Difficulty.hit(rawPower)
-  const blastPower=blast&&(typeof Difficulty==='undefined'?blast+chapter-1:Difficulty.hit(blast+chapter-1))
-  // Calibrate the base and chapter bonus separately so rounding cannot tie ranks.
+  // Calibrate base and chapter bonus separately so rounding cannot tie ranks.
   const critical=critBase[type],scale=n=>typeof Difficulty==='undefined'?n:Difficulty.hit(n)
+  const scaled=base=>scale(base)+scale(chapter-1)
+  const power=critical?scaled(attack):scale(rawPower)
+  const blastPower=blast&&scaled(blast)
   return {name,hp,max:hp,h,reach,power,wind,speed,rest,
-    ...(critical&&{critPower:scale(critical)+scale(chapter-1)}),
-    ...(type===berryType&&{sickCrit:scale(berrySickCrit)+scale(chapter-1)}),...blast&&{blast:blastPower,radius}}
+    ...(critical&&{critPower:scaled(critical)}),
+    ...(type===2&&{slamPower:scaled(enemySkillDamage.slam)}),
+    ...(type===4&&{rainPower:scaled(enemySkillDamage.swordRain)}),
+    ...(type===berryType&&{sickCrit:scaled(berrySickCrit),poisonPower:scaled(enemySkillDamage.berryPoison)}),...blast&&{blast:blastPower,radius}}
 }

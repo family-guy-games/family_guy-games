@@ -88,9 +88,9 @@ try{
           e=one(0);e.dir=dir;e.prep=e.wind
           hero.x=e.x+dir*distance;hero.y=e.y+height;hero.inv=inv
           enemyTick(e.wind+.001)
-          check(hero.hp===1000-(hit?14:0),'boxer reach, facing, jump and invulnerability '+[dir,distance,height,inv])
+          check(hero.hp===1000-(hit?10:0),'boxer reach, facing, jump and invulnerability '+[dir,distance,height,inv])
           hero.inv=0;enemyTick(.05)
-          check(hero.hp===1000-(hit?14:0),'extended punch still hits once '+[dir,distance,height,inv])
+          check(hero.hp===1000-(hit?10:0),'extended punch still hits once '+[dir,distance,height,inv])
         }
       }
       for(const form of [0,1]){
@@ -103,6 +103,36 @@ try{
         targetRing=(...args)=>{rings.push(args);return ring(...args)}
         try{e.prep=0;e.hp=0;e.dying=.2;monsters()}finally{targetRing=ring}
         check(rings.length===1&&rings[0][0]===e.x&&rings[0][1]===180,'berry death warning remains visible '+form)
+      }
+      for(const [type,normal,critical] of [[0,10,13],[1,6,9],[2,10,15],[3,8,14],[4,12,18],[10,9,16]]){
+        const stats=enemyStats(type,1)
+        check(stats.power===normal&&stats.critPower===critical,'approved first-chapter damage '+type)
+      }
+      check(enemyStats(10,1).sickCrit===17,'sick berry critical damage')
+      for(const buff of [false,true]){
+        // Resolve real special attacks separately from ordinary damage and crits.
+        const expected=base=>Math.round(base*(buff?1.5:1))
+        let e=one(2);e.buff=buff;hero.x=e.x-70
+        e.flight={kind:'slam',phase:'air',t:0,x:e.x,y:e.floor,dir:-1}
+        tickEnemyFlight(e,0)
+        check(hero.hp===1000-expected(18),'independent leap slam '+buff)
+        hero.inv=0;tickEnemyFlight(e,0)
+        check(hero.hp===1000-expected(18),'slam landing dedup '+buff)
+        e=one(4);e.buff=buff;e.rain={t:0,x:hero.x,y:hero.y}
+        tickHenRain(e,0)
+        for(const shot of [...shots]){
+          hero.inv=0;shots=[{...shot,x:hero.x,y:hero.y-62,vx:0,vy:0}];tickEnemyShots(0)
+        }
+        check(hero.hp===1000-expected(20),'independent rain and shared hit set '+buff)
+        for(const form of [0,1]){
+          e=one(10);e.buff=buff;e.form=form;e.hp=0;e.dying=.01
+          burstBerry(e)
+          check(hero.hp===hero.maxHp-(form?0:expected(16)),'berry blast vs poison impact '+[form,buff])
+          if(form){
+            for(let i=0;i<7;i++)poison(hero,.5)
+            check(hero.hp===hero.maxHp-expected(12)&&!hero.poisonLeft,'seven poison ticks exact total '+buff)
+          }
+        }
       }
       for(let chapter=1;chapter<=6;chapter++){
         const a=[0,1,2,3,4,10].map(t=>enemyStats(t,chapter)),[b,g,r,c,h,m]=a
@@ -185,7 +215,7 @@ try{
       check(shots.map(s=>s.x).join()===[-136,-68,0,68,136].map(n=>target+n).join(),'rain does not track dodge')
       hero.x=target;hero.y=554;hero.inv=0
       for(const s of [...shots]){hero.inv=0;shots=[{...s,x:hero.x,y:492,vx:0,vy:0}];tickEnemyShots(0)}
-      check(hero.hp===1000-e.power,'rain hits only once per cast')
+      check(hero.hp===1000-20,'rain hits only once per cast')
       e=one(4);e.rainDelay=0;enemyTick(0);e.stun=.4;enemyTick(.01)
       check(!e.rain&&!shots.length,'stun cancels unreleased rain')
       e=one(10);e.hp=0;e.dying=berryDying;hero.x=e.x-160;hero.inv=999

@@ -35,7 +35,7 @@ try{
     check(species[10][0]==='爆浆麻将莓','berry name')
     check(species.slice(0,5).map(s=>s[1]).join()==='54,43,132,78,216','authored health with thicker chick')
     check([0,1,2,3,4,10].map(type=>enemyStats(type,1).hp).join()==='49,39,125,70,205,45','main calibrated health')
-    check(enemyStats(10,1).blast===11&&enemyStats(10,6).blast===15,'calibrated berry blast by chapter')
+    check(enemyStats(10,1).blast===16&&enemyStats(10,6).blast===20,'calibrated berry blast by chapter')
     reset(true);check(boss.hp===440&&boss.max===440,'calibrated boss first bar')
     let e=one(1)
     e.hp=e.max*.35+1;check(!gunnerWeak(e),'gunner above threshold')

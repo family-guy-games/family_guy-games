@@ -97,7 +97,7 @@ export async function checkHenRage(game){
         ;({hen,chick}=setup());enemies=[hen];hen.bloodRage=rage
         hero.x=hen.x+70;hero.inv=0;hen.dir=1;hen.prep=.01;hen.critical=critical
         enemyTick(.02)
-        check(hero.hp===1000-(critical?23:16),'普攻/暴击伤害不增加 '+[rage,critical])
+        check(hero.hp===1000-(critical?18:12),'普攻/暴击伤害不增加 '+[rage,critical])
         const hp=hero.hp;hero.inv=0;enemyTick(.03)
         check(hero.hp===hp,'一次出剑不重复结算 '+[rage,critical])
       }
@@ -111,7 +111,7 @@ export async function checkHenRage(game){
       enemyTick(0);const lane=hen.rain.x
       advance(.2);check(hen.rain&&!shots.length,'血怒剑气雨前摇仍有预警')
       hero.x=hen.x+450;enemyTick(.011)
-      check(!hen.rain&&shots.length===5&&shots.every(s=>s.d===16&&s.vy===800),'0.21秒释放，数量/伤害/弹速不变')
+      check(!hen.rain&&shots.length===5&&shots.every(s=>s.d===20&&s.vy===800),'0.21秒释放，数量/伤害/弹速不变')
       check(shots.map(s=>s.x).join()===[-136,-68,0,68,136].map(d=>lane+d).join(),'剑气雨锁定原落点')
       const shared=shots[0].hit
       check(shots.every(s=>s.hit===shared),'五剑仍共享一次命中集合')

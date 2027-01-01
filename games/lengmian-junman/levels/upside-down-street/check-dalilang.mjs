@@ -27,7 +27,7 @@ try{
     return {name:e.name,hp:e.hp,power:e.power,wind:e.wind,speed:e.speed,reach:e.reach,x:e.x,floor:e.floor,
       image:art.roach.complete&&art.roach.naturalWidth>0}
   })
-  assert.deepEqual(await setup(),{name:'大力螂',hp:125,power:14,wind:.52,speed:120,reach:192,x:3210,floor:555,image:true})
+  assert.deepEqual(await setup(),{name:'大力螂',hp:125,power:10,wind:.52,speed:120,reach:192,x:3210,floor:555,image:true})
   await game.evaluate(()=>frame())
   await page.screenshot({path:out+'/idle.png'})
 
@@ -83,11 +83,11 @@ try{
     enemyTick(.51)
     if(hero.hp!==hp)return false
     enemyTick(.02)
-    if(hero.hp!==hp-14||e.swing<=0)return false
+    if(hero.hp!==hp-10||e.swing<=0)return false
     const once=hero.hp
     enemyTick(.1);frame()
     return hero.hp===once&&fx.some(f=>f.color==='#ff8b35')
-  }),true,'faster .52s windup, calibrated 14 damage, one hit and orange shock')
+  }),true,'faster .52s windup, calibrated 10 damage, one hit and orange shock')
   await page.screenshot({path:out+'/slam.png'})
 
   // Actual navigation: both authored ledges, a vertical jump, walking off an
@@ -162,7 +162,7 @@ try{
       for(let i=0;i<45;i++)enemyTick(1/120)
       return {lost,duplicate:hp-hero.hp!==lost,landed:f.phase==='land'}
     },{condition,direction})
-    assert.deepEqual(result,{lost:condition==='hit'?21:0,duplicate:false,landed:true},'leap slam '+[condition,direction])
+    assert.deepEqual(result,{lost:condition==='hit'?18:0,duplicate:false,landed:true},'leap slam '+[condition,direction])
   }
 
   await setup()
@@ -332,7 +332,7 @@ try{
   assert.equal(await loaded.evaluate(()=>mode),'pause')
   await web.screenshot({path:out+'/portrait-touch.png'})
   assert.deepEqual(errors,[])
-  console.log('大力螂: walking, both platforms/vertical ascent/descent, locked leap-slam warning/21 damage/dodge/invulnerability/interrupt/dedup, force field/pause, 48 grounded poses, death/drop/retry, offline + Toy subdirectory and portrait touch passed')
+  console.log('大力螂: walking, both platforms/vertical ascent/descent, locked leap-slam warning/18 damage/dodge/invulnerability/interrupt/dedup, force field/pause, 48 grounded poses, death/drop/retry, offline + Toy subdirectory and portrait touch passed')
 }finally{
   await browser.close()
   if(server)await new Promise(r=>server.close(r))

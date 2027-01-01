@@ -236,8 +236,8 @@ function burstBerry(e){
   if(Math.hypot(p.x-e.x,p.y-62-(e.y-44))>=e.radius)return
   if(e.form){
     p.poison=berryPoison;p.poisonTick=berryPoisonTick;p.poisonLeft=berryPoisonTicks
-    // The seven poison ticks add up to the same damage as the regular blast at this chapter.
-    p.poisonTotal=Math.round(e.blast*(e.buff?1.5:1))
+    // Poison has its own chapter-scaled budget, separate from the instant blast.
+    p.poisonTotal=Math.round(e.poisonPower*(e.buff?1.5:1))
     label(p.x,p.y-190,'中毒！','#9be15d',34)
   }else damage(Math.round(e.blast*(e.buff?1.5:1)),sign(p.x-e.x))
 }
@@ -261,7 +261,7 @@ function poison(p,dt){
     p.poisonTick+=berryPoisonTick
     const done=berryPoisonTicks-p.poisonLeft
     p.poisonLeft--
-    const d=poisonHit(p,poisonShare(p.poisonTotal??Difficulty.hit(berryPoisonTicks*berryPoisonDamage),done))
+    const d=poisonHit(p,poisonShare(p.poisonTotal??Difficulty.hit(enemySkillDamage.berryPoison),done))
     if(d){
       label(p.x,p.y-136,'−'+d,'#9be15d',23)
       burst(p.x,p.y-70,'#65b941',22)
@@ -361,7 +361,7 @@ function tickEnemyFlight(e,dt){
         shake=10;sfx('heavy',.8);burst(x,e.floor-9,'#ff8b35',roachSlamRadius)
         label(x,e.floor-140,'飞跃砸地！','#ffad48',30)
         if(abs(p.x-x)<roachSlamRadius&&p.y>e.floor-64&&p.y<e.floor+32)
-          damage(Math.round(e.power*roachSlamPower*(e.buff?1.5:1)),flight.dir,false,e)
+          damage(Math.round(e.slamPower*(e.buff?1.5:1)),flight.dir,false,e)
       }
     }
   }else{
@@ -386,7 +386,7 @@ function tickHenRain(e,dt){
   if(e.rain.t<=0){
     const {x,y}=e.rain,hit=new Set()
     for(const offset of [-136,-68,0,68,136])shots.push({source:e,kind:'swordRain',x:x+offset,
-      y:max(65,y-340),vx:0,vy:800,d:e.power,hit})
+      y:max(65,y-340),vx:0,vy:800,d:e.rainPower,hit})
     e.rain=null;e.rainDelay=henRainRest;e.delay=e.rest;e.swing=.3
     label(e.x,e.y-e.h-60,'剑气雨！','#c1eaff',30);sfx('dash',1.1)
   }

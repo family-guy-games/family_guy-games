@@ -44,7 +44,7 @@ export async function checkBossTempo(game){
           check(window.length>0&&abs(window[0].t-wind/rate)<=1/hz+1e-7,phase+' keeps hit window '+wind+'/'+hz+'/'+rate)
         }
         check(hits.every(h=>starts.some(w=>h.t>=w/rate-1e-7&&h.t<(w+duration)/rate+1e-7)),phase+' no early/late hit '+hz+'/'+rate)
-        check(hits.every(h=>h.d===Difficulty.hit(9)*(phase==='kick'?2:1)),phase+' basic / critical damage')
+        check(hits.every(h=>h.d===(phase==='kick'?16:10)),phase+' basic / critical damage')
         if(phase==='kick')check(boss.x===startX,'critical kick stays planted '+hz+'/'+rate)
       }
       setup('sweep',rate)
@@ -152,9 +152,9 @@ async function checkBossDecisions(game){
         setup(rate);boss.phase='kick';hero.inv=0
         const x=boss.x,hp=hero.hp
         tickBoss(1/hz)
-        check(hero.hp===hp-14&&boss.x===x,'immediate stationary critical '+hz+'/'+rate)
+        check(hero.hp===hp-16&&boss.x===x,'immediate stationary critical '+hz+'/'+rate)
         hero.inv=0;tick(.2,hz)
-        check(hero.hp===hp-14,'critical hits once even if immunity expires')
+        check(hero.hp===hp-16,'critical hits once even if immunity expires')
         setup(rate);boss.phase='kick';hero.x=boss.x-250;hero.inv=0;tick(.38/rate,hz)
         check(hero.hp===1000&&boss.x===cam+640,'kick cannot reach distant player')
         setup(rate);boss.phase='kick';hero.x=boss.x+100;hero.inv=0;tick(.38/rate,hz)
@@ -167,7 +167,7 @@ async function checkBossDecisions(game){
           hero.x=boss.x-100;hero.inv=0;tickBoss(1/hz)
           if(hero.hp<last){hits++;last=hero.hp}
         }
-        check(hits===2&&hero.hp===986,'two independently deduplicated pecks')
+        check(hits===2&&hero.hp===980,'two independently deduplicated pecks')
         for(const dir of [-1,1]){
           setup(rate);boss.phase='wind';boss.dir=dir;hero.x=boss.x+dir*170;hero.inv=0
           const x=hero.x

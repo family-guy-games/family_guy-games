@@ -5,6 +5,9 @@ const blastRadius=101,impactRadius=132
 const roosterTiming={airDelay:.4,bomb:.72,flyWindow:2.1,aim:.42,rest:1.25,
   peck:.4,kick:0,kickEnd:.62,sweep:.72,sweepGap:1.2,charge:.68,needles:.88,recover:.12,
   windRise:.28,windEnd:.85}
+// Authored values before the level damage multiplier. Critical kick is a fixed
+// move value, not a multiplier on pecks; rage changes cadence only.
+const roosterDamage={peck:13,kick:20,bomb:15,sweep:18,needles:20,dig:23,dive:28,laser:30}
 const roosterCombat={critical:.25,pressureWindow:2,pressureRatio:.15,windCooldown:7,
   windRange:430,windSpeed:900,windPush:950,windStun:.32}
 // 我们的羁绊在背后: first-use durations in seconds. The second use divides them by boss.dig.
@@ -102,7 +105,7 @@ function burrowPose(f,dir){
   return [arenaY-240+400*g*g,beakTurn(PI/2,dir)]
 }
 function peck(){
-  const b=boss,p=hero,d=Difficulty.hit(18)
+  const b=boss,p=hero,d=Difficulty.hit(roosterDamage.dig)
   if(b.pecked)return
   const before=p.hp
   damage(d,b.k)
@@ -207,7 +210,7 @@ function tickBoss(dt,real=dt){
       sfx('boom',1.5,.8)
       burst(egg.x,arenaY-25,'#fe9b35',blastRadius)
       shake=6
-      if(abs(p.x-egg.x)<blastRadius&&p.y>arenaY-90)damage(Difficulty.hit(12),sign(p.x-egg.x),false,b,'ranged')
+      if(abs(p.x-egg.x)<blastRadius&&p.y>arenaY-90)damage(Difficulty.hit(roosterDamage.bomb),sign(p.x-egg.x),false,b,'ranged')
     }
   }
   b.bombs=b.bombs.filter(egg=>egg.age<1)
@@ -247,10 +250,10 @@ function tickBoss(dt,real=dt){
     case 'dive': {
       const f=min(1,b.t*b.speed/.48)
       b.x=b.sx+(b.tx-b.sx)*f;b.y=310+(arenaY-310)*f*f
-      if(abs(p.x-b.x)<78&&p.y>b.y-160&&p.y-124<b.y)damage(Difficulty.hit(17),b.dir,false,b)
+      if(abs(p.x-b.x)<78&&p.y>b.y-160&&p.y-124<b.y)damage(Difficulty.hit(roosterDamage.dive),b.dir,false,b)
       if(f>=1){
         sfx('heavy',.69)
-        if(abs(p.x-b.x)<impactRadius&&p.y>arenaY-75)damage(Difficulty.hit(17),sign(p.x-b.x),false,b)
+        if(abs(p.x-b.x)<impactRadius&&p.y>arenaY-75)damage(Difficulty.hit(roosterDamage.dive),sign(p.x-b.x),false,b)
         shake=11;burst(b.x,b.y-16,yellow,105)
         basics('rest')
       }
@@ -272,7 +275,7 @@ function tickBoss(dt,real=dt){
         b.x=clamp(b.x+b.dir*220*dt*b.speed,cam+118,cam+1162)
         const hit=b.t<roosterTiming.peck+.42?1:2
         if(!(b.basicHit&hit)&&front()>=-24&&front()<178&&p.y>arenaY-83){
-          if(damage(Difficulty.hit(9),b.dir,false,b))b.basicHit|=hit
+          if(damage(Difficulty.hit(roosterDamage.peck),b.dir,false,b))b.basicHit|=hit
         }
       }
       if(b.t>=roosterTiming.peck+.83){
@@ -284,7 +287,7 @@ function tickBoss(dt,real=dt){
     case 'kick':
       if(b.t>=roosterTiming.kick&&b.t<roosterTiming.kick+.38){
         if(!b.basicHit&&front()>=-23&&front()<155&&p.y>arenaY-127){
-          if(damage(Difficulty.hit(9)*2,b.dir,false,b))b.basicHit=1
+          if(damage(Difficulty.hit(roosterDamage.kick),b.dir,false,b))b.basicHit=1
         }
       }
       if(b.t>=roosterTiming.kickEnd){
@@ -295,7 +298,7 @@ function tickBoss(dt,real=dt){
     case 'sweep': {
       // Hair blades travel in both directions. The second set has its own tell.
       for(const wave of waves()){
-        if(abs(distance-wave)<46&&p.y>arenaY-78)damage(Difficulty.hit(13),sign(p.x-b.x),false,b,'ranged')
+        if(abs(distance-wave)<46&&p.y>arenaY-78)damage(Difficulty.hit(roosterDamage.sweep),sign(p.x-b.x),false,b,'ranged')
       }
       if(b.t>roosterTiming.sweep+(b.rage?roosterTiming.sweepGap+1.53:1.55))basics('recover')
       break
@@ -393,7 +396,7 @@ function tickBoss(dt,real=dt){
     case 'needles': {
       const tip=needleTip(b.t)
       for(const x of needles()){
-        if(abs(x-p.x)<52&&tip>=p.y-128&&tip-176<p.y)damage(Difficulty.hit(14),sign(p.x-x),false,b,'ranged')
+        if(abs(x-p.x)<52&&tip>=p.y-128&&tip-176<p.y)damage(Difficulty.hit(roosterDamage.needles),sign(p.x-x),false,b,'ranged')
       }
       if(b.t>roosterTiming.needles+.95)basics('stalk')
       break
@@ -402,7 +405,7 @@ function tickBoss(dt,real=dt){
       if(b.t>roosterTiming.charge){next('beam');shake=6}
       break
     case 'beam':
-      if((p.x-b.x)*b.dir>40&&p.y>arenaY-142)damage(Difficulty.hit(21),b.dir,false,b,'ranged')
+      if((p.x-b.x)*b.dir>40&&p.y>arenaY-142)damage(Difficulty.hit(roosterDamage.laser),b.dir,false,b,'ranged')
       if(b.t>.48)basics('recover')
       break
     case 'recover':
