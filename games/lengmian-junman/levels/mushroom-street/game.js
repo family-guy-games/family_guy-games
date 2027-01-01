@@ -356,7 +356,7 @@ function projectiles(dt){
  for(const s of shots){
   if(s.used)continue;s.x+=s.vx*dt;s.z+=s.vz*dt;s.life-=dt
   if(s.type==='soup')s.vz-=480*dt
-  if(abs(s.x-me.x)<35&&s.z>=me.z+12&&s.z<me.z+121){
+  if(abs(s.x-me.x)<35&&s.z>=me.z+12&&s.z<me.z+121&&Crouch.overlaps(s.z-me.z-(s.type==='spore'?16:7),me,held,!me.z&&me.vz<=0)){
     if(hurt(s.source.damage,sign(s.vx),s.source,'ranged',s.type==='spore')){
       effect(s.type==='spore'?'spore-puff':'soup-fan',s.x,floor-s.z,s.col,.3,{dir:sign(s.vx),r:35});s.used=true
     }
@@ -674,7 +674,9 @@ function updateOrbPickup(dt){
  orbs=orbs.filter(o=>!o.used)
 }
 function update(dt){
- if(paused||ended||rewardLocked()||deck.book||!started)return
+ if(paused||ended||rewardLocked()||deck.book)return
+ Crouch.tick(me,dt,held,!me.z&&me.vz<=0&&!film&&!bossLocked(),skills)
+ if(!started)return
  time+=dt;shake=Math.max(0,shake-42*dt);impactCam.left=Math.max(0,impactCam.left-dt);if(!impactCam.left)impactCam.power=0
  fx=fx.filter(f=>(f.t-=dt)>0)
  if(die())return
@@ -746,7 +748,7 @@ function update(dt){
  }
 }
 // Input: physical keys and touch pads share the same raw axis, so hallucination affects both.
-const bindings={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',Space:'jump',
+const bindings={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowDown:'crouch',KeyS:'crouch',ArrowUp:'jump',KeyW:'jump',Space:'jump',
   KeyN:'music',KeyJ:'jab',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyF:knight?'lasso':'tooth',KeyK:'field',Escape:'pause',KeyP:'pause',KeyM:'mute',KeyL:'exit',KeyR:'retry'}
 const touch=phonePad||navigator.maxTouchPoints>0
 // 手机原触控位置与宽度保持不变；桌面沿用第一关斜边长条顺序。
@@ -767,7 +769,7 @@ const pads=touch?[
 })()
 const topKeys=touch?[['mute',416,55,39],['pause',1220,55,41],['music',416,125,34]]:[['mute',1153,51,30],['pause',1230,51,30],['music',416,125,34]]
 function resetInputs(){
-  inputs.clear()
+  inputs.clear();Crouch.reset(me)
   clearOrbHold()
   skills.charge=null
   me.junmanUpperReady=false
@@ -797,7 +799,7 @@ function press(id,key){
     if(orb){if(Hex.open()){orb.used=true;orbs=orbs.filter(o=>!o.used);hexPaused=true;resetInputs()}return}
   }
   if(between){
-    if(['left','right','jab'].includes(key))inputs.set(id,key)
+    if(['left','right','jab'].includes(key)||(!film&&['neutral','crouch'].includes(key)))inputs.set(id,key)
     return
   }
   if((key==='lasso'&&!skills.anger)||(key==='tooth'&&!Hex.canTooth(p,skills.tooth))||(key==='field'&&p.energy<100&&!(run.hero==='lengmian-junman'&&skills.field&&!skills.fieldSpent)))return
@@ -813,7 +815,7 @@ function press(id,key){
 }
 function release(id,cancel=false){
   const key=inputs.get(id)
-  inputs.delete(id)
+  inputs.delete(id);if(key==='crouch'&&!held('crouch'))Crouch.reset(me)
   if(key==='jab'&&!held('jab'))clearOrbHold()
   if(rewardLocked())return
   if(key==='field'&&!held('field')&&skills.fieldCharge){if(cancel)skills.cancelFieldCharge();else skills.releaseField()}
@@ -2194,9 +2196,9 @@ function render(){
  if(skills.anger){const x=skills.anger.x,y=floor-skills.anger.z-skills.anger.h-56+Math.sin(time*8)*4;path([x-15,y,x+15,y,x,y+16],red,cream,3)}
  drawTauntPlayer(false)
  if(boss?.state==='executeSlash'){
-   const fade=clamp(boss.left/.46,0,1);ctx.save();ctx.globalAlpha=fade;Disc.pose(ctx,held,me.x,floor-me.z,!me.z,drawHero);ctx.restore()
+   const fade=clamp(boss.left/.46,0,1);ctx.save();ctx.globalAlpha=fade;drawPlayerPose();ctx.restore()
    for(let i=0;i<16;i++){const u=1-boss.left/boss.duration;rect(me.x+Math.sin(i*13)*60*u-4,floor-20-i%6*20-Math.cos(i)*28*u,5+2*(i%3),5+2*(i%3),'#efd9b5')}
- }else Disc.pose(ctx,held,me.x,floor-me.z,!me.z,drawHero)
+ }else drawPlayerPose()
  drawTauntPlayer(true)
  if(mercy.poisoned||mercy.weapon>0){for(let i=0;i<6;i++){const a=time*4+i*TAU/6;oval(me.x+Math.cos(a)*40,floor-me.z-70+Math.sin(a)*50,3.8,3.8,'#bce373')}}
  bossWorldFX()
@@ -2250,3 +2252,11 @@ loadArt().then(()=>{
  spawn(0);ready=true;render()
  if(parent===window)runGame();else parent.postMessage({type:'ready'},'*')
 }).catch(()=>{rect(0,0,W,H,'#15352a');label('菌街美术加载失败，请重试',640,360,28,cream);if(parent!==window)parent.postMessage({type:'error'},'*')})
+
+function drawPlayerPose(){
+  if(Disc.kneel(ctx,me,held,!me.z&&me.vz<=0,floor-me.z,time,skills.move,held('jab')&&pickupFeedback())){
+    if(skills.field&&run.hero==='lengmian-junman')JunmanImpact.drawFieldAura(ctx,me.x,floor,time,!skills.fieldSpent)
+    return
+  }
+  Disc.pose(ctx,held,me.x,floor-me.z,!me.z,drawHero)
+}

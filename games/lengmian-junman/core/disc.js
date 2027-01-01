@@ -108,7 +108,31 @@ const Disc=(()=>{
   }
   function pad(key,name,color){const [x,y,w]=slots[ids(key)];return [key,x,y,w,'',name,color]}
   function inside(key,px,py){const [x,y,w,h]=slots[ids(key)];return Math.abs(px-x)<w/2&&Math.abs(py-y)<h/2}
-  // A crouch modifies only the visual pose, not hit boxes or skill timings.
-  function pose(c,held,x,y,ground,draw){c.save();if(ground&&held('crouch')){c.translate(x,y);c.scale(1,.76);c.translate(-x,-y)}try{draw()}finally{c.restore()}}
-  return {slots,ids,wheel,direction,disc,button,pad,inside,pose}
+  const frames=[
+    [[26,42,178,204,102],[278,55,231,191,360],[549,66,201,180,623]],
+    [[10,292,195,186,116],[252,300,276,178,366],[530,311,211,167,619]]
+  ]
+  const sheet=typeof Image==='function'?new Image():null
+  if(sheet)sheet.src='/* crouchAtlas */'
+  function kneel(c,p,held,ground,y,t,attack,collect){
+    if(!Crouch.active(p,held,ground)||!sheet?.naturalWidth)return false
+    const knight=run.hero==='maigei'
+    if(!knight&&run.hero!=='lengmian-junman')return false
+    const mode=collect?2:attack?1:0
+    const [sx,sy,w,h,foot]=frames[+knight][mode],scale=knight ? .38 : .35
+    const phase=attack?Math.max(0,Math.min(1,attack.life?attack.t/attack.life:attack.time?1-attack.left/attack.time:.5)):0
+    const thrust=mode===1?Math.sin(Math.PI*phase):0
+    c.save();c.translate(p.x,y);c.scale(p.dir||1,1)
+    if((p.inv||p.immune)>0&&Math.sin(t*37)>0)c.globalAlpha*=.57
+    c.rotate(mode===2 ? .055 : mode===1 ? .06*thrust : .018*Math.sin(t*5))
+    c.drawImage(sheet,sx,sy,w,h,(sx-foot)*scale,-h*scale+1,w*scale,h*scale)
+    if(thrust>.1){
+      c.globalAlpha*=thrust;c.lineCap='round';c.strokeStyle=knight?'#73faff':'#ffe465';c.lineWidth=3
+      c.beginPath();c.moveTo(27,-23);c.lineTo(40+thrust*32,-23);c.stroke()
+      c.strokeStyle='#fff';c.lineWidth=1.5;c.beginPath();c.moveTo(34,-26);c.lineTo(48+thrust*34,-26);c.stroke()
+    }
+    c.restore();return true
+  }
+  function pose(c,held,x,y,ground,draw){c.save();try{draw()}finally{c.restore()}}
+  return {slots,ids,wheel,direction,disc,button,pad,inside,pose,kneel}
 })()

@@ -575,6 +575,10 @@ function drawFighter(){
   }
   const pose=p.stun?14:a?a.pose:!p.ground?3:p.move?4+Math.floor(clock*(field?(run.hero==='lengmian-junman'?21:28):14))%4:!started?0:1
   if(p.ground)oval(p.x,p.y,57,8,'#190d2685')
+  if(Disc.kneel(c,p,k=>held.has(k),p.ground&&p.vy>=0,p.y,clock,a,held.has('attack')&&pickupFeedback())){
+    if(field&&!sword())JunmanImpact.drawFieldAura(c,p.x,p.y,clock,!p.fieldBurstUsed)
+    return
+  }
   if(sword())return bladeView.drawHero()
   if(field&&run.hero==='lengmian-junman')JunmanImpact.drawFieldAura(c,p.x,p.y,clock,!p.fieldBurstUsed)
   c.save()

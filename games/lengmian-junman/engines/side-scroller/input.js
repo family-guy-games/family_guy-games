@@ -1,4 +1,4 @@
-const keys={ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',Space:'jump',KeyW:'jump',ArrowUp:'jump',KeyJ:'attack',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyK:'field',KeyF:'back',Escape:'pause',KeyP:'pause',Enter:'accept'}
+const keys={ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',ArrowDown:'crouch',KeyS:'crouch',Space:'jump',KeyW:'jump',ArrowUp:'jump',KeyJ:'attack',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyK:'field',KeyF:'back',Escape:'pause',KeyP:'pause',Enter:'accept'}
 keys.KeyM='mute';keys.KeyN='music'
 const touch=phonePad||navigator.maxTouchPoints>0
 const pointers=new Map(),down=new Map()
@@ -6,7 +6,7 @@ let buttons=[]
 function clearInput(){
   clearHexHold()
   if(sword()||run.hero==='lengmian-junman')cancelCharge()
-  pointers.clear();down.clear();held.clear()
+  pointers.clear();down.clear();held.clear();Crouch.reset(hero)
 }
 function activate(k){
   if(k==='book'){deck.toggleBook();frame();return}
@@ -37,7 +37,7 @@ function activate(k){
 }
 function release(k){
   if([...pointers.values(),...down.values()].includes(k))return
-  held.delete(k)
+  held.delete(k);if(k==='crouch')Crouch.reset(hero)
   if(k==='attack')clearHexHold()
   if(k==='kick'&&mode==='play'&&hero.charge)finishCharge(false)
   if(k==='field'&&hero.fieldCharge)releaseFieldCharge()
