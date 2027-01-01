@@ -16,17 +16,19 @@ const movies=[
   {id:'boss',name:'抖动的凶鸡 · 全状态实录',segments:[
     ['opening',8.5,'01 第一形态 · 出场 / 空袭 / 俯冲','空中与俯冲均无敌；落地后开放反击。玩家加血用于连续观察。'],
     ['peck',4.5,'02 小鸡啄米 · 近身追击与二连啄','起手锁定方向，两次啄击；普通单击 7 点，可跳跃或绕后。'],
-    ['kick',6.5,'03 鸡爪飞踹 → 激光 → 力竭','飞踹 12 点；激光 17 点；力竭可反击。此段从远距离追击开始。'],
+    ['kick',4,'03 普攻暴击 · 原地鸡爪飞踹','固定暴击随机数以展示动作；无蓄力条、无前冲，命中 14 点。'],
+    ['wind',4,'03b 连续受伤反制 · 跳起扇风','真实四次 25 点攻击，经防御累计 80；达到阈值后跳起扇风，仅击退、不扣血。'],
+    ['laser',3,'03c 灼热激光 · 缩短蓄力','第一形态蓄力 0.68 秒，结束后接普攻；本段指定激光起始状态。'],
     ['sweep',3.5,'04 中分大回旋 · 第一形态','两侧各一道贴地发刃，伤害 10 点；红圈预警后释放。'],
     ['armor',2,'05 第一形态 · 受击与减伤','调试出招：基础 25 点重击，经首领 20% 防御后为 20 点。'],
-    ['launch',3.5,'05b 第一形态 · 蓄满 I 的击飞与落地','真实蓄力后命中休息窗口，首领短暂腾空后落地；原招式时钟暂停。'],
+    ['launch',3.5,'05b 第一形态 · 蓄满 I 的击飞与落地','玩家无敌用于观察；真实蓄力命中二连啄收招窗口，首领短暂腾空后落地。'],
     ['transition',7.5,'06 第一条血归零 · 钻地反击 / 满血暴走 / 发针','调试设首条血为 1 后实打触发；不计击杀，第二条血回满 440。'],
     ['rage-air',7,'07 第二形态 · 暴走空袭与俯冲','攻速 ×1.4、移速 ×1.35；空中无敌。招式伤害与第一形态相同。'],
     ['rage-peck',3.5,'08 第二形态 · 加速追击 / 二连啄','持续颤动与红色气焰；保留两次啄击与受击无敌规则。'],
-    ['rage-kick',5,'09 第二形态 · 加速飞踹 / 激光','招式沿真实状态机衔接；伤害不随暴走提高。'],
+    ['rage-kick',4,'09 第二形态 · 加速原地暴击','无前冲；伤害不随暴走提高，结束后继续普攻或轮换技能。'],
     ['rage-sweep',3.5,'10 双重甩发 · 第二形态','两轮发刃，各向两侧扩散；第二轮同样有独立预警。'],
     ['rage-armor',2,'11 暴走破甲 · 同一记重击','同样的基础 25 点重击，此时防御为 0，完整承受 25 点。'],
-    ['rage-launch',3.5,'11b 第二形态 · 同样的蓄满 I 不再击飞','暴走仍会受伤与闪白，但免疫冷面蓄满 I 的击飞效果。'],
+    ['rage-launch',3.5,'11b 第二形态 · 同样的蓄满 I 不再击飞','玩家无敌用于观察；暴走仍会受伤与闪白，但免疫蓄满 I 的击飞效果。'],
     ['regen',5,'12 暴走回血 · 持续生效','调试设生命为 220；每秒回复上限的 0.5%（2.2 点），累积取整。'],
     ['final-win',4.8,'13 最后反扑 · 玩家存活 → 首领逃离 → 胜利','调试设第二条血为 1、玩家为 30；归零不立即结算，离场后才记 1 杀。'],
     ['final-loss',4.8,'14 最后反扑 · 玩家被击败 → 首领保留 1 HP','调试设玩家为 10；致命啄击后等待双方落地，再显示失败，计杀为 0。'],
@@ -51,9 +53,9 @@ try{
   await game.evaluate(()=>{
     window.reviewCanvas=document.createElement('canvas');reviewCanvas.width=1280;reviewCanvas.height=880
     window.reviewCtx=reviewCanvas.getContext('2d')
-    window.reviewPhases={intro:'首领出场',fly:'空中投弹',aim:'锁定俯冲',dive:'俯冲',rest:'落地喘息',
+    window.reviewPhases={intro:'首领出场',fly:'空中投弹',aim:'锁定俯冲',dive:'俯冲',rest:'俯冲后头晕',
       stalk:'地面追击',peck:'二连啄击',kick:'鸡爪飞踹',sweep:'甩发回旋',charge:'激光蓄力',beam:'激光发射',
-      recover:'力竭',burrow:'钻地',tunnel:'地下追踪',lock:'锁定屁股',burst:'破土啄击',land:'回落',
+      recover:'短收招',wind:'跳起扇风',burrow:'钻地',tunnel:'地下追踪',lock:'锁定屁股',burst:'破土啄击',land:'回落',
       needles:'天降发针',escape:'逃离',fallen:'落地存活（1 HP）'}
     window.reviewSetup=(id)=>{
       if(id!=='retry'){
@@ -73,16 +75,19 @@ try{
           if(rage)Object.assign(boss,{rage:true,rate:1.4,speed:1.35,defense:0})
           const base=id.replace('rage-','')
           if(base==='peck'){boss.phase='stalk';hero.x=boss.x-135}
-          if(base==='kick'){boss.phase='stalk';hero.x=boss.x-650;boss.lastSpecial='sweep'}
+          if(base==='kick'){boss.phase='stalk';hero.x=boss.x-100;Math.random=()=>.1}
+          if(base==='wind'){boss.phase='peck';hero.x=boss.x-100}
+          if(base==='laser'){boss.phase='charge';hero.x=boss.x-300}
           if(base==='sweep'){boss.phase='sweep';hero.x=boss.x-180}
           if(base==='air')boss.phase='fly'
           if(base==='armor'){boss.phase='rest';hero.x=boss.x-100}
-          if(base==='launch'){boss.phase='rest';hero.x=boss.x-400;activate('kick')}
+          if(base==='launch'){boss.phase='peck';hero.x=boss.x-400;hero.inv=999;activate('kick')}
           if(id==='regen'){boss.phase='fly';boss.hp=220}
           if(['transition','final-win','final-loss'].includes(id)){
             boss.phase='rest';boss.hp=1;hero.x=boss.x-100
             if(id.startsWith('final-')){hero.maxHp=100;hero.hp=id==='final-win'?30:10}
           }
+          boss.specialBag=roosterPool();clearRoosterPressure()
         }
       }
       window.reviewSegment=id;window.reviewTime=0;window.reviewAction=false
@@ -98,6 +103,11 @@ try{
         if(['transition','final-win','final-loss','armor','rage-armor'].includes(id)){
           action('hit',8,.2,0,122,25);strike(hero.act);reviewAction=true
           reviewEvents.push({t:reviewTime,event:'actual strike',bossHp:boss.hp,phase:boss.phase,kills})
+        }else if(id==='wind'){
+          hero.x=boss.x-100
+          for(let i=0;i<4;i++){action('hit',8,.2,0,122,25);strike(hero.act)}
+          hero.act=null;reviewAction=true
+          reviewEvents.push({t:reviewTime,event:'four real hits',bossHp:boss.hp,pending:boss.windPending})
         }else if(id.endsWith('launch')){
           release('kick');strike(hero.act);reviewAction=true
           reviewEvents.push({t:reviewTime,event:'charged kick',bossHp:boss.hp,launched:!!boss.junmanFlight})
@@ -196,7 +206,7 @@ try{
   if(boss){
     const covered=new Set(boss.segments.flatMap(s=>s.states))
     for(const phase of ['intro','fly','aim','dive','rest','stalk','peck','kick','sweep','charge','beam','recover',
-      'burrow','tunnel','lock','burst','land','needles','escape','fallen'])assert(covered.has(phase),'missing boss state: '+phase)
+      'wind','burrow','tunnel','lock','burst','land','needles','escape','fallen'])assert(covered.has(phase),'missing boss state: '+phase)
     const byId=id=>boss.segments.find(s=>s.id===id)
     assert.equal(byId('transition').kills,0)
     assert.equal(byId('final-win').mode,'won');assert.equal(byId('final-win').kills,1)
