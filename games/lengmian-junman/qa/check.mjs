@@ -12,7 +12,7 @@ const b=await chromium.launch({channel:'chrome'})
 // Declare this device fixture inside the scene, before its input code captures it.
 // Tests below still dispatch real touchscreen events and exercise rotation math.
 function touchFixture(html){
-  const anchor='const touch=navigator.maxTouchPoints>0'
+  const anchor='const touch=phonePad||navigator.maxTouchPoints>0'
   assert(html.includes(anchor),'touch fixture must contain the real input module')
   return html.replaceAll(anchor,"Object.defineProperty(navigator,'maxTouchPoints',{value:1,configurable:true});"+anchor)
 }
@@ -535,7 +535,7 @@ try{
     window.__qaJumpStep=step
     step=()=>{}
   })
-  await tap(1197,638)
+  await tap(1225,622)
   // Wait for the real touch to take effect while physics is frozen.
   await mobile.waitForFunction(()=>hero.vy<0&&!hero.ground&&hero.jumps===1,null,{polling:30,timeout:2000})
   assert(await mobile.evaluate(()=>{
@@ -1047,7 +1047,7 @@ try{
     await mobileFarm.evaluate(()=>{startCarrot();frame()})
     const before=await mobileFarm.evaluate(()=>hero.y)
     await mobileFarm.evaluate(()=>frame())
-    const jump=await canvasPoint(phone,1197,638)
+    const jump=await canvasPoint(phone,1225,622)
     await phone.touchscreen.tap(jump.x,jump.y)
     await mobileFarm.waitForFunction(y=>hero.y<y-10,before,{polling:30,timeout:2000})
     await mobileFarm.evaluate(()=>{enter(2);frame()})

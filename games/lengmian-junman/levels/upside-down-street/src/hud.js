@@ -70,6 +70,13 @@ function skill(key,x,y,w,binding,name,col){
   const off=key==='step'?!hero.steps:cd>0||key==='back'&&!(sword()?blade.anger:Hex.canTooth(hero,teeth))||key==='field'&&!(run.hero==='lengmian-junman'&&field&&!hero.fieldBurstUsed)&&(field||hero.energy<100||sword()&&blade.sword.boost)
   // 靠近发球并按住普攻 0.8 秒后，普攻键显示「拾取」和到 1.5 秒确认的进度条。
   const pick=key==='attack'?pickupFeedback():null
+  if(touch){
+    const [px,py,pw,ph]=Disc.slots[Disc.ids(key)]
+    hit(px-pw/2,py-ph/2,pw,ph,key)
+    const caption=pick?'拾取':key==='field'?hero.fieldCharge?'蓄拳':field&&!hero.fieldBurstUsed&&!sword()?'爆拳':hero.energy+'%':off&&cd>0?cd.toFixed(1):''
+    Disc.button(c,key==='back'?(sword()?'lasso':'tooth'):key,{color:col,off,on:pressed,caption,progress:pick&&!pick.instant?pick.progress:null,blade:sword()})
+    return
+  }
   hit(x-w/2,y-(touch?64:46),w,touch?128:92,key)
   move(x,y+(pressed?4:0),0,1,touch?1.32:1)
   ribbon(-w/2+3,-29,w-7,70,ink)
@@ -94,18 +101,9 @@ function controls(){
   g.addColorStop(0,'#0b092000');g.addColorStop(1,'#100822ef')
   rect(0,575,1280,145,g)
   if(touch){
-    for(const [x,key,dir] of [[86,'left',-1],[222,'right',1]]){
-      move(x,626,0,dir,1)
-      oval(0,0,58,58,held.has(key)?mint:'#171329db',white,4)
-      chevron(0,0,white,1.45);end();hit(x-68,538,136,182,key)
-    }
-    skill('jump',1197,638,127,'','跳跃',mint)
-    skill('attack',1059,638,147,'','普攻',yellow)
-    skill('step',920,638,127,'',kit.step.name,'#79e9ff')
-    skill('kick',790,638,127,'',kit.kick.name,'#ffc06a')
-    skill('punch',660,638,127,'',kit.punch.name,'#ffe191')
-    skill('field',530,638,127,'','力场','#ff86b4')
-    if(sword()?canEquip()||blade.anger:Hex.canTooth(hero,teeth))skill('back',400,638,127,'',sword()?'捆绑':'回牙',mint)
+    Disc.disc(c,k=>held.has(k))
+    hit(60,508,186,186,'wheel')
+    for(const [key,name,col] of [['jump','跳跃',mint],['attack','普攻',yellow],['step',kit.step.name,'#79e9ff'],['kick',kit.kick.name,'#ffc06a'],['punch',kit.punch.name,'#ffe191'],['field','力场','#ff86b4'],['back',sword()?'捆绑':'回牙',mint]])skill(key,0,0,0,'',name,col)
   }else{
     const opts=[['left','A','←',white],['right','D','→',white],['jump','空格','跳跃',white],['attack','J','普攻',yellow],['punch','U',kit.punch.name,'#ffdd90'],['kick','I',kit.kick.name,'#ffbf69'],['step','O',kit.step.name,'#85edff']]
     if(kit.counter)opts.push(['back','F',sword()?'捆绑':'回牙',mint])

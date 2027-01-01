@@ -608,7 +608,7 @@ try{
      }
      const mv=fn=>mf.evaluate(fn),ms=()=>mv(()=>mushroomDebug.snapshot())
      await mv(()=>fixture.setOrb())
-     const jab=await coord(1059,638)
+     const jab=await coord(1100,610)
      await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[jab]})
      await mv(()=>fixture.advance(.2))
      check((await ms()).orbs[0].hold>0,layout+' real touch J accumulates orb hold')

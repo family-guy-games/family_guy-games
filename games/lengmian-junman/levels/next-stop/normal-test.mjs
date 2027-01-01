@@ -37,7 +37,7 @@ for(const [width,height] of [[1280,720],[844,390],[390,844]]){
  await f.waitForFunction(()=>window.probe?.().ready,null,{polling:50})
  const box=await page.frameLocator('iframe').locator('canvas').boundingBox()
  const keymap={left:'a',right:'d',jump:'Space',jab:'j',punch:'u',kick:'i',step:'o',field:'k',lasso:'f'}
- const pad={left:86,right:222,jump:1197,jab:1059,punch:660,kick:790,step:920,field:530,lasso:400}
+ const pad={left:[86,601],right:[222,601],jump:[1225,622],jab:[1100,610],punch:[975,518],kick:[1086,496],step:[1197,494],field:[866,627],lasso:[972,627]}
  const cdp=await page.context().newCDPSession(page)
  let held=[]
  async function input(keys){
@@ -46,8 +46,8 @@ for(const [width,height] of [[1280,720],[844,390],[390,844]]){
      if(!mobile)return on?page.keyboard.down(keymap[k]):page.keyboard.up(keymap[k])
      const touchPoints=held.map(key=>({
        id:Object.keys(pad).indexOf(key)+1,
-       x:box.x+box.width*(height>width?1-638/720:pad[key]/1280),
-       y:box.y+box.height*(height>width?pad[key]/1280:638/720)
+       x:box.x+box.width*(height>width?1-pad[key][1]/720:pad[key][0]/1280),
+       y:box.y+box.height*(height>width?pad[key][0]/1280:pad[key][1]/720)
      }))
      await cdp.send('Input.dispatchTouchEvent',{type:on?'touchStart':'touchEnd',touchPoints})
    }

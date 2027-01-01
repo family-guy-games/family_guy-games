@@ -844,7 +844,7 @@
       node.title=item.title
       node.sandbox='allow-scripts'
       node.inert=true
-      const init=JSON.stringify({run,debug,practice,canPlayMini:!practice&&minis.length>0,preview:preview&&!single,audioPrefs}).replaceAll('<','\\u003c')
+      const init=JSON.stringify({run,debug,practice,canPlayMini:!practice&&minis.length>0,preview:preview&&!single,audioPrefs,phonePad:navigator.maxTouchPoints>0||matchMedia('(pointer: coarse)').matches}).replaceAll('<','\\u003c')
       node.srcdoc=pages.get(item.id).replace('/* runtime */',()=>{
         const shared='const Training=('+createSkillTraining.toString()+')();\n'+
           'const createMaigeiCardGroups='+createMaigeiCardGroups.toString()+';\n'+

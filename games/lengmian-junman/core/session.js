@@ -1,4 +1,4 @@
-const {run:initialRun,practice,preview,debug,canPlayMini,audioPrefs={}}=/* session */
+const {run:initialRun,practice,preview,debug,canPlayMini,audioPrefs={},phonePad=false}=/* session */
 function freezeRun(state){
   Object.freeze(state.boons)
   Object.freeze(state.completed)

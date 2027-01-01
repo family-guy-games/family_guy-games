@@ -626,7 +626,7 @@ function scene(){
   if(boss)drawBoss()
   else monsters()
   drawDeaths()
-  drawFighter()
+  Disc.pose(c,k=>held.has(k),hero.x,hero.y,hero.ground,drawFighter)
   for(const f of fx){
     const v=f.age/f.end
     if(f.eggBurst){drawEggBurst(f);continue}
