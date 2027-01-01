@@ -104,7 +104,10 @@ function boy(x,y,n,dir=1){
 }
 function city(){
   c.drawImage(art.sky,-cam*880/4270,0,2160,720)
-  if(boss)rect(0,0,1280,720,boss.rage?"#840c3752":"#3a12632e")
+  const ditch=c.createLinearGradient(0,525,0,720)
+  ditch.addColorStop(0,'#49372500');ditch.addColorStop(1,'#30251fe6')
+  rect(0,525,1280,195,ditch)
+  if(boss)rect(0,0,1280,720,boss.rage?"#8f361c30":"#75462516")
   if(field&&run.hero!=='lengmian-junman'){
     const g=c.createRadialGradient(hero.x-cam,hero.y-83,25,hero.x-cam,hero.y-83,894)
     g.addColorStop(0,'#8935e751');g.addColorStop(1,'#111142ec')
@@ -115,51 +118,121 @@ function city(){
       end()
     }
   }
-  // A slower layer of overhead wires, poles and floating panels.
-  for(let i=0;i<6;i++){
-    const x=94+i*750-cam*.61
-    if(x< -780||x>1330)continue
-    const y=393+sin(i*4)*40,z=393+sin((i+1)*4)*40
-    move(x,y);c.globalAlpha=.68
-    for(let j=0;j<3;j++){
-      c.beginPath();c.moveTo(0,6+j*9);c.quadraticCurveTo(290,118+j*43,750,z-y+9*j)
-      paint(null,'#583269',2)
-    }
-    rect(-5,-15,10,319,'#422854')
-    for(let j=0;j<2;j++){
-      rect(-30,3+j*23,60,6,'#4a275b')
-      for(const k of [-22,22])rect(k,-6+j*23,5,10,'#522b56')
+}
+// Decorative farm furniture is drawn behind actors and never enters floors.
+function farmNest(x,y,s=1){
+  move(x,y,0,s)
+  oval(0,0,38,13,'#98663c','#60442e',3)
+  for(const [dx,dy] of [[-17,-10],[1,-15],[18,-9]])oval(dx,dy,10,14,'#f7e9c3','#a58a60',2)
+  poly([-38,-4,-29,12,27,12,38,-4],'#bf914f','#79562f',3)
+  for(let i=-25;i<30;i+=11)line([i,0,i+9,8],'#edc775',2)
+  end()
+}
+function farmHay(x,y,s=1){
+  move(x,y,0,s)
+  poly([-56,0,-52,-53,-30,-80,26,-78,51,-48,58,0],'#c7a251','#86643c',3)
+  for(let i=-35;i<42;i+=13)line([i,-53,i-7,-8],'#e5c478',3)
+  line([-49,-29,50,-29],'#92653e',5)
+  end()
+}
+function farmFlag(x,y,dir=1){
+  move(x,y,0,dir,1)
+  line([0,0,0,-268],'#694c34',8)
+  oval(0,-274,7,7,'#c8a063','#624630',2)
+  const wave=sin(clock*2+x)*5
+  poly([6,-253,94,-253+wave,80,-215+wave,94,-174+wave,6,-179],'#924e3d','#693c30',3)
+  line([13,-245,79,-245+wave],'#d3aa66',3)
+  // A quiet egg-and-wheat crest, deliberately unlike luminous pickups.
+  oval(43,-215,12,18,'#d7b577')
+  line([24,-196,20,-219,26,-231],'#c49c5d',2)
+  line([62,-196,68,-219,62,-231],'#c49c5d',2)
+  end()
+}
+function farmYard(x,y,w,zone){
+  c.save()
+  // Low fence and nesting boxes sit behind the true walking edge.
+  const left=x+26+max(0,Math.floor((cam-x-26)/96))*96,right=min(x+w-26,cam+1340)
+  for(let u=left;u<right;u+=96){
+    const span=min(91,x+w-20-u)
+    rect(u,y-68,span,7,'#b68d58');rect(u,y-38,span,7,'#b68d58')
+    poly([u,y-16,u,y-91,u+6,y-100,u+12,y-91,u+12,y-16],'#ac7b48','#725035',2)
+  }
+  const center=x+w*.49
+  if(center>cam-400&&center<cam+1640){
+    move(center,y-12,0,.66)
+    const wide=zone===1?190:146,roof=zone===2?'#b58c46':'#92533e'
+    rect(-wide,-142,wide*2,134,'#c8995c')
+    for(let u=-wide+16;u<wide;u+=32)line([u,-140,u,-10],'#aa7b48',2)
+    line([-wide,-12,wide,-12],'#795637',8)
+    poly([-wide-22,-143,-wide+10,-182,wide-10,-182,wide+22,-143],roof,'#674935',4)
+    line([-wide-20,-140,wide+20,-140],'#dfb379',5)
+    if(zone===2){
+      farmHay(-60,-10,.82);farmHay(60,-10,.7)
+      rect(-wide,-62,wide*2,10,'#8c603a')
+    }else{
+      for(const u of [-wide*.53,wide*.53]){
+        rect(u-42,-118,84,93,'#77533c')
+        poly([u-49,-118,u,-141,u+49,-118],'#ac7847','#795436',3)
+        farmNest(u,-31,.86)
+      }
     }
     end()
   }
-  for(let i=0;i<27;i++){
-    const x=((i*281-cam*.48-clock*(10+i%4*7))%1430+1430)%1430-70
-    const y=67+(i*159)%453+22*sin(i+clock)
-    move(x,y,clock*.24+i,1+cos(i+clock*.4)*.3)
-    if(i%4===1){
-      poly([-12,-5,9,-10,16,6,-5,10],white,'#965384',1.4)
-      poly([-8,-3,7,-7,11,2,-3,6],'#ba78bd')
-    }else star(0,0,3+i%6,4,white)
-    end()
+  if(zone===0){farmHay(x+95,y-17,.85);farmNest(x+350,y-20,.72)}
+  else if(zone===1){farmNest(x+340,y-21,.8);farmNest(x+w-150,y-22,.7)}
+  else if(zone===2){farmHay(x+120,y-20,1.1);farmHay(x+w-120,y-20,.9)}
+  else {farmFlag(arenaLeft+65,y-21);farmFlag(arenaLeft+1215,y-21,-1)}
+  c.restore()
+}
+function farmSurface(x,y,w,raised,court=false){
+  // Fixed-scale texture tiles: short ledges must not squash a whole long slab.
+  const sy=raised?192:0,h=raised?64:192,scale=raised?.75:1,tile=512*scale
+  for(let dx=0;dx<w;dx+=tile){
+    const width=min(tile,w-dx)
+    c.drawImage(art.road,0,sy,width/scale,h,x+dx,y,width,h*scale)
+  }
+  if(court){
+    rect(x,y,w,34,'#b8a07a')
+    rect(x,y+26,w,8,'#8b7252')
+    for(let dx=0;dx<w;dx+=108){
+      const width=min(108,w-dx)
+      line([x+dx,y+8,x+dx,y+27],'#715d46',2)
+      line([x+dx+6,y+11,x+dx+width-6,y+11],'#cfb88f',2)
+    }
+  }
+  // The top stroke is exactly the collision y; nothing suggests a second floor.
+  rect(x,y-3,w,6,'#f4d595')
+  line([x,y+5,x+w,y+5],'#67482d',3)
+  line([x,y+1,x,y+(raised?44:192)],'#63442e',4)
+  line([x+w,y+1,x+w,y+(raised?44:192)],'#63442e',4)
+  if(raised){
+    for(const u of [.12,.88]){
+      line([x+w*u,y+7,x+w*u,y+43],'#e3c28b',5)
+      line([x+w*u-4,y+11,x+w*u+4,y+11],'#785a39',2)
+    }
   }
 }
 function landscape(){
+  for(let i=0;i<roads.length;i++){
+    const [x,right,y]=roads[i]
+    if(right<cam-40||x>cam+1320||boss&&i!==3)continue
+    farmYard(x,y,right-x,i)
+  }
   for(const [x,y,w,i] of floors){
     if(boss&&y!==arenaY)continue
     if(x>cam+1290||x+w<cam-10)continue
-    if(y===roads[i][2]){
-      c.drawImage(art.road,0,150,1774,315,x,y-28,w,194)
-      // High contrast safety sign at each broken edge.
+    const raised=y!==roads[i][2]
+    farmSurface(x,y,w,raised,!raised&&i===3)
+    if(!raised){
+      // Solid timber direction boards retain the clear/uncleared color cue.
       if(i<3){
-        const X=x+w-56
-        rect(X-4,y-109,8,101,ink)
+        const X=x+w-56,open=i<stage||cleared&&stage===i
+        rect(X-5,y-109,10,107,'#765036')
         move(X,y-93,-.07)
-        poly([-40,-22,16,-22,42,0,16,22,-40,22],i<stage||cleared&&stage===i?mint:yellow,ink,4)
-        chevron(-16,0,ink,.7);chevron(3,0,ink,.7);end()
+        poly([-40,-22,16,-22,42,0,16,22,-40,22],'#8a5b35',ink,4)
+        line([-31,-15,13,-15,31,0,13,15,-31,15],open?mint:'#f2cf83',2)
+        chevron(-16,0,open?mint:yellow,.7);chevron(3,0,open?mint:yellow,.7);end()
       }
-    }else{
-      c.drawImage(art.road,0,650,1774,232,x,y-10,w,70)
-      for(const u of [.19,.81])oval(x+u*w,y+38,7,9+sin(28*clock)*4,'#fff19eb0')
     }
   }
   for(const f of fruit){
@@ -192,12 +265,17 @@ function landscape(){
   }
   if(cam>3960&&!boss){
     move(5400,413)
-    for(let i=0;i<5;i++){
-      c.shadowBlur=20;c.shadowColor=mint
-      oval(0,0,73-i*8,115-i*10,'#211441',i%2?ink:cleared?mint:'#907587',5)
+    for(const dx of [-70,70]){
+      rect(dx-8,-83,16,200,'#795235')
+      rect(dx-12,96,24,21,'#a98b64')
     }
-    c.shadowBlur=0
-    text(cleared?'首领':'封印',0,0,25,white,4)
+    poly([-99,-79,-74,-113,74,-113,99,-79],'#884733','#4c3428',4)
+    line([-96,-77,96,-77],'#d8ac65',6)
+    rect(-58,-65,116,34,'#65452e')
+    text('鸡汁斗界',0,-48,19,'#f2d39a')
+    if(!cleared)line([-62,46,62,46],'#ceae70',6)
+    oval(0,6,44,29,'#6e5039',cleared?mint:'#ceb27b',3)
+    text(cleared?'首领':'封印',0,6,23,white,3)
     end()
   }
 }

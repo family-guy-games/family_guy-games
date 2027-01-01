@@ -46,3 +46,8 @@ npm run dev -- upside-down-street
 专项检查实际绘制、双脚接地、左右朝向、麻将两形态、四种雏鸡姿态，以及离线版、Toy 子目录和横竖屏触控。目录整理时已逐帧核对原共用图集保留的 28 格：RGBA、大小、身体标尺、脚底、接触阴影和牌面区域均不变；拳手与雏鸡图像也逐像素一致。
 
 当前目录只维护正式素材及重建所需来源。源图按动作命名（如 `idle`、`attack`、`wave`、`rush`、`leap`、`defeated`）；同怪不同形态放子目录。禁止再以任务号新建分散目录或保留无用途的重复图块。未采用试稿、评审压缩包及临时截图放仓库根目录 `tmp/imagegen/`，不提交；早期历史可从 Git 或原任务附件追溯。
+
+
+## 场地素材
+
+鸡汁斗界的养鸡场全景、土坡与木梁源图集中在 [scenery/chicken-farm/](scenery/chicken-farm/README.md)，包含 `gpt-image-2` 原始输出、实际提示词、SHA-256 清单和独立 `rebuild.py`。场地重建只更新 `art/sky.png`、`art/road.png`，不运行或修改六怪重建链。

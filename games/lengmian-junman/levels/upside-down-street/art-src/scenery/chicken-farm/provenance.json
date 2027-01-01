@@ -1,0 +1,19 @@
+{
+  "model": "gpt-image-2",
+  "quality": "high",
+  "date": "2027-01-01",
+  "issue": "XIONGJI-156",
+  "baseline": "a919c8f68c2294d38faf17cc80b1a01b1301c00d",
+  "workflow": "local-imagegen CLI generate; independent original generations; no input images",
+  "sources": {
+    "sky-generated.png": "361d2dc2bed3b9c17a6cfd05238e2d7fd61716451119ec269ded30dbc268e32d",
+    "surfaces-generated.png": "3a1f5db098f9f5365d3c44d89b2f88f3f6c2af00fb0e218507ea72b8ef64f4b0",
+    "sky-prompt.txt": "9b5b378fe1526d04ee09e659413038d3bb7f24b1dc27eb54d4ebf2481f764533",
+    "surfaces-prompt.txt": "c8eefccba2b5fe8923cf5b802f509ccaec1018c9fd41e917b87f30f4891a5bce"
+  },
+  "outputs": {
+    "../../../art/sky.png": "4eedf7b234a836aebd5155869b612a4c7468ba0299f7c1e249af59d261fd7dc2",
+    "../../../art/road.png": "f1800cf9bac2f9042f3ecaf84f5ae26ed8e49677698774ea349d305021016356"
+  },
+  "processing": "Pillow rebuild.py; sky resized; opaque interior terrain crops, 16px horizontal seam blend. Magenta background discarded by cropping, not native transparency."
+}
