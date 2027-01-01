@@ -21,14 +21,22 @@ const Disc=(()=>{
     c.beginPath();c.arc(0,0,8,0,Math.PI*2);c.fillStyle='#10122d';c.fill();c.restore()
   }
   const shapes=new Map()
+  // Composite the whole key once, so overlapping fills stay translucent.
+  let layer
   // Draw directly in logical canvas space; skill art must never gate scene loading.
-  function button(c,key,{color,name='',off=false,on=false,progress=null,caption='',blade=false}={}){
+  function button(target,key,{color,name='',off=false,on=false,progress=null,caption='',blade=false}={}){
     const k=ids(key), [cx,cy,w,h]=slots[k], W=w*.86,H=h*.86
     const dark='#18132b',white='#fff9ed',dim='#a69fbd'
     const accent={attack:'#ffda36',jump:'#50ffcb',back:'#67ffc7',field:'#ff69bb',step:'#6beaff',kick:'#ff8643',punch:'#ffbc56'}[k]||color
     const solid=!off&&(k==='attack'||k==='jump'),fg=off?dim:solid?dark:white
+    if(!layer){
+      layer=document.createElement('canvas')
+      layer.width=168;layer.height=144
+    }
+    const c=layer.getContext('2d')
+    c.clearRect(0,0,168,144)
     const phase=on?1:.5+.5*Math.sin(performance.now()*.006+cx)
-    c.save();c.translate(cx,cy+(on?4:0));c.transform(1,0,-.07,1,0,0)
+    c.save();c.translate(84,72);c.transform(1,0,-.07,1,0,0)
     c.lineJoin='round';c.lineCap='round'
     const panel=(inset,y,fill,edge,line)=>{
       c.beginPath();c.roundRect(-W/2+inset,-H/2+inset+y,W-2*inset,H-2*inset,16-inset)
@@ -83,6 +91,12 @@ const Disc=(()=>{
     if(caption){c.font='900 17px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillStyle=solid?dark:white;c.fillText(caption,0,H/2-17,W-14)}
     if(progress!=null){c.fillStyle=dark;c.fillRect(-W/2+9,H/2-9,W-18,5);c.fillStyle='#ffe047';c.fillRect(-W/2+9,H/2-9,(W-18)*Math.max(0,Math.min(1,progress)),5)}
     c.restore()
+    target.save()
+    target.globalAlpha*=on?.96:progress!=null||caption==='拾取'?.88:off?.54:.66
+    target.translate(cx,cy+(on?4:0))
+    target.scale(.85,.85)
+    target.drawImage(layer,-84,-72)
+    target.restore()
   }
   function pad(key,name,color){const [x,y,w]=slots[ids(key)];return [key,x,y,w,'',name,color]}
   function inside(key,px,py){const [x,y,w,h]=slots[ids(key)];return Math.abs(px-x)<w/2&&Math.abs(py-y)<h/2}
