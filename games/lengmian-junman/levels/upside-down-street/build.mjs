@@ -12,7 +12,7 @@ const read=name=>readFileSync(path(name),'utf8')
 export function buildEntry({release=false}={}){
   const {title,published,order,characters,difficulty,maxKills=13}=JSON.parse(read('level.json'))
   checkCharacters('levels/upside-down-street',characters)
-  if(!published||order!==0||!title)throw Error('倒悬街区是固定入口，必须发布且 order 为 0')
+  if(!published||order!==0||!title)throw Error('鸡汁斗界是固定入口，必须发布且 order 为 0')
   if(release)checkReleaseDifficulty({published,difficulty},'levels/upside-down-street')
   if(!Number.isSafeInteger(maxKills)||maxKills<0||maxKills>1000)throw Error('level.json 的 maxKills 须在 0 到 1000 之间')
   const code=difficultySource(difficulty,'levels/upside-down-street')+['src/sound','src/enemies','src/love-chick','src/battle','../../engines/side-scroller/player',

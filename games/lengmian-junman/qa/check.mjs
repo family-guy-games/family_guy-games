@@ -1177,7 +1177,7 @@ assert.deepEqual(await p.evaluate(()=>wins.map(({type,kills,hp})=>({type,kills,h
     localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(run))
   })
   await p.reload()
-  await p.getByText('继续 · 倒悬街区').click()
+  await p.getByText('继续 · 鸡汁斗界').click()
   await p.waitForSelector('iframe')
   farm=p.frames()[1]
   await assetsReady(farm)

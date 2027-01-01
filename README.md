@@ -6,7 +6,7 @@
 
 | 游戏 | 目录 | 发布包 | 封面 |
 | --- | --- | --- | --- |
-| 冷面俊男历险记 · 倒悬街区 | [lengmian-junman](games/lengmian-junman/) | `output/release/junman.zip` | `poster.jpg` |
+| 冷面俊男历险记 · 鸡汁斗界 | [lengmian-junman](games/lengmian-junman/) | `output/release/junman.zip` | `poster.jpg` |
 | 乱吃东西的下场 | [bite-five](games/bite-five/) | `bite-five.zip` | `poster.png` |
 
 ## 在本地运行

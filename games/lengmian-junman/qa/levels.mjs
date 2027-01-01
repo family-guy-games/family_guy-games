@@ -9,7 +9,7 @@ import {pack,launcher,catalog,miniCatalog,entryId} from '../platform/levels.mjs'
 const template=pack('qa-sample','platform/template')
 const online=readFileSync(webDir+'/index.html','utf8')
 const offline=readFileSync(offlineFile,'utf8')
-const entry={id:entryId,title:'倒悬街区',maxKills:21,file:readdirSync(webDir).find(f=>f.startsWith('level-'+entryId+'.'))}
+const entry={id:entryId,title:'鸡汁斗界',maxKills:21,file:readdirSync(webDir).find(f=>f.startsWith('level-'+entryId+'.'))}
 assert(entry.file&&online.includes(entry.file))
 const levels=catalog()
 // Published order is intentional; draft levels must stay out of the main run.
@@ -266,6 +266,7 @@ try{
   // Simulate a previous offline installation and verify migration is one-way.
   const url=pathToFileURL(offlineFile).href
   await page.goto(url+'?practice=1')
+  // 历史文件名固定，用它验证旧安装仍能迁移到当前离线版。
   const legacyKey='junman.v1:'+pathToFileURL('倒悬街区-离线试玩.html').pathname
   await page.evaluate(key=>{
     const legacy=Adventure.begin('qiao-bu-re','upside-down-street')
@@ -274,6 +275,17 @@ try{
   },legacyKey)
   await page.goto(url)
   await page.getByText(/翘不惹 · Lv/).waitFor()
+  await page.getByRole('button',{name:'继续 · 鸡汁斗界',exact:true}).waitFor()
+  const migrated=await page.evaluate(legacyKey=>({
+    current:JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)),
+    legacy:JSON.parse(localStorage.getItem(legacyKey))
+  }),legacyKey)
+  assert.equal(migrated.current.stage,entryId,'更名后旧档仍定位原关卡 ID')
+  assert.deepEqual(migrated.current.completed,[],'无完成记录的旧档仍从首关继续')
+  for(const [key,value] of Object.entries(migrated.legacy)){
+    assert.deepEqual(migrated.current[key],value,'迁移保留旧档字段 '+key)
+  }
+  assert.equal(Object.hasOwn(migrated.legacy,'completed'),false,'迁移不回写历史存档')
   await page.evaluate(key=>{
     localStorage.setItem(key,JSON.stringify(Adventure.begin('xiao-cheng-xu','upside-down-street')))
   },legacyKey)
@@ -327,13 +339,13 @@ try{
   await page.getByText(/萧承煦 · Lv.1/).waitFor()
   await page.evaluate(()=>localStorage.setItem('junman.v1:'+location.pathname,JSON.stringify(Adventure.begin('qiao-bu-re','upside-down-street'))))
   await page.reload()
-  await page.getByText('继续 · 倒悬街区').tap()
+  await page.getByText('继续 · 鸡汁斗界').tap()
   await ready()
   await page.screenshot({path:screenshotDir+'/selected.png'})
   await page.touchscreen.tap(360,736)
   assert.equal(await child().evaluate(()=>mode),'pause')
   await page.touchscreen.tap(43,422)
-  await page.getByText('继续 · 倒悬街区').tap()
+  await page.getByText('继续 · 鸡汁斗界').tap()
   await ready()
   // Finish the second bar, then attempt a duplicate settlement from the old frame.
   await child().evaluate(()=>{
@@ -356,6 +368,8 @@ try{
   await page.reload()
   await page.getByText('继续冒险',{exact:true}).tap()
   await scene.getByText(/矿虫/).waitFor()
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('junman.v1:'+location.pathname)).completed),
+    [entryId],'更名后通关和领奖仍只记录原关卡一次')
   const snapshot=()=>child().evaluate(()=>[run.hero,run.xp,run.boons,level.player.hp,level.player.energy])
   const expected=['qiao-bu-re',50,[],100,0]
   assert.deepEqual(await snapshot(),expected)

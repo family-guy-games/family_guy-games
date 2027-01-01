@@ -6,6 +6,7 @@ node_modules/
 /games/*/qa/*.log
 /games/*/art/sound/*.dat
 /games/lengmian-junman/levels/upside-down-street/art/sound/*.dat
+# 旧离线试玩文件继续忽略，避免改名后误提交历史产物。
 /games/lengmian-junman/倒悬街区-离线试玩.html
 /games/lengmian-junman/preview.html
 /games/lengmian-junman/output/

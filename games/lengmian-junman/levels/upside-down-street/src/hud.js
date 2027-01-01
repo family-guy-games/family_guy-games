@@ -39,7 +39,7 @@ function status(){
     move(928,24)
     ribbon(0,0,244,61,ink,white)
     text(String(chapter).padStart(2,'0'),38,25,32,yellow)
-    text(chapter===1?'倒悬街区':'小怪试炼',145,23,25,white)
+    text(chapter===1?'鸡汁斗界':'小怪试炼',145,23,25,white)
     for(let i=0;i<4;i++)ribbon(19+i*52,44,50,9,i<stage||i===stage&&cleared?mint:i===stage?yellow:'#685672',null)
     end()
   }
@@ -130,7 +130,7 @@ function modal(){
   ribbon(293,115,694,474,white)
   move(640,126,-.03)
   ribbon(-242,-38,484,86,yellow)
-  text(pause?'战斗暂停':won?'街区突破！':'这次没笑到最后',0,4,45,ink)
+  text(pause?'战斗暂停':won?'战区突破！':'这次没笑到最后',0,4,45,ink)
   end()
   if(pause){
     const lines=[
@@ -156,7 +156,7 @@ function modal(){
     lines.forEach((s,i)=>text(s,640,223+i*43,23,ink,0,621))
   }else{
     boy(640,373,won?15:2)
-    text('倒悬街区　 /　击败 '+kills+' 个敌人　 /　用时 '+Math.floor(elapsed)+' 秒',640,422,24,ink)
+    text('鸡汁斗界　 /　击败 '+kills+' 个敌人　 /　用时 '+Math.floor(elapsed)+' 秒',640,422,24,ink)
   }
   function choice(x,key,title,color){
     const y=key==='levels'||key==='mini'?640:526

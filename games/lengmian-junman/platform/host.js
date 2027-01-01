@@ -28,6 +28,7 @@
     if(snapshot!==null)return JSON.parse(snapshot)
     // Migrate only the corresponding installation, leaving the original save intact.
     const url=new URL(location.href)
+    // 这里匹配历史离线安装的存档路径；关卡改名不能改写这个旧文件名。
     const offline='/output/offline/'+encodeURIComponent('冷面俊男历险记-离线版.html')
     if(url.pathname.endsWith(offline))url.pathname=url.pathname.slice(0,-offline.length)+'/倒悬街区-离线试玩.html'
     else if(url.pathname.endsWith('/output/web/index.html'))url.pathname=url.pathname.replace(/output\/web\/index\.html$/,'dist/index.html')
@@ -95,7 +96,7 @@
     '翘不惹正在偷偷练背 · LOW KEY',
     '蓝莓派正在发起离职申请 · I QUIT',
     '兔老大正在清点胡萝卜 · CHECK IT',
-    '街灯正在努力倒立 · OFF THE WALL',
+    '凶鸡正在打扫鸡窝 · HOME SWEET HOME',
     '胡萝卜正在排队下锅 · COOKIN’',
     '血条正在热身 · WARM UP',
     '冒险者正在系鞋带 · ONE SEC',
@@ -134,7 +135,7 @@
     quip.textContent=nextLoadingQuip()
     const stage=document.createElement('p')
     stage.className='load-stage'
-    stage.textContent='街区开场中…'
+    stage.textContent='关卡开场中…'
     const bar=document.createElement('div')
     bar.className='load-bar'
     bar.setAttribute('role','progressbar')
@@ -875,7 +876,7 @@
     const url='./'+item.file
     function fallback(){
       if(session!==active)return
-      ui.crawl('街区素材进场中…')
+      ui.crawl('关卡素材进场中…')
       const script=document.createElement('script')
       script.src=url
       script.onload=()=>{
@@ -890,7 +891,7 @@
       document.head.append(script)
     }
     if(!window.fetch||!abort)return fallback()
-    ui.crawl('街区素材进场中…')
+    ui.crawl('关卡素材进场中…')
     ;(async()=>{
       let code=null
       try{
@@ -906,7 +907,7 @@
             chunks.push(value);loaded+=value.length
             if(total){
               const ratio=Math.min(1,loaded/total)
-              ui.set(4+44*ratio,'街区素材进场 '+Math.round(ratio*100)+'%')
+              ui.set(4+44*ratio,'关卡素材进场 '+Math.round(ratio*100)+'%')
             }
           }
           code=await new Blob(chunks).text()
@@ -967,7 +968,7 @@
         const value=Number(msg.value)
         const ratio=Number.isFinite(value)?Math.min(1,Math.max(0,value)):0
         const rounded=Math.round(ratio*100)
-        loader.set(62+ratio*36,'街区布景就位 '+rounded+'%')
+        loader.set(62+ratio*36,'关卡布景就位 '+rounded+'%')
       }
       return
     }

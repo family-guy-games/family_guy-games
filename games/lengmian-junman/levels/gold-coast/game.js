@@ -1,4 +1,4 @@
-// 黄金海岸俱乐部 · 角色、出招及操作采用倒悬街区的横版约定。
+// 黄金海岸俱乐部 · 角色、出招及操作采用鸡汁斗界的横版约定。
 document.documentElement.lang='zh-CN'
 const canvas=document.createElement('canvas')
 canvas.width=1280;canvas.height=720
@@ -1054,7 +1054,7 @@ function landscape(){
   }
 }
 
-// 和倒悬街区使用同一套道具标识。泳池边换装时也要画出大生命果。
+// 和鸡汁斗界使用同一套道具标识。泳池边换装时也要画出大生命果。
 function drawFruit(){
   for(const f of fruit){
     if(f.used||f.x>cam+1360||f.x<cam-80)continue

@@ -1965,7 +1965,7 @@ function status(){
     move(928,24)
     ribbon(0,0,244,61,ink,white)
     text(quest?'02':'0'+chapter,38,25,32,yellow)
-    text(quest?'胡萝卜营救':chapter===1?'倒悬街区':'小怪试炼',145,23,22,white)
+    text(quest?'胡萝卜营救':chapter===1?'鸡汁斗界':'小怪试炼',145,23,22,white)
     for(let i=0;i<4;i++)ribbon(19+i*52,44,50,9,i<stage||i===stage&&cleared?mint:i===stage?yellow:'#685672',null)
     end()
   }
@@ -2069,13 +2069,13 @@ function modal(){
   ribbon(293,115,694,474,white)
   move(640,126,-.03)
   ribbon(-242,-38,484,86,yellow)
-  text(pause?'战斗暂停':won?(quest?'营救结束！':'街区突破！'):feed&&feed.phase==='fail'?'兔子还没吃饱':'这次没笑到最后',0,4,40,ink)
+  text(pause?'战斗暂停':won?(quest?'营救结束！':'战区突破！'):feed&&feed.phase==='fail'?'兔子还没吃饱':'这次没笑到最后',0,4,40,ink)
   end()
   if(pause){
     pauseGuide().forEach((s,i)=>text(s,640,223+i*43,23,ink,0,621))
   }else{
     drawHero(640,373,won?15:2)
-    text((quest?'胡萝卜营救':'倒悬街区')+'　 /　击败 '+kills+' 个敌人　 /　用时 '+Math.floor(elapsed)+' 秒',640,422,24,ink)
+    text((quest?'胡萝卜营救':'鸡汁斗界')+'　 /　击败 '+kills+' 个敌人　 /　用时 '+Math.floor(elapsed)+' 秒',640,422,24,ink)
   }
   function choice(x,key,title,color){
     const y=key==='levels'||key==='mini'?640:526
