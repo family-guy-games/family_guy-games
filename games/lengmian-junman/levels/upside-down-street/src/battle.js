@@ -302,13 +302,15 @@ function tickStink(p,dt){
   p.eggPoison=p.eggPoisonLeft?max(0,(p.eggPoisonLeft-1)*stinkTick+p.eggPoisonTick):0
   if(!p.eggPoisonLeft)p.eggPoisonTick=0
 }
-// Only surfaces in this district participate; a platform supports the feet,
-// not the wings or hammer. Ascending through a platform is allowed.
-function roachSurface(x,y){
+// All non-chicks share platform traversal. Only surfaces in this district
+// support their feet; ascending through a one-way platform is allowed.
+function enemySurface(x,y){
   return floors.filter(([left,top,w,i])=>i===stage&&x>=left&&x<=left+w&&top>=y-1)
     .sort((a,b)=>a[1]-b[1])[0]
 }
-function roachGravity(e,dt){
+function enemyGravity(e,dt){
+  // A dying berry must fall normally instead of finishing its locked jump.
+  if(e.dying)e.flight=null
   const f=e.flight
   if(f?.phase==='air'){
     if(e.stun)f.cancelled=true
@@ -318,31 +320,31 @@ function roachGravity(e,dt){
   // A deliberate move to a lower surface can pass through the current one-way
   // platform, including when the player is directly underneath. Hits cancel it.
   const supportY=f?.phase==='air'&&f.kind==='move'&&!f.cancelled?max(prev,f.y):prev
-  e.floor=roachSurface(e.x,supportY)?.[1]??roads[stage][2]
+  e.floor=enemySurface(e.x,supportY)?.[1]??roads[stage][2]
   e.y+=e.vy*dt+925*dt*dt;e.vy+=1850*dt
   if(e.vy>=0&&prev<=e.floor&&e.y>=e.floor){e.y=e.floor;e.vy=0}
 }
-function startRoachFlight(e,p){
-  if(e.flightDelay||e.y!==e.floor||e.vy)return false
-  const surface=roachSurface(p.x,p.y),dist=abs(p.x-e.x)
+function startEnemyFlight(e,p){
+  if(e.type===3||e.flightDelay||e.y!==e.floor||e.vy)return false
+  const surface=enemySurface(p.x,p.y),dist=abs(p.x-e.x)
   if(!surface||dist>=520)return false
   const [left,top,w]=surface,rise=e.floor-top
   const move=abs(rise)>1
   // Platform travel is also possible directly underneath the player. Offensive
   // leaps require space and the normal attack cooldown; both lock their target.
-  if(rise>210||!move&&(dist<=e.reach||e.delay>0))return false
+  if(rise>210||!move&&(e.type!==2||dist<=e.reach||e.delay>0))return false
   const x=clamp(p.x-(move?0:e.dir*70),left+44,left+w-44)
-  const jump=move?roachJumpSpeed:roachSlamJump
+  const jump=move?enemyJumpSpeed:roachSlamJump
   const duration=(jump+Math.sqrt(jump**2-3700*rise))/1850
-  e.flight={phase:'takeoff',kind:move?'move':'slam',t:move?roachTakeoff:roachSlamWind,
+  e.flight={phase:'takeoff',kind:move?'move':'slam',t:move?enemyTakeoff:roachSlamWind,
     dir:e.dir,x,y:top,jump,impactX:x+e.dir*70,vx:(x-e.x)/duration,cancelled:false}
   return true
 }
-function tickRoachFlight(e,dt){
+function tickEnemyFlight(e,dt){
   const flight=e.flight
   if(!flight)return false
   // A hit cancels the offensive leap, even if the stun expires before landing.
-  if(e.stun&&flight.phase==='takeoff'){e.flight=null;e.flightDelay=roachFlightRest;return false}
+  if(e.stun&&flight.phase==='takeoff'){e.flight=null;e.flightDelay=enemyFlightRest;return false}
   if(flight.phase==='takeoff'){
     flight.t-=dt
     if(flight.t<=0){flight.phase='air';e.vy=-flight.jump;e.y-=1}
@@ -350,7 +352,7 @@ function tickRoachFlight(e,dt){
     if(e.y>=e.floor&&e.vy>=0){
       const slam=flight.kind==='slam'&&!flight.cancelled&&
         abs(e.floor-flight.y)<1&&abs(e.x-flight.x)<20
-      flight.phase='land';flight.t=slam?roachSlamLanding:roachLanding;e.y=e.floor;e.vy=0
+      flight.phase='land';flight.t=slam?roachSlamLanding:enemyLanding;e.y=e.floor;e.vy=0
       if(slam){
         // This transition runs exactly once. Same-surface height checks prevent
         // hitting a player on a platform above/below the marked landing area.
@@ -364,12 +366,12 @@ function tickRoachFlight(e,dt){
     }
   }else{
     flight.t-=dt
-    if(flight.t<=0){e.flight=null;e.flightDelay=roachFlightRest}
+    if(flight.t<=0){e.flight=null;e.flightDelay=enemyFlightRest}
   }
   return true
 }
 function tickGunnerWalk(e,dt,road){
-  if(e.stun||e.hp<=0||e.y<e.floor-1)return
+  if(e.stun||e.hp<=0||e.flight||e.y!==e.floor||e.vy)return
   const dx=hero.x-e.x,dist=abs(dx)
   e.dir=sign(dx)
   // Locomotion never resets prep, swing or delay: retreating can still release eggs.
@@ -463,7 +465,7 @@ function enemyTick(dt,real=dt){
     e.delay-=actionDt;e.swing=max(0,e.swing-actionDt)
     if(JunmanImpact.tickField(e,dt,stun=>{shake=max(shake,8);burst(e.x,e.y-13,'#c8ffff',75);label(e.x,e.y-e.h-30,'眩晕 '+stun.toFixed(1)+'s',yellow,29)}))continue
     e.x+=e.push*dt;e.push*=Math.exp(-10*dt)
-    if(e.type===2||e.type===1)roachGravity(e,dt)
+    if(e.type!==3)enemyGravity(e,dt)
     else{
       e.vy+=1850*dt;e.y=min(e.floor,e.y+e.vy*dt)
       if(e.y===e.floor)e.vy=0
@@ -502,7 +504,7 @@ function enemyTick(dt,real=dt){
         e.dir=sign(dx)
         if(dist>36)e.x+=e.speed*berryRush*e.dir*dt
       }
-    }else if(e.type===2&&tickRoachFlight(e,dt)){
+    }else if(tickEnemyFlight(e,dt)){
       // Navigation leaps are harmless; offensive leaps resolve once on landing.
     }else if(e.type===4&&tickHenRain(e,actionDt)){
       // Locked landing lanes remain dodgeable; stun cancels the raised sword.
@@ -534,10 +536,10 @@ function enemyTick(dt,real=dt){
     }else if(e.type!==3&&!e.stun&&!e.swing){
       e.dir=sign(dx)
       const level=e.type!==2||p.y>e.y-64&&p.y<e.y+106
-      if(e.type===4&&!e.rainDelay&&dist<henRainRange&&e.y===e.floor){
+      if(startEnemyFlight(e,p)){
+        // All non-chicks can change surfaces; only the roach can leap-slam.
+      }else if(e.type===4&&!e.rainDelay&&dist<henRainRange&&e.y===e.floor){
         e.rain={t:henRainWind,x:clamp(p.x,road[0]+150,road[1]-150),y:p.y};e.critical=false
-      }else if(e.type===2&&startRoachFlight(e,p)){
-        // Target and intent were locked by startRoachFlight.
       }else if(level&&dist<e.reach-9&&e.delay<=0){
         e.prep=e.wind
         rollEnemyCrit(e)

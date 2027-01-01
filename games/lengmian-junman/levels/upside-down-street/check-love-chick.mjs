@@ -36,6 +36,20 @@ export async function checkLoveChick(frame){
       f=fixture();hero.x=f.x-200;hero.inv=999;enemyTick(.02);advance(2,hz)
       check(hero.hp===hero.maxHp,'无敌躲避 '+hz+'Hz')
     }
+    for(const hz of [30,60,120])for(const dir of [-1,1]){
+      f=fixture();enemies=[f]
+      const [left,top,width]=roads[1][3][1]
+      hero.x=left+width/2;hero.y=top;hero.inv=0
+      f.x=hero.x-dir*120
+      enemyTick(.02)
+      const end=f.rushEnd,hp=hero.hp
+      check(loveWaving(f)&&f.dir===dir,'玩家在台上仍摇旗蓄力 '+[hz,dir])
+      advance(.74,hz)
+      check(f.lovePhase==='rush'&&!f.buff&&!f.flight,'台上目标不取消冲锋且停旗撤销增益 '+[hz,dir])
+      advance(.8,hz)
+      check(f.lovePhase==='rest'&&abs(f.x-end)<.01&&f.y===roads[1][2]&&hero.hp===hp,
+        '沿地面冲过台下、台上不受伤、到终点收招 '+[hz,dir])
+    }
     f=fixture();enemyTick(.02);f.loveTime=.3
     mode='pause';const before=[f.x,f.loveTime,hero.hp];step(.5)
     check(JSON.stringify(before)===JSON.stringify([f.x,f.loveTime,hero.hp]),'暂停冻结技能')

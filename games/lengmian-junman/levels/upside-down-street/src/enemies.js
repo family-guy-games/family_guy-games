@@ -42,7 +42,7 @@ function announceEnemyCrit(e){
 const berryPoison=3.5,berryPoisonTicks=7,berryPoisonTick=.5,berryPoisonDamage=2,berrySlow=.8
 // Restore the previously defined gunner rules (development commit 11e5310).
 const weakRatio=.35,stinkDuration=4,stinkTick=.5,stinkDamage=2
-const roachTakeoff=.18,roachLanding=.16,roachJumpSpeed=940,roachFlightRest=3.6
+const enemyTakeoff=.18,enemyLanding=.16,enemyJumpSpeed=940,enemyFlightRest=3.6
 const roachSlamWind=.6,roachSlamLanding=.55,roachSlamJump=680,roachSlamRadius=110,roachSlamPower=1.5
 function gunnerWeak(e){return e.type===1&&(e.weak||e.hp<=e.max*weakRatio)}
 
