@@ -451,12 +451,13 @@ function enemyTick(dt){
   if(enemies.some(e=>e.hp<=0))clearRaiderWave()
   for(const s of shots){
     s.x+=s.vx*dt;s.y+=s.vy*dt
-    if(abs(s.x-p.x)<36&&abs(s.y-p.y+62)<58){damage(s.d,sign(s.vx),false,s.source,'ranged');s.used=true}
+    if(abs(s.x-p.x)<36&&abs(s.y-p.y+62)<58&&Crouch.overlaps(p.y-s.y-10,p,k=>held.has(k),p.ground&&p.vy>=0)){damage(s.d,sign(s.vx),false,s.source,'ranged');s.used=true}
   }
   shots=shots.filter(s=>!s.used&&s.y<740&&abs(s.x-p.x)<1050)
 }
 function step(dt){
   if(mode!=='play'||deck?.book||hexPaused||Training.paused())return
+  Crouch.tick(hero,dt,k=>held.has(k),hero.ground&&hero.vy>=0)
   clock+=dt
   for(const e of enemies)if(e.spawn>0&&e.x<cam+1360)e.spawn=max(0,e.spawn-dt)
   for(const bug of bugs)if(bug.spawn>0)bug.spawn=max(0,bug.spawn-dt)
@@ -1134,7 +1135,7 @@ function tickRabbit(dt){
   // Every shell/rain/carrot projectile is a real hit object. No jar can summon extra roaches.
   for(const s of shots){
     s.x+=s.vx*dt;s.y+=s.vy*dt;s.age=(s.age||0)+dt
-    if(abs(s.x-p.x)<34&&abs(s.y-p.y+60)<54){damage(s.d,sign(s.vx||s.x-p.x),false,s.source,'ranged');s.used=true}
+    if(abs(s.x-p.x)<34&&abs(s.y-p.y+60)<54&&Crouch.overlaps(p.y-s.y-10,p,k=>held.has(k),p.ground&&p.vy>=0)){damage(s.d,sign(s.vx||s.x-p.x),false,s.source,'ranged');s.used=true}
     if(s.kind==='rain'&&s.y>=y+8){s.used=true;burst(s.x,y-4,'#ffbd6c',24)}
   }
   const left=rabbitYard()[0]-80,right=rabbitYard()[1]+80
@@ -1819,6 +1820,10 @@ function drawFighter(){
   }
   const pose=p.stun?14:a?a.pose:!p.ground?3:p.move?4+Math.floor(clock*(field?(run.hero==='lengmian-junman'?21:28):14))%4:!started?0:1
   if(p.ground)oval(p.x,p.y,57,8,'#190d2685')
+  if(Disc.kneel(c,p,k=>held.has(k),p.ground&&p.vy>=0,p.y,clock,a,held.has('attack')&&pickupFeedback())){
+    if(field&&!sword())JunmanImpact.drawFieldAura(c,p.x,p.y,clock,!p.fieldBurstUsed)
+    return
+  }
   if(sword())return bladeView.drawHero()
   if(field&&run.hero==='lengmian-junman')JunmanImpact.drawFieldAura(c,p.x,p.y,clock,!p.fieldBurstUsed)
   c.save()
@@ -1910,7 +1915,7 @@ function scene(){
   end()
 }
 
-const keys={ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',Space:'jump',KeyW:'jump',ArrowUp:'jump',KeyJ:'attack',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyK:'field',KeyF:'back',Escape:'pause',KeyP:'pause',Enter:'accept',Digit1:'pick0',Digit2:'pick1',Digit3:'pick2',Digit4:'pick3'}
+const keys={ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',ArrowDown:'crouch',KeyS:'crouch',Space:'jump',KeyW:'jump',ArrowUp:'jump',KeyJ:'attack',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyK:'field',KeyF:'back',Escape:'pause',KeyP:'pause',Enter:'accept',Digit1:'pick0',Digit2:'pick1',Digit3:'pick2',Digit4:'pick3'}
 keys.KeyM='mute';keys.KeyN='music'
 const touch=phonePad||navigator.maxTouchPoints>0
 const pointers=new Map(),down=new Map()
@@ -2100,7 +2105,7 @@ function frame(){
 }
 function clearInput(){
   clearHexHold()
-  pointers.clear();down.clear();held.clear()
+  pointers.clear();down.clear();held.clear();Crouch.reset(hero)
   if(feed){feed.charge=false;feed.drag=null}
   cancelCharge()
 }
@@ -2147,7 +2152,7 @@ function activate(k){
 }
 function release(k){
   if([...pointers.values(),...down.values()].includes(k))return
-  held.delete(k)
+  held.delete(k);if(k==='crouch')Crouch.reset(hero)
   if(k==='attack')clearHexHold()
   if(k==='kick'&&mode==='play'&&hero.charge)finishCharge(false)
   if(k==='field'&&hero.fieldCharge)releaseFieldCharge()
@@ -2206,7 +2211,7 @@ function endPointer(e){
     pointers.delete(e.pointerId)
     if(e.type==='pointerup')release(k)
     else{
-      held.delete(k)
+      held.delete(k);if(k==='crouch')Crouch.reset(hero)
       if(k==='attack'&&feed)feed.charge=false
       if((k==='kick'&&(hero.charge||hero.act?.slamQueued)||k==='field'&&hero.fieldCharge)&&mode==='play')cancelCharge()
     }

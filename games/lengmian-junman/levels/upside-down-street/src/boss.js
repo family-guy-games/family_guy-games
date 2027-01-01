@@ -405,7 +405,7 @@ function tickBoss(dt,real=dt){
       if(b.t>roosterTiming.charge){next('beam');shake=6}
       break
     case 'beam':
-      if((p.x-b.x)*b.dir>40&&p.y>arenaY-142)damage(Difficulty.hit(roosterDamage.laser),b.dir,false,b,'ranged')
+      if((p.x-b.x)*b.dir>40&&p.y>arenaY-142&&Crouch.overlaps(p.y-(arenaY-122)-24,p,k=>held.has(k),p.ground&&p.vy>=0))damage(Difficulty.hit(roosterDamage.laser),b.dir,false,b,'ranged')
       if(b.t>.48)basics('recover')
       break
     case 'recover':

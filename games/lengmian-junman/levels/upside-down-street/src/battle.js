@@ -408,7 +408,7 @@ function tickMahjongVolley(e,dt){
 // they lie in front of the player. Ground/platform tops are the solid objects.
 function shotPlayerTime(x,y,nx,ny){
   let first=0,last=1
-  for(const [start,delta,lo,hi] of [[x,nx-x,hero.x-36,hero.x+36],[y,ny-y,hero.y-120,hero.y-4]]){
+  for(const [start,delta,lo,hi] of [[x,nx-x,hero.x-36,hero.x+36],[y,ny-y,hero.y-Crouch.height(120,hero,k=>held.has(k),hero.ground&&hero.vy>=0),hero.y-4]]){
     if(!delta){if(start<lo||start>hi)return Infinity;continue}
     const a=(lo-start)/delta,b=(hi-start)/delta
     first=max(first,min(a,b));last=min(last,max(a,b))
@@ -561,6 +561,7 @@ function lob(e,d,tile=e.throwTile,hit=null,critical=false){
 }
 function step(dt){
   if((mode!=='play'&&mode!=='dying')||hexPaused||Training.paused())return
+  Crouch.tick(hero,dt,k=>held.has(k),hero.ground&&hero.vy>=0)
   clock+=dt
   for(const e of enemies)if(e.spawn>0&&e.x<cam+1360)e.spawn=max(0,e.spawn-dt)
   if(!started)return

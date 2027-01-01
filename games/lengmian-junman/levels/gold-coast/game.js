@@ -392,7 +392,7 @@ function floatBubble(s,dt){
   if(t<0)return
   s.x-=dt*s.speed
   s.y=s.base+clamp(t*4)*(38+34*sin(t*5.7+s.drift*2))
-  if(abs(s.x-hero.x)<49&&abs(s.y-hero.y+66)<78){
+  if(abs(s.x-hero.x)<49&&abs(s.y-hero.y+66)<78&&Crouch.overlaps(hero.y-s.y-(s.gold?34:28),hero,k=>held.has(k),hero.ground&&hero.vy>=0)){
     popBubble(s)
     damage(bossPower(s.gold?12:9),-1,false,s.source,'ranged')
   }
@@ -415,7 +415,7 @@ function spinFan(s){
   const x=s.back?1-progress:progress
   s.x=s.from+(s.to-s.from)*x
   s.y=arenaY-104+67*clamp((s.age-s.flight)/.29)
-  if(!s.hit&&abs(s.x-hero.x)<52&&abs(s.y-hero.y+62)<79)
+  if(!s.hit&&abs(s.x-hero.x)<52&&abs(s.y-hero.y+62)<79&&Crouch.overlaps(hero.y-s.y-22,hero,k=>held.has(k),hero.ground&&hero.vy>=0))
     s.hit=damage(bossPower(12),(s.back?-1:1)*sign(s.to-s.from),false,s.source,'ranged')
   if(s.back&&progress===1)s.used=true
 }
@@ -449,7 +449,7 @@ function projectiles(dt){
       const amplitude=e===boss?89:63
       const bounce=low-amplitude*abs(cos(s.age*6.5))
       s.y=s.startY+(bounce-s.startY)*u
-      if(abs(s.x-hero.x)<37&&abs(s.y-hero.y+64)<68){
+      if(abs(s.x-hero.x)<37&&abs(s.y-hero.y+64)<68&&Crouch.overlaps(hero.y-s.y-16,hero,k=>held.has(k),hero.ground&&hero.vy>=0)){
         damage(s.power,sign(s.vx),false,e,'ranged');s.used=true
       }
     }
@@ -777,6 +777,7 @@ function trapTick(dt){
 }
 function step(dt){
   if(mode!=='play'||hexPaused||Training.paused()||deck?.book)return
+  Crouch.tick(hero,dt,k=>held.has(k),hero.ground&&hero.vy>=0)
   clock+=dt
   for(const e of enemies)if(e.spawn>0&&e.x<cam+1360)e.spawn=max(0,e.spawn-dt)
   if(!started)return
@@ -1407,6 +1408,10 @@ function drawFighter(){
   const pose=p.stun?14:a?a.pose:!p.ground?3:p.move?4+Math.floor(clock*(field?(run.hero==='lengmian-junman'?21:28):14))%4:!started?0:1
   if(p.ground)oval(p.x,p.y,57,8,'#190d2685')
   if(bossEscaped===false&&boss.t>.42&&p.ground&&(sword()||appearance==='hero'))return boy(p.x,p.y,15)
+  if(Disc.kneel(c,p,k=>held.has(k),p.ground&&p.vy>=0,p.y,clock,a,held.has('attack')&&pickupFeedback())){
+    if(field&&!sword())JunmanImpact.drawFieldAura(c,p.x,p.y,clock,!p.fieldBurstUsed)
+    return
+  }
   if(sword())return bladeView.drawHero()
   if(field&&run.hero==='lengmian-junman')JunmanImpact.drawFieldAura(c,p.x,p.y,clock,!p.fieldBurstUsed)
   c.save()
@@ -1533,7 +1538,7 @@ function bossStatus(){
 }
 
 // 沿用横版输入、血条、键盘与触屏布局、暂停及重战菜单。
-const keys={ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',Space:'jump',KeyW:'jump',ArrowUp:'jump',KeyJ:'attack',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyK:'field',KeyF:'back',Escape:'pause',KeyP:'pause',Enter:'accept'}
+const keys={ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',ArrowDown:'crouch',KeyS:'crouch',Space:'jump',KeyW:'jump',ArrowUp:'jump',KeyJ:'attack',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyK:'field',KeyF:'back',Escape:'pause',KeyP:'pause',Enter:'accept'}
 keys.KeyM='mute';keys.KeyN='music'
 const touch=phonePad||navigator.maxTouchPoints>0
 const pointers=new Map(),down=new Map()
@@ -1541,7 +1546,7 @@ let buttons=[]
 function clearInput(){
   cancelCharge()
   clearHexHold()
-  pointers.clear();down.clear();held.clear()
+  pointers.clear();down.clear();held.clear();Crouch.reset(hero)
 }
 function activate(k){
   if(bossEscaped!==undefined&&mode==='play'||hexPaused||Training.paused())return
@@ -1589,7 +1594,7 @@ function activate(k){
 function release(k){
   if(!k)return
   if([...pointers.values(),...down.values()].includes(k))return
-  held.delete(k)
+  held.delete(k);if(k==='crouch')Crouch.reset(hero)
   if(k==='attack')clearHexHold()
   if(k==='kick'&&mode==='play'&&hero.charge)finishCharge(false)
   if(k==='field'&&hero.fieldCharge)releaseFieldCharge()

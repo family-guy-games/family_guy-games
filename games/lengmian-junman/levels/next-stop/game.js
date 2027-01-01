@@ -63,7 +63,7 @@ let hexOrbs=[],hexPaused=!!Hex.pending()
 let pickups=[]
 const fallen=new WeakSet()
 const me={x:208,z:0,vz:0,dx:0,dir:1,stun:0,immune:0,jumps:0}
-const bindings={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'jump',KeyW:'jump',Space:'jump',
+const bindings={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowDown:'crouch',KeyS:'crouch',ArrowUp:'jump',KeyW:'jump',Space:'jump',
   KeyN:'music',KeyJ:'jab',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyF:knight?'lasso':'tooth',KeyK:'field',Escape:'pause',KeyP:'pause',KeyM:'mute',KeyL:'exit'}
 const inputs=new Map()
 const held=name=>[...inputs.values()].includes(name)
@@ -738,7 +738,7 @@ function updateRock(a){
   const u=Math.min(1,a.t/a.duration)
   a.x=a.from+(a.to-a.from)*u
   a.z=279*(1-u)+560*u*(1-u)
-  if(!a.hit&&Math.abs(me.x-a.x)<68&&a.z<me.z+173&&a.z+56>me.z){
+  if(!a.hit&&Math.abs(me.x-a.x)<68&&a.z<me.z+Crouch.height(173,me,held,!me.z&&me.vz<=0)&&a.z+56>me.z){
     a.hit=hurt(a.damage,sign(a.to-a.from),a.source,undefined,'ranged')
   }
   if(u===1){
@@ -933,7 +933,7 @@ function updateShots(dt){
       // One collision for the whole splash, including its decorative pearl trail.
       a.z+=a.vz*dt
       if(a.z<0||a.z>floor||a.t>2.4){a.spent=true;continue}
-      if(Math.abs(a.x-me.x)<46&&a.z>=me.z-12&&a.z<=me.z+140){
+      if(Math.abs(a.x-me.x)<46&&a.z>=me.z-12&&a.z<=me.z+140&&Crouch.overlaps(a.z-me.z-18,me,held,!me.z&&me.vz<=0)){
         a.spent=true
         if(hurt(a.damage,a.dir,a.source,undefined,'ranged')&&p.hp>0){
           sticky=tea.duration
@@ -943,7 +943,7 @@ function updateShots(dt){
       }
       continue
     }
-    if(Math.abs(a.x-me.x)<50&&me.z<a.z+22){
+    if(Math.abs(a.x-me.x)<50&&me.z<a.z+22&&Crouch.overlaps(a.z-me.z-20,me,held,!me.z&&me.vz<=0)){
       hurt(a.damage,a.dir,a.source,undefined,'ranged')
       burst(a.x,floor-a.z,a.kind==='pepper'?red:mint)
       a.spent=true
@@ -997,6 +997,7 @@ function updateOrbPickup(dt){
 }
 function update(dt){
   if(paused||ended||hexPaused||Training.paused())return
+  Crouch.tick(me,dt,held,!me.z&&me.vz<=0&&!film,skills)
   time+=dt
   if(!started)return
   updateEffects(dt)
@@ -1117,7 +1118,7 @@ const pads=touch?[
 const topKeys=touch?[['mute',416,55,39],['pause',1220,55,41],['music',416,125,34]]:[['mute',1153,51,30],['pause',1230,51,30],['music',416,125,34]]
 function resetInputs(){
   clearOrbHold()
-  inputs.clear()
+  inputs.clear();Crouch.reset(me)
   skills.charge=null
   me.junmanUpperReady=false
   if(skills.move)delete skills.move.slamQueued
@@ -1146,7 +1147,7 @@ function press(id,key){
     if(orb){if(Hex.open()){orb.used=true;hexOrbs=hexOrbs.filter(o=>!o.used);hexPaused=true;resetInputs()}return}
   }
   if(between||film){
-    if(['left','right','jab'].includes(key))inputs.set(id,key)
+    if(['left','right','jab'].includes(key)||(!film&&['neutral','crouch'].includes(key)))inputs.set(id,key)
     return
   }
   if((key==='lasso'&&!skills.anger)||(key==='tooth'&&!Hex.canTooth(p,skills.tooth))||(key==='field'&&p.energy<100&&!(run.hero==='lengmian-junman'&&skills.field&&!skills.fieldSpent)))return
@@ -1162,7 +1163,7 @@ function press(id,key){
 }
 function release(id,cancel=false){
   const key=inputs.get(id)
-  inputs.delete(id)
+  inputs.delete(id);if(key==='crouch'&&!held('crouch'))Crouch.reset(me)
   if(key==='jab')clearOrbHold()
   if(key==='field'&&!held('field')&&skills.fieldCharge){if(cancel)skills.cancelFieldCharge();else skills.releaseField()}
   if(key==='kick'&&cancel&&!held('kick')&&skills.move)delete skills.move.slamQueued
@@ -2084,7 +2085,7 @@ function render(){
     oval(me.x,floor-me.z-4,48,8,'#fca54ea6',tea.color,2)
     for(let i=-1;i<=1;i++)pearl(me.x+i*32,floor-me.z-9-6*Math.sin(time*8+i),6)
   }
-  Disc.pose(ctx,held,me.x,floor-me.z,!me.z,drawHero)
+  drawPlayerPose()
   for(const e of foes)if(e.state==='lash')drawWhip(e)
   for(const a of shots)drawShot(a)
   for(const h of hazards)drawHazard(h)
@@ -2141,3 +2142,11 @@ Promise.all(loadList.map(loadArt)).then(()=>{
   if(parent!==window)parent.postMessage({type:'ready'},'*')
   else runGame()
 })
+
+function drawPlayerPose(){
+  if(Disc.kneel(ctx,me,held,!me.z&&me.vz<=0,floor-me.z,time,skills.move,held('jab')&&pickupFeedback())){
+    if(skills.field&&run.hero==='lengmian-junman')JunmanImpact.drawFieldAura(ctx,me.x,floor,time,!skills.fieldSpent)
+    return
+  }
+  Disc.pose(ctx,held,me.x,floor-me.z,!me.z,drawHero)
+}
