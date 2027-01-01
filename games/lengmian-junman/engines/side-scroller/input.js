@@ -1,6 +1,6 @@
 const keys={ArrowLeft:'left',ArrowRight:'right',KeyA:'left',KeyD:'right',Space:'jump',KeyW:'jump',ArrowUp:'jump',KeyJ:'attack',KeyU:'punch',KeyI:'kick',KeyO:'step',KeyK:'field',KeyF:'back',Escape:'pause',KeyP:'pause',Enter:'accept'}
 keys.KeyM='mute';keys.KeyN='music'
-const touch=navigator.maxTouchPoints>0
+const touch=phonePad||navigator.maxTouchPoints>0
 const pointers=new Map(),down=new Map()
 let buttons=[]
 function clearInput(){
@@ -31,7 +31,7 @@ function activate(k){
   }else if(k==='pause'&&mode==='play'){
     mode='pause';clearInput()
   }else if(mode==='play'&&k!=='accept'&&!held.has(k)){
-    held.add(k);press(k)
+    held.add(k);if(!['neutral','crouch'].includes(k))press(k)
   }
   syncSound();frame()
 }
@@ -56,16 +56,17 @@ function target(e){
 canvas.onpointerdown=e=>{
   if(!playable)return
   if(deck?.book&&e.button===0){deck.bookClick(...point(e));frame();return}
-  const k=target(e)
+  let k=target(e)
+  if(k==='wheel')k=Disc.wheel(...point(e))?Disc.direction(...point(e)):undefined
   if(!k||e.button!==0)return
   unlockSound()
   canvas.setPointerCapture(e.pointerId)
   pointers.set(e.pointerId,k);activate(k)
 }
 canvas.onpointermove=e=>{
-  const k=target(e),old=pointers.get(e.pointerId)
+  const old=pointers.get(e.pointerId),k=touch&&['left','right','neutral','crouch'].includes(old)?Disc.direction(...point(e)):target(e)
   canvas.style.cursor=k?'pointer':'default'
-  if(['left','right'].includes(old)&&['left','right'].includes(k)&&old!==k){
+  if(['left','right','neutral','crouch'].includes(old)&&['left','right','neutral','crouch'].includes(k)&&old!==k){
     pointers.set(e.pointerId,k);release(old);activate(k)
   }
 }

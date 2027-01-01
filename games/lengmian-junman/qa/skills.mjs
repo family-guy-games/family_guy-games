@@ -38,7 +38,7 @@ for(const scene of scenes.slice(0,2)){
 function deviceScene(scene,touch){
   // srcdoc can run before Chrome installs touch emulation. Declare the device
   // before input captures it, as qa/check.mjs does; taps still use real events.
-  const anchor='const touch=navigator.maxTouchPoints>0'
+  const anchor='const touch=phonePad||navigator.maxTouchPoints>0'
   assert(scene.bundle.includes(anchor),'device fixture anchor: '+scene.id)
   return {...scene,bundle:scene.bundle.replaceAll(anchor,
     "Object.defineProperty(navigator,'maxTouchPoints',{value:"+(touch?1:0)+",configurable:true});"+anchor)}
@@ -98,12 +98,12 @@ try{
         draw()
       })
       const advance=n=>frame.evaluate(n=>test.advance(n),n)
-      const pad={h:400,f:400,k:530,u:660,i:790,o:920,j:1059}
+      const pad={h:[972,627],f:[972,627],k:[866,627],u:[975,518],i:[1086,496],o:[1197,494],j:[1100,610]}
       const box=await page.frameLocator('iframe').locator('canvas').boundingBox()
       const tap=(x,y)=>page.touchscreen.tap(
         box.x+box.width*(width<height?1-y/720:x/1280),
         box.y+box.height*(width<height?x/1280:y/720))
-      const key=k=>touch?tap(pad[k],638):page.keyboard.press(k)
+      const key=k=>touch?tap(...pad[k]):page.keyboard.press(k)
       const move=()=>frame.evaluate(()=>test.s.move?.type)
       const position=()=>frame.evaluate(()=>test.position())
       console.log(level.id,width,height)

@@ -369,11 +369,11 @@ try{
       if(portrait)await page.setViewportSize({width:390,height:844})
       await f.evaluate(()=>slamInputQA('prep'))
       const b=await page.frameLocator('iframe').locator('canvas').boundingBox()
-      const xy=x=>({x:b.x+(b.width<b.height?1-638/720:x/1280)*b.width,y:b.y+(b.width<b.height?x/1280:638/720)*b.height})
-      let a=xy(660);await page.touchscreen.tap(a.x,a.y)
+      const xy=(x,y)=>({x:b.x+(b.width<b.height?1-y/720:x/1280)*b.width,y:b.y+(b.width<b.height?x/1280:y/720)*b.height})
+      let a=xy(975,518);await page.touchscreen.tap(a.x,a.y)
       const r=await f.evaluate(()=>slamInputQA('rise'))
       assert(r.marker==='upper',level.id+' touch U '+portrait)
-      a=xy(790);await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...a,id:1}]})
+      a=xy(1086,496);await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...a,id:1}]})
       const iDown=await f.evaluate(()=>slamInputQA('snap'))
       assert(iDown.move==='slam'&&!iDown.charge&&iDown.cd>0,level.id+' touch I down '+portrait)
       await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
@@ -383,8 +383,8 @@ try{
       await f.evaluate(()=>fieldTouchQA('prep'))
       const box=await page.frameLocator('iframe').locator('canvas').boundingBox()
       const rotated=box.width<box.height
-      const x=box.x+(rotated?1-638/720:530/1280)*box.width
-      const y=box.y+(rotated?530/1280:638/720)*box.height
+      const x=box.x+(rotated?1-627/720:866/1280)*box.width
+      const y=box.y+(rotated?866/1280:627/720)*box.height
       const tap=()=>page.touchscreen.tap(x,y)
       await tap()
       const first=await f.evaluate(()=>fieldTouchQA('snap'))
