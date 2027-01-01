@@ -133,7 +133,7 @@ try{
     // The killing blow's hit-stop pauses the fight. Clear it so the spans time the burrow alone.
     freeze=0;const firstSpans=['burrow','tunnel','lock','burst','land'].map(span)
     check(boss.hp===440&&boss.rage&&boss.rate>1&&boss.speed>1,'full second bar underground without overkill')
-    check(near(firstSpans,[.6,1.4,.55,.35,.4],1),'first burrow timing '+firstSpans)
+    check(near(firstSpans,[.6,1.4,.4,.35,.4],1),'first burrow timing '+firstSpans)
     check(hero.hp===86&&fx.some(f=>f.text==='正中屁股！')&&!kills,'burrow pecks a hero who stands still')
     check(boss.phase==='needles','lands into the opening needles')
     hero.x=boss.x-100;hero.dir=1
@@ -165,13 +165,13 @@ try{
     burrow(false);const lockAt=boss.t;activate('pause');advance(1)
     check(boss.t===lockAt&&boss.phase==='lock','pause holds the burrow')
     activate('accept');field=6
-    check(abs(span('lock')-.55)<.02,'Cold K does not slow the burrow')
+    check(abs(span('lock')-.4)<.02,'Cold K does not slow the burrow')
     duel('rest',100);hero.dir=1;hero.hp=5;hero.inv=0
     Object.assign(boss,{rage:true,rate:1.4,speed:1.35,defense:0,hp:1})
     action('hit',8,.2,0,122,25);strike(hero.act)
     check(boss.finale&&boss.phase==='burrow'&&boss.hp===0&&kills===0,'second bar waits for the final counter')
     freeze=0;const rageSpans=['burrow','tunnel','lock'].map(span)
-    check(near(rageSpans,[.6,1.4,.55],1.4),'rage burrow timing '+rageSpans)
+    check(near(rageSpans,[.6,1.4,.4],1.4),'rage burrow timing '+rageSpans)
     // A lethal final peck starts the death sequence instead of opening the loss modal at once.
     // The boss lands, the hero's hit reaction finishes, then the loss is shown.
     step(1/120)

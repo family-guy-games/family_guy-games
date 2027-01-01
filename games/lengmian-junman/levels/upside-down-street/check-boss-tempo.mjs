@@ -11,8 +11,8 @@ export async function checkBossTempo(game){
     }
     const spans=[]
     for(const hz of [30,60,120])for(const rate of [1,1.4]){
-      for(const [phase,base,next] of [['aim',.42,'dive'],['rest',.12,'stalk'],
-        ['charge',.68,'beam'],['recover',.12,'stalk'],['lock',.55,'burst']]){
+      for(const [phase,base,next] of [['aim',.42,'dive'],['rest',1.25,'stalk'],
+        ['charge',.68,'beam'],['recover',.12,'stalk'],['lock',.4,'burst']]){
         setup(phase,rate)
         let n=0
         while(boss.phase===phase&&n<hz*3){tickBoss(1/hz);n++}
@@ -113,6 +113,38 @@ async function checkBossDecisions(game){
     const seed=n=>{Math.random=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296}}
     try{
       for(const hz of [30,60,120])for(const rate of [1,1.4]){
+        // Enter dizziness through a real dive. A counter earned during the punish
+        // window must wait; stars and vulnerability persist until the full timeout.
+        setup(rate)
+        Object.assign(boss,{phase:'dive',sx:cam+900,tx:cam+640,y:310})
+        for(let n=0;n<hz&&boss.phase==='dive';n++)tickBoss(1/hz)
+        check(boss.phase==='rest'&&boss.y===arenaY,'dive lands into dizziness '+hz+'/'+rate)
+        hero.x=boss.x-80
+        const dizzyHp=boss.hp;hit(80)
+        check(boss.hp===dizzyHp-80&&boss.windPending&&!airborne(),'dizzy boss takes damage and queues wind')
+        hero.act=null;hero.inv=0
+        const position=[boss.x,boss.y],playerHp=hero.hp
+        let frames=0,stars=0
+        const oldStar=star
+        star=(...args)=>{if(args[2]===14&&args[3]===5)stars++;return oldStar(...args)}
+        try{
+          while(boss.phase==='rest'&&frames<hz*2){
+            drawBoss();tickBoss(1/hz);frames++
+          }
+        }finally{star=oldStar}
+        check(abs(frames/hz-1.25/rate)<=1/hz+1e-7,'full dizziness despite queued wind '+hz+'/'+rate)
+        check(stars===frames*3,'three stars drawn throughout dizziness')
+        check(boss.phase==='stalk'&&boss.windPending&&boss.basicTime===0,'dizziness preserves counter and filler budget')
+        check(boss.x===position[0]&&boss.y===position[1]&&hero.hp===playerHp,'dizziness stays still and does not attack')
+        tickBoss(1/hz)
+        check(boss.phase==='wind'&&!boss.windPending,'queued wind starts after dizziness')
+        setup(rate);boss.phase='rest';tick(.3,hz);activate('pause')
+        const dizzyTime=boss.t
+        for(let n=0;n<hz;n++)step(1/hz)
+        check(boss.phase==='rest'&&boss.t===dizzyTime,'pause holds dizziness')
+        activate('accept')
+        boss.hp=1;hit(80)
+        check(boss.phase==='burrow'&&boss.finale===(rate>1)&&kills===0,'empty bar interrupts dizziness without awarding a kill')
         for(const roll of [.249999,.25,.99]){
           setup(rate);Math.random=()=>roll;tickBoss(1/hz)
           check(boss.phase===(roll<.25?'kick':'peck'),'critical boundary '+roll+'/'+hz+'/'+rate)

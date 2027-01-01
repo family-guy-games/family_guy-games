@@ -53,7 +53,7 @@ try{
   await game.evaluate(()=>{
     window.reviewCanvas=document.createElement('canvas');reviewCanvas.width=1280;reviewCanvas.height=880
     window.reviewCtx=reviewCanvas.getContext('2d')
-    window.reviewPhases={intro:'首领出场',fly:'空中投弹',aim:'锁定俯冲',dive:'俯冲',rest:'落地喘息',
+    window.reviewPhases={intro:'首领出场',fly:'空中投弹',aim:'锁定俯冲',dive:'俯冲',rest:'俯冲后头晕',
       stalk:'地面追击',peck:'二连啄击',kick:'鸡爪飞踹',sweep:'甩发回旋',charge:'激光蓄力',beam:'激光发射',
       recover:'短收招',wind:'跳起扇风',burrow:'钻地',tunnel:'地下追踪',lock:'锁定屁股',burst:'破土啄击',land:'回落',
       needles:'天降发针',escape:'逃离',fallen:'落地存活（1 HP）'}

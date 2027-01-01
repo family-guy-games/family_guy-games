@@ -2,13 +2,13 @@ const arenaLeft=roads[3][1]-1280,arenaY=roads[3][2]
 const blastRadius=101,impactRadius=132
 // Base seconds before rate/speed scaling. Share windups with drawing so the
 // remaining rings, poses and charge effects reach impact on the same frame.
-const roosterTiming={airDelay:.4,bomb:.72,flyWindow:2.1,aim:.42,rest:.12,
+const roosterTiming={airDelay:.4,bomb:.72,flyWindow:2.1,aim:.42,rest:1.25,
   peck:.4,kick:0,kickEnd:.62,sweep:.72,sweepGap:1.2,charge:.68,needles:.88,recover:.12,
   windRise:.28,windEnd:.85}
 const roosterCombat={critical:.25,pressureWindow:2,pressureRatio:.15,windCooldown:7,
   windRange:430,windSpeed:900,windPush:950,windStun:.32}
 // 我们的羁绊在背后: first-use durations in seconds. The second use divides them by boss.dig.
-const dig={burrow:.6,tunnel:1.4,lock:.55,burst:.35,land:.4,escape:1.15}
+const dig={burrow:.6,tunnel:1.4,lock:.4,burst:.35,land:.4,escape:1.15}
 const digging=Object.keys(dig)
 // The mound moves at 70% of the hero's 365 walk speed. The burst rises butt pixels for every
 // behind pixels forward, so a hero standing behind px ahead of the mound is pecked at butt height.
@@ -57,7 +57,7 @@ function roosterGap(){
   const dps=damage/max(1,min(6,b.combatTime))-(b.rage?b.max*.005:0)
   if(dps>0){
     const pending=b.specialBag.length?b.specialBag:roosterPool()
-    const cost={fly:4.2/b.rate+.4,sweep:(b.rage?3.45:2.27)/b.rate,charge:1.16/b.rate,needles:1.83/b.rate}
+    const cost={fly:(4.2+roosterTiming.rest)/b.rate+.4,sweep:(b.rage?3.45:2.27)/b.rate,charge:1.16/b.rate,needles:1.83/b.rate}
     const remaining=pending.reduce((n,k)=>n+cost[k],0)
     gap=min(gap,(b.hp/dps-remaining)/pending.length)
   }
@@ -214,7 +214,9 @@ function tickBoss(dt,real=dt){
   const distance=abs(p.x-b.x)
   const face=()=>{b.dir=sign(p.x-b.x)}
   const front=()=>(p.x-b.x)*b.dir
-  const filling=['rest','recover','stalk','peck','kick'].includes(b.phase)
+  // Post-dive dizziness is a full punish window, not ordinary-attack filler.
+  // Keep queued wind counters until it ends, without spending the next gap.
+  const filling=['recover','stalk','peck','kick'].includes(b.phase)
   if(filling)b.basicTime+=dt
   if(b.windPending&&filling&&b.hp>0&&!b.finale){
     b.windPending=false;b.windCooldown=roosterCombat.windCooldown;b.windReleased=false
