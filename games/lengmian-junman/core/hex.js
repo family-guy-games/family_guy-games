@@ -1984,7 +1984,10 @@ function createHex(){
     ev.damage=Math.max(0,Math.round(d))
     if(has('common-installment')&&ev.damage>0){
       const first=Math.ceil(ev.damage/4),rest=ev.damage-first
-      if(rest>0){p.installDebt=(p.installDebt||0)+rest;p.installN=Math.min(3,(p.installN||0)+3)}
+      if(rest>0){
+        if(!Array.isArray(p.installments))p.installments=[]
+        p.installments.push({debt:rest,left:3,t:0})
+      }
       ev.damage=first
     }
     if(has('common-playdead')&&ev.damage>0&&p.hp-ev.damage>0&&p.hp-ev.damage<p.maxHp*.25&&(p.playdeadReadyAt||0)<=(p.hexTime||0)){
@@ -2092,24 +2095,32 @@ function createHex(){
     }
     echoes=echoes.filter(echo=>!echo.done)
     if(has('common-melon')){
-      if(ctx.standing&&p.hp>0&&(p.melonEat||0)<3){
+      if(!ctx.standing){p.melonT=0;p.melonEat=0;p.melonDone=0}
+      else if(p.hp>0&&!p.melonDone){
         p.melonT=(p.melonT||0)+dt
-        if(p.melonT>=1){p.melonT=0;p.melonEat=(p.melonEat||0)+1}
-      }else if(!ctx.standing){p.melonT=0;p.melonEat=0}
-      if((p.melonEat||0)>0)healTick(2*dt)
-    }
-    if(has('common-installment')&&(p.installDebt||0)>0){
-      p.installT=(p.installT||0)+dt
-      if(p.installT>=1){
-        p.installT-=1
-        const n=Math.max(1,p.installN||3)
-        const part=Math.min(p.installDebt,Math.ceil(p.installDebt/n))
-        p.installDebt-=part;p.installN=n-1
-        const loss=Math.min(part,Math.max(0,p.hp-1))
-        p.hp-=loss
-        ;(p.hexPops=p.hexPops||[]).push('分期 -'+loss)
-        if(p.hp<=1||p.installDebt<=0){p.installDebt=0;p.installN=0}
+        while(p.melonT>=1){
+          p.melonT-=1
+          p.melonEat=(p.melonEat||0)+1
+          healTick(2)
+          if(p.melonEat>=3){p.melonEat=0;p.melonT=0;p.melonDone=1;break}
+        }
       }
+    }
+    if(has('common-installment')&&Array.isArray(p.installments)&&p.installments.length){
+      for(const inst of p.installments){
+        inst.t+=dt
+        while(inst.t>=1&&inst.left>0&&inst.debt>0){
+          inst.t-=1
+          const part=Math.min(inst.debt,Math.ceil(inst.debt/inst.left))
+          inst.debt-=part;inst.left-=1
+          const loss=Math.min(part,Math.max(0,p.hp-1))
+          p.hp-=loss
+          if(loss>0)(p.hexPops=p.hexPops||[]).push('分期 -'+loss)
+          if(p.hp<=1){p.installments=[];break}
+        }
+        if(p.hp<=1)break
+      }
+      if(p.installments.length)p.installments=p.installments.filter(inst=>inst.debt>0&&inst.left>0)
     }
     if(p.melonSlip){p.melonSlip=0;ev.stunAll=Math.max(ev.stunAll,1);(p.hexPops=p.hexPops||[]).push('瓜皮滑倒！')}
     if(p.stunAllPending){ev.stunAll=Math.max(ev.stunAll,p.stunAllPending);p.stunAllPending=0}

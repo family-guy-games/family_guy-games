@@ -116,6 +116,23 @@ function fixture(id){
   assert(slip.pops.includes('瓜皮滑倒！'))
 }
 {
+  const f=fixture('common-melon')
+  f.p.hp=30
+  let healed=0
+  for(let i=0;i<600;i++)healed+=H.tick(f.p,1/60,{standing:true}).heal
+  assert.equal(healed,6,'three bites heal at most 6')
+  assert.equal(f.p.hp,36)
+  assert.equal(H.tick(f.p,1,{standing:true}).heal,0,'no healing after three seconds')
+  assert.equal(f.p.hp,36)
+  f.hurt(1)
+  const idle=H.tick(f.p,.1,{standing:true})
+  assert.equal(idle.stunAll,0,'an expired melon no longer slips enemies')
+  H.tick(f.p,.1,{standing:false})
+  let again=0
+  for(let i=0;i<60;i++)again+=H.tick(f.p,1/60,{standing:true}).heal
+  assert.equal(again,2,'moving away and standing again starts a fresh melon')
+}
+{
   const f=fixture('common-repeater'),t=f.enemy(500)
   f.land('hit',t,10);f.land('hit',t,10)
   const ev=f.land('hit',t,10)
@@ -180,15 +197,28 @@ function fixture(id){
   const f=fixture('common-installment'),t=f.enemy(500)
   const ev=f.hurt(20)
   assert.equal(ev.damage,5,'only the first quarter is charged now')
-  assert.equal(f.p.hp,45);assert.equal(f.p.installDebt,15)
+  assert.equal(f.p.hp,45);assert.equal(f.p.installments[0].debt,15)
   H.tick(f.p,1,{});assert.equal(f.p.hp,40,'instalment 1 of 3')
   H.tick(f.p,1,{});assert.equal(f.p.hp,35)
-  H.tick(f.p,1,{});assert.equal(f.p.hp,30);assert.equal(f.p.installDebt,0)
+  H.tick(f.p,1,{});assert.equal(f.p.hp,30);assert.equal(f.p.installments.length,0)
   f.hurt(20)
   f.p.hp=4
   H.tick(f.p,1,{})
   assert.equal(f.p.hp,1,'instalments never kill: at least 1 hp stays')
-  assert.equal(f.p.installDebt,0,'debt is forgiven at 1 hp')
+  assert.equal(f.p.installments.length,0,'debt is forgiven at 1 hp')
+}
+{
+  const f=fixture('common-installment')
+  f.hurt(20)
+  H.tick(f.p,1,{})
+  H.tick(f.p,.9,{})
+  f.hurt(20)
+  H.tick(f.p,.1,{})
+  assert.equal(f.p.hp,30,'the first debt keeps its own schedule at 2s')
+  H.tick(f.p,.8,{})
+  assert.equal(f.p.hp,30,'the second debt has not come due before 2.9s')
+  H.tick(f.p,.1,{})
+  assert.equal(f.p.hp,25,'the second debt starts its own three-instalment clock')
 }
 {
   const f=fixture('common-blindbox'),t=f.enemy(500),rng=M.random
