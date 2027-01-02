@@ -339,12 +339,12 @@ try{
        // Pick from real offered cards only; prefer healing/defensive cards.
        const texts=await choices.allTextContents()
        let index=texts.findIndex(t=>/以战护战|一口仙气|护盾|生命上限|回复.*生命|回血|生命 \+/.test(t))
-       if(process.env.PREFER_BOND){const bond=texts.findIndex(t=>/羁绊/.test(t));if(bond>=0)index=bond}if(index<0)index=0
+       if(index<0)index=0
        const chosen=await choices.nth(index).getAttribute('data-hex-id')
        console.log('OFFER PICK',idx+1,JSON.stringify({choices:texts,pick:index,chosen}));await choices.nth(index).click()
        if(full){const swap=page.locator('.hex-layer:not(.hex-locking):not(.hex-closing) .hex-swap .hex-choice');await swap.first().waitFor();await swap.first().click()}
        await page.locator('.hex-layer').waitFor({state:'detached',timeout:10000})
-       await f.waitForFunction(id=>!campaignQA.snap().hexPaused&&Hex.state().active.includes(id),chosen);console.log('PICK STATE',idx+1,JSON.stringify(await f.evaluate(()=>({state:Hex.state(),bonds:Hex.bondHexes?.()||[]}))))
+       await f.waitForFunction(id=>!campaignQA.snap().hexPaused&&Hex.state().active.includes(id),chosen);console.log('PICK STATE',idx+1,JSON.stringify(await f.evaluate(()=>({state:Hex.state()}))))
        continue
      }
      let st

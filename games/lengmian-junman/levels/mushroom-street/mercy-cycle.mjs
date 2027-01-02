@@ -37,7 +37,7 @@ Object.defineProperty(window,'mercyFixture',{value:{
  empty(){this.prep(false);clearAction();me.x=50;boss.x=1200;boss.cd=999;state(boss,'recover',999);render()},
  blade(){this.prep(false);mercy.weapon=5;mercy.value=.05;qaHit();qaTick(1);const a=qaState();qaTick(120);return {a,b:qaState()}},
  phase1(){this.prep(false);for(let j=0;j<250;j++){qaHit();qaTick(12)};const five=qaState();qaHit(boss,999999);qaAdvance(340);return {five,transition:qaState()}},
- signatureBond(){this.prep(false);const cards=hero==='maigei'?['maigei-jReach','gongji']:['qishi','wushuang'];Hex.attach({...Hex.begin(),kept:cards},hero);fx=[];for(let i=0;i<6;i++)qaHit(boss,10);render();const result={signature:fx.filter(f=>f.kind==='signature').length,bonds:fx.filter(f=>f.kind==='bond').map(f=>f.bond.id)};Hex.attach(Hex.begin(),hero);return result},
+ signature(){this.prep(false);const cards=hero==='maigei'?['maigei-jReach','gongji']:['qishi','wushuang'];Hex.attach({...Hex.begin(),kept:cards},hero);fx=[];for(let i=0;i<6;i++)qaHit(boss,10);render();const result={signature:fx.filter(f=>f.kind==='signature').length};Hex.attach(Hex.begin(),hero);return result},
  attackScale(){this.prep(false);const base=p.attack;const before=boss.hp;qaHit(boss,20);const clean=before-boss.hp;for(let j=0;j<150;j++){qaHit();qaTick(12)}const stackedBefore=boss.hp;qaHit(boss,20);return {base,clean,stacked:stackedBefore-boss.hp,stacks:mercy.stacks}},
  haloPrep(){this.prep(false);qaHit(boss,999999);qaAdvance(340);resetMercy();clearAction();fx=[];shake=0;impactCam.left=0;boss.x=640;boss.z=0;boss.dir=-1;state(boss,'walk',999);boss.cd=999;me.x=220;me.z=0;render()},
  halo(n){mercy.sins=n;render();const sample=ctx.getImageData(430,185,420,340).data;let brightness=0,count=0;for(let y=0;y<340;y++)for(let x=0;x<420;x++){if(x>=112&&x<308)continue;const i=4*(y*420+x);brightness+=.2126*sample[i]+.7152*sample[i+1]+.0722*sample[i+2];count++}return {sins:n,brightness:brightness/count}},
@@ -67,7 +67,7 @@ try{
    assert(samples.at(-1).stacks===samples.at(-1).sins,'continuous poison stacks')
    await ev(()=>mercyFixture.advance(540));const realClean=await ev(()=>mercyFixture.snapshot());console.log('REAL RELEASE OBSERVED',hero,JSON.stringify(realClean));assert(!realClean.poisoned&&realClean.stacks===0&&realClean.sins===samples.at(-1).sins,'real key release purifies without losing sin count');console.log('REAL KEY RELEASE',hero,JSON.stringify(realClean))
    await ev(()=>mercyFixture.empty());await p.keyboard.down('j');await ev(()=>mercyFixture.advance(840));await p.keyboard.up('j');const empty=await ev(()=>mercyFixture.snapshot());assert.equal(empty.sins,0);assert.equal(empty.value,100)
-   for(const name of ['rates','boundary','dot','purify','blade','phase1','attackScale','priority','signatureBond']){
+   for(const name of ['rates','boundary','dot','purify','blade','phase1','attackScale','priority','signature']){
      const r=await f.evaluate(name=>mercyFixture[name](),name);console.log(name,hero,JSON.stringify(r));
      if(name==='rates'){assert.deepEqual(r.map(s=>s.sins),[1,2,3,4,5]);assert(r.every(s=>Math.abs(s.value-100)<1e-6&&s.poisoned&&s.stacks===s.sins))}
      if(name==='boundary'){assert.equal(r.sins,1);assert(r.value<100&&r.value>99.8&&r.poisoned)}
@@ -75,7 +75,7 @@ try{
      if(name==='purify'){assert.equal(r.before.sins,3);assert.equal(r.before.stacks,3);assert.equal(r.clean.sins,3);assert.equal(r.clean.stacks,0);assert(!r.clean.poisoned);assert.equal(r.newCycle.sins,4);assert.equal(r.newCycle.stacks,1)}
      if(name==='blade'){assert.equal(r.a.stacks,1);assert.equal(r.a.hp-r.b.hp,2)}
      if(name==='attackScale'){assert.equal(r.stacks,3);assert.equal(r.clean,Math.round(20*r.base));assert.equal(r.stacked,Math.round(20*r.base*.85))}
-     if(name==='signatureBond'){assert(r.signature>0);assert(r.bonds.includes(hero==='麦给'?'bond-maigei-sleeve':'bond-cold-fist'))}
+     if(name==='signature'){assert(r.signature>0)}
      if(name==='priority'){assert.equal(r.sins,5);assert.equal(r.hp,1);assert.equal(r.bossState,'executePull')}
      if(name==='phase1'){assert.equal(r.five.sins,5);assert.equal(r.five.bossBar,1);assert(!r.five.ended);assert.equal(r.transition.bossBar,2);assert.equal(r.transition.bossState,'executePull')}
    }

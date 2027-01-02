@@ -167,20 +167,20 @@ function burst(x,y,color,count=8){
     effect('spark',x,y,i%3?color:cream,rand(.15,.4),{vx:v*Math.cos(a),vy:v*Math.sin(a)-70})
   }
 }
-function showHexSignature(signature,x,y,power=false,bonds=[]){
+function showHexSignature(signature,x,y,power=false){
   if(!signature)return
   effect('signature',x,y,signature.color,.44+signature.tier*.05,{signature,power})
   if(signature.lead)pop(x,y-74,signature.name,signature.accent)
-  for(const bond of bonds){
-    effect('bond',x,y,bond.color,.86,{bond,power})
-    pop(x,y-110,bond.name+' · 羁绊',bond.accent)
-  }
+  if(signature.pops)signature.pops.forEach((text,i)=>pop(x,y-104-i*24,text,signature.accent))
 }
 level.onHexHit?.((event,target,action)=>{
   if(!event||!target)return
   const heavy=action?.heavy??action?.damage>=22
   showHexSignature(event.signature,target.x-(action?.dir||1)*24,
-    floor-target.z-(target.h||110)*.55,!!heavy,event.bondHexes||[])
+    floor-target.z-(target.h||110)*.55,!!heavy)
+  if(event.detonate)pop(target.x,floor-target.z-(target.h||110)*.55-70,'万牙归宗 '+event.detonate,gold)
+  if(event.stunTarget&&target.hp>0)stagger(target,event.stunTarget)
+  if(event.stunAll)hexStunAll(event.stunAll)
 })
 function ripple(x,y,color,radius){
   effect('ring',x,y,color,.34,{radius})
@@ -307,9 +307,16 @@ function hexAuto(){
   pop(me.x,floor-me.z-170,'自动拳套！',mint)
   hit(target,a)
 }
+function hexStunAll(t){
+  if(!(t>0))return
+  quake(12);ripple(me.x,floor-8,'#ffe047',140)
+  for(const e of foes)if(e.hp>0&&e!==boss)stagger(e,t)
+}
 function hexTick(dt){
   const standing=me.z===0&&axis()===0&&me.stun<=0&&!skills.move&&!skills.charge&&!skills.running
   const hx=Hex.tick(p,dt,{inField:hexFieldActive(),canField:!hexFieldActive()&&p.energy>=100,standing})
+  if(hx.pops)for(const text of hx.pops)pop(me.x,floor-me.z-190,text,mint)
+  if(hx.stunAll)hexStunAll(hx.stunAll)
   if(hx.openField&&!skills.field&&p.energy>=100)skills.press('field')
   if(hx.auto)hexAuto()
   if(hx.echoes.length){
@@ -320,7 +327,7 @@ function hexTick(dt){
       if(t.hp<=0&&t!==boss){
         if(!dead.has(t)){dead.add(t);knockOut(t)}
       }
-      else if(t.hp>0)pop(t.x,floor-t.z-t.h*.6-20,'残影 12',mint)
+      else if(t.hp>0)pop(t.x,floor-t.z-t.h*.6-20,(echo.name||'残影')+' '+echo.amount,mint)
     }
     if(dead.size)foes=foes.filter(e=>e.hp>0)
   }
@@ -1807,11 +1814,6 @@ function drawFx(){
     if(f.kind==='junman-crack'||f.kind==='junman-foot')JunmanImpact.drawCrack(ctx,f.x,f.y,1-ratio,f.kind==='junman-crack')
     if(f.kind==='signature'){
       Hex.drawSignature(ctx,f.signature,1-ratio,f.x,f.y,f.power)
-      ctx.globalAlpha=1
-      continue
-    }
-    if(f.kind==='bond'){
-      Hex.drawBondHex(ctx,f.bond,1-ratio,f.x,f.y,f.power)
       ctx.globalAlpha=1
       continue
     }

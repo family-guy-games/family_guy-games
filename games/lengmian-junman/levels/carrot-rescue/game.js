@@ -224,9 +224,9 @@ const side={
     }
     return enemies.some(e=>basicHits(p,basic,e))
   },
-  hexSignature(signature,target,a,bonds){
+  hexSignature(signature,target,a){
     const dir=sign(target.x-hero.x||1)
-    showHexSignature(signature,target.x-dir*18,target.y-(target.h||110)*.56,a.damage>=22,bonds)
+    showHexSignature(signature,target.x-dir*18,target.y-(target.h||110)*.56,a.damage>=22)
   },
   quickPickupAllowed:()=>!feed||feed.done,
   feed(k){if(!feed||feed.done)return false;feedPress(k);return true}
@@ -273,14 +273,11 @@ function label(x,y,text,color,size=28){
 function burst(x,y,color,r=42){
   fx.push({x,y,color,r,age:0,end:.24})
 }
-function showHexSignature(signature,x,y,power=false,bonds=[]){
+function showHexSignature(signature,x,y,power=false){
   if(!signature)return
   fx.push({x,y,signature,power,age:0,end:.44+signature.tier*.05})
   if(signature.lead)label(x,y-74,signature.name,signature.accent,26)
-  for(const bond of bonds){
-    fx.push({x,y,bond,power,age:0,end:.86})
-    label(x,y-110,bond.name+' · 羁绊',bond.accent||'#ffe36d',30)
-  }
+  if(signature.pops)signature.pops.forEach((text,i)=>label(x,y-104-i*24,text,signature.accent,22))
 }
 function fieldPullEligible(e,p){return !raiderElite(e)&&!e.attackMove&&abs(e.floor-p.y)<=28&&abs(e.y-e.floor)<=28}
 function fieldEdge(e,a){
@@ -328,8 +325,10 @@ function strike(a){
     label(e.x+Math.random()*36-18,e.y-e.h-26,String(amount),hard?yellow:'#fff',hard?38:27)
     const hx=!a.skill&&Hex.hit(p,{type:a.type,target:e,inField:field>0,heavy:hard,amount,last:!!a.last,full:!!a.full,fieldFull:a.junmanFieldBurst===true&&a.fieldFull===true,combo:a.combo})
     Combat.sync(p,kills)
-    if(hx?.signature)showHexSignature(hx.signature,e.x-dir*18,e.y-e.h*.56,hard,hx.bondHexes)
+    if(hx?.signature)showHexSignature(hx.signature,e.x-dir*18,e.y-e.h*.56,hard)
     if(hx?.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
+    if(hx?.stunTarget&&e!==boss)e.stun=max(e.stun||0,hx.stunTarget)
+    if(hx?.stunAll)hexStunAll(hx.stunAll)
     if(a.type==='hit'&&a.damage===25)label(e.x+dir*60,e.y-87,'砰！','#ffac38',51)
     settleJunmanEnemy(e,dir,hard)
   }
@@ -805,7 +804,7 @@ function hitBugs(a){
       const amount=Hex.damage(p,Combat.damage(a.damage,p.attack,0,Combat.skillScale(p,a.slot)),ctx)
       bug.hp-=amount
       const hx=Hex.hit(p,{...ctx,amount})
-      showHexSignature(hx.signature,bug.x,bug.y-22,a.damage>=22,hx.bondHexes)
+      showHexSignature(hx.signature,bug.x,bug.y-22,a.damage>=22)
       Combat.sync(p,kills)
     }
     stunSurvivor(a,bug)
@@ -837,7 +836,7 @@ function hitRabbit(a){
   label(b.x,b.y-210,String(amount),b.rage?yellow:white,32)
   const hx=!a.skill&&Hex.hit(p,{type:a.type,target:b,inField:field>0,heavy,amount,last:!!a.last,full:!!a.full,fieldFull:a.junmanFieldBurst===true&&a.fieldFull===true,combo:a.combo,bossEcho:true})
   Combat.sync(p,kills)
-  if(hx?.signature)showHexSignature(hx.signature,b.x-sign(b.x-p.x)*32,b.y-112,heavy,hx.bondHexes)
+  if(hx?.signature)showHexSignature(hx.signature,b.x-sign(b.x-p.x)*32,b.y-112,heavy)
   if(hx?.detonate)label(b.x,b.y-250,'万牙归宗 '+hx.detonate,yellow,32)
   if(b.hp>0){
     stunSurvivor(a,b)
@@ -1900,7 +1899,6 @@ function scene(){
     const v=f.age/f.end
     if(f.junmanCrack||f.junmanFoot){JunmanImpact.drawCrack(c,f.x,f.y,v,!!f.junmanCrack);continue}
     if(f.junmanRing){JunmanImpact.drawGroundRing(c,f.x,f.y,v,f.junmanRing);continue}
-    if(f.bond){Hex.drawBondHex(c,f.bond,v,f.x,f.y,f.power);continue}
     if(f.signature){Hex.drawSignature(c,f.signature,v,f.x,f.y,f.power);continue}
     if(f.kind){bladeView.bladeEffect(f,1-v);continue}
     move(f.x,f.y-(f.text?67*v:0),-.11)

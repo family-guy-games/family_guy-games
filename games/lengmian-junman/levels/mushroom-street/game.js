@@ -102,16 +102,19 @@ function sound(hz,end,len=.1,shape='sine',gain=.055){
   o.stop(t+len)
 }
 
-// Use the same shared #51 signature/bond event and painter as Heat City.
-function showHexSignature(signature,x,y,power=false,bonds=[]){
+// Use the same shared #51 signature event and painter as Heat City.
+function showHexSignature(signature,x,y,power=false){
  if(!signature)return
  effect('signature',x,y,signature.color,.44+signature.tier*.05,{signature,power})
  if(signature.lead)pop(x,y-74,signature.name,signature.accent)
- for(const bond of bonds){effect('bond',x,y,bond.color,.86,{bond,power});pop(x,y-110,bond.name+' · 羁绊',bond.accent)}
+ if(signature.pops)signature.pops.forEach((text,i)=>pop(x,y-104-i*24,text,signature.accent))
 }
 level.onHexHit?.((event,target,action)=>{
  if(!event||!target)return
- showHexSignature(event.signature,target.x-(action?.dir||1)*24,floor-target.z-(target.h||110)*.55,!!(action?.heavy??action?.damage>=22),event.bondHexes||[])
+ showHexSignature(event.signature,target.x-(action?.dir||1)*24,floor-target.z-(target.h||110)*.55,!!(action?.heavy??action?.damage>=22))
+ if(event.detonate)pop(target.x,floor-target.z-(target.h||110)*.55-70,'万牙归宗 '+event.detonate,yellow)
+ if(event.stunTarget&&target.hp>0)stagger(target,event.stunTarget)
+ if(event.stunAll)hexStunAll(event.stunAll)
 })
 function quake(n){shake=Math.max(shake,n)}
 // A short, deterministic impact kick is independent of the existing damage shake.
@@ -282,10 +285,17 @@ function hexDamageNearest(amount){
  pop(e.x,floor-e.z-e.h-12,'荆棘 ×'+amount,'#ff9fb0')
  if(!e.hp&&level.defeat(e,hexFieldActive()))kill(e)
 }
+function hexStunAll(t){
+ if(!(t>0))return
+ quake(12);ripple(me.x,floor-8,'#ffe047',140)
+ for(const e of foes)if(e.hp>0&&e!==boss)stagger(e,t)
+}
 function hexTick(dt){
  const standing=me.z===0&&axis()===0&&me.stun<=0&&!skills.move&&!skills.charge&&!skills.running
  const hx=Hex.tick(p,dt,{inField:hexFieldActive(),canField:!hexFieldActive()&&p.energy>=100,standing})
  if(hx.heal)pop(me.x,floor-me.z-164,'+'+hx.heal,mint)
+ if(hx.pops)for(const text of hx.pops)pop(me.x,floor-me.z-190,text,mint)
+ if(hx.stunAll)hexStunAll(hx.stunAll)
  if(hx.openField&&!hexFieldActive()&&p.energy>=100)skills.press('field')
  if(hx.auto){
    const target=alive().filter(e=>!e.spawnGuard&&!e.dead).sort((a,b)=>abs(a.x-me.x)-abs(b.x-me.x))[0]
@@ -299,7 +309,7 @@ function hexTick(dt){
  for(const echo of hx.echoes){
    const e=echo.target
    if(e&&foes.includes(e)&&e!==boss&&!e.dead&&e.hp<=0&&level.defeat(e,hexFieldActive()))kill(e)
-   else if(e&&foes.includes(e)&&e.hp>0)pop(e.x,floor-e.z-e.h*.6-20,'残影 '+echo.amount,mint)
+   else if(e&&foes.includes(e)&&e.hp>0)pop(e.x,floor-e.z-e.h*.6-20,(echo.name||'残影')+' '+echo.amount,mint)
  }
 }
 function fire(e,type){
@@ -2224,7 +2234,6 @@ function render(){
  for(const f of fx){const ratio=f.t/f.life,u=1-ratio;ctx.save();ctx.globalAlpha=Math.min(1,ratio*2.6)
    if(f.kind==='junman-crack'||f.kind==='junman-foot')JunmanImpact.drawCrack(ctx,f.x,f.y,u,f.kind==='junman-crack')
    else if(f.kind==='signature')Hex.drawSignature(ctx,f.signature,u,f.x,f.y,f.power)
-   else if(f.kind==='bond')Hex.drawBondHex(ctx,f.bond,u,f.x,f.y,f.power)
    else if(f.kind==='stab'||f.kind==='circle')bladeEffect(f,ratio)
    else if(f.kind==='text')label(f.text,f.x,f.y-u*45,22,f.color,'center',5)
    else if(f.kind==='spark')oval(f.x+(f.vx||0)*u*.4,f.y+(f.vy||0)*u*.4,4*ratio+1,4*ratio+1,f.color)

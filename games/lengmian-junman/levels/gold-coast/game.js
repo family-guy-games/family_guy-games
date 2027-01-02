@@ -112,9 +112,9 @@ const side={floor:()=>roads[stage][2],width:roads[3][1],air:airborne,
     }
     return enemies.some(e=>basicHits(p,basic,e))
   },
-  hexSignature(signature,target,a,bonds){
+  hexSignature(signature,target,a){
     const dir=sign(target.x-hero.x||1)
-    showHexSignature(signature,target.x-dir*29,target.y-target.h*.53,a.damage>=22,bonds)
+    showHexSignature(signature,target.x-dir*29,target.y-target.h*.53,a.damage>=22)
   }}
 let hero,boss,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
 let cooldown,checkpoint=0,hexOrbs,hexPaused,bossEscaped
@@ -173,7 +173,7 @@ function reset(duel=false){
   hero=Object.assign(level.player,Combat.player(),{
     x:210,y:roads[0][2],dir:1,vy:0,ground:true,jumps:0,move:false,act:null,junmanLanding:false,knock:0,
     inv:0,stun:0,combo:0,chain:0,steps:2,charge:0,haste:0,edge:0,
-    bondCounts:{},fistProgress:0,hexFieldPlus:0
+    fistProgress:0,hexFieldPlus:0
   })
   if(duel){
     Object.assign(hero,Adventure.stats(run,kills))
@@ -201,14 +201,11 @@ function label(x,y,text,color,size=28){
 function burst(x,y,color,r=42){
   fx.push({x,y,color,r,age:0,end:.24})
 }
-function showHexSignature(signature,x,y,power=false,bonds=[]){
+function showHexSignature(signature,x,y,power=false){
   if(!signature)return
   fx.push({x,y,signature,power,age:0,end:.44+signature.tier*.05})
   if(signature.lead)label(x,y-74,signature.name,signature.accent,26)
-  for(const bond of bonds){
-    fx.push({x,y,bond,power,age:0,end:.86})
-    label(x,y-110,bond.name+' · 羁绊',bond.accent||'#ffe36d',30)
-  }
+  if(signature.pops)signature.pops.forEach((text,i)=>label(x,y-104-i*24,text,signature.accent,22))
 }
 
 // 横版执行器唯一的碰撞入口。原地反击、普通连招和回球都只在确实接触时结算。
@@ -266,8 +263,10 @@ function contact(a,e){
     e.hp=max(0,e.hp-amount)
     const hx=Hex.hit(hero,{...ctx,amount})
     Combat.sync(hero,kills)
-    showHexSignature(hx.signature,e.x-sign(e.x-hero.x)*29,e.y-e.h*.53,a.damage>=22,hx.bondHexes)
+    showHexSignature(hx.signature,e.x-sign(e.x-hero.x)*29,e.y-e.h*.53,a.damage>=22)
     if(hx.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
+    if(hx.stunTarget&&e!==boss)e.stun=max(e.stun||0,hx.stunTarget)
+    if(hx.stunAll)hexStunAll(hx.stunAll)
   }
   const hard=a.damage>=22,dir=sign(e.x-hero.x)
   e.flash=.115
@@ -1474,7 +1473,6 @@ function scene(){
       loot(f.loot,f.x,f.y,f.r*(.55+.72*v))
       c.restore();continue
     }
-    if(f.bond){Hex.drawBondHex(c,f.bond,v,f.x,f.y,f.power);continue}
     if(f.signature){Hex.drawSignature(c,f.signature,v,f.x,f.y,f.power);continue}
     if(f.kind){bladeView.bladeEffect(f,1-v);continue}
     move(f.x,f.y-(f.text?67*v:0),-.11)

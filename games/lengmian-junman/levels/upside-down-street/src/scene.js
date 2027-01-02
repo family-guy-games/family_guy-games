@@ -636,7 +636,6 @@ function scene(){
     if(f.eggBurst){drawEggBurst(f);continue}
     if(f.junmanCrack||f.junmanFoot){JunmanImpact.drawCrack(c,f.x,f.y,v,!!f.junmanCrack);continue}
     if(f.junmanRing){JunmanImpact.drawGroundRing(c,f.x,f.y,v,f.junmanRing);continue}
-    if(f.bond){Hex.drawBondHex(c,f.bond,v,f.x,f.y,f.power);continue}
     if(f.signature){Hex.drawSignature(c,f.signature,v,f.x,f.y,f.power);continue}
     if(f.kind){bladeView.bladeEffect(f,1-v);continue}
     move(f.x,f.y-(f.text?67*v:0),-.11)

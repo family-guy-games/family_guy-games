@@ -182,6 +182,10 @@ function createRealtimeSkills(io){
     a.base=damage+(a.swordBonus?(has('edge')?8:kit.edge):0)
     a.attack=level.attack(a.base,Combat.skillSlot(a.type))
     a.attack.type=a.type
+    a.attack.power=a.power
+    a.attack.full=a.power===1
+    a.attack.index=a.index
+    a.attack.count=a.count
     a.heavy=damage>=22
   }
   function swordMove(type,life,reach,damage,data={}){
@@ -331,6 +335,7 @@ function createRealtimeSkills(io){
     const gap=io.foes.some(e=>(e.x-me.x)*a.dir>=0&&(e.x-me.x)*a.dir<82)
     if(!gap&&!io.turnBased)me.x=clamp(me.x+a.dir*(has('uFoot')?84:48)/a.count,53,W-53)
     blade(a,last?kit.punch.damage.at(-1):a.index===4?6:kit.punch.damage[a.index-1])
+    a.attack.last=last
     swordContact(a)
     const z=floor-me.z-73-[0,15,-14,7,0][a.index-1]
     effect('stab',me.x,z,last?gold:mint,.15,{dir:a.dir,reach:a.reach})

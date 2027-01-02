@@ -24,16 +24,16 @@ const byTier=(cards)=>[0,1,2].map(tier=>cards.filter(c=>c.tier===tier).length)
 const commonCards=H.cards.filter(c=>c.owner==='common')
 const activeCommon=commonCards.filter(c=>!c.legacy)
 assert.equal(common.length,24)
-assert.equal(commonCards.length,150)
-assert.deepEqual(byTier(commonCards),[50,50,50])
+assert.equal(commonCards.length,161)
+assert.deepEqual(byTier(commonCards),[55,54,52])
 assert.equal(activeCommon.length,45)
 assert.deepEqual(byTier(activeCommon),[20,15,10])
-assert.equal(H.cards.length,389)
-assert.equal(H.cards.filter(c=>c.legacy).length,225)
+assert.equal(H.cards.length,423)
+assert.equal(H.cards.filter(c=>c.legacy).length,259)
 assert.equal(new Set([...H.poolFor('lengmian-junman'),...H.poolFor('maigei')].map(c=>c.id)).size,135)
 assert.equal(H.cards.filter(c=>!['common','lengmian-junman','maigei'].includes(c.owner)).length,29) // 135 active formal cards + 29 future-role cards
 assert.equal(new Set(H.cards.map(c=>c.id)).size,H.cards.length)
-assert.equal(new Set(commonCards.map(c=>c.name)).size,150)
+assert.equal(new Set(commonCards.map(c=>c.name)).size,161)
 for(const hero of heroes){
   for(let i=0;i<stages.length;i++){
     const ban=stages[i].id==='next-stop'?['sugar']:[]
@@ -161,8 +161,8 @@ assert.equal(universal.length,100)
 assert.deepEqual(byTier(universal),[33,33,34])
 const activeUniversal=universal.filter(c=>!H.card(c.id).legacy)
 const legacyUniversal=universal.filter(c=>H.card(c.id).legacy)
-assert.equal(activeUniversal.length,13)
-assert.equal(legacyUniversal.length,87)
+assert.equal(activeUniversal.length,7)
+assert.equal(legacyUniversal.length,93)
 for(const card of universal){
   const legacy=H.card(card.id).legacy
   for(const hero of heroes){
@@ -186,8 +186,8 @@ console.log('100/100 universal definitions executable: 13 active across four ide
 for(const hero of ['lengmian-junman','maigei']){
   const own=H.cards.filter(c=>c.owner===hero)
   const activeOwn=own.filter(c=>!c.legacy)
-  assert.equal(own.length,105)
-  assert.deepEqual(byTier(own),[35,35,35])
+  assert.equal(own.length,hero==='lengmian-junman'?116:117)
+  assert.deepEqual(byTier(own),hero==='lengmian-junman'?[40,39,37]:[40,39,38])
   assert.equal(activeOwn.length,45)
   assert.deepEqual(byTier(activeOwn),[20,15,10])
   for(const card of own){
