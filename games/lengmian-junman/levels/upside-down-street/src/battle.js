@@ -38,9 +38,9 @@ const side={floor:()=>roads[stage][2],width:5550,air:airborne,
     }
     return enemies.some(e=>basicHits(p,basic,e))
   },
-  hexSignature(signature,target,a,bonds){
+  hexSignature(signature,target,a){
     const dir=sign(target.x-hero.x||1)
-    showHexSignature(signature,target.x-dir*18,target.y-(target.h||110)*.56,a.damage>=22,bonds)
+    showHexSignature(signature,target.x-dir*18,target.y-(target.h||110)*.56,a.damage>=22)
   }}
 let hero,enemies,shots,fruit,fx,ghosts,deaths,stage,mode,clock,elapsed,cam,shake,freeze,field,teeth,started,cleared,kills
 let droppedHex=false,hexOrbs=[],hexPaused=!!Hex.pending()
@@ -135,14 +135,11 @@ function label(x,y,text,color,size=28){
 function burst(x,y,color,r=42){
   fx.push({x,y,color,r,age:0,end:.24})
 }
-function showHexSignature(signature,x,y,power=false,bonds=[]){
+function showHexSignature(signature,x,y,power=false){
   if(!signature)return
   fx.push({x,y,signature,power,age:0,end:.44+signature.tier*.05})
   if(signature.lead)label(x,y-74,signature.name,signature.accent,26)
-  for(const bond of bonds){
-    fx.push({x,y,bond,power,age:0,end:.86})
-    label(x,y-110,bond.name+' · 羁绊',bond.accent||'#ffe36d',30)
-  }
+  if(signature.pops)signature.pops.forEach((text,i)=>label(x,y-104-i*24,text,signature.accent,22))
 }
 function fieldPullEligible(e,p){return ([0,1,berryType].includes(e.type)||e.type===3&&e.lovePhase!=='rush')&&!e.flight&&abs(e.floor-p.y)<=28&&abs(e.y-e.floor)<=28}
 function fieldEdge(e,a){
@@ -190,8 +187,10 @@ function strike(a){
     label(e.x+Math.random()*36-18,e.y-e.h-26,String(amount),hard?yellow:'#fff',hard?38:27)
     const hx=!a.skill&&Hex.hit(p,{type:a.type,target:e,inField:field>0,heavy:hard,amount,last:!!a.last,full:!!a.full,fieldFull:a.junmanFieldBurst===true&&a.fieldFull===true,combo:a.combo})
     Combat.sync(p,kills)
-    if(hx?.signature)showHexSignature(hx.signature,e.x-dir*18,e.y-e.h*.56,hard,hx.bondHexes)
+    if(hx?.signature)showHexSignature(hx.signature,e.x-dir*18,e.y-e.h*.56,hard)
     if(hx?.detonate)label(e.x,e.y-e.h-78,'万牙归宗 '+hx.detonate,yellow,32)
+    if(hx?.stunTarget&&e!==boss)e.stun=max(e.stun||0,hx.stunTarget)
+    if(hx?.stunAll)hexStunAll(hx.stunAll)
     if(a.type==='hit'&&a.damage===25)label(e.x+dir*60,e.y-87,'砰！','#ffac38',51)
     settleJunmanEnemy(e,dir,hard)
   }

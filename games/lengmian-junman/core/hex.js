@@ -13,138 +13,101 @@ function createHex(){
   const FORMAL_OWNERS=new Set(['common','lengmian-junman','maigei'])
   const ACTIVE_CARD_IDS=new Set([
     'gongji','tipo','zhuanzhu','jianru','skin','shoes','battery','ranged','melee',
-    'common-first-impression','common-padding','common-pocket','universal-a-anticipate',
-    'universal-b-impact-spring','universal-b-warm-thread','universal-b-blocked-breath',
-    'universal-c-cross-cd','universal-c-field-rest','universal-c-follow-basic','universal-c-silent-hit',
+    'common-padding','common-pocket','universal-a-anticipate',
+    'universal-b-impact-spring','universal-b-warm-thread',
+    'universal-c-cross-cd',
     'yizhan','tiegu','xuneng','yuezhan','buffet','saver','heavy-fist',
-    'common-armorer','common-reflection','common-field-medic','common-breath',
-    'common-retort','universal-a-toolbox','universal-a-loaded',
-    'universal-c-cast-trio',
-    'buqu','xueshi','beishui','diejiaolong','reckless','common-field-shield',
+    'common-field-medic',
+    'common-retort','universal-a-loaded','universal-c-cast-trio',
+    'buqu','xueshi','diejiaolong','reckless','common-field-shield',
     'common-reserve','common-rotation','universal-b-strong-shield-repay',
-    'universal-c-exact-relay',
-    'qishi','lianhuan','cold-marknormal','liaoya','cold-toothenergy','cold-toothhurt','huti',
-    'cold-fieldtime','cold-fieldentry','cold-fieldstep','yayin','cold-marktooth','cold-markstep',
-    'cold-stepguard','cold-chargef','cold-reach','cold-toothrange','cold-markstrike','cold-chainstep','cold-fullkick',
+    'qishi','lianhuan','cold-marknormal','liaoya','cold-toothenergy','huti',
+    'cold-fieldtime','cold-fieldentry','yayin','cold-marktooth','cold-markstep',
+    'cold-chargef','cold-reach','cold-toothrange','cold-fullkick',
+    'cold-inch','cold-boomerang','cold-stepshadow','cold-contagion','cold-lockjaw','cold-itchy',
     'moya','huichun','shizhiren','lianguan','cold-jabflow',
-    'cold-stepe','cold-steppunch','cold-blastreach','cold-chargeguard','cold-punchkick',
-    'cold-toothshield','cold-toothpayback','cold-markheavy','cold-markpop','cold-chainvar',
+    'cold-chargeguard','cold-toothshield','cold-toothpayback','cold-markheavy','cold-markpop','cold-chainvar',
+    'cold-retort','cold-slam','cold-markbomb',
     'huimaqiang','wanyaguizong','juedui','wushuang','cold-fistfinish',
-    'cold-stepcharge','cold-fullblast','cold-toothcycle',
-    'cold-markpierce','cold-markshield',
-    'maigei-open','maigei-hop','maigei-edge','maigei-edgeJ','maigei-uCdr','maigei-uReach',
-    'maigei-uFoot','maigei-iQuick','maigei-iCdr','maigei-oCdr','maigei-oDmg','maigei-kJump',
-    'maigei-kTime','maigei-uiTime','maigei-uiReach','maigei-longJ','maigei-second','maigei-edgeFoot','maigei-iReach','maigei-oWind',
+    'cold-stepcharge','cold-fullblast','cold-markpierce','cold-onepunch','cold-rewind',
+    'maigei-hop','maigei-edge','maigei-edgeJ','maigei-uCdr','maigei-uReach',
+    'maigei-iQuick','maigei-oCdr','maigei-kJump',
+    'maigei-kTime','maigei-uiTime','maigei-uiReach','maigei-longJ','maigei-second','maigei-iReach','maigei-oWind',
     'maigei-finish','maigei-jStep',
-    'maigei-edgeBack','maigei-edgeCast','maigei-uEnd','maigei-uI','maigei-iWalk','maigei-iFull',
-    'maigei-oU','maigei-oLast','maigei-oArmor','maigei-kStep','maigei-kDrill','maigei-jReach',
-    'maigei-ioReach','maigei-backJ','maigei-edgeStart','maigei-uFan','maigei-uCount','maigei-iWide','maigei-oDouble','maigei-ikPower',
-    'maigei-kHeart','maigei-kCycle','maigei-ojEnd'
+    'maigei-edgeBack','maigei-edgeCast','maigei-uEnd','maigei-oLast','maigei-oArmor','maigei-kStep','maigei-kDrill','maigei-jReach',
+    'maigei-ioReach','maigei-edgeStart','maigei-uFan','maigei-uCount','maigei-iWide',
+    'maigei-kHeart','maigei-kCycle','maigei-ojEnd',
+    'maigei-jianlai','maigei-juhe','maigei-skewer','maigei-flower',
+    'maigei-catch','maigei-curtain','maigei-lasso',
+    'maigei-cleave','maigei-myriad','maigei-sever',
+    'common-woodfish','common-scam','common-blame','common-melon','common-repeater','common-coin',
+    'common-playdead','common-koi','common-installment','common-blindbox','common-stand',
+    'maigei-qi','maigei-bogo'
   ])
   const STACK_KEYS=Object.freeze(['fist','will','dragon','bud','pressure','seed','hits'])
   const SIGNATURE_STYLES=Object.freeze({
-    '连击':'flurry','连招':'flurry','普攻':'slash','剑心':'slash','拔刀斩':'slash',
+    '连击':'flurry','连招':'flurry','普攻':'slash','剑心':'edge','拔刀斩':'slash',
     '连刺':'pierce','一闪':'flash','身法':'flash','闪身':'flash','回牙':'fang','牙印':'fang',
     '时停':'clock','冲拳蓄踢':'impact','重击':'impact','自动化':'gear',
     '蓄压循环':'charge','蓄压叠层':'charge','花愈':'petal','站桩':'petal','荆棘':'thorn',
-    '花苞':'bloom','侬撒宁啊！':'showtime'
+    '花苞':'bloom','侬撒宁啊！':'showtime',
+    '通用':'core','经典通用':'core',
+    '通用·战斗':'bomb','通用·防御':'shield','通用·资源':'bolt','通用·循环':'loop',
+    '通用·恢复':'heart','通用·战术':'tactics','通用·轮转':'loop','通用·大招':'crown'
   })
   const SIGNATURE_COLORS=Object.freeze({
     slash:['#7ef2ff','#fff3a3'],flurry:['#9fe8ff','#ffe36d'],pierce:['#d9fbff','#75bfff'],
     flash:['#c7a7ff','#fff0ff'],fang:['#ff738d','#ffd36e'],clock:['#72f4ff','#bda8ff'],
     impact:['#ffb44d','#ffe87d'],gear:['#9ed4ff','#c5fff0'],charge:['#62ffd0','#b7ff78'],
     petal:['#ff9dcc','#ffe2f0'],thorn:['#c9ff62','#79ffc9'],bloom:['#ffd86b','#ff9bcb'],
-    showtime:['#ffe36d','#ff7ccf'],core:['#8fe8ff','#d2b8ff']
+    showtime:['#ffe36d','#ff7ccf'],core:['#8fe8ff','#d2b8ff'],
+    shield:['#8fd8ff','#f0fbff'],bolt:['#ffe94d','#fff8b8'],heart:['#ff8fb1','#ffdbe6'],
+    loop:['#8dffc8','#e2fff0'],tactics:['#ffd27a','#fff4d0'],bomb:['#ff975a','#ffe3bd'],
+    crown:['#ffd873','#fff6bd'],edge:['#bff5ff','#ffffff']
   })
-  // 海克斯羁绊：两张指定卡同时持有（active 或 kept 均可）就自动获得对应
-  // 独立羁绊海克斯，立即生效且不占 4 个海克斯槽位。羁绊没有等级，数值按
-  // 配方中两张卡的品质逐条定值；同一张卡可以出现在多条配方中。
-  const BOND_HEXES=Object.freeze([
-    // 冷面俊男：拳意 / 回牙 / 时停 / 力场
-    {id:'bond-cold-fist',hero:'lengmian-junman',name:'拳意通神',style:'flurry',
-      pair:['qishi','wushuang'],
-      effect:'每 4 次有效命中：追加 6 点伤害，另按每 5 层「拳意」+1（合计至多 22），额外叠 1 层拳意并回复 3 能量。',
-      rule:{every:4,damage:{base:6,key:'fist',div:5,mul:1,max:22},gain:{fist:1},energy:3}},
-    {id:'bond-cold-devour',hero:'lengmian-junman',name:'万牙噬心',style:'fang',
-      pair:['liaoya','wanyaguizong'],
-      effect:'回牙每命中 2 次且目标至少有 5 层牙印：吞掉 5 层牙印，追加 12 伤害、回复 3 生命并回复 3 能量。',
-      rule:{kinds:['tooth'],every:2,targetMarks:5,consumeMarks:5,damage:{base:12},heal:3,energy:3}},
-    {id:'bond-cold-time',hero:'lengmian-junman',name:'时刃锋芒',style:'clock',
-      pair:['shizhiren','gongji'],
-      effect:'处于力场时每第 3 次有效命中：追加 10 伤害、回复 4 能量，U/I/O 技能冷却各缩短 0.2 秒。',
-      rule:{every:3,inField:true,damage:{base:10},energy:4,cd:{punch:.2,kick:.2,step:.2}}},
-    {id:'bond-cold-rhythm',hero:'lengmian-junman',name:'拳意不息',style:'flurry',
-      pair:['qishi','jianru'],
-      effect:'每 3 次普攻命中：追加 4 点伤害（每 10 层拳意 +1，合计至多 10），额外叠 2 层拳意并回复 4 能量。',
-      rule:{kinds:['normal'],every:3,damage:{base:4,key:'fist',div:10,mul:1,max:10},gain:{fist:2},energy:4}},
-    {id:'bond-cold-war',hero:'lengmian-junman',name:'战意锋芒',style:'impact',
-      pair:['gongji','yuezhan'],
-      effect:'每 4 次有效命中：追加 6 点伤害（每 5 层战意 +1，合计至多 12）、回复 2 生命并叠 1 层战意。',
-      rule:{every:4,damage:{base:6,key:'will',div:5,mul:1,max:12},heal:2,gain:{will:1}}},
-    // 麦给：连刺 / 拔刀斩 / 一闪 / 普攻
-    {id:'bond-maigei-thrust',hero:'maigei',name:'千刺归一',style:'pierce',
-      pair:['maigei-uReach','maigei-uCount'],
-      effect:'连刺每命中 3 次：追加 8 伤害、回复 4 能量并缩短一闪冷却 0.2 秒。',
-      rule:{kinds:['thrust'],every:3,damage:{base:8},energy:4,cd:{step:.2}}},
-    {id:'bond-maigei-moon',hero:'maigei',name:'满月斩空',style:'slash',
-      pair:['maigei-iWide','maigei-ikPower'],
-      effect:'拔刀斩每命中 2 次：追加 14 伤害、回复 5 能量并回复 2 生命。',
-      rule:{kinds:['draw'],every:2,damage:{base:14},energy:5,heal:2}},
-    {id:'bond-maigei-flow',hero:'maigei',name:'流光不灭',style:'flash',
-      pair:['maigei-oDouble','maigei-edgeStart'],
-      effect:'一闪每命中 2 次：获得 8 点护盾、回复 4 能量并缩短一闪冷却 0.3 秒。',
-      rule:{kinds:['flash'],every:2,shield:8,energy:4,cd:{step:.3}}},
-    {id:'bond-maigei-sleeve',hero:'maigei',name:'长袖锋芒',style:'slash',
-      pair:['maigei-jReach','gongji'],
-      effect:'普攻每命中 3 次：追加 10 伤害并回复 3 能量。',
-      rule:{kinds:['jab'],every:3,damage:{base:10},energy:3}},
-    {id:'bond-maigei-blood',hero:'maigei',name:'嗜血剑心',style:'fang',
-      pair:['gongji','xueshi'],
-      effect:'每 4 次有效命中：追加 8 伤害并回复 3 生命。',
-      rule:{every:4,damage:{base:8},heal:3}},
-    // 翘不惹：花愈 / 荆棘 / 花苞 / 站桩
-    {id:'bond-qiao-petal',hero:'qiao-bu-re',name:'花雨回春',style:'petal',
-      pair:['huaban','huahai'],
-      effect:'每 3 次有效命中：回复 5 生命、回复 3 能量并获得 3 点护盾。',
-      rule:{every:3,heal:5,energy:3,shield:3}},
-    {id:'bond-qiao-thorn',hero:'qiao-bu-re',name:'荆棘加冕',style:'thorn',
-      pair:['jingji','jingjiwang'],
-      effect:'每 3 次有效命中：追加 10 伤害并获得 6 点护盾。',
-      rule:{every:3,damage:{base:10},shield:6}},
-    {id:'bond-qiao-bloom',hero:'qiao-bu-re',name:'百花盛放',style:'bloom',
-      pair:['bozhong','baihua'],
-      effect:'每 4 次有效命中：追加 5 伤害、额外获得 2 朵花苞并回复 3 生命。',
-      rule:{every:4,damage:{base:5},gain:{bud:2},heal:3}},
-    {id:'bond-qiao-stand',hero:'qiao-bu-re',name:'生生不息',style:'petal',
-      pair:['huaban','buqu'],
-      effect:'站立时每第 3 次有效命中：回复 4 生命、获得 8 点护盾，U/I/O 技能冷却各缩短 0.3 秒。',
-      rule:{every:3,standing:true,heal:4,shield:8,cd:{punch:.3,kick:.3,step:.3}}},
-    {id:'bond-qiao-iron',hero:'qiao-bu-re',name:'铁骨长青',style:'thorn',
-      pair:['buqu','tiegu'],
-      effect:'每 4 次有效命中：追加 8 伤害、回复 2 生命并获得 5 点护盾。',
-      rule:{every:4,damage:{base:8},heal:2,shield:5}},
-    // 萧承煦：蓄压 / 重击 / 自动化 / 闪身 / 力场
-    {id:'bond-xiao-dragon',hero:'xiao-cheng-xu',name:'过载龙压',style:'charge',
-      pair:['xuya-long','luowen'],
-      effect:'重击每命中 3 次：追加 8 点伤害（每 2 层蓄压 +1，合计至多 24）、额外叠 1 层蓄压并回复 4 能量。',
-      rule:{kinds:['heavy'],every:3,damage:{base:8,key:'pressure',div:2,mul:1,max:24},gain:{pressure:1},energy:4}},
-    {id:'bond-xiao-field',hero:'xiao-cheng-xu',name:'永动力场',style:'clock',
-      pair:['xunhuan','juneng'],
-      effect:'处于力场时每第 3 次有效命中：回复 8 能量、获得 5 点护盾，U/I/O 技能冷却各缩短 0.3 秒。',
-      rule:{every:3,inField:true,energy:8,shield:5,cd:{punch:.3,kick:.3,step:.3}}},
-    {id:'bond-xiao-auto',hero:'xiao-cheng-xu',name:'全自动重拳',style:'gear',
-      pair:['zidongquantao','heavy-fist'],
-      effect:'自动拳套或重击每命中 3 次：追加 10 伤害并回复 5 能量。',
-      rule:{kinds:['heavy','auto'],every:3,damage:{base:10},energy:5}},
-    {id:'bond-xiao-cycle',hero:'xiao-cheng-xu',name:'循环锋芒',style:'charge',
-      pair:['xunhuan','gongji'],
-      effect:'每 4 次有效命中：追加 6 点伤害（每 10 层蓄压 +1，合计至多 10）、额外叠 1 层蓄压并回复 5 能量。',
-      rule:{every:4,damage:{base:6,key:'pressure',div:10,mul:1,max:10},gain:{pressure:1},energy:5}},
-    {id:'bond-xiao-charge',hero:'xiao-cheng-xu',name:'蓄意成势',style:'gear',
-      pair:['heavy-fist','xuneng'],
-      effect:'每 3 次有效命中：追加 8 伤害、回复 4 能量并获得 3 点护盾。',
-      rule:{every:3,damage:{base:8},energy:4,shield:3}}
-  ])
+  // 单卡专属纹章：优先于按流派取图，让同流派的不同卡也有各自的样子。
+  const CARD_SIGNATURE=Object.freeze({
+    gongji:'impact',tipo:'heart',zhuanzhu:'clock',jianru:'flurry',
+    yizhan:'heart',tiegu:'shield',xuneng:'bolt',yuezhan:'flurry',
+    buqu:'shield',xueshi:'heart',beishui:'bomb',diejiaolong:'charge',reckless:'bomb',
+    skin:'shield',shoes:'flash',battery:'bolt',ranged:'shield',melee:'shield',
+    buffet:'heart',saver:'loop','heavy-fist':'impact',
+    huichun:'heart','cold-toothshield':'shield','cold-chargeguard':'shield',
+    'cold-stepguard':'shield','cold-fieldentry':'shield','maigei-oArmor':'shield',
+    'maigei-kHeart':'edge','maigei-edgeStart':'edge','common-woodfish':'heart'
+  })
+  // 专属命中特效：每张现役卡绑定一种随命中进度播放的动画，由 drawSignature 统一绘制，五关共用。
+  const CARD_FX=Object.freeze({
+    'gongji':'burst','beishui':'burst','heavy-fist':'burst','reckless':'burst','common-retort':'burst','universal-b-strong-shield-repay':'burst','cold-fullkick':'burst','cold-punchkick':'burst','cold-fullblast':'burst',
+    'common-scam':'scam',
+    'maigei-longJ':'blades','maigei-second':'blades','maigei-hop':'blades','maigei-finish':'blades','maigei-jReach':'blades','maigei-jStep':'blades','maigei-backJ':'blades','maigei-edge':'blades','maigei-edgeBack':'blades','maigei-edgeCast':'blades',
+    'maigei-uReach':'thrust','maigei-uCdr':'thrust','maigei-uFoot':'thrust','maigei-uEnd':'thrust','maigei-uI':'thrust','maigei-uFan':'thrust','maigei-uCount':'thrust','maigei-kDrill':'thrust','maigei-ioReach':'thrust',
+    'maigei-iReach':'crescent','maigei-iQuick':'crescent','maigei-iCdr':'crescent','maigei-iWalk':'crescent','maigei-iWide':'crescent','maigei-ikPower':'crescent',
+    'shoes':'afterimage','cold-stepguard':'afterimage','cold-stepe':'afterimage','cold-steppunch':'afterimage','cold-stepcharge':'afterimage','maigei-edgeFoot':'afterimage','maigei-oWind':'afterimage','maigei-oCdr':'afterimage','maigei-oDmg':'afterimage','maigei-oLast':'afterimage','maigei-oU':'afterimage','maigei-oDouble':'afterimage','maigei-kStep':'afterimage','maigei-ojEnd':'afterimage',
+    'xuneng':'bolts','battery':'bolts','common-pocket':'bolts','common-reserve':'bolts','universal-b-blocked-breath':'bolts','universal-c-follow-basic':'bolts','universal-c-silent-hit':'bolts',
+    'tiegu':'shield','buqu':'shield','skin':'shield','ranged':'shield','melee':'shield','common-padding':'shield','common-armorer':'shield','common-field-shield':'shield','cold-chargeguard':'shield','cold-toothshield':'shield','cold-markshield':'shield','maigei-oArmor':'shield','huti':'shield',
+    'tipo':'heal','yizhan':'heal','xueshi':'heal','buffet':'heal','common-field-medic':'heal','universal-b-warm-thread':'heal','huichun':'heal',
+    'zhuanzhu':'clock','shizhiren':'clock','juedui':'clock','cold-fieldtime':'clock','cold-fieldentry':'clock','cold-fieldstep':'clock',
+    'jianru':'chain','yuezhan':'chain','qishi':'chain','lianhuan':'chain','lianguan':'chain','wushuang':'chain','cold-reach':'chain','cold-jabflow':'chain','cold-fistfinish':'chain','cold-chainstep':'chain','cold-chainvar':'chain',
+    'liaoya':'fang','yayin':'fang','moya':'fang','huimaqiang':'fang','wanyaguizong':'fang','cold-toothrange':'fang','cold-toothenergy':'fang','cold-toothhurt':'fang','cold-toothpayback':'fang','cold-toothcycle':'fang','cold-marknormal':'fang','cold-markstep':'fang','cold-marktooth':'fang','cold-markheavy':'fang','cold-markpop':'fang','cold-markpierce':'fang',
+    'diejiaolong':'dragon','cold-chargef':'dragon',
+    'universal-c-field-rest':'crown','maigei-edgeStart':'crown','maigei-kJump':'crown','maigei-kTime':'crown','maigei-kHeart':'crown','maigei-kCycle':'crown',
+    'saver':'cycle','common-reflection':'cycle','common-rotation':'cycle','universal-b-impact-spring':'cycle','universal-c-cross-cd':'cycle','universal-c-cast-trio':'cycle','universal-c-exact-relay':'cycle','maigei-uiTime':'cycle','maigei-uiReach':'cycle',
+    'universal-a-anticipate':'tactics','universal-a-toolbox':'tactics','universal-a-loaded':'tactics',
+    'common-blame':'chain','common-melon':'heal','common-repeater':'afterimage','common-coin':'burst',
+    'common-playdead':'shield','common-koi':'cycle','common-installment':'clock',
+    'common-blindbox':'tactics','common-stand':'shadow',
+    'common-woodfish':'woodfish',
+    'cold-inch':'inch',
+    'cold-boomerang':'boomerang',
+    'cold-stepshadow':'afterimage','cold-contagion':'fang','cold-lockjaw':'lockjaw','cold-itchy':'fang',
+    'cold-retort':'parry','cold-slam':'slam','cold-markbomb':'fangbomb','cold-onepunch':'onepunch','cold-rewind':'rewind',
+    'maigei-qi':'wave','maigei-edgeJ':'wave',
+    'maigei-jianlai':'jianlai','maigei-juhe':'iaido','maigei-skewer':'skewer','maigei-flower':'flower',
+    'maigei-catch':'catch','maigei-curtain':'curtain','maigei-lasso':'lasso',
+    'maigei-cleave':'cleave','maigei-myriad':'myriad','maigei-sever':'sever',
+    'maigei-bogo':'shadow',
+  })
   const cards=Object.freeze([
     // 通用池：所有角色共享
     {id:'gongji',owner:'common',tier:0,unlock:1,kind:'通用',name:'强攻',
@@ -164,7 +127,7 @@ function createHex(){
     {id:'yuezhan',owner:'common',tier:1,unlock:1,kind:'通用',name:'越战越勇',
       effect:'每次击杀叠 1 层「战意」（上限 30），每层最大生命 +1、伤害 +0.5%。'},
     {id:'buqu',owner:'common',tier:2,unlock:1,kind:'通用',name:'不屈',
-      effect:'每关一次：受到致死伤害时保留 1 点生命并短暂无敌。'},
+      effect:'每关一次：受到致死伤害时保留 1 点生命并金身 2 秒（无敌），同时震倒全场敌人 1.5 秒；金身期间每次击杀回复 3 点生命。'},
     {id:'xueshi',owner:'common',tier:2,unlock:1,kind:'通用',name:'血嗜',
       effect:'每次命中回复 1 点生命。'},
     {id:'beishui',owner:'common',tier:2,unlock:1,kind:'通用',name:'背水一战',
@@ -193,7 +156,7 @@ function createHex(){
     {id:'huimaqiang',owner:'lengmian-junman',tier:2,unlock:1,kind:'回牙',name:'回马枪',
       effect:'回牙命中后 1.2 秒内可追击一次，每次受击限一次。'},
     {id:'wanyaguizong',owner:'lengmian-junman',tier:2,unlock:1,kind:'牙印',name:'万牙归宗',
-      effect:'第五段普攻和回牙各附 1 层牙印（新增每层 +2 伤害）。回牙消耗 8 层引爆 80 伤害，同一目标间隔 4 秒。'},
+      effect:'第五段普攻和回牙各附 1 层牙印（新增每层 +2 伤害）。回牙消耗 8 层引爆 80 伤害，并震倒全场 0.8 秒、回复 6 点能量（同一目标间隔 4 秒）。'},
     {id:'juedui',owner:'lengmian-junman',tier:2,unlock:1,kind:'时停',name:'绝对领域',
       effect:'力场 +1 秒，力场中减伤 25%，每秒回复 4 生命，与力场回春合计每秒最多 6。'},
     {id:'wushuang',owner:'lengmian-junman',tier:2,unlock:1,kind:'连击',name:'无双拳意',
@@ -296,7 +259,76 @@ function createHex(){
     ...Object.entries(createMaigeiCardGroups()).flatMap(([kind,group])=>
       group.map(([id,,name,effect],index)=>({
         id:'maigei-'+id,owner:'maigei',tier:Math.floor(index/5),unlock:1,kind,name,effect
-      })))
+      }))),
+    // 整活卡：机制先行、带专属特效，替换掉几张纯数值卡。
+    {id:'common-woodfish',owner:'common',tier:0,unlock:1,kind:'通用·恢复',name:'敲木鱼',
+      effect:'每次有效命中敲一下木鱼、功德 +1；攒满 10 点触发「功德圆满」：回复 4 点生命、获得 4 点能量，震退并硬直全场敌人 1 秒。'},
+    {id:'common-blame',owner:'common',tier:0,unlock:1,kind:'通用·战斗',name:'甩锅',
+      effect:'实际受伤后把这次伤害的一半记在锅上：下一次有效命中连锅甩给目标（4 秒一次）。'},
+    {id:'common-melon',owner:'common',tier:0,unlock:1,kind:'通用·恢复',name:'吃瓜',
+      effect:'站定 1 秒掏出西瓜啃：每秒回复 2 点生命（最多 3 秒）；啃瓜时被打断，瓜皮飞出滑倒全场敌人 1 秒。'},
+    {id:'common-repeater',owner:'common',tier:0,unlock:1,kind:'通用·战斗',name:'复读机',
+      effect:'每第 3 次有效命中，0.25 秒后把这一击再读一遍（追加 50% 伤害）。'},
+    {id:'common-coin',owner:'common',tier:0,unlock:1,kind:'通用·战斗',name:'抛硬币',
+      effect:'每 4 秒抛一次硬币：正面这一击伤害 ×2，反面回复 2 点能量。'},
+    {id:'common-scam',owner:'common',tier:1,unlock:1,kind:'通用·战斗',name:'碰瓷',
+      effect:'实际受伤后 3 秒内，下一次有效命中触发「赔钱！」：把这次伤害原样砸回袭击者并硬直 1.2 秒。'},
+    {id:'common-playdead',owner:'common',tier:1,unlock:1,kind:'通用·防御',name:'装死',
+      effect:'生命首次低于 25% 时自动倒地装死 1.5 秒：期间不掉血，起身后的第一击必定暴击（10 秒一次）。'},
+    {id:'common-koi',owner:'common',tier:1,unlock:1,kind:'通用·防御',name:'锦鲤',
+      effect:'受击时 30% 概率完全无伤，锦鲤游过并回复 4 点能量。'},
+    {id:'common-installment',owner:'common',tier:1,unlock:1,kind:'通用·防御',name:'分期付款',
+      effect:'受到的伤害只先扣 1/4，剩下 3/4 分成 3 期每秒扣 1 期；每期最多扣到 1 血，不会直接扣死。'},
+    {id:'common-blindbox',owner:'common',tier:2,unlock:1,kind:'通用·资源',name:'盲盒',
+      effect:'每击杀 8 个敌人开一次盲盒，随机开出：回血 10 / 护盾 15 / 能量 20 / 伤害 ×1.5 持续 6 秒。'},
+    {id:'common-stand',owner:'common',tier:2,unlock:1,kind:'通用·战斗',name:'替身',
+      effect:'每 3 次有效命中，身后冒出一个替身替你补一拳：追加这一击 100% 的伤害。'},
+    {id:'cold-inch',owner:'lengmian-junman',tier:0,unlock:1,kind:'连击',name:'得寸进尺',
+      effect:'连续命中同一目标时，每层伤害 +1（最多 +8）；叠满 8 层后的下一击「横扫」：额外 +12 伤害、硬直目标 0.8 秒并重置层数。'},
+    {id:'cold-boomerang',owner:'lengmian-junman',tier:1,unlock:1,kind:'回牙',name:'回旋牙',
+      effect:'回牙命中后牙齿绕回来再咬一口：0.6 秒后追加这一口 60% 的伤害（至少 5）并再叠 1 层牙印。'},
+    {id:'cold-stepshadow',owner:'lengmian-junman',tier:0,unlock:1,kind:'身法',name:'顺身残影',
+      effect:'顺身命中后留下残影：0.45 秒后残影再补一拳，追加这一击 60% 的伤害并再叠 1 层牙印。'},
+    {id:'cold-contagion',owner:'lengmian-junman',tier:0,unlock:1,kind:'牙印',name:'牙印传染',
+      effect:'回牙命中已带 2 层以上牙印的目标，「传染」复制一半牙印（最多 +4 层）并追加 3×复制层数的伤害（每 2 秒一次）。'},
+    {id:'cold-lockjaw',owner:'lengmian-junman',tier:0,unlock:1,kind:'牙印',name:'咬住不放',
+      effect:'回牙命中后死死咬住目标：之后 3 秒每秒受到 5 点伤害（每 2.5 秒才能再咬一次）。'},
+    {id:'cold-itchy',owner:'lengmian-junman',tier:0,unlock:1,kind:'回牙',name:'牙痒痒',
+      effect:'每 5 次有效命中后牙痒难耐：下一次回牙额外补一记 60% 的回咬并回复 5 点能量。'},
+    {id:'cold-retort',owner:'lengmian-junman',tier:1,unlock:1,kind:'回牙',name:'以牙还牙',
+      effect:'受伤后 0.35 秒内回牙命中＝完美弹反：追加刚才所受的伤害（最多 30）、回复 8 点能量并硬直目标 1 秒（每 2 秒一次）。'},
+    {id:'cold-slam',owner:'lengmian-junman',tier:1,unlock:1,kind:'冲拳蓄踢',name:'千斤坠',
+      effect:'满蓄踢或满蓄冲击拳命中时把敌人踢上天再重重砸下：0.5 秒后追加 16 点伤害（每 2 秒一次）。'},
+    {id:'cold-markbomb',owner:'lengmian-junman',tier:1,unlock:1,kind:'牙印',name:'牙印炸弹',
+      effect:'回牙命中带 4 层以上牙印的目标会贴上一颗牙印炸弹：消耗最多 8 层牙印，0.8 秒后引爆，每层造成 6 点伤害（每 3 秒一次）。'},
+    {id:'cold-onepunch',owner:'lengmian-junman',tier:2,unlock:1,kind:'冲拳蓄踢',name:'一拳超人',
+      effect:'满蓄冲击拳或满蓄踢命中时一拳震倒全场：追加 24 点伤害并使全场敌人硬直 1.5 秒（每 6 秒一次）。'},
+    {id:'cold-rewind',owner:'lengmian-junman',tier:2,unlock:1,kind:'时停',name:'倒带',
+      effect:'每关一次：受到致死伤害时时间倒带，生命回到 1.5 秒前的数值（至少保留 25% 生命上限）。'},
+    {id:'maigei-qi',owner:'maigei',tier:0,unlock:1,kind:'普攻',name:'剑气追魂',
+      effect:'第三剑命中后 0.55 秒追出一道剑气：对同一目标追加这一击 60% 的伤害（至少 5）。'},
+    {id:'maigei-bogo',owner:'maigei',tier:1,unlock:1,kind:'一闪',name:'买一送一',
+      effect:'一闪命中后 0.55 秒再补一刀：对同一目标追加这一刀 70% 的伤害（至少 8）。'},
+    {id:'maigei-jianlai',owner:'maigei',tier:0,unlock:1,kind:'普攻',name:'剑来',
+      effect:'第三剑命中后唤来飞剑：0.25 / 0.4 / 0.55 秒后各落下一道飞剑，每剑追加 4 点伤害。'},
+    {id:'maigei-juhe',owner:'maigei',tier:0,unlock:1,kind:'拔刀斩',name:'居合',
+      effect:'拔刀斩收刀后 1.5 秒内，下一记普攻化为居合斩：伤害 +60%，0.6 秒后追加 8 点剑伤。'},
+    {id:'maigei-skewer',owner:'maigei',tier:0,unlock:1,kind:'连刺',name:'串糖葫芦',
+      effect:'连刺每一刺伤害 +15%（最多 +60%，收招后重置）；末刺命中后 0.3 秒追加 8 点贯穿伤害。'},
+    {id:'maigei-flower',owner:'maigei',tier:0,unlock:1,kind:'一闪',name:'剑花',
+      effect:'一闪命中时在目标身上绽开剑花：0.3 秒后追加 10 点伤害；若是带拔刀蓄力的穿身斩则追加 16 点。'},
+    {id:'maigei-catch',owner:'maigei',tier:1,unlock:1,kind:'一闪',name:'空手接白刃',
+      effect:'受伤后 0.4 秒内一闪命中＝空手接白刃：追加上次所受伤害的 120%（最多 40）并硬直目标 1 秒（每 2 秒一次）。'},
+    {id:'maigei-curtain',owner:'maigei',tier:1,unlock:1,kind:'拔刀斩',name:'剑幕',
+      effect:'拔刀斩命中后展开剑幕 3 秒：剑幕期间受到的伤害降低 30%。'},
+    {id:'maigei-lasso',owner:'maigei',tier:1,unlock:1,kind:'连招',name:'套马的汉子',
+      effect:'捆绑命中后勒紧套索：0.4 秒后追加 12 点伤害并回复 6 点能量（每 2.5 秒一次）。'},
+    {id:'maigei-cleave',owner:'maigei',tier:2,unlock:1,kind:'拔刀斩',name:'一刀两断',
+      effect:'拔刀斩或一闪命中生命低于 25% 的敌人时直接一刀两断（追加其当前生命的伤害）；对首领改为伤害 +15%。'},
+    {id:'maigei-myriad',owner:'maigei',tier:2,unlock:1,kind:'侬撒宁啊！',name:'万剑归宗',
+      effect:'大招命中后万剑齐落：0.25 秒起每隔 0.2 秒落下一剑，共 5 剑，每剑 6 点伤害。'},
+    {id:'maigei-sever',owner:'maigei',tier:2,unlock:1,kind:'拔刀斩',name:'一剑隔世',
+      effect:'满蓄拔刀斩命中时劈开时空：伤害 +40%，0.6 秒后余波再斩 25%，并震倒全场敌人 1 秒（每 5 秒一次）。'}
   ].map(card=>Object.freeze({
     ...card,
     legacy:card.legacy===true||FORMAL_OWNERS.has(card.owner)&&!ACTIVE_CARD_IDS.has(card.id),
@@ -356,14 +388,20 @@ function createHex(){
   }
   const standalone=new Set([
     'gongji','tipo','zhuanzhu','jianru','meat','fist','skin','shoes','battery','melee',
-    'common-first-impression','common-padding','qishi','lianhuan','cold-reach','cold-opening',
+    'common-padding','qishi','lianhuan','cold-reach','cold-opening',
     'maigei-jReach','maigei-uReach','maigei-uOpener','maigei-iReach','maigei-oDmg',
     'heavy-fist','saver','buffet','tiegu','xuneng','common-armorer','common-retort',
     'common-field-medic','common-breath','lianguan','huichun','shizhiren','cold-finisher',
     'maigei-uEnd','maigei-uGuard','maigei-iFull','maigei-oSafe','maigei-kJab',
     'buqu','xueshi','reckless','common-engine','common-field-shield','common-reserve',
     'common-rotation','common-finisher','wushuang','juedui','cold-heavyend','cold-stepcharge',
-    'cold-steplunge','cold-chargefast','maigei-jKill','maigei-uCount','maigei-oFast','maigei-kHeal'
+    'cold-steplunge','cold-chargefast','maigei-jKill','maigei-uCount','maigei-oFast','maigei-kHeal',
+    'common-woodfish','common-scam','common-blame','common-melon','common-repeater','common-coin',
+    'common-playdead','common-koi','common-installment','common-blindbox','common-stand',
+    'cold-inch','cold-boomerang','cold-stepshadow','cold-contagion','cold-lockjaw','cold-itchy',
+    'cold-retort','cold-slam','cold-markbomb','cold-onepunch','cold-rewind',
+    'maigei-qi','maigei-bogo','maigei-jianlai','maigei-juhe','maigei-skewer','maigei-flower',
+    'maigei-catch','maigei-curtain','maigei-lasso','maigei-cleave','maigei-myriad','maigei-sever'
   ])
   const shieldUsers=new Set(['wind-lining','blocked-breath','crack-charge','shield-trade',
     'blocked-reel','strong-shield-repay','shield-medic','shield-sacrifice','counter-three']
@@ -382,7 +420,7 @@ function createHex(){
   function drawWeights(owned,hero,stage){
     const boost=new Map(affinity(owned,hero).map(item=>[item.kind,item.multiplier]))
     const ids=[...owned.active,...owned.kept]
-    const shield=ids.some(id=>shieldSources.has(id))||bondHexes(owned,hero).some(b=>b.rule.shield)
+    const shield=ids.some(id=>shieldSources.has(id))
     const marks=ids.some(id=>markSources.has(id))
     return card=>{
       const id=card.id
@@ -437,48 +475,6 @@ function createHex(){
       if(i>=2&&hasStandalone)break
     }
     return out
-  }
-  function bondHero(value=current){
-    const owned=normalize(value)
-    for(const id of [...owned.active,...owned.kept]){
-      const card=byId.get(id)
-      if(card&&card.owner!=='common')return card.owner
-    }
-    return null
-  }
-  function bondView(bond){
-    const colors=SIGNATURE_COLORS[bond.style]||SIGNATURE_COLORS.core
-    return {id:bond.id,name:bond.name,hero:bond.hero,pair:[...bond.pair],
-      effect:bond.effect,style:bond.style,color:colors[0],accent:colors[1],rule:bond.rule}
-  }
-  // 羁绊海克斯不存在于 cards / poolFor / 存档中，只由已持有的两张配方卡派生。
-  function bondHexes(value=current,hero=value===current?currentHero:null){
-    const owned=normalize(value),held=new Set([...owned.active,...owned.kept])
-    const owner=hero||bondHero(owned)
-    return BOND_HEXES.filter(bond=>
-      (owner?bond.hero===owner:bond.pair.every(id=>byId.get(id)?.owner==='common'))&&
-      bond.pair.every(id=>held.has(id)))
-      .map(bondView)
-  }
-  // 三选一提示：只返回这张候选卡新补全的羁绊；已经生效的羁绊不会重复提示。
-  function bondHexPreview(value,candidateId,hero=bondHero(value)){
-    const candidate=byId.get(candidateId),owned=normalize(value)
-    if(!candidate||!hero)return []
-    const held=[...owned.active,...owned.kept]
-    if(held.includes(candidateId))return []
-    const after=new Set([...held,candidateId])
-    return BOND_HEXES.flatMap(bond=>{
-      if(bond.hero!==hero||!bond.pair.includes(candidateId))return []
-      if(!bond.pair.every(id=>after.has(id))||bond.pair.every(id=>held.includes(id)))return []
-      const partnerId=bond.pair.find(id=>id!==candidateId),partner=byId.get(partnerId)
-      return [{...bondView(bond),
-        partner:{id:partner.id,name:partner.name,tier:partner.tier},
-        recipe:[{id:partner.id,name:partner.name,tier:partner.tier},
-          {id:candidate.id,name:candidate.name,tier:candidate.tier}]}]
-    })
-  }
-  function bondRecipes(){
-    return BOND_HEXES.map(bond=>({...bond,pair:[...bond.pair]}))
   }
   const unlockLimit=stage=>Math.max(1,Math.min(5,stage))
   function poolFor(hero,state=null,stage=1,ban=[]){
@@ -794,14 +790,15 @@ function createHex(){
     }
     return got
   }
-  function signatureStyle(kind){
-    return SIGNATURE_STYLES[kind]||'core'
+  function signatureStyle(card){
+    return CARD_SIGNATURE[card.id]||SIGNATURE_STYLES[card.kind]||'core'
   }
   function signatureProfile(card,lead=false){
     if(!card)return null
-    const style=signatureStyle(card.kind),colors=SIGNATURE_COLORS[style]||SIGNATURE_COLORS.core
+    const style=signatureStyle(card),colors=SIGNATURE_COLORS[style]||SIGNATURE_COLORS.core
     return {id:card.id,name:card.name,kind:card.kind,owner:card.owner,tier:card.tier,
-      style,color:colors[0],accent:colors[1],lead}
+      style,color:colors[0],accent:colors[1],lead,glyph:typeof card.name==='string'?card.name.slice(0,1):'',
+      fx:CARD_FX[card.id]||null}
   }
   // Every successful hit showcases the next held card. The newest pick gets
   // one guaranteed lead hit, then active and kept cards rotate fairly.
@@ -813,6 +810,520 @@ function createHex(){
     signatureLead=null
     return signatureProfile(byId.get(id),!!lead)
   }
+  // 美漫风专属命中特效：粗墨线描边 + 平涂高饱和色 + 硬阴影 + 网点 + 拟声词。
+  function drawCardFx(ctx,fx,color,accent,t,fade,tier,power){
+    const ink='#19132d',paper='#fff6df',yellow='#ffe047',red='#ff4265',orange='#ff8a3d',
+      blue='#38c9ff',magenta='#ff6bd6',mint='#63ffcb',violet='#a97bff'
+    const base=Math.min(1,fade*2.45)
+    const k=(1+(tier||0)*.1)*(power?1.12:1)
+    const pop=Math.min(1,t*2.6)
+    const over=Math.min(1.16,1+.2*Math.sin(pop*Math.PI))
+    const glow=a=>{ctx.globalAlpha=Math.max(0,Math.min(1,a))}
+    const poly=(pts,fill,width=5)=>{
+      ctx.beginPath()
+      pts.forEach((pt,i)=>i?ctx.lineTo(pt[0],pt[1]):ctx.moveTo(pt[0],pt[1]))
+      ctx.closePath()
+      if(fill){ctx.fillStyle=fill;ctx.fill()}
+      if(width){ctx.strokeStyle=ink;ctx.lineWidth=width;ctx.lineJoin='round';ctx.stroke()}
+    }
+    const shape=(pts,fill,x,y,rot=0,width=5,shadowOff=4)=>{
+      ctx.save();ctx.translate(x,y);ctx.rotate(rot)
+      if(shadowOff){ctx.save();ctx.translate(shadowOff,shadowOff);poly(pts,ink,0);ctx.restore()}
+      poly(pts,fill,width)
+      ctx.restore()
+    }
+    const starPts=(spikes,outer,inner,rot=0)=>{
+      const pts=[]
+      for(let i=0;i<spikes*2;i++){
+        const a=rot+i*Math.PI/spikes,r=i%2?inner:outer
+        pts.push([Math.cos(a)*r,Math.sin(a)*r])
+      }
+      return pts
+    }
+    const plus=(x,y,s,fill,width=4,rot=0)=>{
+      const a=s*.4
+      shape([[-a,-s],[a,-s],[a,-a],[s,-a],[s,a],[a,a],[a,s],[-a,s],[-a,a],[-s,a],[-s,-a],[-a,-a]],fill,x,y,rot,width)
+    }
+    const halftone=(cx,cy,rx,ry,dot,gap,fill,alpha)=>{
+      ctx.save()
+      ctx.beginPath();ctx.ellipse(cx,cy,rx,ry,0,0,Math.PI*2);ctx.clip()
+      glow(alpha*base);ctx.fillStyle=fill
+      for(let yy=-ry;yy<=ry;yy+=gap)for(let xx=-rx;xx<=rx;xx+=gap){
+        const d=dot*(1-Math.abs(yy)/ry*.5)
+        if(d<=0)continue
+        ctx.beginPath();ctx.arc(cx+xx+(Math.round(yy/gap)&1)*gap*.5,cy+yy,d,0,Math.PI*2);ctx.fill()
+      }
+      ctx.restore()
+    }
+    const sfx=(text,x,y,size,rot,fill)=>{
+      const grow=.62+.5*pop
+      ctx.save();ctx.translate(x,y-size*.55);ctx.rotate(rot)
+      ctx.font='900 '+(size*grow)+'px "Arial Black", Impact, "Helvetica Neue", sans-serif'
+      ctx.textAlign='center';ctx.textBaseline='middle'
+      ctx.lineJoin='round';ctx.strokeStyle=ink;ctx.lineWidth=size*grow*.3
+      ctx.strokeText(text,0,0);ctx.fillStyle=fill;ctx.fillText(text,0,0)
+      ctx.restore()
+    }
+    const rays=(count,r1,r2,width,fill,rot=0)=>{
+      for(let i=0;i<count;i++){
+        const a=rot+i*Math.PI*2/count
+        ctx.beginPath();ctx.moveTo(Math.cos(a)*r1,Math.sin(a)*r1);ctx.lineTo(Math.cos(a)*r2,Math.sin(a)*r2)
+        ctx.strokeStyle=fill;ctx.lineWidth=width;ctx.lineCap='round';ctx.stroke()
+      }
+    }
+    ctx.save()
+    ctx.lineCap='round';ctx.lineJoin='round'
+    ctx.shadowColor='transparent';ctx.shadowBlur=0
+    glow(base)
+    if(fx==='burst'){
+      shape(starPts(12,(56+t*26)*k*over,(28+t*9)*k,t*.5),yellow,0,0,0,6,5)
+      shape(starPts(12,(34+t*14)*k*over,(18+t*5)*k,t*.5+.26),paper,0,0,0,4,0)
+      halftone(52*k,30*k,30*k,22*k,2.6*k,7*k,ink,.35)
+      glow(base);rays(10,(66+t*14)*k,(86+t*16)*k,4,ink,t*.4)
+      sfx('POW!',(50+t*12)*k,(-54-t*6)*k,30*k,-.14,red)
+    }else if(fx==='scam'){
+      shape(starPts(10,(54+t*28)*k*over,(26+t*8)*k,-t*.4),orange,0,0,0,6,5)
+      shape(starPts(10,(30+t*14)*k*over,(15+t*5)*k,-t*.4+.2),yellow,0,0,0,4,0)
+      glow(base)
+      for(let i=0;i<5;i++){
+        const a=i*1.3+.7+t*.7,r=(60+t*26)*k
+        shape([[-7*k,-5*k],[8*k,0],[-7*k,5*k]],paper,Math.cos(a)*r,Math.sin(a)*r,a+t*3,3,0)
+      }
+      halftone(-52*k,28*k,26*k,20*k,2.4*k,7*k,ink,.3)
+      sfx('BAM!',(48+t*12)*k,(-50-t*6)*k,32*k,-.12,red)
+    }else if(fx==='blades'){
+      for(let i=0;i<3;i++){
+        const a=i*Math.PI*2/3+t*3.2
+        ctx.save();ctx.rotate(a);ctx.translate((46+t*12)*k*over,0)
+        shape([[-2*k,-11*k],[4*k,-11*k],[4*k,11*k],[-2*k,11*k]],yellow,0,0,0,4,3)
+        shape([[0,-6*k],[30*k,-2*k],[42*k,0],[30*k,2*k],[0,6*k]],paper,0,0,0,4,3)
+        shape([[-16*k,-4*k],[-2*k,-4*k],[-2*k,4*k],[-16*k,4*k]],orange,0,0,0,3,0)
+        ctx.restore()
+      }
+      halftone(0,0,74*k,74*k,2.4*k,9*k,ink,.2)
+      glow(base);rays(6,(60+t*10)*k,(72+t*10)*k,3.5,ink,t*.5)
+      sfx('SLASH!',(52+t*10)*k,(-52-t*6)*k,26*k,-.16,blue)
+    }else if(fx==='thrust'){
+      const tip=(72+t*20)*k
+      shape([[-54*k,-18*k],[tip,0],[-54*k,18*k]],blue,0,0,0,6,5)
+      shape([[-30*k,-7*k],[tip-18*k,0],[-30*k,7*k]],paper,0,0,0,3,0)
+      glow(base)
+      for(const s of [-1,1])for(let i=0;i<3;i++){
+        const y=s*(24+i*8)*k
+        ctx.beginPath();ctx.moveTo(-(62-i*8)*k,y);ctx.lineTo((22-i*6)*k,y)
+        ctx.strokeStyle=ink;ctx.lineWidth=5;ctx.stroke()
+        ctx.beginPath();ctx.moveTo(-(58-i*8)*k,y);ctx.lineTo((18-i*6)*k,y)
+        ctx.strokeStyle=paper;ctx.lineWidth=2.4;ctx.stroke()
+      }
+      sfx('STAB!',(48+t*12)*k,(-48-t*6)*k,28*k,-.1,yellow)
+    }else if(fx==='crescent'){
+      for(let j=0;j<2;j++){
+        const a0=j*Math.PI+(-1.15+t*.5),R=(56+t*18)*k,th=17*k*(1-t*.25)
+        ctx.save();ctx.rotate(a0)
+        ctx.beginPath();ctx.arc(0,0,R,-.62,.62)
+        ctx.arc(-th*1.15,0,R-th*.55,.55,-.55,true)
+        ctx.closePath()
+        ctx.fillStyle=j?blue:paper;ctx.fill()
+        ctx.strokeStyle=ink;ctx.lineWidth=5;ctx.lineJoin='round';ctx.stroke()
+        ctx.restore()
+      }
+      glow(base);rays(5,(62+t*10)*k,(74+t*10)*k,3.5,ink,t*.6)
+      sfx('SWOOSH!',(48+t*10)*k,(-50-t*6)*k,24*k,-.12,violet)
+    }else if(fx==='afterimage'){
+      const cols=[paper,blue,blue,violet]
+      for(let i=3;i>=0;i--){
+        const off=-(10+i*(13+t*18))*k
+        glow(base*(1-i*.2))
+        shape([[-20*k,-30*k],[20*k,-26*k],[16*k,28*k],[-22*k,24*k]],cols[i],off,0,0,4,0)
+      }
+      glow(base);rays(5,(56+t*10)*k,(70+t*12)*k,3.5,ink,t*.5)
+      sfx('WHOOSH!',(46+t*10)*k,(-52-t*6)*k,24*k,-.14,magenta)
+    }else if(fx==='bolts'){
+      shape([[18*k,-72*k],[46*k,-72*k],[24*k,-22*k],[48*k,-22*k],[-8*k,70*k],[6*k,8*k],[-22*k,8*k]],yellow,0,0,0,6,5)
+      shape([[42*k,-60*k],[58*k,-60*k],[50*k,-28*k],[62*k,-28*k],[34*k,26*k],[42*k,-8*k],[32*k,-8*k]],yellow,0,0,0,4,0)
+      glow(base);rays(7,(64+t*12)*k,(80+t*12)*k,4,ink,-t*.5)
+      sfx('ZAP!',(44+t*10)*k,(-58-t*6)*k,30*k,-.1,red)
+    }else if(fx==='shield'){
+      shape([[-40*k,-42*k],[40*k,-42*k],[46*k,4*k],[0,56*k],[-46*k,4*k]],blue,0,0,0,6,5)
+      shape([[-28*k,-30*k],[28*k,-30*k],[32*k,2*k],[0,38*k],[-32*k,2*k]],paper,0,0,0,4,0)
+      glow(base);rays(8,(58+t*10)*k,(72+t*10)*k,4,ink,t*.4)
+      sfx('CLANG!',(48+t*10)*k,(-52-t*6)*k,24*k,-.12,yellow)
+    }else if(fx==='heal'){
+      plus(0,0,(52+t*10)*k*over,mint,6)
+      plus(0,0,(28+t*6)*k*over,paper,0)
+      for(let i=0;i<5;i++){
+        const px=Math.sin(i*2.1+1)*40*k*(i%2?1:.6),py=(34-t*86+i*4-(i%3)*9)*k
+        plus(px,py,(11-i*.8)*k,i%2?yellow:mint,3,.2*i)
+      }
+      sfx('PING!',(46+t*10)*k,(-52-t*6)*k,26*k,-.12,red)
+    }else if(fx==='clock'){
+      ctx.beginPath();ctx.arc(0,0,(56+t*10)*k*over,0,Math.PI*2);ctx.fillStyle=paper;ctx.fill()
+      ctx.strokeStyle=ink;ctx.lineWidth=6;ctx.stroke()
+      ctx.beginPath();ctx.arc(0,0,(42+t*8)*k,0,Math.PI*2);ctx.strokeStyle=ink;ctx.lineWidth=3;ctx.stroke()
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6+t*.3
+        ctx.beginPath();ctx.moveTo(Math.cos(a)*34*k,Math.sin(a)*34*k);ctx.lineTo(Math.cos(a)*40*k,Math.sin(a)*40*k)
+        ctx.strokeStyle=ink;ctx.lineWidth=i%3===0?4:2.5;ctx.stroke()
+      }
+      for(let i=0;i<2;i++){
+        const a=-1.2+t*(3.2+i*4),len=(30-i*10)*k
+        ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(a)*len,Math.sin(a)*len)
+        ctx.strokeStyle=ink;ctx.lineWidth=8;ctx.lineCap='round';ctx.stroke()
+        ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(a)*len,Math.sin(a)*len)
+        ctx.strokeStyle=i?red:blue;ctx.lineWidth=4;ctx.lineCap='round';ctx.stroke()
+      }
+      ctx.beginPath();ctx.arc(0,0,7*k,0,Math.PI*2);ctx.fillStyle=yellow;ctx.fill();ctx.strokeStyle=ink;ctx.lineWidth=4;ctx.stroke()
+      sfx('TICK!',(46+t*10)*k,(-56-t*6)*k,26*k,-.1,red)
+    }else if(fx==='chain'){
+      for(let i=0;i<4;i++){
+        const q=Math.max(0,Math.min(1,t*1.9-i*.2))
+        if(q<=0)continue
+        glow(base*(1-q*.15))
+        const cx=(-42+i*28)*k,cy=(-12+i*6)*k,r=(22+10*q)*k
+        shape(starPts(8,r,r*.56,t*.5+i),i%2?orange:yellow,cx,cy,0,4,3)
+        shape(starPts(8,r*.5,r*.28,-t*.4),paper,cx,cy,0,2,0)
+      }
+      sfx('WHAM!',(46+t*10)*k,(-56-t*6)*k,28*k,-.12,red)
+    }else if(fx==='fang'){
+      const gap=(64-t*18)*k
+      for(let side=-1;side<=1;side+=2){
+        const inner=side*gap,outer=side*(gap+22*k)
+        shape([[inner,-44*k],[outer,-44*k],[outer,44*k],[inner,44*k]],side<0?red:orange,0,0,0,5,4)
+        for(let i=0;i<4;i++){
+          const y0=(-36+i*20)*k,y1=y0+16*k
+          shape([[inner,y0],[inner,y1],[side*(gap-18*k),(y0+y1)/2]],paper,0,0,0,3,0)
+        }
+      }
+      sfx('CHOMP!',(44+t*10)*k,(-56-t*6)*k,26*k,-.12,yellow)
+    }else if(fx==='dragon'){
+      for(let side=-1;side<=1;side+=2)for(let i=0;i<3;i++){
+        const bx=side*(26+i*15)*k,by=50*k
+        shape([[bx-11*k,by],[bx+11*k,by],[bx+side*5*k,by-40*k],[bx,(-64-i*8-t*16)*k]],i%2?yellow:orange,0,0,0,5,i===1?4:0)
+      }
+      halftone(0,0,70*k,70*k,2.4*k,10*k,red,.18)
+      glow(base);rays(6,(60+t*10)*k,(74+t*10)*k,3.5,ink,t*.5)
+      sfx('ROAR!',(48+t*10)*k,(-54-t*6)*k,26*k,-.1,red)
+    }else if(fx==='crown'){
+      shape([[-44*k,26*k],[-54*k,-24*k],[-22*k,2*k],[0,-42*k],[22*k,2*k],[54*k,-24*k],[44*k,26*k]],yellow,0,0,0,6,5)
+      shape([[-44*k,26*k],[44*k,26*k],[38*k,42*k],[-38*k,42*k]],orange,0,0,0,5,0)
+      glow(base)
+      for(const g of [[-54,-24,red],[0,-42,blue],[54,-24,red]]){
+        ctx.beginPath();ctx.arc(g[0]*k,g[1]*k,7*k,0,Math.PI*2);ctx.fillStyle=g[2];ctx.fill()
+        ctx.strokeStyle=ink;ctx.lineWidth=4;ctx.stroke()
+      }
+      rays(6,(60+t*10)*k,(74+t*10)*k,3.5,ink,t*.6)
+      sfx('TA-DA!',(50+t*10)*k,(-56-t*6)*k,24*k,-.12,violet)
+    }else if(fx==='cycle'){
+      const r=(52+t*10)*k
+      for(let s=0;s<2;s++){
+        const a0=t*.8+s*Math.PI,a1=a0+Math.PI*.82
+        ctx.beginPath();ctx.arc(0,0,r,a0,a1);ctx.strokeStyle=ink;ctx.lineWidth=15;ctx.lineCap='butt';ctx.stroke()
+        ctx.beginPath();ctx.arc(0,0,r,a0,a1);ctx.strokeStyle=s?blue:mint;ctx.lineWidth=8;ctx.lineCap='butt';ctx.stroke()
+        ctx.save();ctx.rotate(a1);ctx.translate(r,0)
+        shape([[10*k,0],[-9*k,-12*k],[-9*k,12*k]],s?blue:mint,0,0,0,5,0)
+        ctx.restore()
+      }
+      sfx('LOOP!',(46+t*10)*k,(-58-t*6)*k,26*k,-.12,red)
+    }else if(fx==='tactics'){
+      const r=(52+t*8)*k
+      ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.strokeStyle=ink;ctx.lineWidth=13;ctx.stroke()
+      ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.strokeStyle=paper;ctx.lineWidth=6;ctx.stroke()
+      ctx.beginPath();ctx.arc(0,0,(30+t*6)*k,0,Math.PI*2);ctx.strokeStyle=ink;ctx.lineWidth=6;ctx.stroke()
+      ctx.beginPath();ctx.arc(0,0,(30+t*6)*k,0,Math.PI*2);ctx.strokeStyle=red;ctx.lineWidth=3;ctx.stroke()
+      for(let i=0;i<4;i++){
+        const a=i*Math.PI/2+t*.6
+        ctx.beginPath();ctx.moveTo(Math.cos(a)*48*k,Math.sin(a)*48*k);ctx.lineTo(Math.cos(a)*64*k,Math.sin(a)*64*k)
+        ctx.strokeStyle=ink;ctx.lineWidth=9;ctx.lineCap='round';ctx.stroke()
+        ctx.beginPath();ctx.moveTo(Math.cos(a)*48*k,Math.sin(a)*48*k);ctx.lineTo(Math.cos(a)*64*k,Math.sin(a)*64*k)
+        ctx.strokeStyle=yellow;ctx.lineWidth=4;ctx.lineCap='round';ctx.stroke()
+      }
+      ctx.beginPath();ctx.arc(0,0,8*k,0,Math.PI*2);ctx.fillStyle=red;ctx.fill();ctx.strokeStyle=ink;ctx.lineWidth=4;ctx.stroke()
+      sfx('LOCK!',(46+t*10)*k,(-56-t*6)*k,26*k,-.1,red)
+    }else if(fx==='woodfish'){
+      for(let i=0;i<3;i++){
+        const q=Math.max(0,Math.min(1,t*1.5-i*.22))
+        if(q<=0)continue
+        glow(base*(1-q*.15))
+        const r=(16+q*54)*k
+        ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.strokeStyle=ink;ctx.lineWidth=11*(1-q*.45);ctx.stroke()
+        ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.strokeStyle=i%2?yellow:orange;ctx.lineWidth=5.5*(1-q*.45);ctx.stroke()
+      }
+      glow(base)
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4
+        ctx.beginPath();ctx.moveTo(Math.cos(a)*16*k,Math.sin(a)*16*k);ctx.lineTo(Math.cos(a)*26*k,Math.sin(a)*26*k)
+        ctx.strokeStyle=ink;ctx.lineWidth=6;ctx.lineCap='round';ctx.stroke()
+      }
+      sfx('TONK!',(46+t*10)*k,(-56-t*6)*k,28*k,-.12,red)
+    }else if(fx==='inch'){
+      for(let i=0;i<5;i++){
+        const q=Math.max(0,Math.min(1,t*2-i*.16))
+        if(q<=0)continue
+        glow(base*(.6+q*.4))
+        const off=(-26+i*13)*k,len=(30+q*30)*k
+        const x1=off-len/2,y1=(26-i*9)*k,x2=off+len/2,y2=(-26+i*9)*k
+        ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=ink;ctx.lineWidth=13-q*4;ctx.lineCap='round';ctx.stroke()
+        ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=i===4?yellow:paper;ctx.lineWidth=6-q*2;ctx.lineCap='round';ctx.stroke()
+      }
+      sfx('INCH!',(46+t*10)*k,(-56-t*6)*k,26*k,-.1,red)
+    }else if(fx==='boomerang'){
+      const a0=-Math.PI/2+.9,a=a0-t*2.1
+      ctx.beginPath();ctx.arc(0,10*k,50*k,a0,a,true);ctx.strokeStyle=ink;ctx.lineWidth=10;ctx.lineCap='round';ctx.stroke()
+      ctx.beginPath();ctx.arc(0,10*k,50*k,a0,a,true);ctx.strokeStyle=yellow;ctx.lineWidth=4;ctx.lineCap='round';ctx.stroke()
+      const tx=Math.cos(a)*50*k,ty=10*k+Math.sin(a)*50*k
+      shape([[-8*k,-12*k],[8*k,-12*k],[0,13*k]],paper,tx,ty,a+Math.PI/2,4,0)
+      sfx('WHIRL!',(44+t*10)*k,(-56-t*6)*k,24*k,-.12,red)
+    }else if(fx==='wave'){
+      const cx=(-36+t*82)*k
+      ctx.save();ctx.translate(cx,0)
+      ctx.beginPath();ctx.arc(0,0,36*k,-1.18,1.18);ctx.arc(-12*k,0,28*k,1.02,-1.02,true);ctx.closePath()
+      ctx.fillStyle=paper;ctx.fill();ctx.strokeStyle=ink;ctx.lineWidth=5;ctx.lineJoin='round';ctx.stroke()
+      ctx.restore()
+      glow(base)
+      for(let i=-2;i<=2;i++){
+        ctx.beginPath();ctx.moveTo((cx-36-i*2)*k,i*8*k);ctx.lineTo((cx-58)*k,i*6*k)
+        ctx.strokeStyle=ink;ctx.lineWidth=4;ctx.lineCap='round';ctx.stroke()
+      }
+      sfx('SHING!',(46+t*10)*k,(-56-t*6)*k,24*k,-.12,blue)
+    }else if(fx==='shadow'){
+      glow(base*.55)
+      shape([[-16*k,-28*k],[16*k,-28*k],[16*k,28*k],[-16*k,28*k]],violet,(-30-t*16)*k,6*k,0,4,0)
+      glow(base)
+      for(let i=0;i<2;i++){
+        const off=i*12*(.4+t)*k
+        const x1=(-40+off)*k,y1=(28+off*.4)*k,x2=(30+off)*k,y2=(-26-off*.4)*k
+        ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=ink;ctx.lineWidth=15-i*4;ctx.lineCap='round';ctx.stroke()
+        ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=i?blue:paper;ctx.lineWidth=7-i*2;ctx.lineCap='round';ctx.stroke()
+      }
+      sfx('ZIP!',(46+t*10)*k,(-54-t*6)*k,28*k,-.1,yellow)
+    }else if(fx==='lockjaw'){
+      const bite=(1-Math.min(1,t*2.2))*20*k
+      for(let side=-1;side<=1;side+=2){
+        ctx.save();ctx.translate(0,side*(48*k-bite))
+        shape([[-44*k,-13*k],[44*k,-13*k],[30*k,13*k],[-30*k,13*k]],side<0?red:orange,0,0,0,5,4)
+        for(let i=-2;i<=2;i++){
+          const x0=i*16*k
+          shape([[x0-7*k,-13*k],[x0+7*k,-13*k],[x0,side<0?26*k:-26*k]],paper,0,0,0,3,0)
+        }
+        ctx.restore()
+      }
+      glow(base)
+      for(const [dx,dy] of [[-34,-44],[30,-52],[44,34]]){
+        shape([[dx*k,(dy-9)*k],[dx*k+8*k,dy*k],[dx*k,dy*k+9*k],[dx*k-8*k,dy*k]],blue,0,0,0,3,0)
+      }
+      sfx('LOCK!',(46+t*10)*k,(-58-t*6)*k,26*k,-.12,red)
+    }else if(fx==='parry'){
+      const r=(26+t*34)*k
+      shape(starPts(10,r*over,r*.4,t*.9),yellow,0,0,0,5,4)
+      shape(starPts(8,r*.6*over,r*.24,-t*.7),paper,0,0,0,3,0)
+      for(let side=-1;side<=1;side+=2){
+        shape([[side*6*k,-40*k],[side*48*k,-30*k],[side*20*k,0]],side<0?red:orange,0,0,0,5,3)
+        shape([[side*6*k,40*k],[side*48*k,30*k],[side*20*k,0]],side<0?orange:red,0,0,0,5,3)
+      }
+      glow(base);rays(8,(50+t*14)*k,(66+t*14)*k,4,ink,t*.5)
+      sfx('PARRY!',(48+t*10)*k,(-56-t*6)*k,24*k,-.12,magenta)
+    }else if(fx==='slam'){
+      const fall=Math.max(0,1-t*1.7),wy=(-86*fall+18)*k
+      glow(base)
+      for(let i=-1;i<=1;i++){
+        ctx.beginPath();ctx.moveTo(i*10*k,(-120*fall-30)*k);ctx.lineTo(i*10*k,wy-34*k)
+        ctx.strokeStyle=ink;ctx.lineWidth=9;ctx.lineCap='round';ctx.stroke()
+        ctx.beginPath();ctx.moveTo(i*10*k,(-120*fall-30)*k);ctx.lineTo(i*10*k,wy-34*k)
+        ctx.strokeStyle=yellow;ctx.lineWidth=4;ctx.lineCap='round';ctx.stroke()
+      }
+      shape([[-28*k,-22*k],[28*k,-22*k],[36*k,26*k],[-36*k,26*k]],orange,0,wy,0,6,5)
+      shape([[-19*k,-10*k],[19*k,-10*k],[23*k,14*k],[-23*k,14*k]],yellow,0,wy,0,4,0)
+      shape([[-11*k,-40*k],[11*k,-40*k],[11*k,-22*k],[-11*k,-22*k]],paper,0,wy,0,4,0)
+      const rx=(34+(1-fall)*46)*k
+      glow(base*.85);ctx.beginPath();ctx.ellipse(0,56*k,rx,rx*.28,0,0,Math.PI*2)
+      ctx.strokeStyle=ink;ctx.lineWidth=10;ctx.stroke()
+      ctx.beginPath();ctx.ellipse(0,56*k,rx,rx*.28,0,0,Math.PI*2)
+      ctx.strokeStyle=yellow;ctx.lineWidth=4;ctx.stroke()
+      sfx('THUD!',(48+t*10)*k,(-56-t*6)*k,28*k,-.1,red)
+    }else if(fx==='fangbomb'){
+      const grow=1+.1*Math.sin(t*16),rad=36*k*grow
+      glow(base)
+      shape(starPts(14,(58+t*22)*k*over,(26+t*8)*k,t*1.1),orange,0,0,0,5,4)
+      shape(starPts(10,(42+t*16)*k*over,(18+t*6)*k,-t*.8),yellow,0,0,0,4,0)
+      ctx.beginPath();ctx.arc(0,0,rad,0,Math.PI*2);ctx.fillStyle='#241d3a';ctx.fill()
+      ctx.strokeStyle=ink;ctx.lineWidth=6;ctx.stroke()
+      for(let i=0;i<5;i++){
+        const a=-Math.PI*.78+i*Math.PI*.39,px=Math.cos(a)*rad*.82,py=Math.sin(a)*rad*.82
+        shape([[px-8*k,py-5*k],[px+8*k,py-5*k],[px,py+11*k]],paper,0,0,0,3,0)
+      }
+      ctx.beginPath();ctx.moveTo(rad*.6,-rad*.72);ctx.quadraticCurveTo(rad*1.05,-rad*1.2,rad*.8,-rad*1.5)
+      ctx.strokeStyle=ink;ctx.lineWidth=6;ctx.stroke()
+      shape(starPts(8,15*k,5*k,t*3),yellow,rad*.8,-rad*1.56,0,3,0)
+      sfx('BOOM!',(50+t*10)*k,(-58-t*6)*k,28*k,-.12,red)
+    }else if(fx==='onepunch'){
+      shape(starPts(16,(78+t*30)*k*over,(40+t*10)*k,t*.4),yellow,0,0,0,6,6)
+      shape(starPts(12,(52+t*20)*k*over,(26+t*8)*k,-t*.35),paper,0,0,0,4,0)
+      glow(base)
+      ctx.save();ctx.rotate(-.2)
+      shape([[-34*k,-8*k],[34*k,-8*k],[34*k,34*k],[-34*k,34*k]],paper,0,0,0,6,5)
+      for(let i=0;i<4;i++)shape([[-30*k+i*17*k,8*k],[-18*k+i*17*k,8*k],[-18*k+i*17*k,32*k],[-30*k+i*17*k,32*k]],'#ffe9c9',0,0,0,3,0)
+      shape([[-46*k,-16*k],[-28*k,-16*k],[-28*k,30*k],[-46*k,30*k]],red,0,0,0,5,3)
+      ctx.restore()
+      halftone(52*k,34*k,30*k,22*k,2.4*k,7*k,ink,.3)
+      sfx('ONE PUNCH!',(64+t*10)*k,(-64-t*6)*k,24*k,-.1,red)
+    }else if(fx==='rewind'){
+      const r=(54+t*8)*k,cx=-t*22*k
+      glow(base)
+      ctx.beginPath();ctx.arc(cx,0,r,0,Math.PI*2);ctx.strokeStyle=ink;ctx.lineWidth=14;ctx.stroke()
+      ctx.beginPath();ctx.arc(cx,0,r,0,Math.PI*2);ctx.strokeStyle=blue;ctx.lineWidth=7;ctx.stroke()
+      for(let i=0;i<2;i++){
+        const a0=t*4+i*Math.PI,a1=a0+Math.PI*.9
+        ctx.beginPath();ctx.arc(cx,0,r,a0,a1,true);ctx.strokeStyle=mint;ctx.lineWidth=4;ctx.lineCap='round';ctx.stroke()
+        const ax=cx+Math.cos(a0)*r,ay=Math.sin(a0)*r
+        shape([[11*k,0],[-7*k,-10*k],[-7*k,10*k]],mint,ax,ay,a0+Math.PI/2,4,0)
+      }
+      ctx.beginPath();ctx.moveTo(cx,0);ctx.lineTo(cx+Math.cos(-1.4-t*7)*r*.72,Math.sin(-1.4-t*7)*r*.72)
+      ctx.strokeStyle=ink;ctx.lineWidth=8;ctx.lineCap='round';ctx.stroke()
+      ctx.beginPath();ctx.moveTo(cx,0);ctx.lineTo(cx+Math.cos(-1.4-t*7)*r*.72,Math.sin(-1.4-t*7)*r*.72)
+      ctx.strokeStyle=yellow;ctx.lineWidth=4;ctx.lineCap='round';ctx.stroke()
+      ctx.beginPath();ctx.arc(cx,0,8*k,0,Math.PI*2);ctx.fillStyle=red;ctx.fill();ctx.strokeStyle=ink;ctx.lineWidth=4;ctx.stroke()
+      rays(8,(r+12*k),(r+26*k),4,ink,t*.3)
+      sfx('REWIND!',(52+t*10)*k,(-64-t*6)*k,24*k,-.1,violet)
+    }else if(fx==='jianlai'){
+      glow(base)
+      for(let i=0;i<3;i++){
+        const q=Math.min(1,Math.max(0,t*2.4-i*.3))
+        const yy=(-78+q*78)*k,sx=(i-1)*30*k
+        shape([[-3*k,-30*k],[3*k,-30*k],[3*k,18*k],[0,30*k],[-3*k,18*k]],paper,sx,yy,0,4,3)
+        shape([[-11*k,-18*k],[11*k,-18*k],[11*k,-12*k],[-11*k,-12*k]],blue,sx,yy,0,3,0)
+        ctx.beginPath();ctx.moveTo(sx,yy+34*k);ctx.lineTo(sx,yy+52*k)
+        ctx.strokeStyle=ink;ctx.lineWidth=5;ctx.lineCap='round';ctx.stroke()
+        rays(4,20*k,34*k,3,yellow,i)
+      }
+      halftone(0,20*k,56*k,44*k,2.2*k,8*k,blue,.22)
+      sfx('SWARM!',(46+t*10)*k,(-58-t*6)*k,26*k,-.12,blue)
+    }else if(fx==='iaido'){
+      glow(base)
+      ctx.save();ctx.rotate(-.12)
+      ctx.beginPath();ctx.moveTo(-84*k,20*k);ctx.quadraticCurveTo(0,-30*k,84*k,14*k)
+      ctx.strokeStyle=ink;ctx.lineWidth=16;ctx.lineCap='round';ctx.stroke()
+      ctx.beginPath();ctx.moveTo(-84*k,20*k);ctx.quadraticCurveTo(0,-30*k,84*k,14*k)
+      ctx.strokeStyle=paper;ctx.lineWidth=8;ctx.lineCap='round';ctx.stroke()
+      ctx.beginPath();ctx.moveTo(-84*k,20*k);ctx.quadraticCurveTo(0,-30*k,84*k,14*k)
+      ctx.strokeStyle=blue;ctx.lineWidth=3;ctx.lineCap='round';ctx.stroke()
+      shape([[-52*k,10*k],[-30*k,6*k],[-32*k,22*k],[-54*k,26*k]],orange,0,0,0,4,3)
+      ctx.restore()
+      for(let i=0;i<4;i++){
+        const px=(-40+i*28)*k,py=(34-i*7)*k
+        shape([[px-9*k,py],[px+9*k,py-4*k],[px+4*k,py+8*k]],red,0,0,0,3,0)
+      }
+      sfx('IAI!',(48+t*10)*k,(-56-t*6)*k,28*k,-.14,red)
+    }else if(fx==='skewer'){
+      glow(base)
+      ctx.save();ctx.rotate(-.42+t*.3)
+      ctx.beginPath();ctx.moveTo(-68*k,0);ctx.lineTo(76*k,0);ctx.strokeStyle=ink;ctx.lineWidth=6;ctx.lineCap='round';ctx.stroke()
+      for(let i=0;i<3;i++){
+        const cx=(-38+i*32)*k
+        ctx.beginPath();ctx.arc(cx,0,15*k,0,Math.PI*2);ctx.fillStyle=i%2?red:orange;ctx.fill()
+        ctx.strokeStyle=ink;ctx.lineWidth=5;ctx.stroke()
+        ctx.beginPath();ctx.arc(cx-4*k,-5*k,4*k,0,Math.PI*2);ctx.fillStyle=paper;ctx.fill()
+      }
+      shape([[66*k,-4*k],[84*k,0],[66*k,4*k]],yellow,0,0,0,3,0)
+      ctx.restore()
+      halftone(34*k,26*k,30*k,22*k,2.2*k,7*k,ink,.22)
+      sfx('SKEWER!',(48+t*10)*k,(-56-t*6)*k,24*k,-.12,red)
+    }else if(fx==='flower'){
+      glow(base)
+      for(let i=0;i<6;i++){
+        const a=i*Math.PI/3+t*.9,rr=(34+t*14)*k
+        ctx.save();ctx.rotate(a);ctx.translate(rr,0)
+        shape([[0,-9*k],[30*k,0],[0,9*k]],i%2?paper:blue,0,0,0,4,3)
+        ctx.restore()
+      }
+      shape(starPts(10,20*k,8*k,-t*1.4),yellow,0,0,0,4,0)
+      rays(6,(50+t*14)*k,(64+t*14)*k,3.5,ink,t*.4)
+      sfx('BLOOM!',(46+t*10)*k,(-58-t*6)*k,24*k,-.12,magenta)
+    }else if(fx==='catch'){
+      glow(base)
+      shape([[-4*k,-54*k],[4*k,-54*k],[5*k,26*k],[-5*k,26*k]],paper,0,0,0,5,3)
+      shape([[-16*k,22*k],[16*k,22*k],[16*k,30*k],[-16*k,30*k]],orange,0,0,0,4,0)
+      for(let side=-1;side<=1;side+=2){
+        ctx.save();ctx.translate(side*22*k,-8*k);ctx.rotate(side*.34)
+        shape([[-18*k,-26*k],[20*k,-22*k],[22*k,26*k],[-16*k,22*k]],side<0?yellow:paper,0,0,0,5,4)
+        for(let i=-1;i<=1;i++)shape([[-4*k+i*10*k,-18*k],[4*k+i*10*k,-18*k],[4*k+i*10*k,16*k],[-4*k+i*10*k,16*k]],'#ffe9c9',0,0,0,2.5,0)
+        ctx.restore()
+      }
+      shape(starPts(10,(30+t*20)*k,(13+t*8)*k,t*2),yellow,0,-30*k,0,4,0)
+      sfx('CATCH!',(48+t*10)*k,(-58-t*6)*k,26*k,-.12,mint)
+    }else if(fx==='curtain'){
+      glow(base)
+      for(let i=-2;i<=2;i++){
+        const x0=i*22*k,h=(56-Math.abs(i)*10+t*10)*k
+        shape([[-5*k,-h],[5*k,-h],[5*k,h],[-5*k,h]],i%2?paper:blue,x0,0,0,4,3)
+        shape([[-10*k,-h*.55],[10*k,-h*.55],[10*k,-h*.45],[-10*k,-h*.45]],yellow,x0,0,0,3,0)
+      }
+      ctx.beginPath();ctx.moveTo(-72*k,44*k);ctx.quadraticCurveTo(0,58*k,72*k,44*k)
+      ctx.strokeStyle=ink;ctx.lineWidth=7;ctx.stroke()
+      halftone(0,0,66*k,54*k,2.2*k,9*k,blue,.2)
+      sfx('GUARD!',(46+t*10)*k,(-60-t*6)*k,25*k,-.1,blue)
+    }else if(fx==='lasso'){
+      const r=(40+t*12)*k
+      glow(base)
+      ctx.save();ctx.rotate(-.3+t*.6)
+      ctx.beginPath();ctx.ellipse(0,0,r,r*.72,0,0,Math.PI*2)
+      ctx.strokeStyle=ink;ctx.lineWidth=12;ctx.stroke()
+      ctx.beginPath();ctx.ellipse(0,0,r,r*.72,0,0,Math.PI*2)
+      ctx.strokeStyle=orange;ctx.lineWidth=6;ctx.stroke()
+      ctx.beginPath();ctx.moveTo(r*.94,r*.2);ctx.quadraticCurveTo(r*1.5,r*.9,r*1.05,r*1.5)
+      ctx.strokeStyle=ink;ctx.lineWidth=10;ctx.stroke()
+      ctx.beginPath();ctx.moveTo(r*.94,r*.2);ctx.quadraticCurveTo(r*1.5,r*.9,r*1.05,r*1.5)
+      ctx.strokeStyle=orange;ctx.lineWidth=5;ctx.stroke()
+      ctx.restore()
+      shape(starPts(10,(26+t*14)*k,(11+t*6)*k,t*1.6),yellow,0,0,0,4,0)
+      sfx('YEEHAW!',(50+t*10)*k,(-58-t*6)*k,24*k,-.12,red)
+    }else if(fx==='cleave'){
+      glow(base)
+      for(let side=-1;side<=1;side+=2){
+        ctx.save();ctx.translate(side*(16+t*16)*k,side*6*k);ctx.rotate(side*.2)
+        shape([[-24*k,-46*k],[24*k,-46*k],[24*k,46*k],[-24*k,46*k]],side<0?orange:red,0,0,0,5,4)
+        ctx.restore()
+      }
+      ctx.beginPath();ctx.moveTo((18+t*10)*k,-70*k);ctx.lineTo((-18-t*10)*k,70*k)
+      ctx.strokeStyle=ink;ctx.lineWidth=15;ctx.lineCap='round';ctx.stroke()
+      ctx.beginPath();ctx.moveTo((18+t*10)*k,-70*k);ctx.lineTo((-18-t*10)*k,70*k)
+      ctx.strokeStyle=paper;ctx.lineWidth=7;ctx.lineCap='round';ctx.stroke()
+      ctx.beginPath();ctx.moveTo((18+t*10)*k,-70*k);ctx.lineTo((-18-t*10)*k,70*k)
+      ctx.strokeStyle=yellow;ctx.lineWidth=3;ctx.lineCap='round';ctx.stroke()
+      sfx('CLEAVE!',(48+t*10)*k,(-60-t*6)*k,25*k,-.12,red)
+    }else if(fx==='myriad'){
+      glow(base)
+      for(let i=0;i<7;i++){
+        const q=Math.min(1,Math.max(0,t*2.2-(i%4)*.22))
+        const a=-Math.PI/2+(i-3)*.24+t*.15,rr=(24+q*52)*k
+        shape([[-3*k,-26*k],[3*k,-26*k],[3*k,14*k],[0,26*k],[-3*k,14*k]],i%2?paper:blue,
+          Math.cos(a)*rr*.9,Math.sin(a)*rr*.9,a+Math.PI/2,4,2)
+      }
+      shape(starPts(12,(62+t*20)*k,(28+t*8)*k,t*.6),yellow,0,0,0,5,0)
+      sfx('MYRIAD!',(52+t*10)*k,(-62-t*6)*k,24*k,-.1,blue)
+    }else if(fx==='sever'){
+      glow(base)
+      const gap=(6+t*16)*k
+      for(let side=-1;side<=1;side+=2){
+        ctx.save();ctx.translate(side*gap,0);ctx.beginPath()
+        ctx.rect(side<0?-72*k:2*k,-62*k,70*k,124*k)
+        ctx.fillStyle='#141a2e';ctx.fill();ctx.strokeStyle=ink;ctx.lineWidth=5;ctx.stroke()
+        ctx.restore()
+      }
+      ctx.beginPath();ctx.moveTo(-80*k,0);ctx.lineTo(80*k,0)
+      ctx.strokeStyle=ink;ctx.lineWidth=14;ctx.lineCap='round';ctx.stroke()
+      ctx.beginPath();ctx.moveTo(-80*k,0);ctx.lineTo(80*k,0)
+      ctx.strokeStyle=paper;ctx.lineWidth=6;ctx.lineCap='round';ctx.stroke()
+      ctx.beginPath();ctx.moveTo(-80*k,0);ctx.lineTo(80*k,0)
+      ctx.strokeStyle=violet;ctx.lineWidth=3;ctx.lineCap='round';ctx.stroke()
+      rays(8,(60+t*16)*k,(76+t*16)*k,3.5,violet,t*.3)
+      sfx('SEVER!',(48+t*10)*k,(-62-t*6)*k,26*k,-.1,violet)
+    }
+    ctx.beginPath();ctx.arc(0,0,29*k,0,Math.PI*2)
+    glow(base*.78);ctx.fillStyle='#141a2e';ctx.fill()
+    glow(base);ctx.strokeStyle=ink;ctx.lineWidth=5;ctx.stroke()
+    ctx.restore()
+  }
+
   function drawSignature(ctx,profile,progress=0,x=0,y=0,power=1){
     if(!ctx||!profile)return
     const t=Math.max(0,Math.min(1,progress)),fade=Math.max(0,1-t)
@@ -843,6 +1354,7 @@ function createHex(){
     if(profile.tier>0)arc(31+46*t,1.1+t*1.5,4.3+t*1.3,2.5+profile.tier*.7,accent)
     ctx.globalAlpha=Math.min(1,fade*2.45)
 
+    if(profile.fx)drawCardFx(ctx,profile.fx,color,accent,t,fade,profile.tier,power)
     if(profile.style==='flurry'){
       for(let i=-2;i<=2;i++)line(-30+i*4,-25-i*5,25+i*4,24-i*5,i===0?6:3.5,i===0?accent:color)
     }else if(profile.style==='slash'){
@@ -906,6 +1418,52 @@ function createHex(){
         line(-x2*.55,-y2*.55,-x1*.35,-y1*.35,3,color)
       }
       diamond(11,color)
+    }else if(profile.style==='shield'){
+      ctx.beginPath();ctx.moveTo(-25,-27);ctx.lineTo(25,-27);ctx.lineTo(25,2)
+      ctx.quadraticCurveTo(25,24,0,35);ctx.quadraticCurveTo(-25,24,-25,2);ctx.closePath()
+      stroke(6-t*1.4,accent)
+      line(-11,1,-2,11,5,color);line(-2,11,15,-10,5,color)
+    }else if(profile.style==='bolt'){
+      ctx.beginPath();ctx.moveTo(6,-36);ctx.lineTo(-16,2);ctx.lineTo(-2,2);ctx.lineTo(-8,36)
+      ctx.lineTo(18,-6);ctx.lineTo(2,-6);ctx.closePath()
+      ctx.fillStyle=accent;ctx.fill();stroke(3,color)
+      for(let i=0;i<3;i++){const angle=-2.3+i*.5+t*.5
+        line(Math.cos(angle)*34,Math.sin(angle)*34,Math.cos(angle)*46,Math.sin(angle)*46,2.4,color)}
+    }else if(profile.style==='heart'){
+      ctx.beginPath();ctx.moveTo(0,24+t*8)
+      ctx.bezierCurveTo(-34,4,-26,-26,-8,-24);ctx.bezierCurveTo(-2,-23,0,-17,0,-14)
+      ctx.bezierCurveTo(0,-17,2,-23,8,-24);ctx.bezierCurveTo(26,-26,34,4,0,24+t*8)
+      ctx.fillStyle=color+'88';ctx.fill();stroke(4+t,accent)
+      line(-20,-12,-13,-2,2.5,accent)
+    }else if(profile.style==='loop'){
+      arc(24,t*.6,t*.6+Math.PI*1.15,5,accent)
+      arc(24,t*.6+Math.PI,t*.6+Math.PI+Math.PI*1.15,5,color)
+      diamond(6,accent,24*Math.cos(t*.6+Math.PI*1.15),24*Math.sin(t*.6+Math.PI*1.15))
+      diamond(6,color,-24*Math.cos(t*.6+Math.PI*1.15),-24*Math.sin(t*.6+Math.PI*1.15))
+    }else if(profile.style==='tactics'){
+      arc(20,t*.7,t*.7+Math.PI*1.7,4,accent)
+      for(const a of [0,Math.PI/2,Math.PI,Math.PI*1.5])
+        line(Math.cos(a)*26,Math.sin(a)*26,Math.cos(a)*36,Math.sin(a)*36,3.5,color)
+      diamond(7,accent)
+    }else if(profile.style==='bomb'){
+      arc(20+t*4,0,Math.PI*2,4+t,color)
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4+t*.4
+        line(Math.cos(a)*(27+t*10),Math.sin(a)*(27+t*10),
+          Math.cos(a)*(37+t*12),Math.sin(a)*(37+t*12),i%2?2.5:4,i%2?accent:color)
+      }
+      line(14,-24,22,-36,4,accent);diamond(6,accent,25,-38)
+    }else if(profile.style==='crown'){
+      ctx.beginPath();ctx.moveTo(-28,18);ctx.lineTo(-30,-20);ctx.lineTo(-12,-2);ctx.lineTo(0,-28)
+      ctx.lineTo(12,-2);ctx.lineTo(30,-20);ctx.lineTo(28,18);ctx.closePath()
+      stroke(5,accent)
+      diamond(5,color,-30,-20);diamond(5,color,0,-28);diamond(5,color,30,-20)
+      line(-20,24,20,24,3,color)
+    }else if(profile.style==='edge'){
+      ctx.beginPath();ctx.moveTo(0,-40);ctx.lineTo(10,-12);ctx.lineTo(0,34);ctx.lineTo(-10,-12);ctx.closePath()
+      ctx.fillStyle=color+'77';ctx.fill();stroke(4+t,accent)
+      line(-18,-8,-30,-20,3,color);line(18,-8,30,-20,3,color)
+      line(-22,10,-34,4,2.2,color);line(22,10,34,4,2.2,color)
     }else if(profile.style==='showtime'){
       for(let i=0;i<5;i++){
         const angle=i*Math.PI*.4+t*.5,r=26+Math.sin(i*2)*8+t*9
@@ -916,6 +1474,14 @@ function createHex(){
       diamond(16-t*6,accent)
       line(-29,-24,29,24,4,color);line(-24,25,25,-25,3,accent)
     }
+    if(profile.glyph){
+      ctx.globalAlpha=Math.min(1,fade*2.2)
+      ctx.beginPath();ctx.arc(28,-30,11,0,Math.PI*2)
+      ctx.fillStyle='#17213cee';ctx.fill()
+      ctx.strokeStyle=accent;ctx.lineWidth=2.4;ctx.stroke()
+      ctx.fillStyle=accent;ctx.font='bold 15px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle'
+      ctx.fillText(profile.glyph,28,-29)
+    }
     if(profile.tier===2){
       ctx.globalAlpha*=.72
       arc(7+52*t,2.2+t,4.4+t,3,'#ff9de2')
@@ -923,37 +1489,19 @@ function createHex(){
     }
     ctx.restore()
   }
-  // 羁绊海克斯的专属触发表现：双层反向星环 + 环绕棱晶 + 比普通卡更大的流派纹章。
-  function drawBondHex(ctx,bond,progress=0,x=0,y=0,power=1){
-    if(!ctx||!bond)return
-    const style=bond.style||'core',palette=SIGNATURE_COLORS[style]||SIGNATURE_COLORS.core
-    const t=Math.max(0,Math.min(1,progress)),fade=Math.max(0,1-t)
-    const scale=(.96+.3*t)*(power?1.16:1)
-    ctx.save()
-    ctx.translate(x,y)
-    ctx.scale(scale,scale)
-    ctx.lineCap='round';ctx.lineJoin='round'
-    ctx.shadowColor=palette[0];ctx.shadowBlur=18
-    const ring=(radius,start,end,width,color)=>{
-      ctx.globalAlpha=Math.min(1,fade*2.7)*.82
-      ctx.beginPath();ctx.arc(0,0,radius,start,end)
-      ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()
-    }
-    const diamond=(radius,dx,dy,color)=>{
-      ctx.beginPath();ctx.moveTo(dx,dy-radius);ctx.lineTo(dx+radius*.6,dy)
-      ctx.lineTo(dx,dy+radius);ctx.lineTo(dx-radius*.6,dy);ctx.closePath()
-      ctx.fillStyle=color;ctx.fill()
-    }
-    ring(30+52*t,-1.7+t*2.3,.45+t*2.3,6.5,palette[1])
-    ring(46+62*t,.9+t*2.6,4.8+t*2.3,4.2,palette[0])
-    ring(20+34*t,t*1.4,t*1.4+Math.PI*1.35,3.2,palette[1])
-    ctx.globalAlpha=Math.min(1,fade*2.7)
-    for(let i=0;i<5;i++){
-      const angle=-Math.PI*.72+i*Math.PI*.36+t*.9,r=50+t*24
-      diamond(i%2?5.5:4,Math.cos(angle)*r,Math.sin(angle)*r,i%2?palette[0]:palette[1])
-    }
-    drawSignature(ctx,{style,color:palette[0],accent:palette[1],tier:2},t,0,0,power)
-    ctx.restore()
+  // Delayed secondary strikes share one queue with 连闪/复读/替身.
+  function pushEcho(target,amount,left,name){
+    if(!target||!(amount>0))return
+    echoes.push({target,amount:Math.max(1,Math.round(amount)),left,name})
+  }
+  // 倒带：取 1.5 秒前的血量样本，样本不足时退到最早的一笔。
+  function rewindHp(p){
+    const now=p.hexTime||0,log=p.rewindLog||[]
+    const floor=Math.max(1,Math.ceil((p.maxHp||0)*.25))
+    if(!log.length)return floor
+    let hp=log[0].hp
+    for(const item of log)if(item.t<=now-1.5)hp=item.hp
+    return Math.max(floor,hp)
   }
   // Outgoing damage after Combat.damage has applied attack and defense.
   function damage(p,amount,ctx={}){
@@ -963,6 +1511,16 @@ function createHex(){
     const tooth=type==='upper'||type==='counter'
     const step=type==='step'||type==='flash'
     let mul=1,flat=0
+    if(p){
+      if(has('common-coin')&&(p.coinReadyAt||0)<=(p.hexTime||0)){
+        p.coinReadyAt=(p.hexTime||0)+4
+        if(Math.random()<.5){mul*=2;p.coinFlip='heads'}else p.coinFlip='tails'
+      }
+      if(has('common-playdead')&&p.playdeadBoost&&(p.hexTime||0)>=(p.playdeadUntil||0)){
+        mul*=2;p.playdeadBoost=false
+      }
+      if(p.boxBoost&&(p.hexTime||0)<p.boxBoost)mul*=1.5
+    }
     if(normal){
       if(has('fist'))mul*=1.15
       mul*=1+Math.min(cap('fist'),st.fist||0)*(has('wushuang')?.012:.008)
@@ -992,6 +1550,42 @@ function createHex(){
       if(has('fengzhang')&&(p.shield||0)>0)mul*=1.2
       if(has('beishui')&&p.maxHp&&p.hp/p.maxHp<.35)mul*=1.35
       if((p.breathReady||0)>0&&has('huaxi'))flat+=6
+      if(has('common-scam')&&p.scamPending>0&&(p.hexTime||0)<=(p.scamUntil||0)){
+        flat+=p.scamPending
+        p.scamUsed=p.scamPending
+      }
+      if(has('common-blame')&&p.blamePending>0&&(p.hexTime||0)<=(p.blameUntil||0)){
+        flat+=p.blamePending
+        p.blameUsed=p.blamePending
+      }
+      if(has('cold-inch')&&target&&p.chainOn===target){
+        const inch=Math.min(8,p.chainHits||0)
+        flat+=inch
+        if(inch>=8){flat+=12;p.inchSweep=true}
+      }
+      if(tooth&&has('cold-retort')&&p.retortUntil&&(p.hexTime||0)<p.retortUntil){
+        p.retortUsed=Math.min(30,p.retortDmg||0)
+        flat+=p.retortUsed
+      }
+      if(type==='thrust'&&has('maigei-skewer')&&target){
+        if(p.skewerOn!==target){p.skewerOn=target;p.skewer=0}
+        mul*=1+.15*Math.min(4,p.skewer||0)
+      }
+      if(type==='jab'&&has('maigei-juhe')&&!ctx.last&&p.juheUntil&&(p.hexTime||0)<p.juheUntil){
+        mul*=1.6;p.juheUsed=true
+      }
+      if(step&&has('maigei-catch')&&target&&p.catchUntil&&(p.hexTime||0)<p.catchUntil&&
+        (p.catchReadyAt||0)<=(p.hexTime||0)){
+        p.catchUsed=Math.min(40,Math.round((p.catchDmg||0)*1.2))
+        flat+=p.catchUsed;p.catchReadyAt=(p.hexTime||0)+2
+      }
+      if((type==='draw'||type==='flash')&&has('maigei-cleave')&&target&&target.hp>0){
+        if(ctx.bossEcho)mul*=1.15
+        else if(target.max&&target.hp/target.max<.25){flat+=target.hp;p.cleaveUsed=true}
+      }
+      if(type==='draw'&&ctx.full&&has('maigei-sever')&&(p.severReadyAt||0)<=(p.hexTime||0)){
+        mul*=1.4;p.severUsed=true
+      }
       if(has('genshen')&&(p.rootPct||0)>0)mul*=1+(p.rootPct||0)/100
       if(!step&&(p.afterimage||0)>0&&has('canying'))p.afterimage=0
       if((p.breathReady||0)>0&&has('huaxi'))p.breathReady=0
@@ -1001,88 +1595,11 @@ function createHex(){
     resolved=coldExpansion.damage(p,resolved,ctx)
     return universalDamage(p,Math.max(1,Math.round(resolved)),ctx)
   }
-  function bondKindMatch(kind,ctx){
-    const type=ctx.type||''
-    if(kind==='normal')return type==='hit'||type==='jab'
-    if(kind==='tooth')return type==='upper'||type==='counter'
-    if(kind==='heavy')return !!ctx.heavy
-    if(kind==='auto')return type==='auto'
-    return type===kind
-  }
-  // 在 Hex.hit 结算完原卡效果之后触发。每条羁绊独立计数，可按条件筛选命中类型。
-  function triggerBondHexes(p,ctx={}){
-    if(!cardsActive()||!p)return []
-    const out=[]
-    for(const bond of bondHexes()){
-      const rule=bond.rule
-      if(rule.kinds&&!rule.kinds.some(kind=>bondKindMatch(kind,ctx)))continue
-      if(rule.inField&&!ctx.inField)continue
-      if(rule.standing&&!p.standing)continue
-      if(rule.targetMarks&&mark(ctx.target)<rule.targetMarks)continue
-      if(!p.bondCounts)p.bondCounts={}
-      const hits=(p.bondCounts[bond.id]||0)+1,need=rule.every||1
-      if(hits<need){p.bondCounts[bond.id]=hits;continue}
-      p.bondCounts[bond.id]=0
-      const proc={id:bond.id,name:bond.name,effect:bond.effect,
-        style:bond.style,color:bond.color,accent:bond.accent}
-      if(rule.consumeMarks&&ctx.target){
-        const taken=Math.min(mark(ctx.target),rule.consumeMarks)
-        if(taken>0){
-          ctx.target.marks=mark(ctx.target)-taken
-          proc.consumeMarks=taken
-        }
-      }
-      if(rule.damage&&ctx.target&&ctx.target.hp>0){
-        let amount=rule.damage.base||0
-        if(rule.damage.key)amount+=Math.floor((current.stacks[rule.damage.key]||0)/rule.damage.div)*(rule.damage.mul||1)
-        amount=Math.round(Math.min(rule.damage.max??999,amount))
-        if(amount>0){
-          ctx.target.hp=Math.max(0,ctx.target.hp-amount)
-          proc.damage=amount
-        }
-      }
-      if(rule.energy){
-        const got=Math.min(rule.energy,Math.max(0,100-(p.energy||0)))
-        if(got>0){p.energy=(p.energy||0)+got;proc.energy=got}
-      }
-      if(rule.heal){
-        const got=healPlayer(p,rule.heal)
-        if(got>0)proc.heal=got
-      }
-      if(rule.shield){
-        const before=p.shield||0
-        if(before<25)p.shield=Math.min(25,before+rule.shield)
-        if(p.shield>before)proc.shield=p.shield-before
-      }
-      if(rule.cd&&p.cd){
-        const reduced={}
-        for(const [slot,amount] of Object.entries(rule.cd)){
-          if(!Number.isFinite(p.cd[slot])||p.cd[slot]<=0)continue
-          const next=Math.max(0,p.cd[slot]-amount)
-          if(p.cd[slot]-next>0){reduced[slot]=Math.round((p.cd[slot]-next)*1000)/1000;p.cd[slot]=next}
-        }
-        if(Object.keys(reduced).length)proc.cooldown=reduced
-      }
-      if(rule.gain){
-        const gained={}
-        for(const [key,amount] of Object.entries(rule.gain)){
-          const got=gain(key,amount)
-          if(got>0)gained[key]=got
-        }
-        if(Object.keys(gained).length)proc.gain=gained
-      }
-      if(rule.marks&&ctx.target){
-        const before=mark(ctx.target),next=Math.min(markCap(),before+rule.marks)
-        if(next>before){ctx.target.marks=next;proc.marks=next-before}
-      }
-      out.push(proc)
-    }
-    return out
-  }
   // Called after damage lands. Mutates player energy/health/timers and target marks.
   function hit(p,ctx={}){
-    const ev={energy:0,heal:0,detonate:0,marks:0,echo:false,bondHexes:[],events:[]}
+    const ev={energy:0,heal:0,detonate:0,marks:0,echo:false,events:[]}
     if(!cardsActive())return ev
+    const shieldBefore=p.shield||0
     const type=ctx.type||'',target=ctx.target,inField=!!ctx.inField
     const normal=type==='hit'||type==='jab'
     const tooth=type==='upper'||type==='counter'
@@ -1100,6 +1617,113 @@ function createHex(){
     }
     if(has('jianru'))gain('will',1)
     if(has('xueshi'))heal(1)
+    if(has('common-woodfish')){
+      p.merit=(p.merit||0)+1
+      ev.merit=true
+      if(p.merit>=10){
+        p.merit=0
+        ev.meritFull=true
+        heal(4)
+        add(4)
+        ev.stunAll=Math.max(ev.stunAll||0,1)
+      }
+    }
+    if(has('common-scam')&&p.scamPending>0){
+      if(p.scamUsed>0){
+        ev.scam=p.scamUsed
+        ev.stunTarget=Math.max(ev.stunTarget||0,1.2)
+      }
+      p.scamPending=0;p.scamUsed=0
+    }
+    if(has('common-blame')&&p.blamePending>0){
+      if(p.blameUsed>0)ev.blame=p.blameUsed
+      p.blamePending=0;p.blameUsed=0
+    }
+    if(p.coinFlip){
+      if(p.coinFlip==='tails')add(2)
+      ev.coin=p.coinFlip
+      p.coinFlip=null
+    }
+    if(has('common-repeater')&&target&&target.hp>0&&ctx.amount>0){
+      p.repeatCount=(p.repeatCount||0)+1
+      if(p.repeatCount>=3){
+        p.repeatCount=0
+        echoes.push({target,amount:Math.max(1,Math.round(ctx.amount*.5)),left:.25,name:'复读'})
+        ev.repeater=true
+      }
+    }
+    if(has('common-stand')&&target&&target.hp>0&&ctx.amount>0){
+      p.standCount=(p.standCount||0)+1
+      if(p.standCount>=3){
+        p.standCount=0
+        echoes.push({target,amount:Math.max(1,ctx.amount),left:.2,name:'替身'})
+        ev.stand=true
+      }
+    }
+    if(has('cold-inch')&&target){
+      if(p.inchSweep){
+        p.inchSweep=false;p.chainHits=0;p.chainOn=null
+        ev.chain=8;ev.chainSweep=12
+        ev.stunTarget=Math.max(ev.stunTarget||0,.8)
+      }else{
+        ev.chain=p.chainOn===target?Math.min(7,p.chainHits||0):0
+        if(p.chainOn===target)p.chainHits=Math.min(8,(p.chainHits||0)+1)
+        else {p.chainOn=target;p.chainHits=1}
+      }
+    }
+    if(has('cold-stepshadow')&&step&&target&&target.hp>0&&ctx.amount>0){
+      pushEcho(target,ctx.amount*.6,.45,'残影')
+      const before=mark(target),room=Math.max(0,markCap()-before),add2=Math.min(1,room)
+      if(add2>0){target.marks=before+add2;ev.marks=(ev.marks||0)+add2}
+      ev.shadow=true
+    }
+    if(has('cold-itchy')){
+      if(tooth&&p.itchReady&&target&&target.hp>0&&ctx.amount>0){
+        p.itchReady=false
+        pushEcho(target,ctx.amount*.6,.25,'牙痒痒')
+        add(5);ev.itch=true
+      }else if(!p.itchReady){
+        p.itch=(p.itch||0)+1
+        if(p.itch>=5){p.itch=0;p.itchReady=true;ev.itchReady=true}
+      }
+    }
+    if(has('cold-boomerang')&&tooth&&target&&target.hp>0&&ctx.amount>0&&
+      (p.boomerangAt||0)<=(p.hexTime||0)){
+      p.boomerangAt=(p.hexTime||0)+.8
+      pushEcho(target,Math.max(5,ctx.amount*.6),.6,'回旋牙')
+      const before=mark(target),add2=Math.min(1,Math.max(0,markCap()-before))
+      if(add2>0){target.marks=before+add2;ev.marks=(ev.marks||0)+add2}
+      ev.echo=true
+    }
+    if(has('maigei-qi')&&type==='jab'&&ctx.last&&target&&target.hp>0&&ctx.amount>0){
+      pushEcho(target,Math.max(5,ctx.amount*.6),.55,'剑气')
+      ev.echo=true
+    }
+    if(has('maigei-jianlai')&&type==='jab'&&ctx.last&&target&&target.hp>0){
+      for(const at of [.25,.4,.55])pushEcho(target,4,at,'剑来')
+      ev.jianlai=true
+    }
+    if(has('maigei-juhe')&&p.juheUsed&&target){
+      p.juheUsed=false;p.juheUntil=0
+      pushEcho(target,8,.6,'居合')
+      ev.juhe=true
+    }
+    if(has('maigei-skewer')&&type==='thrust'&&target){
+      if(p.skewerOn===target)p.skewer=(p.skewer||0)+1
+      else {p.skewerOn=target;p.skewer=1}
+      if(ctx.last&&target.hp>0&&ctx.amount>0){
+        pushEcho(target,8,.3,'串糖葫芦')
+        ev.skewer=true
+      }
+    }
+    if(has('maigei-flower')&&type==='flash'&&target&&target.hp>0){
+      pushEcho(target,ctx.power!=null?16:10,.3,'剑花')
+      ev.flower=true
+    }
+    if(has('maigei-bogo')&&type==='flash'&&target&&target.hp>0&&ctx.amount>0){
+      pushEcho(target,Math.max(8,ctx.amount*.7),.55,'买一送一')
+      ev.echo=true
+    }
     if(has('huaban')){
       gain('hits',1)
       if((current.stacks.hits||0)%3===0)heal(2)
@@ -1148,6 +1772,70 @@ function createHex(){
     }
     if(type==='auto'&&has('quanzidong'))add(4)
     commonExpansion.hit(p,ctx,ev);coldExpansion.hit(p,ctx,ev)
+    if(has('cold-contagion')&&tooth&&target&&target.hp>0&&(p.contagionAt||0)<=(p.hexTime||0)&&mark(target)>=2){
+      const applied=Math.min(Math.min(4,Math.floor(mark(target)/2)),Math.max(0,markCap()-mark(target)))
+      if(applied>0){
+        target.marks=mark(target)+applied
+        ev.marks=(ev.marks||0)+applied
+        ev.contagion=applied
+        p.contagionAt=(p.hexTime||0)+2
+        pushEcho(target,applied*3,.3,'牙印传染')
+      }
+    }
+    if(has('cold-lockjaw')&&tooth&&target&&target.hp>0&&(p.lockjawAt||0)<=(p.hexTime||0)){
+      p.lockjawAt=(p.hexTime||0)+2.5
+      for(const at of [.8,1.8,2.8])pushEcho(target,5,at,'咬住不放')
+      ev.lockjaw=true
+    }
+    if(has('cold-retort')&&tooth&&p.retortUsed>0){
+      ev.retort=p.retortUsed
+      ev.stunTarget=Math.max(ev.stunTarget||0,1)
+      add(8);p.retortUntil=0;p.retortUsed=0
+    }
+    if(has('cold-slam')&&ctx.full&&(type==='kick'||type==='blast')&&target&&target.hp>0&&
+      (p.slamAt||0)<=(p.hexTime||0)){
+      p.slamAt=(p.hexTime||0)+2
+      pushEcho(target,16,.5,'千斤坠')
+      ev.slam=true
+    }
+    if(has('cold-markbomb')&&tooth&&target&&target.hp>0&&mark(target)>=4&&(p.bombAt||0)<=(p.hexTime||0)){
+      const layers=Math.min(8,mark(target))
+      target.marks=mark(target)-layers
+      p.bombAt=(p.hexTime||0)+3
+      pushEcho(target,layers*6,.8,'牙印炸弹')
+      ev.bomb=layers
+    }
+    if(has('cold-onepunch')&&ctx.full&&(type==='blast'||type==='kick')&&target&&
+      (p.onepunchAt||0)<=(p.hexTime||0)){
+      p.onepunchAt=(p.hexTime||0)+6
+      target.hp=Math.max(0,target.hp-24)
+      ev.onepunch=24
+      ev.stunAll=Math.max(ev.stunAll||0,1.5)
+    }
+    if(has('maigei-catch')&&step&&p.catchUsed>0){
+      ev.catch=p.catchUsed
+      ev.stunTarget=Math.max(ev.stunTarget||0,1)
+      p.catchUntil=0;p.catchUsed=0
+    }
+    if(has('maigei-curtain')&&type==='draw'&&target){
+      p.curtainUntil=(p.hexTime||0)+3;p.curtainDone=false
+      ev.curtain=true
+    }
+    if(has('maigei-lasso')&&type==='lasso'&&target&&target.hp>0&&(p.lassoAt||0)<=(p.hexTime||0)){
+      p.lassoAt=(p.hexTime||0)+2.5
+      pushEcho(target,12,.4,'套马的汉子')
+      add(6);ev.lasso=true
+    }
+    if(has('maigei-cleave')&&p.cleaveUsed){p.cleaveUsed=false;ev.cleave=true}
+    if(has('maigei-myriad')&&type==='dragon'&&target&&target.hp>0){
+      for(let i=0;i<5;i++)pushEcho(target,6,.25+i*.2,'万剑归宗')
+      ev.myriad=true
+    }
+    if(has('maigei-sever')&&p.severUsed){
+      p.severUsed=false;p.severReadyAt=(p.hexTime||0)+5
+      if(target&&ctx.amount>0)pushEcho(target,Math.max(1,Math.round(ctx.amount*.25)),.6,'一剑隔世')
+      ev.sever=true;ev.stunAll=Math.max(ev.stunAll||0,1)
+    }
     if(target?.hp>0&&ev.marks)target.hp=Math.max(0,target.hp-2*ev.marks)
     if(tooth&&target){
       if(has('moya')&&mark(target)>=3)heal(Math.floor(mark(target)/3))
@@ -1156,17 +1844,55 @@ function createHex(){
         target.marks-=8
         ev.detonate=80
         target.hp=Math.max(0,target.hp-ev.detonate)
+        add(6);ev.stunAll=Math.max(ev.stunAll||0,.8)
         ev.events.push({kind:'detonate',amount:ev.detonate,target})
       }
     }
     if(ev.fieldPlus)p.hexFieldPlus=(p.hexFieldPlus||0)+ev.fieldPlus
     universalEvent('hit',p,ctx,ev)
-    const bondProcs=triggerBondHexes(p,ctx)
-    if(bondProcs.length){
-      ev.bondHexes.push(...bondProcs)
-      for(const bond of bondProcs)ev.events.push({kind:'bondHex',...bond})
-    }
     ev.signature=nextSignature()
+    if(ev.signature){
+      const pops=[]
+      if(ev.merit)pops.push(ev.meritFull?'功德圆满！':'功德 +1')
+      if(ev.scam)pops.push('赔钱！+'+ev.scam)
+      if(ev.blame)pops.push('甩锅！+'+ev.blame)
+      if(ev.coin)pops.push(ev.coin==='heads'?'硬币正面！×2':'硬币反面！+2 能量')
+      if(ev.repeater)pops.push('复读！')
+      if(ev.stand)pops.push('替身！')
+      if(ev.chain>0)pops.push('得寸进尺 +'+ev.chain)
+      if(ev.chainSweep)pops.push('横扫！+'+ev.chainSweep)
+      if(ev.shadow)pops.push('残影！')
+      if(ev.itch)pops.push('牙痒痒！+5 能量')
+      else if(ev.itchReady)pops.push('牙痒痒！')
+      if(ev.contagion)pops.push('牙印传染 +'+ev.contagion)
+      if(ev.lockjaw)pops.push('咬住不放！')
+      if(ev.retort)pops.push('以牙还牙！+'+ev.retort)
+      if(ev.slam)pops.push('千斤坠！')
+      if(ev.bomb)pops.push('牙印炸弹 ×'+ev.bomb)
+      if(ev.onepunch)pops.push('一拳超人！+'+ev.onepunch)
+      if(ev.jianlai)pops.push('剑来！')
+      if(ev.juhe)pops.push('居合！')
+      if(ev.skewer)pops.push('串糖葫芦！')
+      if(ev.flower)pops.push('剑花！')
+      if(ev.catch)pops.push('空手接白刃！+'+ev.catch)
+      if(ev.curtain)pops.push('剑幕展开！')
+      if(ev.lasso)pops.push('套马的汉子！+6 能量')
+      if(ev.cleave)pops.push('一刀两断！')
+      if(ev.myriad)pops.push('万剑归宗！')
+      if(ev.sever)pops.push('一剑隔世！')
+      if(ev.energy>0)pops.push('+'+ev.energy+' 能量')
+      if(ev.heal>0)pops.push('+'+ev.heal+' 生命')
+      if(ev.detonate>0)pops.push('引爆 '+ev.detonate)
+      if(ev.marks>0)pops.push('牙印 +'+ev.marks)
+      if((p.shield||0)>shieldBefore)pops.push('+'+(Math.round((p.shield-shieldBefore)*10)/10)+' 护盾')
+      for(const item of ev.events){
+        if(item.kind==='recycle')pops.push('冷却 -0.6s')
+        else if(item.kind==='bloom')pops.push('百花齐放！')
+        else if(item.kind==='fieldPlus')pops.push('力场 +0.4s')
+        else if(item.kind==='steadfast')pops.push('不屈！')
+      }
+      if(pops.length)ev.signature.pops=pops
+    }
     return ev
   }
   // Called after an enemy dies.
@@ -1182,6 +1908,19 @@ function createHex(){
         p.hp=p.maxHp
         ev.bloom=true
         ev.events.push({kind:'bloom'})
+      }
+    }
+    if(has('buqu')&&p.steadfastUntil&&(p.hexTime||0)<p.steadfastUntil)ev.heal+=healPlayer(p,3)
+    if(has('common-blindbox')){
+      p.boxKills=(p.boxKills||0)+1
+      if(p.boxKills>=8){
+        p.boxKills=0
+        const box=['回血 +10','护盾 +15','能量 +20','伤害 ×1.5'][Math.floor(Math.random()*4)]
+        ;(p.hexPops=p.hexPops||[]).push('盲盒：'+box)
+        if(box==='回血 +10')ev.heal+=healPlayer(p,10)
+        else if(box==='护盾 +15')p.shield=Math.min(25,(p.shield||0)+15)
+        else if(box==='能量 +20'){const before=p.energy||0;p.energy=Math.min(100,before+20);ev.energy=(ev.energy||0)+p.energy-before}
+        else p.boxBoost=(p.hexTime||0)+6
       }
     }
     if(has('shengen'))ev.heal+=healPlayer(p,3)
@@ -1210,6 +1949,14 @@ function createHex(){
     d=commonExpansion.hurt(p,d,ctx,ev)
     d=coldExpansion.hurt(p,d,ctx,ev)
     d=universalHurt(p,d,ctx,ev)
+    if(d>0&&has('maigei-curtain')&&p.curtainUntil&&(p.hexTime||0)<p.curtainUntil){d*=.7;ev.curtain=true}
+    if(d>0&&p.steadfastUntil&&(p.hexTime||0)<p.steadfastUntil){d=0;ev.goldBody=true}
+    if(d>0&&has('common-playdead')&&p.playdeadUntil&&(p.hexTime||0)<p.playdeadUntil){d=0;ev.playdead=true}
+    if(d>0&&has('common-koi')&&Math.random()<.3){
+      d=0;ev.koi=true
+      p.energy=Math.min(100,(p.energy||0)+4)
+      ;(p.hexPops=p.hexPops||[]).push('锦鲤！')
+    }
     if((p.shield||0)>0&&d>0){
       const absorbed=Math.min(p.shield,Math.max(0,d))
       p.shield-=absorbed
@@ -1230,8 +1977,37 @@ function createHex(){
       d=Math.max(0,p.hp-1)
       ev.saved=true
       ev.events.push({kind:'steadfast'})
+      p.steadfastUntil=(p.hexTime||0)+2
+      ;(p.hexPops=p.hexPops||[]).push('回光返照！')
+      p.stunAllPending=Math.max(p.stunAllPending||0,1.5)
     }
     ev.damage=Math.max(0,Math.round(d))
+    if(has('common-installment')&&ev.damage>0){
+      const first=Math.ceil(ev.damage/4),rest=ev.damage-first
+      if(rest>0){p.installDebt=(p.installDebt||0)+rest;p.installN=Math.min(3,(p.installN||0)+3)}
+      ev.damage=first
+    }
+    if(has('common-playdead')&&ev.damage>0&&p.hp-ev.damage>0&&p.hp-ev.damage<p.maxHp*.25&&(p.playdeadReadyAt||0)<=(p.hexTime||0)){
+      p.playdeadUntil=(p.hexTime||0)+1.5;p.playdeadReadyAt=(p.hexTime||0)+10;p.playdeadBoost=true
+      ;(p.hexPops=p.hexPops||[]).push('装死！')
+    }
+    if(has('common-melon')&&(p.melonEat||0)>0){p.melonEat=0;p.melonT=0;p.melonSlip=1}
+    if(has('common-scam')&&ev.damage>0){p.scamPending=ev.damage;p.scamUntil=(p.hexTime||0)+3}
+    if(has('common-blame')&&ev.damage>0&&(p.blameReadyAt||0)<=(p.hexTime||0)){
+      p.blamePending=Math.max(1,Math.round(ev.damage*.5));p.blameUntil=(p.hexTime||0)+3;p.blameReadyAt=(p.hexTime||0)+4
+    }
+    if(ev.damage>0){
+      if(has('cold-retort')){p.retortUntil=(p.hexTime||0)+.35;p.retortDmg=Math.min(30,ev.damage)}
+      if(has('maigei-catch')){p.catchUntil=(p.hexTime||0)+.4;p.catchDmg=ev.damage}
+    }
+    if(has('cold-rewind')&&!p.rewindUsed&&ev.damage>=p.hp&&p.hp>0){
+      const back=rewindHp(p)
+      p.rewindUsed=true
+      ev.rewind=back
+      if(back>p.hp){p.hp=back;ev.damage=0}
+      else ev.damage=Math.max(0,p.hp-back)
+      ;(p.hexPops=p.hexPops||[]).push('倒带！生命回到 '+back)
+    }
     commonExpansion.afterHurt?.(p,ev.damage,ctx,ev)
     coldExpansion.afterHurt?.(p,ev.damage,ctx,ev)
     universalEvent('afterHurt',p,ev.damage,ctx,ev)
@@ -1239,11 +2015,22 @@ function createHex(){
   }
   // Called once per simulation frame. Returns auto-attack, auto-field, echoes.
   function tick(p,dt,ctx={}){
-    const ev={openField:false,auto:false,echoes:[],heal:0,energy:0,shield:false}
+    const ev={openField:false,auto:false,echoes:[],heal:0,energy:0,shield:false,pops:[],stunAll:0}
     if(!cardsActive())return ev
     for(const key of ['thornBuff','seaBuff','afterimage','toothAgain'])
       if((p[key]||0)>0)p[key]=Math.max(0,p[key]-dt)
-    if(has('wanyaguizong'))p.hexTime=(p.hexTime||0)+dt
+    p.hexTime=(p.hexTime||0)+dt
+    if(has('cold-rewind')&&p.hp>0){
+      const log=(p.rewindLog=p.rewindLog||[])
+      if(!log.length||p.hexTime-log[log.length-1].t>=.1){
+        log.push({t:p.hexTime,hp:p.hp})
+        if(log.length>24)log.shift()
+      }
+    }
+    if(has('maigei-curtain')&&p.curtainUntil&&p.hexTime>=p.curtainUntil&&!p.curtainDone){
+      p.curtainDone=true
+      ;(p.hexPops=p.hexPops||[]).push('剑幕散去')
+    }
     p.standing=!!ctx.standing
     const healTick=n=>{
       p.healTick=(p.healTick||0)+n
@@ -1304,6 +2091,31 @@ function createHex(){
       }
     }
     echoes=echoes.filter(echo=>!echo.done)
+    if(has('common-melon')){
+      if(ctx.standing&&p.hp>0&&(p.melonEat||0)<3){
+        p.melonT=(p.melonT||0)+dt
+        if(p.melonT>=1){p.melonT=0;p.melonEat=(p.melonEat||0)+1}
+      }else if(!ctx.standing){p.melonT=0;p.melonEat=0}
+      if((p.melonEat||0)>0)healTick(2*dt)
+    }
+    if(has('common-installment')&&(p.installDebt||0)>0){
+      p.installT=(p.installT||0)+dt
+      if(p.installT>=1){
+        p.installT-=1
+        const n=Math.max(1,p.installN||3)
+        const part=Math.min(p.installDebt,Math.ceil(p.installDebt/n))
+        p.installDebt-=part;p.installN=n-1
+        const loss=Math.min(part,Math.max(0,p.hp-1))
+        p.hp-=loss
+        ;(p.hexPops=p.hexPops||[]).push('分期 -'+loss)
+        if(p.hp<=1||p.installDebt<=0){p.installDebt=0;p.installN=0}
+      }
+    }
+    if(p.melonSlip){p.melonSlip=0;ev.stunAll=Math.max(ev.stunAll,1);(p.hexPops=p.hexPops||[]).push('瓜皮滑倒！')}
+    if(p.stunAllPending){ev.stunAll=Math.max(ev.stunAll,p.stunAllPending);p.stunAllPending=0}
+    if((p.scamPending>0)&&(p.hexTime||0)>(p.scamUntil||0)){p.scamPending=0;p.scamUsed=0}
+    if((p.blamePending>0)&&(p.hexTime||0)>(p.blameUntil||0)){p.blamePending=0;p.blameUsed=0}
+    if(p.hexPops&&p.hexPops.length){ev.pops.push(...p.hexPops);p.hexPops=[]}
     commonExpansion.tick(p,dt,ctx,ev);coldExpansion.tick(p,dt,ctx,ev)
     universalEvent('tick',p,dt,ctx,ev)
     return ev
@@ -1348,6 +2160,8 @@ function createHex(){
   }
   function cast(p,type,ctx={}){
     const tune=coldExpansion.cast?.(p,type,ctx)||{}
+    if(p&&type==='draw'&&has('maigei-juhe'))p.juheUntil=(p.hexTime||0)+1.5
+    if(p&&type==='thrust'&&has('maigei-skewer')){p.skewer=0;p.skewerOn=null}
     universalEvent('cast',p,type,ctx)
     return tune
   }
@@ -1462,11 +2276,11 @@ function createHex(){
     return ()=>listeners.delete(listener)
   }
   return {MAX_ACTIVE,MAX_LUCK,MAX_DICE,SHOW_TIME,HOLD_TIME,holdUi,pickupUi,exitGate,exitGuideActive,clearExitGuide,drawExitGuide,tiers,owners:OWNERS,cards,card:id=>byId.get(id),valid,begin,normalize,normalizeStacks,
-    draw,offer,pick,replace,discard,keep,reroll,addDice,pruneStacks,availableTiers,tierChances,affinity,bondHexes,bondHexPreview,bondRecipes,rollsDrop,modifiers,taken,speed,pickupRadius,
+    draw,offer,pick,replace,discard,keep,reroll,addDice,pruneStacks,availableTiers,tierChances,affinity,rollsDrop,modifiers,taken,speed,pickupRadius,
     fruitHeal,speedFruit,shouldDrop,pool,poolFor,
     has,cap,gain,stack,stacks,markCap,damage,hit,kill,hurt,tick,fieldBonus,fieldStart,chargeSpeed,fieldChargeSpeed,rangeScale,
     stepCharges,stackList,stackText,cast,toothWindow,canTooth,canRecover,heal:healPlayer,signature:nextSignature,signatureProfile,
-    drawSignature,drawBondHex,
+    drawSignature,
     attach,notifyDrop,open,onChange,pending:()=>current.pending,activeCount:()=>current.active.length,
     keptCount:()=>current.kept.length,luck:()=>current.luck,dice:()=>current.dice,state:()=>current}
 }

@@ -275,9 +275,9 @@ window.test={
   },
   arena(){reset(true);started=true;frame()},
   resetHexCombat(){
-    Object.assign(hero,{toothAgain:1.2,toothFollowup:true,bondCounts:{'bond-cold-war':3},fistProgress:1,hexFieldPlus:2})
+    Object.assign(hero,{toothAgain:1.2,toothFollowup:true,fistProgress:1,hexFieldPlus:2})
     this.arena()
-    return [hero.toothAgain,hero.toothFollowup,Object.keys(hero.bondCounts).length,hero.fistProgress,hero.hexFieldPlus]
+    return [hero.toothAgain,hero.toothFollowup,hero.fistProgress,hero.hexFieldPlus]
   },
   closeFight(second=false){
     this.arena()
@@ -540,7 +540,7 @@ window.test={
     this.advance(4.05)
     return {kills,enemies:enemies.length,cleared,boss:!!boss}
   },
-  killPlayer(){hero.inv=0;damage(999,-1,false,boss);frame()},
+  killPlayer(){for(let i=0;i<16&&hero.hp>0;i++){hero.inv=0;damage(999,-1,false,boss);if(hero.hp>0)Hex.tick(hero,2.1,{})}frame()},
   go(attack,stopAtBoss=false){
     // 整关测试按距离与预警操作，不修改生命、能量、伤害、敌人或坐标。
     const trace=this.trace??={seconds:0,loss:0,gain:0,maxGain:0,outsideGain:0,lastHP:null,lastMax:null,minHP:Infinity,by:{}}
@@ -810,7 +810,7 @@ try{
       Math.random=()=>((seed=seed*16807%2147483647)/2147483647)
     }else{
       // 让平台在每次测试中提供相同的海克斯选项。
-      let seed=519
+      let seed=520
       Math.random=()=>((seed=seed*16807%2147483647)/2147483647)
       window.wins=[]
       window.restartReports=[]
@@ -893,7 +893,7 @@ try{
   assert.equal(paused.mode,'pause');assert.deepEqual(await tick(1),paused)
   await page.keyboard.press('Enter')
   assert.equal((await tick(0)).mode,'play')
-  assert.deepEqual(await run(()=>test.resetHexCombat()),[0,false,0,0,0])
+  assert.deepEqual(await run(()=>test.resetHexCombat()),[0,false,0,0])
   assert.deepEqual(await run(()=>test.hit(1500)),[1320,0,0])
   for(const [dt,file] of [[.32,'boss'],[2,'ready'],[.26,'volley']]){
     const s=await tick(dt)

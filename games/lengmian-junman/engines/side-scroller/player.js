@@ -305,6 +305,14 @@ function hexDamage(target,amount,text,color='#fff'){
     if(Array.isArray(enemies))enemies=enemies.filter(e=>e.hp>0)
   }
 }
+function hexStunAll(t){
+  if(!(t>0))return
+  shake=max(shake,12)
+  burst(p.x,p.y-70,'#ffe047',150)
+  if(typeof enemies!=='undefined'&&Array.isArray(enemies))
+    for(const e of enemies)if(e.hp>0&&e!==boss)e.stun=max(e.stun||0,t)
+  label(p.x,p.y-206,'全场硬直 '+t+'s',yellow,28)
+}
 function hexAuto(){
   const target=hexNearest()
   if(!target)return
@@ -323,7 +331,9 @@ function hexAuto(){
   target.flash=.12
   label(target.x,target.y-(target.h||110)*.6-26,'自动 '+amount,mint,24)
   const ev=Hex.hit(p,{type:'auto',target,heavy:true,inField:field>0,amount})
-  if(ev.signature)side.hexSignature?.(ev.signature,target,a,ev.bondHexes)
+  if(ev.signature)side.hexSignature?.(ev.signature,target,a)
+  if(ev.stunTarget&&target!==boss)target.stun=max(target.stun||0,ev.stunTarget)
+  if(ev.stunAll)hexStunAll(ev.stunAll)
   Combat.sync(p,kills)
   if(target.hp<=0){
     defeated();burst(target.x,target.y-56,'#ff7359',80)
@@ -343,6 +353,8 @@ function hexStep(dt){
     label(p.x,p.y-230,'自动力场！',yellow,30)
   }
   if(hx.auto)hexAuto()
+  if(hx.pops)for(const text of hx.pops)label(p.x,p.y-192,text,mint,24)
+  if(hx.stunAll)hexStunAll(hx.stunAll)
   if(p.hexFieldPlus){field+=p.hexFieldPlus;p.hexFieldPlus=0}
   if(hx.echoes.length){
     const dead=new Set()
@@ -355,7 +367,7 @@ function hexStep(dt){
         dead.add(t);burst(t.x,t.y-56,'#ff7359',80)
         dropAfterHexKill(t)
       }
-      else if(t&&t.hp>0)label(t.x,t.y-(t.h||110)*.6-24,'残影 12',mint,22)
+      else if(t&&t.hp>0)label(t.x,t.y-(t.h||110)*.6-24,(echo.name||'残影')+' '+echo.amount,mint,22)
     }
     if(dead.size){
       for(let i=0;i<dead.size;i++)defeated()
@@ -402,12 +414,15 @@ function resetSkills(){
       // Resolve damage before the shared on-kill effects, just like level.hit.
       a.amount=Combat.damage(a.damage,p.attack,e===boss?e.defense:0,Combat.skillScale(p,a.skill))
       const type=a.type||a.skill?.type||''
-      a.amount=Hex.damage(p,a.amount,{type,target:e,inField:!!field||!!blocked,heavy:a.damage>=22,last:!!a.last,full:!!a.full,combo:a.combo})
+      const hint={power:a.power,index:a.index,count:a.count}
+      a.amount=Hex.damage(p,a.amount,{type,target:e,inField:!!field||!!blocked,heavy:a.damage>=22,last:!!a.last,full:!!a.full,combo:a.combo,...hint})
       e.hp=max(0,e.hp-a.amount)
-      const ev=Hex.hit(p,{type,target:e,inField:!!field||!!blocked,heavy:a.damage>=22,amount:a.amount,last:!!a.last,full:!!a.full,combo:a.combo,bossEcho:e===boss})
+      const ev=Hex.hit(p,{type,target:e,inField:!!field||!!blocked,heavy:a.damage>=22,amount:a.amount,last:!!a.last,full:!!a.full,combo:a.combo,bossEcho:e===boss,...hint})
       Combat.sync(p,kills)
-      if(ev.signature)side.hexSignature?.(ev.signature,e,a,ev.bondHexes)
+      if(ev.signature)side.hexSignature?.(ev.signature,e,a)
       if(ev.detonate)label(e.x,e.y-180,'万牙归宗 '+ev.detonate,yellow,30)
+      if(ev.stunTarget&&e!==boss)e.stun=max(e.stun||0,ev.stunTarget)
+      if(ev.stunAll)hexStunAll(ev.stunAll)
       return true
     }}
   const contact=a=>strike(sideAction(a))

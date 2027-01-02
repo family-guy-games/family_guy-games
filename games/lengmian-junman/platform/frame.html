@@ -64,11 +64,12 @@ const level=(()=>{
       if(ended||defeated.has(target)||!Combat.hit(player,action,target,ultimate))return false
       const type=action.type||''
       const heavy=action.heavy??action.damage>=22
+      const hint={power:action.power,index:action.index,count:action.count}
       let amount=Combat.damage(action.damage,player.attack,0,Combat.skillScale(player,action.skill))
-      amount=Hex.damage(player,amount,{type,target,inField:ultimate,heavy,last:!!action.last,full:!!action.full,fieldFull:type==='fieldblast'&&action.fieldFull===true,combo:action.combo})
+      amount=Hex.damage(player,amount,{type,target,inField:ultimate,heavy,last:!!action.last,full:!!action.full,fieldFull:type==='fieldblast'&&action.fieldFull===true,combo:action.combo,...hint})
       action.amount=amount
       target.hp=Math.max(0,target.hp-amount)
-      const hexEvent=Hex.hit(player,{type,target,inField:ultimate,heavy,amount,last:!!action.last,full:!!action.full,fieldFull:type==='fieldblast'&&action.fieldFull===true,combo:action.combo,bossEcho:!!target.bar})
+      const hexEvent=Hex.hit(player,{type,target,inField:ultimate,heavy,amount,last:!!action.last,full:!!action.full,fieldFull:type==='fieldblast'&&action.fieldFull===true,combo:action.combo,bossEcho:!!target.bar,...hint})
       for(const notify of hexHitWatchers)notify(hexEvent,target,action)
       Combat.sync(player,kills)
       settleHealth(target,ultimate)
